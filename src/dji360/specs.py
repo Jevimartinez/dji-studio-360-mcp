@@ -35,14 +35,14 @@ class Keyframe(View):
 
 
 class Sighting(_Strict):
-    t: float = Field(ge=0, description="seconds into the file (not into the clip)")
+    t: float = Field(ge=0, le=86400, description="seconds into the file (not into the clip)")
     yaw: float = Field(ge=-3600, le=3600, description="where the subject is at that moment, read off panorama_sheet")
     pitch: float = Field(ge=-90, le=90)
 
 
 class Follow(_Strict):
     """Keep a fixed subject (building, rock, tree) in frame, using the flight path."""
-    sightings: list[Sighting] = Field(min_length=2, description="3 or more moments spread over the clip, "
+    sightings: list[Sighting] = Field(min_length=2, max_length=512, description="3 or more moments spread over the clip, "
                                                                 "including near its start and end")
     style: Literal["center", "flyby", "reveal", "orbit"] = Field(
         "center", description="center: subject dead centre. flyby: room ahead on the approach, wider at the closest "
@@ -64,10 +64,10 @@ class Follow(_Strict):
 
 
 class Clip(_Strict):
-    file: str = Field(description="path of the .OSV")
+    file: str = Field(description="absolute OSV path, or a flat MP4/MOV for timeline cuts only")
     in_: float = Field(alias="in", ge=0, description="seconds into the file")
     out: float = Field(gt=0, description="seconds into the file")
-    keyframes: list[Keyframe] = []
+    keyframes: list[Keyframe] = Field(default_factory=list, max_length=4096)
     smooth: bool = Field(False, description="glide through the middle keyframes instead of stopping at each one")
     follow: Follow | None = Field(None, description="keep a fixed subject in frame; instead of keyframes")
     stabilize: bool = True
@@ -81,6 +81,8 @@ class Clip(_Strict):
     @model_validator(mode="after")
     def _check(self):
         length = self.out - self.in_
+        if length > 3600 or self.out > 86400:
+            raise ValueError("Limit each clip to one hour and source times to one day")
         if length <= 0:
             raise ValueError("out must be later than in")
         if self.follow and self.keyframes:
@@ -119,12 +121,17 @@ class Clip(_Strict):
 
 def sequence(clips: list[Clip], aspect: str = "16:9") -> tuple[list[list[P.Keyframe]], list[dict | None], list[str]]:
     """Keyframes of every clip with the transitions between them applied, reports, and notes."""
+    if not 1 <= len(clips) <= 256:
+        raise ValueError("Provide 1 to 256 clips")
     paths, reports, notes, lengths = [], [], [], []
     for i, c in enumerate(clips):
+        info = media.probe(c.file)
+        if c.in_ >= info.duration:
+            raise ValueError("The clip starts after the end of the source")
         kfs, report = c.path(aspect)
         paths.append(kfs)
         reports.append(report)
-        end = min(c.out, media.probe(c.file).duration)
+        end = min(c.out, info.duration)
         if end < c.out - 0.05:
             notes.append(f"clip {i + 1} stops at {end:.2f}s, the end of its file, not at {c.out:g}s")
         lengths.append(end - c.in_)

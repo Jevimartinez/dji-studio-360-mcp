@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import subprocess
 import time
+import tempfile
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -30,14 +31,15 @@ class RenderClip:
 
 
 def _encoder() -> list[str]:
-    r = media.run([media.FFMPEG, "-hide_banner", "-encoders"], 30)
-    if "h264_nvenc" in r.stdout:
+    r = media.run([media.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "color=s=320x240",
+                   "-frames:v", "1", "-c:v", "h264_nvenc", "-f", "null", "-"], 30)
+    if r.returncode == 0:
         return ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "19", "-b:v", "0"]
     return ["-c:v", "libx264", "-preset", "fast", "-crf", "18"]
 
 
 def _safe_output(out: str, clips: list[RenderClip], overwrite: bool) -> Path:
-    p = Path(out).resolve()
+    p = media.local_path(out)
     if p.suffix.lower() not in (".mp4", ".mov"):
         raise ValueError(f"output must be an .mp4 or .mov file, not {p.name}")
     if any(p == Path(c.file).resolve() for c in clips):
@@ -58,7 +60,8 @@ def render(clips: list[RenderClip], out: str, aspect: str = "16:9", long_side: i
            fps: str = "30000/1001", lens: int | None = None, boost: bool | None = None,
            use_proxy: bool = False, overwrite: bool = False) -> dict:
     out_p = _safe_output(out, clips, overwrite)
-    tmp = out_p.with_name(f"{out_p.stem}.rendering{out_p.suffix}")
+    if not 128 <= long_side <= 4096 or long_side % 2:
+        raise ValueError("long_side must be even and between 128 and 4096")
     w, h = aspect_size(aspect, long_side)
     lens = lens or min(3840, max(1440, long_side // 2 * 2))
     if use_proxy:
@@ -66,10 +69,20 @@ def render(clips: list[RenderClip], out: str, aspect: str = "16:9", long_side: i
     num, den = (int(x) for x in fps.split("/")) if "/" in fps else (int(float(fps) * 1000), 1000)
     rate = num / den
     out_p.parent.mkdir(parents=True, exist_ok=True)
-    enc = subprocess.Popen(
-        [media.FFMPEG, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", fps,
-         "-i", "-", *_encoder(), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(tmp)],
-        stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=media.NO_WINDOW)
+    # Give the encoder only a writable handle. Keep stdout away from the MCP transport.
+    codec = _encoder()
+    with tempfile.NamedTemporaryFile(dir=out_p.parent, suffix=out_p.suffix, delete=False) as target:
+        tmp = Path(target.name)
+        try:
+            enc = subprocess.Popen(
+                [media.FFMPEG, "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", fps,
+                 "-i", "-", *codec, "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov",
+                 "-f", out_p.suffix[1:].lower(), "pipe:1"],
+                stdin=subprocess.PIPE, stdout=target, stderr=subprocess.PIPE, creationflags=media.NO_WINDOW)
+        except BaseException:
+            target.close()
+            tmp.unlink(missing_ok=True)
+            raise
     started = time.time()
     frames_total = 0
     levels: dict[str, tuple[float, float]] = {}
@@ -94,7 +107,7 @@ def render(clips: list[RenderClip], out: str, aspect: str = "16:9", long_side: i
                                     f"[a][b]hstack,fps={fps},format=rgb24")
             dec = subprocess.Popen(
                 [media.FFMPEG, "-nostdin", "-v", "error", "-ss", f"{clip.source_in:.3f}", "-t", f"{dur + 1:.3f}",
-                 "-i", src, "-filter_complex", graph, "-frames:v", str(n), "-f", "rawvideo", "-"],
+                 *media.LOCAL_MOV, "-i", src, "-filter_complex", graph, "-frames:v", str(n), "-f", "rawvideo", "-"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 creationflags=media.NO_WINDOW)
 
@@ -121,20 +134,27 @@ def render(clips: list[RenderClip], out: str, aspect: str = "16:9", long_side: i
                 enc.stdin.write(pending.popleft().result())
             dec.stdout.close()
             dec.wait(timeout=30)
-            if not got:
-                raise RuntimeError(f"no frames decoded from {src} at {clip.source_in}s")
+            if dec.returncode or got != n:
+                raise RuntimeError(f"Expected {n} frames from {src}, decoded {got}")
             frames_total += got
         enc.stdin.close()
         err = enc.stderr.read().decode("utf-8", "replace")
         if enc.wait(timeout=600):
             raise RuntimeError(f"encoder failed: {err[-500:]}")
-        os.replace(tmp, out_p)
-    except BaseException:
+        if overwrite:
+            os.replace(tmp, out_p)
+        else:
+            os.rename(tmp, out_p)  # Windows refuses to replace an existing destination
+    except BaseException as exc:
         for proc in (dec, enc):
             if proc is not None and proc.poll() is None:
                 proc.kill()
                 proc.wait()
         tmp.unlink(missing_ok=True)
+        if isinstance(exc, OSError):
+            detail = enc.stderr.read().decode("utf-8", "replace")
+            if detail:
+                raise RuntimeError(f"Encoder failed: {detail[-500:]}") from exc
         raise
     finally:
         pool.shutdown(wait=False, cancel_futures=True)

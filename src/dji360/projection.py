@@ -29,6 +29,16 @@ import numpy as np
 LINEAR = 1  # DJI easing code for constant speed
 
 
+def parse_aspect(aspect: str) -> tuple[int, int]:
+    parts = aspect.replace("/", ":").split(":")
+    if len(parts) != 2 or not all(p.isdecimal() and len(p) <= 5 for p in parts):
+        raise ValueError("Use an aspect ratio such as 16:9 or 9:16")
+    a, b = map(int, parts)
+    if not a or not b or not 0.1 <= a / b <= 10:
+        raise ValueError("Invalid aspect ratio")
+    return a, b
+
+
 @dataclass
 class View:
     yaw: float = 0.0

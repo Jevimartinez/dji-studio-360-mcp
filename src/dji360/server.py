@@ -54,7 +54,8 @@ def tool(fn):
     @functools.wraps(fn)
     def wrapped(*a, **k):
         try:
-            return fn(*a, **k)
+            with gui.LOCK:
+                return fn(*a, **k)
         except ToolError:
             raise
         except KeyError as e:
@@ -96,7 +97,9 @@ def panorama_sheet(file: str, times: list[float] | None = None, count: int = 4,
     Use it to find where things are: a subject under the "+90" line is at yaw 90, etc.
     Give `times` (seconds) or let it spread `count` frames between `start` and `end`.
     """
-    info = media.probe(file)
+    info = media.probe(media.source(file, (".osv",)))
+    if times and len(times) > 12:
+        raise ValueError("At most 12 samples")
     if not times:
         a = 0.5 if start is None else start
         b = info.duration - 0.5 if end is None else end
@@ -170,12 +173,14 @@ def preview_views(file: str, views: list[View], aspect: str = "16:9") -> list:
 
     Up to 12 views, e.g. to compare framings of one moment or one framing over time.
     """
+    if not views:
+        raise ValueError("Provide at least one view")
     tiles, cache = [], {}
     for v in views[:12]:
         if v.t not in cache:
             cache[v.t] = previews.world_equirect(file, v.t, 2048)
         tiles.append(previews.view_tile(file, v.t, v.view(), aspect, 640 if len(views) > 1 else 1280, eq=cache[v.t]))
-    a, b = (float(x) for x in aspect.replace("/", ":").split(":"))
+    a, b = P.parse_aspect(aspect)
     n = len(tiles)
     cols = min(n, 6) if a < b else (1 if n == 1 else 2 if n <= 4 else 3)
     return [f"{len(tiles)} view(s) of {file}", _img(previews.grid(tiles, cols))]
@@ -190,6 +195,9 @@ def preview_path(file: str, source_in: float, source_out: float, keyframes: list
     drifts off, add or correct a sighting near that time.
     """
     clip = Clip(file=file, in_=source_in, out=source_out, keyframes=keyframes or [], follow=follow, smooth=smooth)
+    info = media.probe(media.source(file, (".osv",)))
+    if source_out > info.duration + 0.001:
+        raise ValueError("Source range exceeds the clip duration")
     shot = clip.shot(aspect)
     kfs, report = (shot.keyframes, shot.report) if shot else clip.path(aspect)
     count = max(2, min(16, count))
@@ -197,7 +205,7 @@ def preview_path(file: str, source_in: float, source_out: float, keyframes: list
     for i in range(count):
         tr = (source_out - source_in) * i / (count - 1)
         v = P.view_at(kfs, tr)
-        tile = previews.view_tile(file, source_in + tr, v, aspect, 560,
+        tile = previews.view_tile(file, min(source_in + tr, max(0, info.duration - 1.1 / max(1, info.fps))), v, aspect, 560,
                                   f"+{tr:.1f}s yaw {v.yaw:.0f} pitch {v.pitch:.0f} fov {v.fov:.0f}")
         if shot:
             st, sy, sp = shot.subject
@@ -219,6 +227,8 @@ def render_draft(clips: list[Clip], output: str, aspect: str = "16:9", long_side
     Takes the same clips as dji_write_timeline. use_proxy=True renders from the low-res .LRF (fast, soft).
     An existing file is only replaced with overwrite=True. For the final video use dji_export.
     """
+    for clip in clips:
+        media.source(clip.file, (".osv",))
     paths, _, notes = sequence(clips, aspect)
     rc = [R.RenderClip(c.file, c.in_, c.out, kfs) for c, kfs in zip(clips, paths)]
     result = R.render(rc, output, aspect, long_side, use_proxy=use_proxy, overwrite=overwrite)
@@ -244,21 +254,25 @@ def dji_read_project(project_id: int) -> str:
 
 @tool
 def dji_write_timeline(project_id: int, clips: list[Clip], ratio: str | None = None,
-                       dry_run: bool = False) -> str:
+                       dry_run: bool = False, replace_existing: bool = False) -> str:
     """Replace a DJI Studio project's main video track with these clips, back to back, with camera keyframes.
 
+    Flat MP4/MOV clips are supported for cuts only. Use OSV for panoramic controls.
     ratio: "16:9", "9:16", "1:1"... (None keeps the project's). Other tracks (music etc.) are kept.
+    Use dry_run first. Only pass replace_existing=true with permission to replace a populated track.
     The project must not be open in DJI Studio. The previous draft is backed up first.
     """
-    if ratio:
+    if ratio is not None:
+        P.parse_aspect(ratio)
         aspect = ratio
     else:
         r = draft.summarize(draft.load(project_id)[1]).get("ratio") or [16, 9]
         aspect = f"{r[0]}:{r[1]}"
+    P.parse_aspect(aspect)
     paths, reports, notes = sequence(clips, aspect)
     specs = [draft.ClipSpec(c.file, c.in_, c.out, [{"t": k.t, "ease": k.ease, **k.view.as_dict()} for k in kfs],
                             c.stabilize, c.horizon_correct, c.dlogm_lut) for c, kfs in zip(clips, paths)]
-    result = draft.write_timeline(project_id, specs, ratio, dry_run=dry_run)
+    result = draft.write_timeline(project_id, specs, ratio, dry_run=dry_run, replace_existing=replace_existing)
     for i, report in enumerate(reports):
         if report:
             result["clips"][i]["follow"] = report
@@ -284,6 +298,7 @@ def dji_new_project(name: str, ratio: str = "16:9", template_project_id: int | N
     It duplicates an existing project (template_project_id, StudioSeed or the latest closed project) and empties the copy; the original
     is not changed.
     """
+    P.parse_aspect(ratio)
     with gui.studio() as st:
         pid = gui.new_project(st, name, template_project_id, ratio)
     return _json({"project_id": pid, "name": name, "ratio": ratio})
@@ -317,6 +332,8 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     Close other project tabs first. Anything left out keeps DJI Studio's last-used value; DJI Studio remembers what you set.
     Returns when finished or after wait_seconds; then poll dji_export_status.
     """
+    if not 0 <= wait_seconds <= 3600:
+        raise ValueError("wait_seconds must be between 0 and 3600")
     with gui.studio() as st:
         job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate)
     done = gui.wait_export(job["job"], wait_seconds)

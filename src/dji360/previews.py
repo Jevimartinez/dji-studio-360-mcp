@@ -110,7 +110,7 @@ def panorama_sheet(path: str, times: list[float], tile_width: int = 1024) -> PIL
 
 
 def aspect_size(aspect: str, long_side: int) -> tuple[int, int]:
-    a, b = (float(x) for x in aspect.replace("/", ":").split(":"))
+    a, b = P.parse_aspect(aspect)
     if a >= b:
         return long_side, int(round(long_side * b / a / 2) * 2)
     return int(round(long_side * a / b / 2) * 2), long_side

@@ -1,4 +1,13 @@
 .venv/
+.venv-tools/
+.local/
+.pytest_cache/
+*.osv
+*.OSV
+*.mp4
+*.mov
+*.LRF
+*.SRT
 __pycache__/
 *.pyc
 dist/

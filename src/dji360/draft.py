@@ -43,7 +43,7 @@ def new_id() -> str:
 
 
 def dump_signed(data: dict) -> str:
-    s = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
+    s = json.dumps(data, allow_nan=False, separators=(",", ":"), ensure_ascii=False)
     return '{"signature":"%s","signature_method":"crc32","data":%s}' % (format(zlib.crc32(s.encode("utf-8")), "08x"), s)
 
 
@@ -64,26 +64,21 @@ def studio_running() -> bool:
 
 def open_project_ids() -> list[int]:
     try:
-        return [int(x) for x in json.loads(OPEN_JSON.read_text(encoding="utf-8")).get("openedProject", [])]
-    except (OSError, ValueError):
-        return []
+        ids = json.loads(OPEN_JSON.read_text(encoding="utf-8"))["openedProject"]
+        if not isinstance(ids, list) or not all(type(x) is int and x > 0 for x in ids):
+            raise ValueError
+        return ids
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError("Cannot verify Studio's open tabs. Wait for it to finish loading and retry.") from exc
 
 
 def _db_rows(sql: str) -> list[tuple]:
+    # Copying a locked SQLite database can miss recent WAL changes.
+    con = sqlite3.connect(DATA_DB.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
     try:
-        con = sqlite3.connect(f"file:{DATA_DB.as_posix()}?mode=ro", uri=True, timeout=2)
-        try:
-            return con.execute(sql).fetchall()
-        finally:
-            con.close()
-    except sqlite3.OperationalError:
-        tmp = Path(tempfile.gettempdir()) / f"dji360_data_{os.getpid()}.db"
-        shutil.copy2(DATA_DB, tmp)
-        con = sqlite3.connect(tmp)
-        try:
-            return con.execute(sql).fetchall()
-        finally:
-            con.close()
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
 
 
 @dataclass
@@ -143,6 +138,8 @@ def load_for_write(pid: int) -> tuple[Path, dict]:
     """Like load, but refuses a draft that is not in the known format (DJI Studio may change it in an update)."""
     check_writable(pid)
     path = latest_generation(pid)
+    if path.resolve() != path.absolute():
+        raise RuntimeError("Refusing to edit a redirected project")
     raw = path.read_text(encoding="utf-8")
     try:
         doc = json.loads(raw)
@@ -160,11 +157,18 @@ def load_for_write(pid: int) -> tuple[Path, dict]:
     return path, doc
 
 
-def save(path: Path, data: dict) -> None:
-    """Swap the draft file in one step, so that a crash cannot leave half a file."""
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(dump_signed(data), encoding="utf-8", newline="")
-    os.replace(tmp, path)
+def save(pid: int, path: Path, doc: dict) -> None:
+    """Stage a complete file. Recheck the opened tabs, generation and original CRC before swapping."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        tmp.write_text(dump_signed(doc["data"]), encoding="utf-8", newline="")
+        current, previous = load_for_write(pid)
+        if current != path or previous["signature"] != doc["signature"]:
+            raise RuntimeError("The draft changed during editing. Read it again before retrying.")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- reading
@@ -257,6 +261,19 @@ def _clip_nodes(spec: ClipSpec, track_id: str, t0: int, t1: int, in_us: int, out
     c, ab, sr, pf, fv, vv, fk, vk = (new_id() for _ in range(8))
     filters = [{"k": "AudioBasicFilter", "v": ab}]
     nodes = [{"__type__": "AudioBasicFilter", "id": ab, "parent_id": c, "layer": -1, "local_range": [0, 0], "volume": 1.0}]
+    if Path(spec.file).suffix.lower() in (".mp4", ".mov"):
+        if spec.keyframes or spec.dlogm_lut:
+            raise ValueError("Flat clips cannot carry panoramic keyframes or the Avata LUT")
+        filters.extend([{"k": "SourceRangeFilter", "v": sr}, {"k": "TransformFilter", "v": pf}])
+        nodes.extend([
+            {"__type__": "SourceRangeFilter", "id": sr, "parent_id": c, "layer": -1, "local_range": [0, 0],
+             "source_range": [in_us, out_us], "speed": 1.0},
+            {"__type__": "TransformFilter", "id": pf, "parent_id": c, "layer": -1, "local_range": [0, 0],
+             "scale_x": 1.0, "scale_y": 1.0},
+            {"__type__": "VideoClip", "id": c, "parent_id": track_id, "resource_asset": asset_id,
+             "time_range": [t0, t1], "filters": filters, "media_cate": 4},
+        ])
+        return c, nodes
     if lut_asset_id:
         lf = new_id()
         filters.append({"k": "LutRecoveryFilter", "v": lf})
@@ -299,9 +316,13 @@ def _descendants(nodes: list[dict], root_ids: set[str]) -> set[str]:
 
 
 def backup(pid: int) -> Path:
-    dst = BACKUPS / f"project{pid}" / time.strftime("%Y%m%d-%H%M%S")
-    dst.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(draft_dir(pid), dst / "draft.proj", dirs_exist_ok=True)
+    src = draft_dir(pid)
+    if any(p.is_symlink() or getattr(p, "is_junction", lambda: False)() for p in src.rglob("*")):
+        raise RuntimeError("Refusing to back up a linked draft")
+    base = BACKUPS / f"project{pid}"
+    base.mkdir(parents=True, exist_ok=True)
+    dst = Path(tempfile.mkdtemp(dir=base, prefix=time.strftime("%Y%m%d-%H%M%S-")))
+    shutil.copytree(src, dst / "draft.proj")
     return dst
 
 
@@ -316,10 +337,13 @@ def make_blank(pid: int, ratio: str | None = None) -> None:
     track = {"__type__": "Track", "id": new_id(), "parent_id": d["id"], "type": 1, "volume": 1.0}
     d["tracks"], d["assets"] = [track["id"]], []
     doc["data"]["nodes"] = [track, d, settings]
-    save(path, doc["data"])
+    backup(pid)
+    save(pid, path, doc)
 
 
 def check_writable(pid: int) -> None:
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("Invalid project ID")
     if studio_running() and pid in open_project_ids():
         raise RuntimeError(f"project {pid} is open in DJI Studio. Close its tab first (dji_close_project), "
                            "otherwise DJI Studio overwrites the change when it saves.")
@@ -336,7 +360,7 @@ def _main_track(tracks: list[dict], by: dict[str, dict]) -> dict | None:
 
 
 def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fps: int | None = None,
-                   dry_run: bool = False) -> dict:
+                   dry_run: bool = False, replace_existing: bool = False) -> dict:
     """Replace the main video track of project `pid` with `clips`, placed back to back."""
     if not clips:
         raise ValueError("clips is empty")
@@ -360,6 +384,8 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
         nodes.append(main)
         draft["tracks"].append(main["id"])
     old_clip_ids = {c["id"] for c in main.get("clips", [])}
+    if old_clip_ids and not dry_run and not replace_existing:
+        raise ValueError("This track contains clips. Use a new project or explicitly set replace_existing=true.")
     drop = _descendants(nodes, old_clip_ids)
     nodes[:] = [n for n in nodes if n["id"] not in drop]
     for n in nodes:
@@ -375,7 +401,7 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
             if n["__type__"] == "Asset" and n.get("type") == 1 and str(n.get("locator", "")).lower() == loc.lower():
                 return n
         n = {"__type__": "Asset", "id": new_id(), "type": 1, "locator": loc, "duration_us": int(info.duration * 1e6),
-             "width": info.lens_size or 3840, "height": info.lens_size or 3840, "checksum_method": "md5",
+             "width": info.lens_size or 3840, "height": info.height or info.lens_size or 3840, "checksum_method": "md5",
              "checksum": "", "name": Path(loc).name, "ref_nodes": []}
         nodes.append(n)
         draft["assets"].append(n["id"])
@@ -403,8 +429,10 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
         frames = min(frames, max(1, int((info.duration - spec.source_in) * fps_v)))
         out_us = min(int(info.duration * 1e6), in_us + int(round(frames * 1e6 / fps_v)))
         t0, t1 = cursor, int(round((round(cursor * fps_v / 1e6) + frames) * 1e6 / fps_v))
-        asset = asset_for(spec.file, info)
+        asset = asset_for(info.path, info)
         use_lut = spec.dlogm_lut if spec.dlogm_lut is not None else (info.color_mode or "").lower().startswith("dlog")
+        if info.video_streams == 1:
+            use_lut = False
         lut = lut_asset() if use_lut else None
         cid, cnodes = _clip_nodes(spec, main["id"], t0, t1, in_us, out_us, asset["id"], lut["id"] if lut else None)
         nodes.extend(cnodes)
@@ -420,7 +448,7 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
     live = {n["id"] for n in nodes}
     draft["assets"] = [a for a in draft["assets"] if a in live]
 
-    result = {"project": pid, "draft": str(path), "duration": round(cursor / 1e6, 3), "clips": report,
+    result = {"replaces_clips": len(old_clip_ids), "project": pid, "draft": str(path), "duration": round(cursor / 1e6, 3), "clips": report,
               "fps": settings.get("fps"), "ratio": settings.get("ratio")}
     if install.version_warning():
         result["warning"] = install.version_warning()
@@ -428,5 +456,5 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
         result["dry_run"] = True
         return result
     result["backup"] = str(backup(pid))
-    save(path, doc["data"])
+    save(pid, path, doc)
     return result

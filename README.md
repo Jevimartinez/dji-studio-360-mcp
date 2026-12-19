@@ -96,10 +96,14 @@ The server runs locally with your account's permissions. Only connect trusted cl
 | `dji_export_status` | Check export progress |
 | `dji_screenshot` | Capture the DJI Studio window |
 
+## Adding flat footage
+
+The timeline accepts absolute local MP4 and MOV paths for straight cuts alongside OSV clips. Camera keyframes, subject following, the Avata LUT and motion transitions require OSV sources. The quick draft renderer accepts OSV only. For a mixed timeline, use DJI Studio to export.
+
 ## Good to know
 
 - **Keep the mouse pointer off the DJI Studio window while the agent works**, or background clicks may fail. The window can be covered or minimized.
-- `dji_write_timeline` **replaces the project's main video track**. The old draft is first backed up to `%LOCALAPPDATA%\dji-avata360-mcp\backups`.
+- `dji_write_timeline` **replaces the project's main video track**. Use dry_run=true to see the number of clips that would be replaced. A populated track also requires replace_existing=true. The old draft is first backed up to `%LOCALAPPDATA%\dji-avata360-mcp\backups`.
 - Transitions are camera moves; the cut itself is still a hard cut. Add music, titles and DJI Studio's own transition effects in DJI Studio.
 - Heights in found moments are relative to the takeoff point, not to the ground or water below.
 - Previews and drafts use DJI Studio's own D-Log M LUT, so their color is close to the final video. Their stitching is approximate.
@@ -111,7 +115,7 @@ Close the project in DJI Studio, then replace the whole folder `%LOCALAPPDATA%\D
 
 ## Compatibility
 
-This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. The English interface and panoramic export still need live verification on this fork.
+This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. A second export through MCP verified two cuts totalling 90 frames. Synthetic dual-stream footage with simulated telemetry exercised previews, tracking, keyframes and a vertical draft. The English interface and panoramic export still need live verification on this fork.
 
 
 Upstream reported tests on one computer running Windows 10, DJI Studio 1.0.0.30440 and 1.2.46.36626, a 4K screen at 250% scaling, and D-Log M footage from an Avata 360. Horizontal, vertical and 360° panorama exports were tested, at several resolutions and frame rates. Not tested yet:

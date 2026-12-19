@@ -376,6 +376,10 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
     W, H = st.rect()[2] - st.rect()[0], st.rect()[3] - st.rect()[1]
     best: list[list] = []  # [score, x0, y0, matching ids]; OCR at two sizes, the better reading of a label wins
     for zoom in (1.0, 1.6):
+        # Windows OCR can deskew a large crop differently at each zoom.
+        # Avoid interpreting the shifted second reading as another thumbnail.
+        if len({pid for score, _, _, ids in best if score >= 0.9 for pid in ids}) == len(projects):
+            break
         for text, (x0, y0, x1, y1) in st.ocr((int(500 * st.s), top, W, H), zoom):
             label = _bare(text)
             scored = []
@@ -391,7 +395,7 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
             if score < 0.75:
                 continue
             entry = [score, x0, y0, [pid for r, pid in scored if r == score]]
-            same = next((e for e in best if abs(e[1] - x0) < 120 * st.s and abs(e[2] - y0) < 40 * st.s), None)
+            same = next((e for e in best if abs(e[1] - x0) < 120 * st.s and abs(e[2] - y0) < 160 * st.s), None)
             if same is None:
                 best.append(entry)
             elif score > same[0]:
@@ -496,7 +500,7 @@ def rename_project(st: Studio, pid: int, name: str) -> None:
         time.sleep(0.2)
     time.sleep(0.6)
     edits = st.dialogs()
-    if len(edits) != 1 or not (st.rel(edits[0])[0] <= x <= st.rel(edits[0])[2]):
+    if len(edits) != 1 or not (st.rel(edits[0])[0] <= x <= st.rel(edits[0])[2]) or st.rel(edits[0])[3] - st.rel(edits[0])[1] > 100 * st.s:
         raise StudioError("the rename box did not open")
     st.type_text(name)
     time.sleep(0.3)

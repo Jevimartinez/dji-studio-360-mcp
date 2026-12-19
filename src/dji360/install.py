@@ -13,8 +13,11 @@ TESTED_VERSIONS = ("1.0.0.30440", "1.2.46.36626")  # writing, opening and export
 
 def _find() -> Path | None:
     env = os.environ.get("DJI_STUDIO_EXE")
-    if env and Path(env).exists():
-        return Path(env)
+    if env:
+        p = Path(env)
+        if p.is_absolute() and p.name.lower() == "dji studio.exe" and p.is_file():
+            return p
+        raise ValueError("Set DJI_STUDIO_EXE to the full path of DJI Studio.exe")
     for p in psutil.process_iter(["name", "exe"]):
         if (p.info["name"] or "").lower() == "dji studio.exe" and p.info["exe"]:
             exe = Path(p.info["exe"])
@@ -36,11 +39,9 @@ def _find() -> Path | None:
                             continue
             except OSError:
                 continue
-    for drive in "CDEFG":
-        for base in ("", "Program Files/"):
-            p = Path(f"{drive}:/{base}DJI Studio/DJI Studio.exe")
-            if p.exists():
-                return p
+    p = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "DJI Studio" / "DJI Studio.exe"
+    if p.is_file():
+        return p
     return None
 
 

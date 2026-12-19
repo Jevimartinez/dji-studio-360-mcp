@@ -20,6 +20,8 @@ from . import media
 def _varint(b: bytes, i: int) -> tuple[int, int]:
     r = sh = 0
     while True:
+        if sh >= 70 or i >= len(b):
+            raise ValueError("Invalid metadata integer")
         c = b[i]
         i += 1
         r |= (c & 0x7F) << sh
@@ -68,20 +70,26 @@ def _quat(msg: bytes) -> tuple[float, float, float, float] | None:
 
 
 def _packets(path: str) -> tuple[list[float], list[bytes]]:
-    path = media.norm(path)
-    r = media.run([media.FFPROBE, "-v", "error", "-select_streams", "d", "-show_entries",
+    path = media.source(path)
+    r = media.run([media.FFPROBE, "-v", "error", *media.LOCAL_MOV, "-select_streams", "d", "-show_entries",
                    "stream=index,codec_tag_string", "-of", "json", path], 60)
     streams = [s["index"] for s in json.loads(r.stdout).get("streams", []) if s.get("codec_tag_string") == "djmd"]
     if not streams:
         raise RuntimeError("no djmd metadata stream")
     idx = streams[0]
-    r = media.run([media.FFPROBE, "-v", "error", "-select_streams", str(idx), "-show_entries",
+    r = media.run([media.FFPROBE, "-v", "error", *media.LOCAL_MOV, "-select_streams", str(idx), "-show_entries",
                    "packet=pts_time,size", "-of", "csv=p=0", path], 120)
     rows = [l.split(",") for l in r.stdout.splitlines() if l.strip()]
     times = [float(a) for a, _ in rows]
     sizes = [int(b) for _, b in rows]
-    raw = media.run([media.FFMPEG, "-v", "error", "-i", path, "-map", f"0:{idx}", "-c", "copy", "-f", "data", "-"],
+    if not times or not np.isfinite(times).all() or max(times) - min(times) > 86400:
+        raise ValueError("Invalid metadata timestamps")
+    if min(sizes) < 0 or sum(sizes) > 512 * 1024**2:
+        raise ValueError("Too much telemetry for one clip")
+    raw = media.run([media.FFMPEG, "-v", "error", *media.LOCAL_MOV, "-i", path, "-map", f"0:{idx}", "-c", "copy", "-f", "data", "-"],
                     300, binary=True).stdout
+    if len(raw) != sum(sizes):
+        raise ValueError("Incomplete telemetry")
     out, o = [], 0
     for s in sizes:
         out.append(raw[o:o + s]); o += s
@@ -147,6 +155,8 @@ class Attitude:
     def __init__(self, path: str):
         s = attitude_series(path)
         self.t = s["t"]
+        if not len(self.t):
+            raise ValueError("No compatible Avata 360 attitude samples")
         self.cam = s["cam"]
         self.ref_heading = heading_deg(s["aircraft"][0]) if len(s["aircraft"]) else 0.0
         self.aircraft = s["aircraft"]
@@ -154,8 +164,11 @@ class Attitude:
 
     @classmethod
     def of(cls, path: str) -> "Attitude":
-        key = media.norm(path).lower()
+        path = media.source(path)
+        key = path.lower()
         if key not in cls._cache:
+            if len(cls._cache) >= 8:
+                cls._cache.pop(next(iter(cls._cache)))
             cls._cache[key] = cls(path)
         return cls._cache[key]
 

@@ -25,7 +25,7 @@ class Frame:
 
     @classmethod
     def of(cls, aspect: str) -> "Frame":
-        a, b = (float(x) for x in aspect.replace("/", ":").split(":"))
+        a, b = P.parse_aspect(aspect)
         return cls(a / b)
 
     @property

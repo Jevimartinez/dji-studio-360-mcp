@@ -40,7 +40,8 @@ def run(cmd: list[str], timeout: float | None = 600, binary: bool = False) -> su
 
 def local_path(path: str | os.PathLike) -> Path:
     p = Path(path)
-    if not p.is_absolute() or len(p.drive) != 2 or ":" in str(p)[2:] or getattr(os.path, "isreserved", lambda x: x.is_reserved())(p):
+    reserved = os.path.isreserved(p) if hasattr(os.path, "isreserved") else p.is_reserved()
+    if not p.is_absolute() or len(p.drive) != 2 or ":" in str(p)[2:] or reserved:
         raise ValueError("Use an absolute local path with a drive letter")
     resolved = p.resolve()
     if len(resolved.drive) != 2:

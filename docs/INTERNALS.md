@@ -46,6 +46,12 @@ The remaining error at each sighting is interpolated over time, so the path pass
 
 On a 38-second flyby at 50-110 m, three sightings spread over the clip kept the subject within 2-4 degrees of the center. Sightings bunched together in the middle were off by up to 30 degrees at the ends.
 
+## Native Smart Tracking
+
+Studio 1.2.46.36626 uses a separate editor_render child window for the player image. The target rectangle is relative to that image. AppOverlay receives the drag while the target selection prompt is visible. Sending a drag to playerOverlay instead pans the camera and can change a keyframe.
+
+The Free View keyframe channel can contain group_refs entries. The g field identifies a PanoramaKeyframeGroup. On the tested build, native tracking created type 2 with source times ss and se in microseconds. The reader reports the range, count and first and last views independently of ordinary keyframes. This avoids treating a tracked clip as a static view.
+
 ## Tracking a subject
 
 `track_subject` finds a marked subject again in the footage, so the agent does not have to read three sightings off panorama sheets.

@@ -83,7 +83,7 @@ codex mcp add dji360 -- "$server"
 codex mcp get dji360
 ```
 
-Start a new Codex session and ask it to call `dji_list_projects`. Check the detected version and project list before writing. To disconnect, run `codex mcp remove dji360`. Other stdio clients can launch the same executable directly.
+Start a new Codex session and ask it to call `dji_doctor` and `dji_list_projects`. Check the detected version and project list before writing. To disconnect, run `codex mcp remove dji360`. Other stdio clients can launch the same executable directly.
 
 The server runs locally with your account's permissions. Only connect trusted clients. File paths, project metadata, previews and screenshots returned to the client can enter its conversation. Keep private recordings outside the folders you ask it to scan.
 
@@ -91,6 +91,8 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 | Tool | Purpose |
 |---|---|
+| `dji_doctor` | Check Studio, OCR, template availability, FFmpeg and FFprobe |
+| `dji_verify_export` | Check duration, frame rate, pixel aspect and spherical metadata on disk |
 | `list_footage` | List the OSV files in a folder |
 | `panorama_sheet` | Panoramas with an angle grid, for finding subjects |
 | `preview_views` | Preview the picture at given angles |
@@ -129,7 +131,6 @@ Close the project in DJI Studio, then replace the whole folder `%LOCALAPPDATA%\D
 
 This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. A second export through MCP verified two cuts totalling 90 frames. Synthetic dual-stream footage with simulated telemetry exercised previews, tracking, keyframes and a vertical draft. With real Avata 360 footage, native Smart Tracking saved 226 samples over 7.5 seconds. Studio exported the tracked view at 3840×2160 and the equirectangular panorama at 3840×1920 with spherical metadata. Both exports contained 450 frames at 60 fps. The English interface still needs live verification.
 
-
 Upstream reported tests on one computer running Windows 10, DJI Studio 1.0.0.30440 and 1.2.46.36626, a 4K screen at 250% scaling, and D-Log M footage from an Avata 360. Horizontal, vertical and 360° panorama exports were tested, at several resolutions and frame rates. Not tested yet:
 
 - Other screen scaling, window sizes and Windows versions
@@ -147,6 +148,8 @@ With the environment variable `DJI360_TEST_OSV` set to an .OSV file, a few more 
 When reporting problems, include the Studio version, interface language and a redacted error message.
 
 ## Technical details
+
+See [the security review](SECURITY.md) for the trust model and remaining limitations.
 
 See [docs/INTERNALS.md](docs/INTERNALS.md) for the draft format, the projection and how the window is controlled.
 

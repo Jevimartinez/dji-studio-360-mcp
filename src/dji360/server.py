@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import native
+from . import diagnostics, native
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -75,6 +75,18 @@ def _img(im) -> Image:
     if im.width > 2048:
         im = im.resize((2048, int(im.height * 2048 / im.width)))
     return Image(data=previews.to_jpeg(im), format="jpeg")
+
+
+@tool
+def dji_doctor() -> str:
+    """Check Studio, OCR, FFmpeg and closed templates without launching the editor or reading footage."""
+    return _json(diagnostics.doctor())
+
+
+@tool
+def dji_verify_export(file: str, panorama: bool | None = None, expected_seconds: float | None = None) -> str:
+    """Check local MP4/MOV stream metadata, dimensions, duration and spherical projection with ffprobe."""
+    return _json(diagnostics.verify(file, panorama, expected_seconds))
 
 
 # ---------------------------------------------------------------- footage
@@ -147,7 +159,11 @@ def track_subject(file: str, t: float, yaw: float, pitch: float, start: float, e
         raise ValueError(f"start must be before end (the file is {info.duration:.1f}s long)")
     if end - start > 120:
         raise ValueError("track at most 120 seconds at a time")
+    if not all(np.isfinite(v) for v in (t, yaw, pitch, start, end)) or abs(pitch) > 90 or abs(yaw) > 3600:
+        raise ValueError("Provide finite times and valid yaw/pitch angles")
     r = track.track(file, t, yaw, pitch, start, end)
+    if not r.seen:
+        raise ValueError("No reliable matches. Choose a clearer mark or a shorter interval.")
     lost = r.lost(start, end)
     found_share = 1 - sum(b - a for a, b in lost) / (end - start)
     result = {"sightings": [{"t": s.t, "yaw": s.yaw, "pitch": s.pitch} for s in r.sightings(max(3, min(12, count)))],
@@ -353,6 +369,11 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     with gui.studio() as st:
         job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate)
     done = gui.wait_export(job["job"], wait_seconds)
+    if done.get("status") == "done":
+        try:
+            done["verification"] = diagnostics.verify(done["output"], panorama)
+        except Exception as exc:
+            done["verification"] = {"issues": [f"Export finished but could not be verified: {exc}"]}
     return _json({**job, **done})
 
 

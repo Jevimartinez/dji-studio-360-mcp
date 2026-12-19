@@ -1,0 +1,30 @@
+# Security review for 0.5.0
+
+This is an unofficial Windows desktop integration. Run it as your normal user with a trusted local stdio client, a trusted checkout and trusted camera files. Do not expose it as a network service.
+
+## Review scope
+
+The review covered the Python modules, tool schemas, tests, installation metadata, lockfile and Windows workflow. The connector uses local subprocesses, SQLite, files, Windows OCR and window messages. The reviewed server does not include an upload or publishing operation. The MCP client receives tool results, which can include screenshots, paths, dates, previews and flight information. DJI Studio, the client, the OS and external codecs have their own permissions and network behavior.
+
+The locked dependency audit reported no known advisories for the 50 packages checked at review time. Repeat `uv audit --locked` after updates. The audit excludes installed programs such as DJI Studio and FFmpeg and cannot rule out unknown issues. Install both from trusted sources. Only put trusted directories on PATH. The optional DJI_STUDIO_EXE override must point to a trusted local installation.
+
+## Findings and changes
+
+| Area | Finding | Change |
+|---|---|---|
+| Project edits | An unreadable tab list could be interpreted as no open projects. Concurrent changes and same-second backups could collide. | Fail closed on missing tab state while running. Check the draft structure, CRC and generation before replacement. Use unique backups and staged writes. |
+| Existing clips | Replacing a populated track was implicit. | Require `replace_existing=true` and support a dry run with the replacement count. |
+| Project index | A fallback made persistent copies of a locked database and could miss recent changes. | Open SQLite read-only and report failures. |
+| Media | Paths passed to decoders could select arbitrary protocols. A predictable temporary filename could collide with another render. | Require absolute drive paths, constrain extensions and demuxing, restrict FFmpeg input to the file protocol and pass a temporary output handle. |
+| Automation | A copied project could be mistaken for another, and a new export could be misattributed. | Reject ambiguous cards and multiple new projects. Compare duplicate CRCs and match export names. Require one open project for native tracking and export. |
+| Resources | Large frame counts, dimensions, metadata or malformed inputs could exhaust resources. | Bound explicit panorama samples, clip count, time spans, output size, telemetry payload and integer lengths. |
+
+## Remaining risks
+
+- A client with tool access can read local media and Studio projects, capture the Studio window, write drafts and control the editor. There is no per-folder sandbox. Mapped drives and synchronized folders can still access remote data. Explicit overwrite and replacement flags are client inputs, not independent authorization checks.
+- Use a dedicated, non-private StudioSeed template. Studio duplicates project resources and may retain media library entries even after the timeline is cleared. Keep backups private. The server does not prune them automatically.
+- The draft format and tracking groups are undocumented. CRC detects accidental changes and provides no authentication. Locks serialize calls within one server process. Do not run competing editors or multiple MCP writers. A race with another process is still possible.
+- Some Studio controls require OCR or layout assumptions. Check the selected project, player and export, particularly after a Studio upgrade. A long tracking operation may continue after the client times out. Inspect the saved groups before retrying.
+- Large or damaged media can still stress local decoders, memory and disk. Protect original recordings and keep independent project backups. The exported stream check reads metadata and does not assess image quality.
+
+Report problems with a redacted error message, Studio version, UI language, DPI and reproduction steps. Keep credentials, private paths, footage and full project databases out of public reports.

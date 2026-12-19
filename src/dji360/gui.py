@@ -516,7 +516,10 @@ def rename_project(st: Studio, pid: int, name: str) -> None:
         time.sleep(0.2)
     time.sleep(0.6)
     edits = st.dialogs()
-    if len(edits) != 1 or not (st.rel(edits[0])[0] <= x <= st.rel(edits[0])[2]) or st.rel(edits[0])[3] - st.rel(edits[0])[1] > 100 * st.s:
+    if len(edits) != 1:
+        raise StudioError("The rename box did not open")
+    left, top, right, bottom = st.rel(edits[0])
+    if not left <= x <= right or bottom - top > 100 * st.s:
         raise StudioError("the rename box did not open")
     st.type_text(name)
     time.sleep(0.3)
@@ -537,10 +540,9 @@ def new_project(st: Studio, name: str, template: int | None = None, ratio: str |
     if any(p.name.casefold() == name.casefold() for p in draft.list_projects()):
         raise StudioError("Choose a unique project name")
     if template is None:
-        nova = [p for p in draft.list_projects() if p.format == "nova" and not p.open_in_studio] \
-            or [p for p in draft.list_projects() if p.format == "nova"]
+        nova = [p for p in draft.list_projects() if p.format == "nova" and not p.open_in_studio]
         if not nova:
-            raise StudioError("create one project with a clip in DJI Studio first; new ones are made from it")
+            raise StudioError("Save and close a project with a clip in DJI Studio first")
         template = next((p.id for p in nova if p.name == "StudioSeed"), nova[0].id)
     pid = duplicate_project(st, template)
     rename_project(st, pid, name)

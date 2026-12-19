@@ -1,0 +1,72 @@
+"""Read-only checks for the installed editor and exported files."""
+from __future__ import annotations
+
+import json
+import math
+import os
+from pathlib import Path
+
+from . import draft, install, media
+
+
+def doctor() -> dict:
+    from winrt.windows.media.ocr import OcrEngine
+
+    result = {"studio": install.version(), "running": draft.studio_running(),
+              "executable_found": install.exe() is not None, "lut_found": install.dlogm_lut() is not None,
+              "ocr_preference": os.getenv("DJI360_OCR", "en-US"),
+              "ocr_languages": [lang.language_tag for lang in OcrEngine.available_recognizer_languages],
+              "ffmpeg": Path(media.FFMPEG).is_file(), "ffprobe": Path(media.FFPROBE).is_file()}
+    issues = []
+    if not result["executable_found"]:
+        issues.append("Install DJI Studio or set DJI_STUDIO_EXE.")
+    if not result["ocr_languages"]:
+        issues.append("Install the Windows OCR pack for the Studio interface language.")
+    if not result["ffmpeg"] or not result["ffprobe"]:
+        issues.append("Add ffmpeg and ffprobe to PATH and restart the MCP client.")
+    warning = install.version_warning()
+    if warning:
+        issues.append(warning)
+    try:
+        projects = draft.list_projects()
+        templates = [p for p in projects if p.format == "nova" and not p.open_in_studio]
+        result["closed_nova_projects"] = len(templates)
+        if not templates:
+            issues.append("Save and close a template with a short clip before creating a project.")
+    except Exception as exc:
+        issues.append(f"Studio project index unavailable ({type(exc).__name__}). Open Studio and retry.")
+    return {**result, "issues": issues}
+
+
+def verify(file: str, panorama: bool | None = None, expected_seconds: float | None = None) -> dict:
+    path = media.source(file, (".mp4", ".mov"))
+    r = media.run([media.FFPROBE, "-v", "error", *media.LOCAL_MOV, "-select_streams", "v:0",
+                   "-show_entries", "stream=codec_name,width,height,nb_frames,duration,r_frame_rate,"
+                   "sample_aspect_ratio:stream_side_data=side_data_type,projection", "-of", "json", path], 60)
+    if r.returncode:
+        raise ValueError(f"Cannot read export: {r.stderr[:300]}")
+    streams = json.loads(r.stdout).get("streams", [])
+    if not streams:
+        raise ValueError("No video stream in export")
+    return check_video(streams[0], panorama, expected_seconds)
+
+
+def check_video(stream: dict, panorama: bool | None, expected_seconds: float | None) -> dict:
+    spherical = any(item.get("projection") == "equirectangular" for item in stream.get("side_data_list", []))
+    duration = float(stream.get("duration", 0))
+    fps = media._fps(stream.get("r_frame_rate", ""))
+    issues = []
+    if not (math.isfinite(duration) and duration > 0 and math.isfinite(fps) and fps > 0):
+        issues.append("Missing or invalid duration or frame rate")
+    if expected_seconds is not None:
+        if not math.isfinite(expected_seconds) or expected_seconds <= 0:
+            raise ValueError("Expected duration must be positive and finite")
+        if abs(duration - expected_seconds) > 1 / max(fps, 1) + 0.001:
+            issues.append("Duration differs by more than one frame")
+    if panorama is not None and panorama != spherical:
+        issues.append("Unexpected spherical metadata" if spherical else "Missing equirectangular metadata")
+    if (panorama or spherical) and stream.get("width") != 2 * stream.get("height", 0):
+        issues.append("Expected a 2:1 full panorama")
+    if stream.get("sample_aspect_ratio") not in (None, "1:1"):
+        issues.append("Check pixel aspect ratio")
+    return {"stream": stream, "equirectangular": spherical, "issues": issues}

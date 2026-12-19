@@ -30,11 +30,12 @@ import psutil
 
 from . import install, media
 
-DJI_ROOT = Path(os.environ.get("LOCALAPPDATA", "")) / "DJI Studio"
+LOCAL_APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+DJI_ROOT = LOCAL_APP_DATA / "DJI Studio"
 PROJECTS = DJI_ROOT / "project"
 DATA_DB = DJI_ROOT / "media_db" / "data.db"
 OPEN_JSON = DJI_ROOT / "project_json.json"
-BACKUPS = Path(os.environ.get("DJI360_BACKUPS") or Path(os.environ.get("LOCALAPPDATA", "")) / "dji-avata360-mcp" / "backups")
+BACKUPS = Path(os.environ.get("DJI360_BACKUPS") or LOCAL_APP_DATA / "dji-avata360-mcp" / "backups")
 LUT_DLOGM = "LOG_Avata360_DLogM"
 
 

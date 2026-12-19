@@ -15,7 +15,7 @@ def _find() -> Path | None:
     env = os.environ.get("DJI_STUDIO_EXE")
     if env:
         p = Path(env)
-        if p.is_absolute() and p.name.lower() == "dji studio.exe" and p.is_file():
+        if p.is_absolute() and len(p.drive) == 2 and p.name.lower() == "dji studio.exe" and p.is_file():
             return p
         raise ValueError("Set DJI_STUDIO_EXE to the full path of DJI Studio.exe")
     for p in psutil.process_iter(["name", "exe"]):
@@ -33,7 +33,7 @@ def _find() -> Path | None:
                             with winreg.OpenKey(k, winreg.EnumKey(k, i)) as sk:
                                 if "DJI Studio" in winreg.QueryValueEx(sk, "DisplayName")[0]:
                                     loc = Path(winreg.QueryValueEx(sk, "InstallLocation")[0]) / "DJI Studio.exe"
-                                    if loc.exists():
+                                    if loc.is_absolute() and len(loc.drive) == 2 and loc.is_file():
                                         return loc
                         except OSError:
                             continue

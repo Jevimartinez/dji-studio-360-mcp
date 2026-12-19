@@ -18,10 +18,10 @@ INSTRUCTIONS = """\
 Edit DJI Avata 360 (.OSV) 360° footage. DJI Studio renders the final video; this server lets you see the
 footage, design camera moves, write them into a DJI Studio project and drive DJI Studio's export.
 
-Angles everywhere use DJI Studio's 自由视角 numbers, so they can be copied between tools:
+Angles everywhere use DJI Studio's Free View numbers, so they can be copied between tools:
   yaw   degrees, 0 = aircraft heading when the file started recording, + turns LEFT, - turns RIGHT
   pitch degrees, + looks up;  roll degrees
-  fov   视场角, the frame's vertical extent (DJI default 60; 80-100 = wide, 40 = tele)
+  fov   field of view, the frame's vertical extent (DJI default 60; 80-100 = wide, 40 = tele)
   distortion 0 = rectilinear .. 1 = stereographic/fisheye look (DJI default 1.0)
 Keyframe t is seconds from the clip's in point. DJI's normal easing (3) stops the camera at every keyframe, so
 for a move with more than two keyframes set smooth=true on the clip.
@@ -281,7 +281,7 @@ def dji_screenshot() -> list:
 def dji_new_project(name: str, ratio: str = "16:9", template_project_id: int | None = None) -> str:
     """Create an empty DJI Studio project and return its id. Use this rather than overwriting the user's projects.
 
-    It duplicates an existing project (template_project_id, or the latest) and empties the copy; the original
+    It duplicates an existing project (template_project_id, StudioSeed or the latest closed project) and empties the copy; the original
     is not changed.
     """
     with gui.studio() as st:
@@ -310,11 +310,11 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
                fps: int | None = None, bitrate: str | None = None, wait_seconds: int = 300) -> str:
     """Export a project with DJI Studio, to the export folder set in DJI Studio.
 
-    panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate 较低/推荐.
+    panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended.
     panorama=True: full 360° video (keyframes and effects are not applied). resolution 4K/6K/8K, same fps and
     bitrate.
     Asking for a value DJI Studio does not offer is an error that lists those it does.
-    Anything left out keeps DJI Studio's last-used value; DJI Studio remembers what you set.
+    Close other project tabs first. Anything left out keeps DJI Studio's last-used value; DJI Studio remembers what you set.
     Returns when finished or after wait_seconds; then poll dji_export_status.
     """
     with gui.studio() as st:

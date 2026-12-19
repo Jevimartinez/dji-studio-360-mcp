@@ -1,0 +1,43 @@
+"""Localized text visible in Studio. The public API always uses English keys."""
+import unicodedata
+
+LABELS = {
+    "home": ("Recent projects", "Recent drafts", "Proyectos recientes", "最近项目"),
+    "duplicate": ("Duplicate", "Duplicate project", "Copy draft", "Copy project", "Copiar borrador", "复制草稿"),
+    "rename": ("Rename", "Renombrar", "重命名"),
+    "video": ("Video", "Videos", "Vídeos", "视频"),
+    "panorama": ("Panoramic video", "Panorama video", "360° video", "Vídeo panorámico", "全景视频"),
+    "resolution": ("Resolution", "Resolución", "分辨率"),
+    "frame rate": ("Frame rate", "Tasa de fotog...", "Tasa de fotogramas", "帧率"),
+    "bitrate": ("Bitrate", "Bit rate", "Tasa de bits", "码率"),
+    "low": ("Low", "Lower", "Baja", "Más baja", "较低"),
+    "recommended": ("Recommended", "Recomendada", "推荐"),
+}
+
+
+def key(text):
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if c.isalnum())
+
+
+def matches(label, text):
+    return key(text) in {key(x) for x in LABELS.get(label, (label,))}
+
+
+def option_matches(want, actual):
+    # A resolution may be followed by the pixel dimensions.
+    return matches(want.lower(), actual.split("-")[0]) or key(want) == key(actual)
+
+
+def row_center(lines, box, scale, label):
+    """Match one or two lines in the label column. Spanish wraps at 100% DPI."""
+    left, top, _, bottom = box
+    column = sorted(((r[1], r[3], text) for text, r in lines
+                     if r[0] < left + 135 * scale and top <= r[1] and r[3] < bottom - 30 * scale))
+    for i, (y, end, text) in enumerate(column):
+        if matches(label, text):
+            return (y + end) // 2
+        if i + 1 < len(column):
+            y2, end2, part = column[i + 1]
+            if y2 - end < 24 * scale and matches(label, text + part):
+                return (y + end2) // 2
+    return None

@@ -54,10 +54,10 @@ Between two clips, add a transition made only of camera movement. DJI Studio sti
 
 ## Requirements
 
-- Windows with DJI Studio installed, **with its interface set to Simplified Chinese**
-- Windows OCR for Chinese (included in Chinese Windows; elsewhere, add the Simplified Chinese language pack)
+- Windows with DJI Studio installed. The connector recognizes English, Spanish and Simplified Chinese controls.
+- Windows OCR for the interface language. Set DJI360_OCR to es-ES or zh-Hans-CN to override the English preference. Windows profile languages are the fallback.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), [Git](https://git-scm.com/downloads/win) and [ffmpeg](https://www.gyan.dev/ffmpeg/builds/), all available on the command line
-- At least one DJI Studio project that contains a clip, because new projects are copied from it
+- At least one DJI Studio project that contains a clip, because new projects are copied from it. Keep a closed template named StudioSeed with a short, non-private clip. Close other tabs before exporting.
 
 ## Connect Codex
 
@@ -109,7 +109,10 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 Close the project in DJI Studio, then replace the whole folder `%LOCALAPPDATA%\DJI Studio\project\<project id>\nova\draft.proj` with the `draft.proj` folder from the backup.
 
-## Tested on
+## Compatibility
+
+This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. The English interface and panoramic export still need live verification on this fork.
+
 
 Upstream reported tests on one computer running Windows 10, DJI Studio 1.0.0.30440 and 1.2.46.36626, a 4K screen at 250% scaling, and D-Log M footage from an Avata 360. Horizontal, vertical and 360° panorama exports were tested, at several resolutions and frame rates. Not tested yet:
 

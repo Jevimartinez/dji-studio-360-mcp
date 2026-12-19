@@ -27,6 +27,7 @@ from PIL import Image, ImageChops
 import uiautomation as uia
 
 from . import draft, install
+from .labels import matches, option_matches, row_center
 
 _user32, _gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 _user32.GetWindowDC.restype = w.HDC
@@ -66,7 +67,7 @@ class _BITMAPINFOHEADER(ctypes.Structure):
 
 def norm_text(s: str) -> str:
     s = unicodedata.normalize("NFKC", s).replace(" ", "")
-    return s.replace("一", "-").replace("—", "-").replace("×", "x")
+    return s.replace("\u4e00", "-").replace("—", "-").replace("×", "x")
 
 
 # ---------------------------------------------------------------- finding DJI Studio
@@ -167,7 +168,7 @@ class Studio:
         dwr = DataWriter()
         dwr.write_bytes(im.convert("RGBA").tobytes("raw", "BGRA"))
         sb = SoftwareBitmap.create_copy_from_buffer(dwr.detach_buffer(), BitmapPixelFormat.BGRA8, im.width, im.height)
-        engine = OcrEngine.try_create_from_language(Language("zh-Hans-CN")) \
+        engine = OcrEngine.try_create_from_language(Language(os.getenv("DJI360_OCR", "en-US"))) \
             or OcrEngine.try_create_from_user_profile_languages()
         if engine is None:
             raise StudioError("Windows OCR has no language pack installed")
@@ -217,7 +218,7 @@ class Studio:
         over = self.overlay()
         if over is None:
             return self.hwnd
-        if _user32.GetWindowLongW(over, -20) & 0x20:  # WS_EX_TRANSPARENT
+        if _export_open(self) and _user32.GetWindowLongW(over, -20) & 0x20:  # WS_EX_TRANSPARENT
             # DJI Studio sometimes leaves the overlay click-through; clicking the window behind it makes it solid
             # again. With a dialog up, the export button there does nothing.
             button = self.by_id("appBar_exportRectangle")
@@ -225,7 +226,7 @@ class Studio:
                 a, b, c, d = self.rel(button)
                 self._send(self.hwnd, (a + c) // 2, (b + d) // 2)
                 time.sleep(0.3)
-        return over
+        return over if self.dialogs() else self.hwnd
 
     def _send(self, hwnd: int, x: int, y: int, down: int = 0x0201, up: int = 0x0202, key: int = 1,
               hover: float = 0.08) -> None:
@@ -313,7 +314,7 @@ def _launch(exe: Path) -> None:
     MCP clients stop a server by killing everything it started (on Windows through a job object), and a DJI
     Studio started here would go down with it, unsaved work and all."""
     if not draft.studio_running():
-        subprocess.run(["explorer.exe", str(exe)], timeout=30)  # explorer hands it to the shell and exits
+        subprocess.run([str(Path(os.environ["SystemRoot"]) / "explorer.exe"), str(exe)], timeout=30)  # explorer hands it to the shell and exits
 
 
 @contextmanager
@@ -339,15 +340,17 @@ def studio(launch: bool = True):
 # ---------------------------------------------------------------- projects
 
 def _is_home(st: Studio) -> bool:
-    return st.by_id("appBar_exportRectangle") is None and any(t.startswith("最近项目") for t, _ in st.ocr())
+    return st.by_id("appBar_exportRectangle") is None and any(matches("home", t.split("(")[0]) for t, _ in st.ocr())
 
 
 def go_home(st: Studio) -> None:
     _no_dialog(st)
+    if _is_home(st):
+        return
     menu = min((k for k in st.children() if k.ControlTypeName == "ButtonControl"),
                key=lambda k: k.BoundingRectangle.left)
     a, b, c, d = st.rel(menu)
-    st.until(lambda: st.click(c + int(60 * st.s), (b + d) // 2), lambda: _is_home(st), "open the home page")
+    st.until(lambda: st.click(c + int((270 if st.tabs() else 60) * st.s), (b + d) // 2), lambda: _is_home(st), "open the home page")
 
 
 def _no_dialog(st: Studio) -> None:
@@ -366,16 +369,24 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
     """Project cards visible on the home page: (project id, x, y of the thumbnail centre).
 
     A label is assigned to the project whose name it resembles most, because OCR misreads
-    brackets and dashes; projects with the same name are all returned.
+    brackets and dashes. Ambiguous matches are excluded.
     """
-    projects = [(p.id, _bare(norm_text(p.name))) for p in draft.list_projects()]
+    projects = [(p.id, p.name) for p in draft.list_projects()]
     top = int(540 * st.s)
     W, H = st.rect()[2] - st.rect()[0], st.rect()[3] - st.rect()[1]
     best: list[list] = []  # [score, x0, y0, matching ids]; OCR at two sizes, the better reading of a label wins
     for zoom in (1.0, 1.6):
         for text, (x0, y0, x1, y1) in st.ocr((int(500 * st.s), top, W, H), zoom):
             label = _bare(text)
-            scored = [(difflib.SequenceMatcher(None, label, n).ratio(), pid) for pid, n in projects]
+            scored = []
+            for pid, name in projects:
+                # The Spanish build still appends a Chinese copy suffix.
+                stem, suffix = name.removesuffix("-副本"), "-副本"
+                if name.endswith(suffix) and text.startswith(norm_text(stem) + "-"):
+                    score = 0.96
+                else:
+                    score = difflib.SequenceMatcher(None, label, _bare(norm_text(name))).ratio()
+                scored.append((score, pid))
             score = max((r for r, _ in scored), default=0)
             if score < 0.75:
                 continue
@@ -385,13 +396,15 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
                 best.append(entry)
             elif score > same[0]:
                 same[:] = entry
-    return [(pid, x0 + int(90 * st.s), y0 - int(150 * st.s)) for _, x0, y0, ids in best for pid in ids]
+    return [(pid, x0 + int(90 * st.s), y0 - int(150 * st.s)) for score, x0, y0, ids in best if len(ids) == 1 and score >= 0.9 for pid in ids]
 
 
 def open_project(st: Studio, pid: int) -> None:
     _no_dialog(st)
     ids = draft.open_project_ids()
-    if pid in ids and len(st.tabs()) == len(ids):  # already open: select its tab
+    if pid in ids and len(st.tabs()) != len(ids):
+        raise StudioError("Project tabs changed. Try again once Studio has finished loading.")
+    if pid in ids:  # already open: select its tab
         st.click_ctrl(st.tabs()[ids.index(pid)])
         st.until(lambda: st.click_ctrl(st.tabs()[ids.index(pid)]),
                  lambda: st.by_id("appBar_exportRectangle") is not None, f"select project {pid}")
@@ -422,21 +435,22 @@ def open_project(st: Studio, pid: int) -> None:
 def _card_menu(st: Studio, pid: int, item: str) -> tuple[int, int]:
     """Right-click a project card and pick a menu item by its exact text (never by position)."""
     go_home(st)
-    spots = [(x, y) for cid, x, y in _cards(st) if cid == pid]
-    if len(spots) != 1:
+    cards = _cards(st)
+    spots = [(x, y) for cid, x, y in cards if cid == pid]
+    if len(spots) != 1 or any(cid != pid and (x, y) in spots for cid, x, y in cards):
         raise StudioError(f"project {pid} is not uniquely visible on the home page ({len(spots)} matches)")
     x, y = spots[0]
     st.until(lambda: st.right_click(x, y), lambda: bool(st.dialogs()), "open the project menu")
     time.sleep(0.4)
     menu = st.rel(st.dialogs()[0])
-    box = (x - int(30 * st.s), y - int(20 * st.s), x + int(330 * st.s), y + int(420 * st.s))
+    box = menu
 
     def dismiss():
         st.click(int(1700 * st.s), int(1500 * st.s))  # empty area
 
-    def pick():  # reads the menu again before every click: 删除 sits right next to the other items
+    def pick():  # reads the menu again before every click: Delete sits right next to the other items
         for zoom in (1.6, 1.0, 2.0):
-            hits = [r for t, r in st.ocr(box, zoom) if t == item]
+            hits = [r for t, r in st.ocr(box, zoom) if matches(item, t)]
             if len(hits) == 1:
                 a, b, c, d = hits[0]
                 st.click((a + c) // 2, (b + d) // 2)
@@ -457,21 +471,26 @@ def _card_menu(st: Studio, pid: int, item: str) -> tuple[int, int]:
 
 
 def duplicate_project(st: Studio, pid: int) -> int:
+    source = draft.load_for_write(pid)[1]["signature"]
     before = {p.id for p in draft.list_projects()}
-    _card_menu(st, pid, "复制草稿")
+    _card_menu(st, pid, "duplicate")
     end = time.time() + 15
     while time.time() < end:
         time.sleep(0.5)
         new = [p.id for p in draft.list_projects() if p.id not in before]
-        if new and (draft.draft_dir(new[0])).is_dir():
+        if len(new) > 1:
+            raise StudioError("Multiple projects appeared during duplication. No draft was edited.")
+        if new and draft.draft_dir(new[0]).is_dir():
             time.sleep(1.0)
+            if draft.load_for_write(new[0])[1]["signature"] != source:
+                raise StudioError("The new draft differs from the template. No changes were made to it.")
             return new[0]
     raise StudioError(f"DJI Studio did not duplicate project {pid}")
 
 
 def rename_project(st: Studio, pid: int, name: str) -> None:
     old = {p.id: p.name for p in draft.list_projects()}
-    x, _ = _card_menu(st, pid, "重命名")
+    x, _ = _card_menu(st, pid, "rename")
     end = time.time() + 4
     while time.time() < end and not st.dialogs():
         time.sleep(0.2)
@@ -493,15 +512,19 @@ def rename_project(st: Studio, pid: int, name: str) -> None:
 
 def new_project(st: Studio, name: str, template: int | None = None, ratio: str | None = None) -> int:
     """DJI Studio throws away empty projects when they close, so start from a duplicate and empty it."""
+    if not name.strip() or len(name) > 64 or any(ord(c) < 32 or ord(c) > 65535 for c in name):
+        raise ValueError("Use a project name of 1-64 printable characters")
+    if any(p.name.casefold() == name.casefold() for p in draft.list_projects()):
+        raise StudioError("Choose a unique project name")
     if template is None:
         nova = [p for p in draft.list_projects() if p.format == "nova" and not p.open_in_studio] \
             or [p for p in draft.list_projects() if p.format == "nova"]
         if not nova:
             raise StudioError("create one project with a clip in DJI Studio first; new ones are made from it")
-        template = nova[0].id
+        template = next((p.id for p in nova if p.name == "StudioSeed"), nova[0].id)
     pid = duplicate_project(st, template)
-    draft.make_blank(pid, ratio)
     rename_project(st, pid, name)
+    draft.make_blank(pid, ratio)
     return pid
 
 
@@ -515,7 +538,7 @@ def close_project(st: Studio, pid: int) -> None:
     if len(tabs) != len(ids):
         raise StudioError(f"DJI Studio shows {len(tabs)} tabs but lists {len(ids)} open projects; close the tab by hand")
     _, b, c, d = st.rel(tabs[ids.index(pid)])
-    st.until(lambda: st.click(c - int(37 * st.s), (b + d) // 2),
+    st.until(lambda: st.click(c - int(37 * st.s), (b + d) // 2) if draft.open_project_ids() == ids else None,
              lambda: pid not in draft.open_project_ids(), f"close project {pid}", tries=2, wait=6)
     time.sleep(1.0)
 
@@ -564,23 +587,23 @@ def _form(st: Studio):
 
 
 def _row(st: Studio, label: str) -> tuple[int, tuple[int, int, int, int]]:
-    """(y centre of a form row, form pane rect). The form scrolls: for 全景视频 it has two more rows, and 码率 is
+    """(y centre of a form row, form pane rect). The form scrolls: for panoramic video it has two more rows, and bitrate is
     below the fold."""
-    for scroll in (0, -3, -3, 12):
+    for scroll in (0, -3, -3, 12, 0):
         pane, _ = _form(st)
         box = st.rel(pane)
         if scroll:
             st.wheel((box[0] + box[2]) // 2, (box[1] + box[3]) // 2, scroll)
             time.sleep(0.6)
-        for text, (x0, y0, x1, y1) in st.ocr(box):
-            if text == label and x0 < box[0] + 200 * st.s and y1 < box[3] - 30 * st.s:
-                return (y0 + y1) // 2, box
+        y = row_center(st.ocr(box, 1.6), box, st.s, label)
+        if y is not None:
+            return y, box
     raise StudioError(f"'{label}' is not shown in the export dialog")
 
 
 def _row_value(st: Studio, label: str) -> str:
     y, box = _row(st, label)
-    vals = [t for t, (x0, y0, _, y1) in st.ocr(box) if abs((y0 + y1) // 2 - y) < 25 * st.s and x0 > box[0] + 140 * st.s]
+    vals = [t for t, (x0, y0, _, y1) in st.ocr(box, 1.6) if abs((y0 + y1) // 2 - y) < 32 * st.s and x0 > box[0] + 140 * st.s]
     return vals[0] if vals else ""
 
 
@@ -613,7 +636,9 @@ def _find_in_list(st: Studio, label_y: int, box, pick: Callable[[str], bool]) ->
         scroll(items, 10)  # to the top
         items = _options(st, label_y, box)
     names: list[str] = []
-    while items:
+    for _ in range(24):
+        if not items:
+            break
         names += [t for t, _, _ in items if t not in names]
         hit = next((i for i in items if pick(i[0])), None)
         if hit:
@@ -627,7 +652,7 @@ def _find_in_list(st: Studio, label_y: int, box, pick: Callable[[str], bool]) ->
 
 
 def _bare(t: str) -> str:
-    return re.sub(r"[^0-9a-z一-鿿]", "", t.lower())
+    return re.sub(r"[^\w]", "", t.lower())
 
 
 def _number(t: str) -> str:
@@ -640,12 +665,12 @@ def choose(st: Studio, label: str, want: str) -> str:
     """Set one dropdown of the export dialog; returns the value DJI Studio now shows."""
     want_n = norm_text(want)
     now = _row_value(st, label)
-    if norm_text(now).lower().startswith(want_n.lower()):
+    if option_matches(want_n, now):
         return now
     y, box = _row(st, label)
     st.until(lambda: st.click(box[2] - int(140 * st.s), y), lambda: _popup(st), f"open the {label} list", wait=1.5)
-    match, names = _find_in_list(st, y, box, lambda t: t.lower() == want_n.lower())
-    if match is None:  # OCR slips, such as '60fbs'; never another number
+    match, names = _find_in_list(st, y, box, lambda t: option_matches(want_n, t))
+    if match is None and _number(want_n):  # OCR slips, such as '60fbs'; never another number
         close = difflib.get_close_matches(want_n.lower(), [n.lower() for n in names], 1, 0.6)
         if close and _number(close[0]) == _number(want_n):
             match, _ = _find_in_list(st, y, box, lambda t: t.lower() == close[0])
@@ -655,7 +680,7 @@ def choose(st: Studio, label: str, want: str) -> str:
     st.until(lambda: st.click(match[1], match[2]), lambda: not _popup(st), f"pick {want} in {label}", wait=1.5)
     time.sleep(0.6)
     now = _row_value(st, label)
-    if not _bare(now).startswith(_bare(match[0])[:3]) or _number(now) != _number(want_n):
+    if not option_matches(want_n, now):
         raise StudioError(f"{label}: wanted {want}, DJI Studio shows '{now}'")
     return now
 
@@ -669,13 +694,11 @@ def list_options(st: Studio, label: str) -> list[str]:
 
 
 def set_kind(st: Studio, panorama: bool) -> None:
-    name = "全景视频" if panorama else "视频"
+    kind = "panorama" if panorama else "video"
     _, form = _form(st)
-    box = form.get(name)
-    if box is None:
-        if panorama:
-            raise StudioError("this project cannot be exported as 全景视频")
-        return
+    name = next((k for k in form if matches(kind, k)), None)
+    if name is None or (not form[name].IsEnabled and form[name].GetTogglePattern().ToggleState != 1):
+        raise StudioError(f"Cannot identify an enabled {kind} export option")
 
     def checked() -> bool:
         try:
@@ -701,12 +724,12 @@ def set_name(st: Studio, name: str) -> None:
 
 
 def export_folder(st: Studio | None = None) -> Path:
-    """The folder DJI Studio exports to (its own setting; shown as 保存路径)."""
+    """The folder DJI Studio exports to (its own setting; shown as Save Location)."""
     ini = draft.DJI_ROOT / "setting.ini"
     for line in ini.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("key_export_folder="):
             return Path(line.split("=", 1)[1].strip().strip('"'))
-    raise StudioError("DJI Studio's export folder is unknown")
+    return Path.home() / "Videos"  # first export, before Studio saves a preference
 
 
 def export_jobs(limit: int = 5) -> list[dict]:
@@ -722,16 +745,20 @@ def export_jobs(limit: int = 5) -> list[dict]:
 
 def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolution: str | None, fps: int | None,
                  bitrate: str | None) -> dict:
+    if set(draft.open_project_ids()) - {pid}:
+        raise StudioError("Close other project tabs before export so the active project can be verified.")
     open_project(st, pid)
+    if draft.open_project_ids() != [pid]:
+        raise StudioError("The active project could not be verified")
     open_export_dialog(st)
     try:
         set_kind(st, panorama)
         if resolution:
-            choose(st, "分辨率", resolution)
+            choose(st, "resolution", resolution)
         if fps:
-            choose(st, "帧率", f"{fps}fps")
+            choose(st, "frame rate", f"{fps}fps")
         if bitrate:
-            choose(st, "码率", bitrate)
+            choose(st, "bitrate", bitrate)
         base = name or project_name(pid)
         base = re.sub(r'[\\/:*?"<>|]', "_", base)
         base = base[:-4] if base.lower().endswith(".mp4") else base
@@ -741,7 +768,9 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         while any((f / f"{final}.mp4").exists() for f in folders):
             final, n = f"{base} ({n})", n + 1
         set_name(st, final)
-        settings = {k: _row_value(st, k) for k in ("分辨率", "帧率", "码率")}
+        settings = {k: _row_value(st, k) for k in ("resolution", "frame rate", "bitrate")}
+        if draft.open_project_ids() != [pid]:
+            raise StudioError("Project changed during export setup")
         before = {j["job"] for j in export_jobs(20)}
         st.until(lambda: st.click_ctrl(_confirm(st)[1]), lambda: not _export_open(st), "start the export", wait=5)
     except Exception:
@@ -750,8 +779,9 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
     end = time.time() + 20
     while time.time() < end:
         new = [j for j in export_jobs(20) if j["job"] not in before]
-        if new:
-            return {**new[0], "settings": settings}
+        for job in new:
+            if Path(job["output"]).stem.casefold() == final.casefold():
+                return {**job, "settings": settings}
         time.sleep(0.5)
     raise StudioError("DJI Studio closed the export dialog but no export job appeared")
 

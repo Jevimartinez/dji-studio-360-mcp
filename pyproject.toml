@@ -1,7 +1,7 @@
 [project]
 name = "dji-avata360-mcp"
 version = "0.4.0"
-description = "Unofficial MCP server: let an AI agent edit DJI Avata 360 panoramic video through DJI Studio"
+description = "Unofficial MCP server for editing DJI Avata 360 footage with Codex and DJI Studio on Windows"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -30,8 +30,8 @@ dependencies = [
 dji-avata360-mcp = "dji360.server:main"
 
 [project.urls]
-Homepage = "https://github.com/Fuzawa-dev/dji-avata360-mcp"
-Issues = "https://github.com/Fuzawa-dev/dji-avata360-mcp/issues"
+Homepage = "https://github.com/Jevimartinez/dji-studio-360-mcp"
+Issues = "https://github.com/Jevimartinez/dji-studio-360-mcp/issues"
 
 [build-system]
 requires = ["hatchling"]

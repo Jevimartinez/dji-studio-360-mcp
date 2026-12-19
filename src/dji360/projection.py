@@ -1,16 +1,16 @@
 """Sphere maths shared by previews and the ffmpeg fallback renderer.
 
-Angle conventions follow DJI Studio's 自由视角 panel, so numbers can be copied
+Angle conventions follow DJI Studio's Free View panel, so numbers can be copied
 between the agent, previews and DJI Studio projects:
 
-  yaw   (水平角度)  degrees, positive turns the view LEFT (counter-clockwise from above)
-  pitch (垂直角度)  degrees, positive looks UP
+  yaw   (horizontal angle)  degrees, positive turns the view LEFT (counter-clockwise from above)
+  pitch (vertical angle)  degrees, positive looks UP
   roll             degrees
-  fov   (视场角)    degrees; the frame's half-height on the image plane is tan(fov/2)
-  distortion (畸变控制) 0..1; 0 = rectilinear, 1 = stereographic (DJI default 1.0)
+  fov   (field of view)    degrees; the frame's half-height on the image plane is tan(fov/2)
+  distortion (distortion control) 0..1; 0 = rectilinear, 1 = stereographic (DJI default 1.0)
 
 DJI's projection is the "general perspective" family r = sin(t) / (cos(t) + d).
-Verified against DJI Studio's 画面缩放 readout (horizontal angle of a 16:9 frame):
+Verified against DJI Studio's zoom readout (horizontal angle of a 16:9 frame):
 fov 59.4 / d 1 -> 181.5 deg, fov 80 / d 1 -> 224.7 deg.
 
 Keyframe easing codes, measured on DJI Studio exports: 0 holds the view until the next keyframe,
@@ -139,7 +139,7 @@ def locate(view: View, yaw: float, pitch: float, w: int, h: int) -> tuple[float,
 
 
 def horizontal_angle(fov: float, distortion: float, aspect: float = 16 / 9) -> float:
-    """DJI's 画面缩放 readout: horizontal angle the frame covers."""
+    """DJI's zoom readout: horizontal angle the frame covers."""
     w = math.tan(math.radians(fov) / 2) * aspect
     return 2 * math.degrees(_theta(np.array([w]), distortion)[0])
 

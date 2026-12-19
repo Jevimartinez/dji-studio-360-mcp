@@ -198,7 +198,7 @@ def summarize(doc: dict) -> dict:
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
             if node.get("__type__") == "PanoramaVideo":
                 pf = filt.get("PanoramaFilter", {})
-                item["view_mode"] = "拍摄视角 (camera view)" if node.get("view_type") == 2 else "自由视角 (free view)"
+                item["view_mode"] = "camera view" if node.get("view_type") == 2 else "free view"
                 kfs = by.get(node.get("freedom_kfs_id"), {}).get("keyframes", [])
                 item["keyframes"] = [_kf_out(k, sr[0]) for k in kfs]
                 fv = by.get(node.get("freedom_view_id"), {}).get("view_param")

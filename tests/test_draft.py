@@ -7,7 +7,7 @@ from dji360 import draft
 
 
 def test_signature_matches_what_load_checks():
-    text = draft.dump_signed({"nodes": [{"id": "a", "名": "灯塔"}]})
+    text = draft.dump_signed({"nodes": [{"id": "a", "name": "Lighthouse ⚓"}]})
     doc = json.loads(text)
     body = text[text.index('"data":') + len('"data":'):text.rindex("}")].strip()
     assert format(zlib.crc32(body.encode("utf-8")), "08x") == doc["signature"]

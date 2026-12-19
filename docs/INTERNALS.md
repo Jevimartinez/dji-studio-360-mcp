@@ -23,7 +23,7 @@ A project lives in `%LOCALAPPDATA%\DJI Studio\project\<id>\nova\draft.proj\<gene
   | 3 | smoothstep, the default in the app; stops at every keyframe |
   | 4 | accelerating (t squared) |
 
-- `PanoramaVideo` without `view_type` is 自由视角 (free view); `view_type: 2` is 拍摄视角 (camera view).
+- `PanoramaVideo` without `view_type` is free view; `view_type: 2` is camera view.
 - The D-Log M LUT is an `Asset` of type 17, scheme 5, locator `LOG_Avata360_DLogM`, referenced by a `LutRecoveryFilter`. The LUT itself is `<install folder>\<version>\filter\LUT\LOG_Avata360_DLogM\*.cube`, and previews use that file.
 - Before writing, the server checks the signature and the structure of the draft and refuses anything it does not recognize.
 
@@ -97,6 +97,6 @@ Short gaps are bridged, overlapping candidates keep the higher score, and the be
 - DJI Studio is started through Explorer, like a double-click. MCP clients stop a server by killing everything it started (on Windows through a job object), and a DJI Studio started directly from the server went down with it. Its helper processes (`--type=quicklook` and the like, for the preview in Explorer) run the same exe without a window and are not counted as DJI Studio running.
 - Screenshots come from `PrintWindow`, clicks from `PostMessage`, structure from UI Automation and text from Windows OCR. The mouse, the keyboard and the focused window are left alone.
 - Qt drops the first click after a popup closes, and clicks on a control the real pointer is hovering over. Every click is therefore checked and repeated if it had no effect.
-- The export form scrolls: for 全景视频 it has two more rows (媒体类型, 导出预设) and 码率 is below the fold. Its dropdowns show about five items and scroll too; 60fps is out of sight while 50fps is chosen. Rows and items are therefore searched for while scrolling, and a number has to match exactly, so a missing 60fps is an error rather than the nearest 50fps.
+- The export form scrolls: for panoramic video it has two more rows (media type, export preset) and bitrate is below the fold. Its dropdowns show about five items and scroll too; 60fps is out of sight while 50fps is chosen. Rows and items are therefore searched for while scrolling, and a number has to match exactly, so a missing 60fps is an error rather than the nearest 50fps.
 - While a dropdown is open, the main window has one more `WindowControl` child. The export dialog is open when a control with the id `globalExportConfirm` exists.
 - Since 1.2, dialogs are drawn in a second top-level window named `AppOverlay`, which lies exactly over the main window and takes the clicks. It is sometimes left click-through (`WS_EX_TRANSPARENT`); a click on the main window behind it fixes that. The editor also has a permanent `WindowControl` with the id `playerOverlay` that is not a dialog.

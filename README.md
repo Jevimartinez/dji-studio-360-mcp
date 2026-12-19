@@ -1,147 +1,136 @@
 # dji-avata360-mcp
 
-[English](README.en.md)
+[Technical notes](docs/INTERNALS.md) · [Upstream project by Fuzawa](https://github.com/Fuzawa-dev/dji-avata360-mcp)
 
-让 AI Agent 帮你剪 DJI Avata 360 全景视频的 MCP 服务。
+Use Codex or another MCP client to edit DJI Avata 360 footage with DJI Studio on Windows.
 
-Agent 看素材、设计运镜、排时间线，DJI Studio 负责拼接、增稳、色彩还原和导出。成片和你自己在 DJI Studio 里剪的一样，项目也能随时打开接着改。
+The agent looks at the footage, plans the camera moves and builds the timeline. DJI Studio does the stitching, stabilization, color and export, so you can open the project and keep editing it yourself.
 
-> 非官方项目，与 DJI（大疆）无关。它会直接读写 DJI Studio 的项目文件，而 DJI 没有公开这个格式，**DJI Studio 更新后可能会失效**。
+> Unofficial and not affiliated with DJI. It reads and writes DJI Studio project files, a format DJI does not document, so **a DJI Studio update may break it**.
 
-## 能做什么
+## What it does
 
-直接跟 Agent 说：
+Ask your agent something like:
 
-> 看一下 `D:\素材\海边` 的素材，剪一条 30 秒的竖版，重点拍灯塔和礁石。先给我看预览，再用 DJI Studio 导出，加上还原 LUT。
+> Look at the footage in `D:\footage\coast` and cut a 30-second vertical video about the lighthouse and the rocks. Show me a preview, then export it with DJI Studio and apply the D-Log M LUT.
 
-Agent 会：
+The agent will:
 
-1. 把每段素材展开成带角度网格的全景图，找到灯塔、礁石在哪个方向
-2. 设计镜头，渲染小样给你看
-3. 在 DJI Studio 里新建项目，写入多段剪辑、运镜关键帧和 D-Log M 还原 LUT
-4. 后台操作 DJI Studio 导出，不抢你的鼠标键盘
+1. Unwrap each clip into a panorama with an angle grid, to find where the subjects are
+2. Plan the shots and render a draft for you to check
+3. Create a DJI Studio project with the clips, camera keyframes and D-Log M LUT
+4. Export it by driving DJI Studio in the background, without taking over your mouse or keyboard
 
-### 锁定主体
+### Following a subject
 
-绕着灯塔、礁石、房子这类**不会动的**东西飞的时候，Agent 只要在某一时刻指出它在哪，`track_subject` 就会在画面里自动追踪它，再用飞行数据核对，算出它在整段里的位置，让镜头全程对准它。被遮挡、追丢的时段会标出来，还会给一张核对图。跟 Agent 说“全程锁定灯塔”就行。
+When you fly past something that **stays put**, such as a lighthouse, a rock or a house, the agent only has to point it out once. `track_subject` follows it through the footage, checks the result against the flight data, and works out where it is for the whole shot, so the camera stays on it. Stretches where it was hidden or lost are reported, with a sheet to check by eye. Just ask the agent to keep the subject in frame.
 
-不适合拍移动的人和车。无人机悬停不动，或素材里没有 GPS 数据时，镜头只会在你标记的几个位置之间平滑过渡。
+This tracker uses OpenCV and flight telemetry. It does not activate DJI Studio's native tracker or reliably follow moving people or cars. If the drone was hovering or the footage has no GPS data, the camera only glides between the marked positions.
 
-### 镜头风格
+### Shot styles
 
-锁定主体时可以选一种拍法，镜头会根据飞行轨迹自己算角度和视野：
+When following a subject, pick how to frame it; angles and field of view come from the flight path:
 
-| 风格 | 效果 |
+| Style | What it does |
 |---|---|
-| `center` | 主体一直在画面正中（默认） |
-| `flyby` 飞越 | 接近时主体偏向一侧，给飞行方向留出空间；最近点视野自动变宽，飞过后回头看它 |
-| `reveal` 揭示 | 开头俯视前方的地面或海面，再抬头转向主体 |
-| `orbit` 环绕 | 绕飞时主体稍稍偏离中心，画面更稳 |
+| `center` | Subject stays dead centre (default) |
+| `flyby` | Subject off to one side on the approach, leaving room ahead; the view widens at the closest pass, then looks back |
+| `reveal` | Starts looking down at the ground or water ahead, then turns up onto the subject |
+| `orbit` | Subject held slightly off centre while circling it |
 
-还可以加 `bank`，让地平线像 FPV 穿越机一样随转弯倾斜。横版和竖版用不同的转速上限，超出舒适范围时会提示。
+Add `bank` to lean the horizon into turns like an FPV drone. Horizontal and vertical frames have their own turning limits, and you get a warning when a shot turns faster than is comfortable.
 
-### 找精彩片段
+### Finding moments
 
-`find_moments` 只看飞行数据，就能找出值得剪的段落：贴近主体飞过、绕飞、急转弯、俯冲、拉升、低空高速和悬停。每段都给出入点、出点、关键数字和建议的拍法，并画一张俯视航线图。告诉它主体在哪，还能找出飞过和绕飞主体的片段。
+`find_moments` reads the flight data and finds stretches worth cutting: close passes of a subject, orbits, hard turns, dives, climbs, low fast runs and hovers. Each comes with in/out points, numbers and a suggested way to frame it, plus a top-down map of the flight. Tell it where the subject is to find the passes and orbits around it.
 
-### 镜头转场
+### Camera transitions
 
-相邻两段之间可以加三种只靠镜头运动完成的转场，DJI Studio 照常硬切，看起来却是连贯的：
+Between two clips, add a transition made only of camera movement. DJI Studio still makes a hard cut, but it reads as one move:
 
-- `whip` 甩镜：切点前后镜头快速横甩
-- `planet` 小行星：前一段俯冲成小行星，后一段从小行星展开
-- `roll` 翻滚：前一段翻转到倒置，后一段接着转回水平
+- `whip`: a fast pan across the cut
+- `planet`: dive into a tiny planet, and out of one in the next clip
+- `roll`: roll over to upside down, and on round to level in the next clip
 
-## 需要什么
+## Requirements
 
-- Windows，已装 DJI Studio，**界面语言为简体中文**
-- Windows 的中文 OCR（中文版系统自带）
-- [uv](https://docs.astral.sh/uv/getting-started/installation/)、[Git](https://git-scm.com/downloads/win)、[ffmpeg](https://www.gyan.dev/ffmpeg/builds/)，都要能在命令行里直接运行
-- DJI Studio 里至少有一个带素材的项目，新项目要从它复制
+- Windows with DJI Studio installed, **with its interface set to Simplified Chinese**
+- Windows OCR for Chinese (included in Chinese Windows; elsewhere, add the Simplified Chinese language pack)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), [Git](https://git-scm.com/downloads/win) and [ffmpeg](https://www.gyan.dev/ffmpeg/builds/), all available on the command line
+- At least one DJI Studio project that contains a clip, because new projects are copied from it
 
-## 安装
+## Connect Codex
 
-```powershell
-uv tool install git+https://github.com/Fuzawa-dev/dji-avata360-mcp
-```
+Run these commands in PowerShell with the Codex CLI installed. Keep the checkout in a trusted, permanent location.
 
 ```powershell
-uv tool update-shell
+git clone https://github.com/Jevimartinez/dji-studio-360-mcp.git
+Set-Location dji-studio-360-mcp
+uv sync --locked
+$server = (Resolve-Path .venv\Scripts\dji-avata360-mcp.exe).Path
+codex mcp add dji360 -- "$server"
+codex mcp get dji360
 ```
 
-重新打开终端，再添加到 Claude Code：
+Start a new Codex session and ask it to call `dji_list_projects`. Check the detected version and project list before writing. To disconnect, run `codex mcp remove dji360`. Other stdio clients can launch the same executable directly.
 
-```powershell
-claude mcp add --scope user dji-avata360 -- dji-avata360-mcp
-```
+The server runs locally with your account's permissions. Only connect trusted clients. File paths, project metadata, previews and screenshots returned to the client can enter its conversation. Keep private recordings outside the folders you ask it to scan.
 
-其他支持 MCP 的客户端，在配置文件里加：
+## Tools
 
-```json
-{
-  "mcpServers": {
-    "dji-avata360": { "command": "dji-avata360-mcp" }
-  }
-}
-```
-
-更新用 `uv tool upgrade dji-avata360-mcp`，卸载用 `uv tool uninstall dji-avata360-mcp`。
-
-## 工具
-
-| 工具 | 作用 |
+| Tool | Purpose |
 |---|---|
-| `list_footage` | 列出文件夹里的 OSV 素材 |
-| `panorama_sheet` | 带角度网格的全景图，用来找拍摄对象 |
-| `preview_views` | 预览指定角度的画面 |
-| `preview_path` | 预览一段运镜或锁定主体的镜头 |
-| `find_moments` | 从飞行数据里找精彩片段 |
-| `track_subject` | 指出主体一次，自动追踪它在整段里的位置 |
-| `render_draft` | 用 ffmpeg 快速渲染小样 |
-| `dji_list_projects` | 列出 DJI Studio 的项目 |
-| `dji_read_project` | 读取项目的时间线和关键帧 |
-| `dji_new_project` | 新建项目 |
-| `dji_write_timeline` | 写入时间线：多段剪辑、关键帧、锁定主体、镜头风格、转场、LUT、画幅 |
-| `dji_open_project` / `dji_close_project` | 打开、关闭项目 |
-| `dji_export` | 导出普通视频或 360° 全景视频 |
-| `dji_export_status` | 查看导出进度 |
-| `dji_screenshot` | 截取 DJI Studio 窗口 |
+| `list_footage` | List the OSV files in a folder |
+| `panorama_sheet` | Panoramas with an angle grid, for finding subjects |
+| `preview_views` | Preview the picture at given angles |
+| `preview_path` | Preview a camera move or a shot that follows a subject |
+| `find_moments` | Find moments worth cutting from the flight data |
+| `track_subject` | Point out a subject once and find it through the rest of the footage |
+| `render_draft` | Render a quick draft with ffmpeg |
+| `dji_list_projects` | List DJI Studio projects |
+| `dji_read_project` | Read a project's timeline and keyframes |
+| `dji_new_project` | Create a project |
+| `dji_write_timeline` | Write the timeline: clips, keyframes, subject following, shot styles, transitions, LUT, aspect ratio |
+| `dji_open_project` / `dji_close_project` | Open or close a project |
+| `dji_export` | Export a normal or 360° video |
+| `dji_export_status` | Check export progress |
+| `dji_screenshot` | Capture the DJI Studio window |
 
-## 使用须知
+## Good to know
 
-- **操作期间别把鼠标停在 DJI Studio 窗口上**，否则后台点击可能失效。窗口被挡住或最小化都没关系。
-- `dji_write_timeline` 会**替换项目的主视频轨**。每次写入前会自动备份到 `%LOCALAPPDATA%\dji-avata360-mcp\backups`。
-- 转场只靠镜头运动，切点本身仍是硬切。音乐、字幕和 DJI Studio 自带的转场效果要在 DJI Studio 里加。
-- 找精彩片段时的高度是相对起飞点的，不是离地或离海面的高度。
-- 预览和小样的颜色用的是 DJI Studio 自带的还原 LUT，和成片很接近；拼接是近似的，以导出的为准。
-- Agent 选的导出设置会被 DJI Studio 记住，成为下次的默认值。
+- **Keep the mouse pointer off the DJI Studio window while the agent works**, or background clicks may fail. The window can be covered or minimized.
+- `dji_write_timeline` **replaces the project's main video track**. The old draft is first backed up to `%LOCALAPPDATA%\dji-avata360-mcp\backups`.
+- Transitions are camera moves; the cut itself is still a hard cut. Add music, titles and DJI Studio's own transition effects in DJI Studio.
+- Heights in found moments are relative to the takeoff point, not to the ground or water below.
+- Previews and drafts use DJI Studio's own D-Log M LUT, so their color is close to the final video. Their stitching is approximate.
+- DJI Studio remembers the export settings the agent picks and uses them as the new defaults.
 
-### 恢复备份
+### Restoring a backup
 
-在 DJI Studio 里关掉项目，然后用备份里的 `draft.proj` 文件夹整个替换 `%LOCALAPPDATA%\DJI Studio\project\<项目编号>\nova\draft.proj`。
+Close the project in DJI Studio, then replace the whole folder `%LOCALAPPDATA%\DJI Studio\project\<project id>\nova\draft.proj` with the `draft.proj` folder from the backup.
 
-## 测试情况
+## Tested on
 
-作者只在一台电脑上测过：Windows 10、DJI Studio 1.0.0.30440 和 1.2.46.36626、4K 屏 250% 缩放、Avata 360 的 D-Log M 素材。横版、竖版、360° 全景导出和修改分辨率、帧率都测过。以下情况还没测：
+Upstream reported tests on one computer running Windows 10, DJI Studio 1.0.0.30440 and 1.2.46.36626, a 4K screen at 250% scaling, and D-Log M footage from an Avata 360. Horizontal, vertical and 360° panorama exports were tested, at several resolutions and frame rates. Not tested yet:
 
-- 其他屏幕缩放、窗口大小和 Windows 版本
-- 项目多到首页要滚动才能找到
-- 普通色彩（非 D-Log M）的素材
+- Other screen scaling, window sizes and Windows versions
+- So many projects that the home page has to scroll
+- Footage in the normal color mode (not D-Log M)
 
-代码改动可以用自动测试检查，不需要素材和 DJI Studio：
+Changes to the code can be checked with the automated tests, which need neither footage nor DJI Studio:
 
 ```powershell
 uv run pytest
 ```
 
-设置环境变量 `DJI360_TEST_OSV` 指向一个 OSV 文件，还会多跑几项读取真实素材的检查。
+With the environment variable `DJI360_TEST_OSV` set to an .OSV file, a few more checks read real footage.
 
-遇到问题欢迎提 [Issue](https://github.com/Fuzawa-dev/dji-avata360-mcp/issues)，附上 DJI Studio 的版本和报错。
+When reporting problems, include the Studio version, interface language and a redacted error message.
 
-## 技术细节
+## Technical details
 
-草稿格式、投影公式和界面控制方法见 [docs/INTERNALS.md](docs/INTERNALS.md)（英文）。
+See [docs/INTERNALS.md](docs/INTERNALS.md) for the draft format, the projection and how the window is controlled.
 
-## 许可
+## License
 
-[MIT](LICENSE)。DJI、Avata 和 DJI Studio 是其各自所有者的商标。
+[MIT](LICENSE). DJI, Avata and DJI Studio are trademarks of their respective owners.

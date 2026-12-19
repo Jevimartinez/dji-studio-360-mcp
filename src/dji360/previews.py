@@ -2,7 +2,7 @@
 
 Frames come from the LRF proxy (fast) when it exists, are levelled and heading-locked with the
 camera quaternions from the djmd metadata, so yaw/pitch read off these images are the numbers
-DJI Studio's 自由视角 uses (yaw 0 = aircraft heading at the start of the file, + = left).
+DJI Studio's Free View uses (yaw 0 = aircraft heading at the start of the file, + = left).
 """
 from __future__ import annotations
 

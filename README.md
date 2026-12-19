@@ -21,7 +21,18 @@ The agent will:
 3. Create a DJI Studio project with the clips, camera keyframes and D-Log M LUT
 4. Export it by driving DJI Studio in the background, without taking over your mouse or keyboard
 
-### Following a subject
+### Smart Tracking in DJI Studio
+
+For native subject tracking, use a fresh project with one Free View OSV clip.
+
+1. Call `dji_new_project`, then `dji_write_timeline`. Use at most one initial framing keyframe. Put the subject in view at the start.
+2. Open it with `dji_open_project` as the only editor tab. Call `dji_smart_track` with the project ID alone to get the actual player image.
+3. Call it again with the same ID and `box`, for example `[0.43, 0.425, 0.592, 0.54]`. These are left, top, right and bottom in the returned image, from 0 to 1. This edits the project. Studio may replace the framing keyframe.
+4. Check `keyframe_groups` in `dji_read_project`. Verify the source range, sample count and framing in the export. A saved group does not guarantee a good track. If the result is unconfirmed, check Studio before retrying.
+
+Use the regular video export for this reframed view. A panoramic export preserves the full sphere and ignores the camera path.
+
+### Following a fixed subject with OpenCV
 
 When you fly past something that **stays put**, such as a lighthouse, a rock or a house, the agent only has to point it out once. `track_subject` follows it through the footage, checks the result against the flight data, and works out where it is for the whole shot, so the camera stays on it. Stretches where it was hidden or lost are reported, with a sheet to check by eye. Just ask the agent to keep the subject in frame.
 
@@ -85,6 +96,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 | `preview_views` | Preview the picture at given angles |
 | `preview_path` | Preview a camera move or a shot that follows a subject |
 | `find_moments` | Find moments worth cutting from the flight data |
+| `dji_smart_track` | Preview the Studio player or track a selected box with native Smart Tracking |
 | `track_subject` | Point out a subject once and find it through the rest of the footage |
 | `render_draft` | Render a quick draft with ffmpeg |
 | `dji_list_projects` | List DJI Studio projects |
@@ -115,7 +127,7 @@ Close the project in DJI Studio, then replace the whole folder `%LOCALAPPDATA%\D
 
 ## Compatibility
 
-This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. A second export through MCP verified two cuts totalling 90 frames. Synthetic dual-stream footage with simulated telemetry exercised previews, tracking, keyframes and a vertical draft. The English interface and panoramic export still need live verification on this fork.
+This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. A second export through MCP verified two cuts totalling 90 frames. Synthetic dual-stream footage with simulated telemetry exercised previews, tracking, keyframes and a vertical draft. With real Avata 360 footage, native Smart Tracking saved 226 samples over 7.5 seconds. Studio exported the tracked view at 3840×2160 and the equirectangular panorama at 3840×1920 with spherical metadata. Both exports contained 450 frames at 60 fps. The English interface still needs live verification.
 
 
 Upstream reported tests on one computer running Windows 10, DJI Studio 1.0.0.30440 and 1.2.46.36626, a 4K screen at 250% scaling, and D-Log M footage from an Avata 360. Horizontal, vertical and 360° panorama exports were tested, at several resolutions and frame rates. Not tested yet:

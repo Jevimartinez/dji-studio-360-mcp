@@ -1,7 +1,13 @@
 """Localized text visible in Studio. The public API always uses English keys."""
 import unicodedata
 
+COPY_SUFFIX = "-副本"
+
 LABELS = {
+    "smart": ("Smart Tracking", "Intelligent Tracking", "Seguimiento inteligente", "智能跟随", "智能跟踪"),
+    "select": ("Select a target to track in the camera view", "Select a subject to track in the camera view",
+               "Seleccionar un objetivo a seguir en la vista de cámara", "在画面中框选跟随目标"),
+    "start": ("Start", "Start tracking", "Start tr...", "Iniciar se...", "Iniciar seguimiento", "开始跟随", "开始跟踪"),
     "home": ("Recent projects", "Recent drafts", "Proyectos recientes", "最近项目"),
     "duplicate": ("Duplicate", "Duplicate project", "Copy draft", "Copy project", "Copiar borrador", "复制草稿"),
     "rename": ("Rename", "Renombrar", "重命名"),

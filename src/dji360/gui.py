@@ -27,7 +27,7 @@ from PIL import Image, ImageChops
 import uiautomation as uia
 
 from . import draft, install
-from .labels import matches, option_matches, row_center
+from .labels import COPY_SUFFIX, matches, option_matches, row_center
 
 _user32, _gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 _user32.GetWindowDC.restype = w.HDC
@@ -120,8 +120,21 @@ class Studio:
                 return h
         return None
 
-    def shot(self) -> Image.Image:
+    def player(self):
+        """The GPU preview is a separate child window and may be black in the parent capture."""
+        render = next((w for w in self.children() if w.Name == "editor_render" and w.NativeWindowHandle), None)
+        if render is None or render.ProcessId != self.root().ProcessId:
+            raise StudioError("No visible Studio player")
+        box = self.rel(render)
+        if box[2] <= box[0] or box[3] <= box[1]:
+            raise StudioError("The player is not visible")
+        return box, self._capture(render.NativeWindowHandle)
+
+    def shot(self, include_player: bool = False) -> Image.Image:
         im, over = self._capture(self.hwnd), self.overlay()
+        if include_player and self.by_id("playerOverlay") is not None:
+            box, frame = self.player()
+            im.paste(frame, box[:2])
         if over:
             top = self._capture(over)  # black where it is see-through
             if top.size == im.size:
@@ -152,7 +165,7 @@ class Studio:
             _gdi32.DeleteDC(mem)
             _user32.ReleaseDC(hwnd, dc)
 
-    def ocr(self, box: tuple[int, int, int, int] | None = None, zoom: float = 1.0) -> list[tuple[str, tuple]]:
+    def ocr(self, box: tuple[int, int, int, int] | None = None, zoom: float = 1.0, contrast: bool = False) -> list[tuple[str, tuple]]:
         """[(normalised text, (x0, y0, x1, y1) in window coordinates)]"""
         from winrt.windows.globalization import Language
         from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
@@ -163,6 +176,9 @@ class Studio:
         ox, oy = (box[0], box[1]) if box else (0, 0)
         if box:
             im = im.crop(box)
+        if contrast:
+            # White text on a red action button is clearest in the green channel.
+            im = im.getchannel("G").point(lambda x: 255 if x > 145 else 0).convert("RGB")
         if zoom != 1:
             im = im.resize((int(im.width * zoom), int(im.height * zoom)), Image.LANCZOS)
         dwr = DataWriter()
@@ -385,7 +401,7 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
             scored = []
             for pid, name in projects:
                 # The Spanish build still appends a Chinese copy suffix.
-                stem, suffix = name.removesuffix("-副本"), "-副本"
+                stem, suffix = name.removesuffix(COPY_SUFFIX), COPY_SUFFIX
                 if name.endswith(suffix) and text.startswith(norm_text(stem) + "-"):
                     score = 0.96
                 else:
@@ -625,7 +641,14 @@ def _options(st: Studio, label_y: int, box) -> list[tuple[str, int, int]]:
         text = re.sub(r"^[✓✔√vV~\-]+", "", text) if indent < 90 else text
         if 35 <= indent <= 150:
             items.append((text, (x0 + x1) // 2, (y0 + y1) // 2))
-    return items
+    # Short 4K/6K/8K labels are often skipped at desktop scale.
+    if st.s < 0.6:
+        crop = (left + round(68 * st.s), area[1], left + round(260 * st.s),
+                min(area[3], area[1] + round(415 * st.s)))
+        for text, (x0, y0, x1, y1) in st.ocr(crop, zoom=1.6 / st.s):
+            if re.fullmatch(r"[468]K", text, re.I) and not any(t == text for t, _, _ in items):
+                items.append((text, (x0 + x1) // 2, (y0 + y1) // 2))
+    return sorted(items, key=lambda item: item[2])
 
 
 def _find_in_list(st: Studio, label_y: int, box, pick: Callable[[str], bool]) -> tuple[tuple | None, list[str]]:
@@ -679,7 +702,7 @@ def choose(st: Studio, label: str, want: str) -> str:
         if close and _number(close[0]) == _number(want_n):
             match, _ = _find_in_list(st, y, box, lambda t: t.lower() == close[0])
     if match is None:
-        st.until(lambda: st.click(box[2] - int(140 * st.s), y), lambda: not _popup(st), f"close the {label} list", wait=1.5)
+        st.until(lambda: st.click(box[0] - int(80 * st.s), y), lambda: not _popup(st), f"close the {label} list", wait=1.5)
         raise StudioError(f"{label} has no option '{want}'. Offered: {names}")
     st.until(lambda: st.click(match[1], match[2]), lambda: not _popup(st), f"pick {want} in {label}", wait=1.5)
     time.sleep(0.6)
@@ -693,7 +716,7 @@ def list_options(st: Studio, label: str) -> list[str]:
     y, box = _row(st, label)
     st.until(lambda: st.click(box[2] - int(140 * st.s), y), lambda: _popup(st), f"open the {label} list", wait=1.5)
     _, names = _find_in_list(st, y, box, lambda t: False)
-    st.until(lambda: st.click(box[2] - int(140 * st.s), y), lambda: not _popup(st), f"close the {label} list", wait=1.5)
+    st.until(lambda: st.click(box[0] - int(80 * st.s), y), lambda: not _popup(st), f"close the {label} list", wait=1.5)
     return names
 
 

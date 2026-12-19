@@ -12,6 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
+from . import native
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -38,7 +39,8 @@ Typical flow:
     preview_path: the framing and comfort limits depend on it.
  3. dji_new_project -> dji_write_timeline -> dji_read_project. Only change one of the user's existing projects
     when they ask for it; that project must be closed in DJI Studio first (dji_close_project).
- 4. dji_export to render with DJI Studio, or render_draft for a quick ffmpeg draft.
+ 4. For native Smart Tracking use dji_open_project then dji_smart_track on a separate single-clip project.
+ 5. dji_export to render with DJI Studio, or render_draft for a quick ffmpeg draft.
 Between keyframes the camera takes the short way round; add keyframes in between for longer turns.
 DJI Studio is driven in the background. If a step reports that the mouse pointer rests on its window, ask
 the user to move it. A clip's `transition` (whip, planet, roll) moves the camera across the cut to the next
@@ -287,8 +289,22 @@ def dji_write_timeline(project_id: int, clips: list[Clip], ratio: str | None = N
 def dji_screenshot() -> list:
     """What DJI Studio's window shows right now."""
     with gui.studio(launch=False) as st:
-        im = st.shot()
+        im = st.shot(include_player=True)
     return [f"DJI Studio window {im.width}x{im.height}", _img(im)]
+
+
+@tool
+def dji_smart_track(project_id: int, box: list[float] | None = None) -> list:
+    """Use DJI Studio's native Smart Tracking on one open Free View OSV clip.
+
+    Start with a new project with one clip and at most one framing keyframe. Close other tabs.
+    Call without box to see the player. Then pass [left, top, right, bottom] from 0 to 1 in that
+    player image, measured from its top left. This edits the project. Verify saved groups and coverage
+    with dji_read_project. Never retry an unconfirmed run without checking the editor first.
+    """
+    with gui.studio(launch=False) as st:
+        result, image = native.smart_track(st, project_id, box)
+    return [_json(result), _img(image)]
 
 
 @tool

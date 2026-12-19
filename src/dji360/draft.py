@@ -203,10 +203,23 @@ def summarize(doc: dict) -> dict:
             if node.get("__type__") == "PanoramaVideo":
                 pf = filt.get("PanoramaFilter", {})
                 item["view_mode"] = "camera view" if node.get("view_type") == 2 else "free view"
-                kfs = by.get(node.get("freedom_kfs_id"), {}).get("keyframes", [])
+                channel = by.get(node.get("freedom_kfs_id"), {})
+                kfs = channel.get("keyframes", [])
+                groups = []
+                for ref in channel.get("group_refs", []):
+                    group = by.get(ref.get("g"), {})
+                    if group.get("__type__") != "PanoramaKeyframeGroup":
+                        continue
+                    frames = group.get("keyframes", [])
+                    groups.append({"id": group["id"], "type": group.get("type"), "samples": len(frames),
+                                   "source_in": ref.get("ss", 0) / 1e6, "source_out": ref.get("se", 0) / 1e6,
+                                   "first": _kf_out(frames[0], sr[0]) if frames else None,
+                                   "last": _kf_out(frames[-1], sr[0]) if frames else None})
+                if groups:
+                    item["keyframe_groups"] = groups
                 item["keyframes"] = [_kf_out(k, sr[0]) for k in kfs]
                 fv = by.get(node.get("freedom_view_id"), {}).get("view_param")
-                if fv and not kfs:
+                if fv and not kfs and not groups:
                     item["static_view"] = _kf_out({"v": fv, "p": sr[0]}, sr[0])
                 item["stabilize"] = bool(pf.get("stabilize_inter_frame_freedom", pf.get("stabilize_inter_frame", 0)))
                 item["horizon_correct"] = bool(pf.get("horizon_correct_freedom", pf.get("horizon_correct", 0)))

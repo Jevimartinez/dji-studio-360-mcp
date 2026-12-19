@@ -1,0 +1,45 @@
+import pytest
+
+from dji360 import draft, gui, native
+from dji360.labels import matches
+
+
+def test_normalized_player_box_uses_image_bounds():
+    assert native.rectangle([0, 0, 1, 1], (100, 50, 900, 500)) == (100, 50, 899, 499)
+    assert native.rectangle([0.25, 0.25, 0.75, 0.75], (0, 0, 801, 401)) == (200, 100, 600, 300)
+
+
+@pytest.mark.parametrize("box", [[0, 0, 0, 1], [1, 1, 0, 0], [0, -1, 1, 1], [0, 0, 2, 1],
+                                 [0, 0, 0.001, 1], [0, 0, float("nan"), 1], []])
+def test_bad_box_cannot_click(box):
+    with pytest.raises(ValueError):
+        native.rectangle(box, (0, 0, 800, 450))
+
+
+def test_never_select_delete():
+    assert matches("smart", "@Seguimientointeligente")
+    assert not matches("smart", "Eliminar seguimiento inteligente")
+    assert not matches("smart", "Delete Smart Tracking")
+    assert matches("start", "Iniciar se...")
+
+
+def test_native_group_survives_summary(monkeypatch):
+    spec = draft.ClipSpec("C:/dummy.OSV", 1, 2, [])
+    cid, nodes = draft._clip_nodes(spec, "track", 0, 1000000, 1000000, 2000000, "asset", None)
+    channel = next(n for n in nodes if n["id"] == nodes[-1]["freedom_kfs_id"])
+    channel["group_refs"] = [{"g": "group", "ss": 1000000, "se": 2000000, "kt": 2}]
+    nodes.extend([
+        {"__type__": "Draft", "id": "draft", "tracks": ["track"]},
+        {"__type__": "Track", "id": "track", "clips": [{"id": cid, "e": 1000000}]},
+        {"__type__": "PanoramaKeyframeGroup", "id": "group", "type": 2, "parent_id": channel["id"],
+         "keyframes": [{"p": 1000000}, {"p": 2000000}]},
+    ])
+    monkeypatch.setattr(draft, "load", lambda pid: (None, {"data": {"nodes": nodes}}))
+    clip = native.single_clip(1)
+    group = clip["keyframe_groups"][0]
+    assert group["samples"] == 2 and group["last"]["t"] == 1
+    assert group["source_in"] == 1 and group["source_out"] == 2
+    assert "static_view" not in clip
+    nodes[-2]["clips"].append({"id": cid, "e": 2000000})
+    with pytest.raises(gui.StudioError, match="one Free View"):
+        native.single_clip(1)

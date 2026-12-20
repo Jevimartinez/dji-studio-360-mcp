@@ -59,7 +59,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track a selected OSV shot and verify samples, or remove a confirmed group |
-| Output | `dji_export`, `dji_export_status` | Studio export job, resulting path and optional ffprobe checks |
+| Output | `dji_export_settings`, `dji_export`, `dji_export_status` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
 
 ### Editing at an exact frame
 

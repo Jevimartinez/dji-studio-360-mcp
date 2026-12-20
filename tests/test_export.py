@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dji360 import gui
+from dji360 import export_controls, gui
 
 
 @pytest.mark.parametrize("name", ["", " ", ".mp4", "..", "aux.mp4", "CON.MP4", "Com1.bak",
@@ -47,10 +47,28 @@ def test_cancel_refuses_another_popup(monkeypatch):
 
 def test_cancel_fallback_only_messages_studio_overlay(monkeypatch):
     events = []
-    st = SimpleNamespace(hwnd=55, dialogs=lambda: [1] if len(events) < 5 else [], overlay=lambda: None)
+    st = SimpleNamespace(hwnd=55, dialogs=lambda: [1] if len(events) < 7 else [], overlay=lambda: None)
     monkeypatch.setattr(gui, "_export_open", lambda s: True)
     monkeypatch.setattr(gui, "_export_surface", lambda s: (42, 1))
     monkeypatch.setattr(gui, "_user32", SimpleNamespace(PostMessageW=lambda *a: events.append(a)))
     monkeypatch.setattr(gui.time, "sleep", lambda t: None)
     gui.cancel_export_dialog(st)
-    assert [(h, msg) for h, msg, *_ in events] == [(42, m) for m in (256, 257, 7, 256, 257)]
+    assert [(h, msg) for h, msg, *_ in events] == [(42, m) for m in (256, 257, 7, 256, 257, 256, 257)]
+
+
+@pytest.mark.parametrize("values,selected", [
+    (["Cronología completa", "Un único clip"], True),
+    (["Varios clips individuales"], False),
+    (["Entire timeline", "Multiple individual clips"], False),
+    (["Single clip"], True),
+    ([], False),
+])
+def test_export_scope_must_match_selection(values, selected):
+    with pytest.raises(gui.StudioError, match="range and method"):
+        export_controls.scope(values, selected)
+
+
+def test_native_export_scope_ocr():
+    assert export_controls.scope(["Cronologíacompleta", "Unúnicoclip"], False) == ("timeline", "single_clip")
+    assert export_controls.scope(["Variosclipsindividuales"], True) == ("selected_clip", "individual_clips")
+    assert export_controls.scope(["Multiple individual clips"], True)[0] == "selected_clip"

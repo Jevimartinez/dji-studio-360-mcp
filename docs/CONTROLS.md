@@ -393,6 +393,18 @@ Undoing a tracking pass took two history entries in this test. The first undo le
 
 On a fresh launch, Studio 1.2.46 can omit the open tab list until the first project opens. The connector recognizes the observed home state for navigation. Direct draft writes, including template-based creation, require an explicit tab list while Studio is running. Opening and closing a saved project through `dji_open_project` and `dji_close_project` initialized that list in the live test. The next open restored just the requested project.
 
+### Export settings preview
+
+With one paused project open, `dji_export_settings` reads the native form and cancels it. Pass a clip ID to open **Export selected clips** on a single visible OSV track. The selected shot remains highlighted. The timeline duration comes from the saved edit and the size estimate comes from Studio.
+
+| Selection | Timeline seconds | Method | Estimated size shown |
+|---|---:|---|---|
+| Entire timeline | 9 | Single clip | 42.2 M |
+| First shot | 3 | Individual clips | 14.1 M |
+| Second shot | 6 | Individual clips | 28.1 M |
+
+Studio showed 1080p, 30 fps, recommended bitrate, noise reduction on and watermark off. No export job was submitted. Studio can ignore clicks on the export overlay after opening it in the background. The cancellation fallback sends Tab and Escape only to the verified Studio overlay. Never repeat an unconfirmed export before checking the queue.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
@@ -405,6 +417,6 @@ On a fresh launch, Studio 1.2.46 can omit the open tab list until the first proj
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV, consecutive shots and removal | Multiple ranges within one shot and correction |
-| Export | Standard and panoramic output, job status | Settings combinations and queue management |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews | Settings combinations and queue management |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

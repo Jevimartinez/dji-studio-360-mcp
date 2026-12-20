@@ -656,7 +656,15 @@ def cancel_export_dialog(st: Studio) -> None:
     # dialog of focus, then send Escape there without changing OS focus.
     for focus in (False, True):
         if focus:
+            if _export_surface(st)[0] != over:
+                raise StudioError("Export dialog changed before focus recovery")
             _user32.PostMessageW(over, 0x0007, st.hwnd, 0)
+            time.sleep(.25)
+            # On first launch the filename editor may consume Escape.
+            if _export_surface(st)[0] != over:
+                raise StudioError("Export dialog changed before keyboard navigation")
+            _user32.PostMessageW(over, 0x0100, 9, 0x000F0001)
+            _user32.PostMessageW(over, 0x0101, 9, 0xC00F0001)
             time.sleep(.25)
         if _export_surface(st)[0] != over:
             raise StudioError("Export dialog changed before cancellation")

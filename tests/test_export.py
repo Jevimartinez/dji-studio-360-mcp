@@ -102,3 +102,35 @@ def test_switch_guard_rejects_an_unrelated_change(monkeypatch):
     monkeypatch.setattr(gui.time, "sleep", lambda t: None)
     with pytest.raises(gui.StudioError, match="confirm"):
         export_controls.configure(None, False, None)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"job": 0}, {"job": -1}, {"job": "1 or 1=1"}, {"job": True}, {"job": 2**63},
+    {"limit": 101}, {"limit": 0}, {"limit": "10"},
+])
+def test_export_query_rejects_invalid_input(kwargs):
+    with pytest.raises(ValueError):
+        gui.export_jobs(**kwargs)
+
+
+def test_historical_job_and_file_are_independent(tmp_path, monkeypatch):
+    file = tmp_path / "example.mp4"
+    sql = []
+    def query(statement):
+        sql.append(statement)
+        return [(7, str(file), 2, 0)]
+    monkeypatch.setattr(gui.draft, "_db_rows", query)
+    missing = gui.wait_export(7, 0)
+    assert missing["status"] == "done" and not missing["local_file_available"]
+    assert "where id=7 " in sql[0]
+    file.write_bytes(b"")
+    assert gui.export_jobs(job=7)[0]["local_file_available"]
+
+
+def test_queue_avoids_relative_and_unc_files(monkeypatch):
+    rows = [(1, r"\\server\share\output.mp4", 1, 0), (2, "relative.mp4", 99, 0)]
+    monkeypatch.setattr(gui.draft, "_db_rows", lambda q: rows)
+    monkeypatch.setattr(gui.Path, "is_file", lambda p: pytest.fail("unexpected path probe"))
+    first, second = gui.export_jobs()
+    assert first["status"] == "exporting" and second["status"] == "state 99"
+    assert not first["local_file_available"] and not second["local_file_available"]

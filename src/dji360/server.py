@@ -881,9 +881,21 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
 
 
 @tool
-def dji_export_status() -> str:
-    """DJI Studio's recent exports: status, output file, size so far."""
-    return _json(gui.export_jobs())
+def dji_export_status(job: int | None = None, limit: int = 5, verify: bool = False) -> str:
+    """Read the 1–100 most recent Studio jobs, or one exact job ID. An absent ID returns an empty list.
+
+    Studio's done state can outlive a file. Check local_file_available separately. Pass verify=True
+    with one finished job to probe the actual local MP4 or MOV, including spherical metadata.
+    """
+    if verify and job is None:
+        raise ValueError("Specify a single job ID to verify")
+    jobs = gui.export_jobs(limit, job=job)
+    if verify and jobs:
+        item = jobs[0]
+        if item["status"] != "done" or not item["local_file_available"]:
+            raise ValueError("Verification requires a completed export with an available local file")
+        item["verification"] = diagnostics.verify(item["output"])
+    return _json(jobs)
 
 
 def main() -> None:

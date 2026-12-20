@@ -134,6 +134,8 @@ With one paused project open, call `dji_export_settings` with its project ID. Fo
 
 `dji_export` submits a project export. Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
 
+Call `dji_export_status` with `limit=100` for more history, or with a specific `job` ID. A missing ID returns an empty list. A completed queue entry can remain after a file is moved. Check `local_file_available` or pass `verify=true` with one job ID to read its actual video stream and projection metadata.
+
 ## Requirements
 
 - Windows with DJI Studio installed. See the language and version notes below.

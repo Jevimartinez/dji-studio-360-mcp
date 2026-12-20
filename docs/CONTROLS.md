@@ -409,6 +409,10 @@ Checking a panoramic video control through accessibility can leave both video ty
 
 Studio can ignore clicks on the export overlay after opening it in the background. The cancellation fallback sends Tab and Escape only to the verified Studio overlay. Never repeat an unconfirmed export before checking the queue.
 
+### Export history by ID
+
+The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

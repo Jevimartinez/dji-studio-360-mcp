@@ -886,14 +886,36 @@ def _submit_export(st: Studio) -> None:
     raise StudioError("Export submission unconfirmed. Check Studio and dji_export_status before retrying.")
 
 
-def export_jobs(limit: int = 5) -> list[dict]:
-    """DJI Studio's recent export jobs, newest first."""
+def _output_size(path: Path):
+    from .media import local_path
+
+    try:
+        # Never probe a network share or resolve a relative path from a queue entry.
+        file = local_path(path)
+        if file.is_file():
+            return round(file.stat().st_size / 1e6, 1)
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return None
+
+
+def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
+    """Read recent jobs or a specific ID even after it leaves the recent list."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Choose a queue limit between 1 and 100")
+    if job is not None and (type(job) is not int or not 1 <= job < 2**63):
+        raise ValueError("Choose a positive Studio job ID")
+    where = "" if job is None else f" where id={job}"
+    rows = draft._db_rows("select id, outPath, state, createTime from composeList"
+                          f"{where} order by id desc limit {limit}")
     out = []
-    for jid, path, state, created in draft._db_rows(
-            f"select id, outPath, state, createTime from composeList order by id desc limit {int(limit)}"):
+    for jid, path, state, created in rows:
         p = Path(path or "")
-        out.append({"job": jid, "output": str(p), "status": {1: "exporting", 2: "done"}.get(state, f"state {state}"),
-                    "started": created, "size_mb": round(p.stat().st_size / 1e6, 1) if p.is_file() else 0})
+        size = _output_size(p)
+        out.append({"job": jid, "output": str(p) if path else "",
+                    "status": {1: "exporting", 2: "done"}.get(state, f"state {state}"),
+                    "studio_state": state, "started": created,
+                    "local_file_available": size is not None, "size_mb": size or 0})
     return out
 
 
@@ -953,7 +975,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
 def wait_export(job: int, seconds: float) -> dict:
     end = time.time() + seconds
     while True:
-        j = next((x for x in export_jobs(20) if x["job"] == job), None)
+        j = next(iter(export_jobs(job=job)), None)
         if j is None or j["status"] != "exporting" or time.time() >= end:
             return j or {"job": job, "status": "unknown"}
         time.sleep(1.5)

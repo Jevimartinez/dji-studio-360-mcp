@@ -3,7 +3,7 @@ from importlib.metadata import version
 
 from dji360 import server
 
-TOOLS = {"dji_check_motion", "dji_doctor", "dji_verify_export", "dji_smart_track", "list_footage", "panorama_sheet", "find_moments", "track_subject", "preview_views", "preview_path",
+TOOLS = {"dji_finish_edit", "dji_music_beats", "dji_check_motion", "dji_doctor", "dji_verify_export", "dji_smart_track", "list_footage", "panorama_sheet", "find_moments", "track_subject", "preview_views", "preview_path",
          "render_draft", "dji_list_projects", "dji_read_project", "dji_write_timeline", "dji_screenshot",
          "dji_new_project", "dji_open_project", "dji_close_project", "dji_export", "dji_export_status"}
 

@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import diagnostics, native, quality
+from . import diagnostics, native, quality, finish, timing
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -87,6 +87,25 @@ def dji_doctor() -> str:
 def dji_verify_export(file: str, panorama: bool | None = None, expected_seconds: float | None = None) -> str:
     """Check local MP4/MOV stream metadata, dimensions, duration and spherical projection with ffprobe."""
     return _json(diagnostics.verify(file, panorama, expected_seconds))
+
+
+@tool
+def dji_music_beats(file: str, start: float = 0, seconds: float = 60) -> str:
+    """Find musical attacks in local WAV, MP3, FLAC or M4A. Accents are seconds relative to start.
+    Limit each pass to 600 seconds. The estimated BPM can reflect subdivisions.
+    """
+    return _json(timing.beats(file, start, seconds))
+
+
+@tool
+def dji_finish_edit(file: str, output: str, speeds: list[timing.Speed], music: str | None = None,
+                    music_start: float = 0, silent: bool = False) -> str:
+    """Apply progressive speed ramps to a local reframed SDR Studio export and write a NEW MP4.
+    Points use seconds on the exported timeline. The endpoint rates extend to both ends.
+    Use [] for normal speed. Choose local music or silent=true. This removes original sound.
+    Samples frames without optical interpolation. Use high frame rates for slow motion.
+    """
+    return _json(finish.finish(file, output, speeds, music, music_start, silent))
 
 
 @tool

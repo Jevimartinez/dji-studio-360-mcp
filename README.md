@@ -92,6 +92,8 @@ The server runs locally with your account's permissions. Only connect trusted cl
 | Tool | Purpose |
 |---|---|
 | `dji_doctor` | Check Studio, OCR, template availability, FFmpeg and FFprobe |
+| `dji_music_beats` | Find musical accents and estimate a regular tempo in local audio |
+| `dji_finish_edit` | Apply progressive speed ramps to a Studio export, with separate music or explicit silence |
 | `dji_check_motion` | Flag abrupt motion and uneven scaling in up to 120 seconds of a reframed MP4/MOV. Pass known cuts in seconds. Check the returned times visually, since parallax can trigger warnings and blank areas can prevent measurement. |
 | `dji_verify_export` | Check duration, frame rate, pixel aspect and spherical metadata on disk |
 | `list_footage` | List the OSV files in a folder |
@@ -110,6 +112,14 @@ The server runs locally with your account's permissions. Only connect trusted cl
 | `dji_export` | Export a normal or 360° video |
 | `dji_export_status` | Check export progress |
 | `dji_screenshot` | Capture the DJI Studio window |
+
+## Speed ramps and audio
+
+Export a reframed SDR video with Studio first. Call `dji_finish_edit` with that file, a new local MP4 output and, for example, `speeds=[{"t":0,"rate":1},{"t":3,"rate":2},{"t":6,"rate":1}]`. Times refer to the unmodified export. The six seconds become 4.5 seconds. The curve eases in and out at each point. Before and after the points the nearest rate holds.
+
+Choose `music` (absolute WAV, MP3, FLAC or M4A path) and optional `music_start` in seconds, or explicitly set `silent=true`. The new file replaces the soundtrack and leaves the original export intact. Music must cover the result. `dji_music_beats` reports attacks relative to the selected music start. Expect subdivisions or missing beats on complex music.
+
+Studio 1.2.46 ignored the speed field in a panoramic draft during testing. The connector keeps stitching and tracking in Studio and retimes its export locally with FFmpeg. Use constant-rate, even-sized material up to 4K and one hour. This adds an H.264 encode. Frames are sampled or repeated, so use a high frame rate for slow motion.
 
 ## Adding flat footage
 

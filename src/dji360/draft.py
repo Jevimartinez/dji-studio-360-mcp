@@ -344,6 +344,7 @@ def summarize(doc: dict) -> dict:
                     if (group.get("type") == 1 and asset.get("__type__") == "Asset"
                             and asset.get("type") == 15 and group["id"] in asset.get("ref_nodes", [])):
                         groups[-1]["movement"] = {"preset": asset.get("locator"), "name": asset.get("name")}
+                        groups[-1]["keyframes"] = [_kf_out(k, sr[0]) for k in frames]
                 if groups:
                     item["keyframe_groups"] = groups
                 item["keyframes"] = [_kf_out(k, sr[0]) for k in kfs]

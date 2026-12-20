@@ -17,12 +17,13 @@ def test_catalog_uses_installed_order_and_ids(tmp_path, monkeypatch):
     for cat, identifiers in zip(mv.CATEGORIES, mv.ORDER):
         prefix = "WACamera_360_" if cat == "flight" else "Camera_360_"
         items = [{"name": "Test", "slug": prefix+n,
-                  "meta": json.dumps({"length": 120000, "recordData": [{}, {}, {"isMirrorTailHide": 1}]})}
+                  "meta": json.dumps({"length": 120000, "recordData": [
+                      {"in": 0}, {"in": 119999}, {"in": 120000, "isMirrorTailHide": 1}]})}
                  for n in identifiers.split()]
         data["resources"].append({"name": cat.title(), "resources": items})
     path.write_text(json.dumps(data))
     assert len({a["preset"] for c in mv.CATEGORIES for a in mv.catalog(c)}) == 50
-    assert mv.catalog("classic")[0] == {"name": "Test", "preset": "Camera_360_05", "seconds": 4, "samples": 2}
+    assert mv.catalog("classic")[0] == {"name": "Test", "preset": "Camera_360_05", "seconds": 4, "samples": 2, "key_times": [0, 4]}
     data["resources"][1]["resources"].reverse()
     path.write_text(json.dumps(data))
     with pytest.raises(gui.StudioError):
@@ -44,7 +45,7 @@ def before():
     return {"tracks": [{"clips": [shot]}], "markers": []}
 
 
-ITEM = {"preset": "Camera_360_05", "seconds": 4, "samples": 2}
+ITEM = {"preset": "Camera_360_05", "seconds": 4, "samples": 2, "key_times": [0, 4]}
 
 
 @pytest.mark.parametrize("extra", [{"transition_out": {"id": "fx"}}, {"keyframe_groups": [{"id": "g"}]},
@@ -71,9 +72,10 @@ def test_confirm_exact_motion_and_preserve_manual_key(key):
     start = 16 + (1/30 if key else 0)
     group = {"id": "g", "type": 1, "movement": {"preset": "Camera_360_05"}, "samples": 2,
              "source_in": start, "source_out": start+4, "first": {"fov": 80}, "last": {"fov": 40}}
+    group["keyframes"] = [{"t": start - 16}, {"t": start - 12}]
     after["keyframe_groups"] = [group]
     assert mv.confirmed(old, new, 0, ITEM, 30)
-    for attr, value in (("type", 2), ("samples", 3), ("source_out", 21), ("movement", {"preset": "other"})):
+    for attr, value in (("type", 2), ("samples", 3), ("keyframes", [{"t": 0}, {"t": 3}]), ("source_out", 21), ("movement", {"preset": "other"})):
         after["keyframe_groups"] = [dict(group, **{attr: value})]
         assert not mv.confirmed(old, new, 0, ITEM, 30)
     after["keyframe_groups"] = [group]

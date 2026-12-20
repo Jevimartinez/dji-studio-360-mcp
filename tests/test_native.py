@@ -63,6 +63,7 @@ def test_camera_movement_needs_a_linked_template_asset():
         return draft.summarize({"data": {"nodes": nodes}})["tracks"][0]["clips"][0]["keyframe_groups"][0]
 
     assert group()["movement"] == {"preset": "Camera_360_05", "name": "Push In"}
+    assert [k["t"] for k in group()["keyframes"]] == [0, 4]
     nodes[-1]["ref_nodes"] = ["other"]
     assert "movement" not in group()
 

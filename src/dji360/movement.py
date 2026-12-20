@@ -34,11 +34,12 @@ def catalog(category):
         meta = json.loads(item["meta"])
         duration = meta["length"]/30000
         # Roll and flip resources include a hidden mirror tail outside the saved interval.
-        samples = sum(not r.get("isMirrorTailHide") for r in meta["recordData"])
-        if not 1 <= duration <= 30 or not item["name"] or samples < 2:
+        times = [round(r["in"]/30000, 3) for r in meta["recordData"] if not r.get("isMirrorTailHide")]
+        if (not 1 <= duration <= 30 or not item["name"] or len(times) < 2 or times[0] != 0
+                or any(a >= b for a, b in zip(times, times[1:])) or abs(times[-1]-duration) > .001):
             raise gui.StudioError("Invalid movement metadata")
         result.append({"preset": item["slug"], "name": item["name"], "seconds": duration,
-                       "samples": samples})
+                       "samples": len(times), "key_times": times})
     return result
 
 
@@ -134,6 +135,11 @@ def confirmed(old, new, idx, item, fps):
     if a != b or len(groups) != 1:
         return False
     group = groups[0]
+    offset = group["source_in"] - before["source_in"]
+    points = group.get("keyframes", [])
+    if len(points) != len(item["key_times"]) or any(
+            abs(point["t"] - offset - t) > .002 for point, t in zip(points, item["key_times"])):
+        return False
     return (group["type"] == 1 and group.get("movement", {}).get("preset") == item["preset"]
             and group["samples"] == item["samples"] and group.get("first") and group.get("last")
             and abs(group["source_in"] - before["source_in"] - (1/fps if before["keyframes"] else 0)) < .002

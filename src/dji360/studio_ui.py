@@ -538,9 +538,14 @@ def import_media(st, pid, file):
         time.sleep(0.5)
         if file_dialog(st):
             continue
-        if editor(st, pid) != state:
+        # The picker can close before Studio dismisses its import progress overlay.
+        # Wait without clicking, but never accept another project, process or window.
+        live = identity(st)
+        if live[:2] != state[:2] or live[3:5] != state[3:5]:
             break
-        if len(tiles()) == 1:
+        if live[2] or live[-1] or st.by_id("appBar_exportRectangle") is None:
+            continue
+        if len(tiles()) == 1 and identity(st) == state:
             return {"status": "verified", "tile": name, "project_id": pid}
     return {"status": "unconfirmed", "next": "Inspect the media library before retrying."}
 

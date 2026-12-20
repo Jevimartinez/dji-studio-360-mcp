@@ -213,3 +213,26 @@ def test_material_highlight_requires_unique_icon_and_caption():
     assert ui.highlighted_material(tabs[:-1], im) is None
     im.paste(red, (42, 0, 49, 37))
     assert ui.highlighted_material(tabs, im) is None
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_import_waits_for_progress_only_on_same_project(monkeypatch, changed):
+    calls = []
+    state = (11, 55, None, (3,), (0, 0, 1200, 800), ())
+    progress = (11, 55, 22, (4,) if changed else (3,), state[4], ((10, 10, 40, 40),))
+    observations = iter([progress, state, state])
+    view = SimpleNamespace(ocr=lambda *args, **kw: [("Import", (10, 20, 40, 30))],
+                           click=lambda *args: calls.append(args), by_id=lambda name: object(), s=.4)
+    tab = {"role": "TabItem", "panel": "media", "box": (20, 38, 42, 79)}
+    tile = {"role": "Button", "id": "delegateItem0", "name": "sample.mp4"}
+    monkeypatch.setattr(ui.media, "source", lambda path, types: path)
+    monkeypatch.setattr(ui, "panel", lambda *args: None)
+    monkeypatch.setattr(ui, "editor", lambda *args: state)
+    monkeypatch.setattr(ui, "identity", lambda st: next(observations))
+    monkeypatch.setattr(ui, "file_dialog", lambda st: None)
+    monkeypatch.setattr(ui, "controls", lambda st: [(tab, None)]+([(tile, None)] if calls else []))
+    monkeypatch.setattr(ui, "pick_open_file", lambda *args: None)
+    monkeypatch.setattr(ui.time, "sleep", lambda duration: None)
+    result = ui.import_media(view, 3, "sample.mp4")
+    assert result["status"] == ("unconfirmed" if changed else "verified")
+    assert calls == [(25, 25)]

@@ -145,8 +145,19 @@ def latest_generation(pid: int) -> Path:
 
 
 def load(pid: int) -> tuple[Path, dict]:
-    p = latest_generation(pid)
-    return p, json.loads(p.read_text(encoding="utf-8"))
+    """Read the newest generation, allowing for Studio's non-atomic autosave."""
+    for delay in (.05, .1, .2, .4, .8, None):
+        try:
+            path = latest_generation(pid)
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            if path == latest_generation(pid):
+                return path, doc
+        except (FileNotFoundError, PermissionError, UnicodeDecodeError, json.JSONDecodeError):
+            if delay is None:
+                raise
+        if delay is not None:
+            time.sleep(delay)
+    raise RuntimeError("Studio kept changing the draft generation. Pause and read the project again.")
 
 
 def load_for_write(pid: int) -> tuple[Path, dict]:

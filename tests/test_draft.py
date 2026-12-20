@@ -201,3 +201,37 @@ def test_separated_audio_uses_percent_and_fades_in_seconds():
     nodes[4]["is_muted"] = True
     audio = draft.summarize(doc)["tracks"][0]["clips"][0]["audio"]
     assert audio["volume"] == 0 and audio["muted"]
+
+
+def test_autosave_waits_for_newest_file_and_complete_json(tmp_path, monkeypatch):
+    monkeypatch.setattr(draft, "draft_dir", lambda pid: tmp_path)
+    for n in ("10", "11"):
+        (tmp_path / n).mkdir()
+    (tmp_path / "10/draft.json").write_text('{"outdated":true}')
+    target = tmp_path / "11/draft.json"
+    writes = iter(['{"new":', '{"new":true}'])
+    monkeypatch.setattr(draft.time, "sleep", lambda delay: target.write_text(next(writes)))
+    assert draft.load(42) == (target, {"new": True})
+
+
+def test_autosave_does_not_fall_back_to_older_generation(tmp_path, monkeypatch):
+    monkeypatch.setattr(draft, "draft_dir", lambda pid: tmp_path)
+    monkeypatch.setattr(draft.time, "sleep", lambda delay: None)
+    for n in ("1", "2"):
+        (tmp_path / n).mkdir()
+    (tmp_path / "1/draft.json").write_text("{}")
+    with pytest.raises(FileNotFoundError):
+        draft.load(42)
+    (tmp_path / "2/draft.json").write_text("{")
+    with pytest.raises(json.JSONDecodeError):
+        draft.load(42)
+
+
+def test_draft_changes_during_read(tmp_path, monkeypatch):
+    a, b = tmp_path / "1.json", tmp_path / "2.json"
+    a.write_text("{}")
+    b.write_text('{"latest":true}')
+    reads = iter([a, b, b, b])
+    monkeypatch.setattr(draft, "latest_generation", lambda pid: next(reads))
+    monkeypatch.setattr(draft.time, "sleep", lambda delay: None)
+    assert draft.load(1) == (b, {"latest": True})

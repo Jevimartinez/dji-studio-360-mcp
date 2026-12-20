@@ -27,6 +27,7 @@ from PIL import Image, ImageChops
 import uiautomation as uia
 
 from . import draft, install
+from .editor_lock import editor_access
 from .labels import COPY_SUFFIX, matches, option_matches, row_center
 
 _user32, _gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
@@ -379,7 +380,7 @@ def _launch(exe: Path) -> None:
 @contextmanager
 def studio(launch: bool = True, *, allow_fullscreen=False):
     """Exclusive access to the DJI Studio window (starts DJI Studio if it is not running)."""
-    with LOCK, uia.UIAutomationInitializerInThread():
+    with LOCK, editor_access(), uia.UIAutomationInitializerInThread():
         hwnd = _find_hwnd()
         if hwnd is None and launch:
             exe = install.exe()

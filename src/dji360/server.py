@@ -934,7 +934,8 @@ def dji_write_timeline(project_id: int, clips: list[Clip], ratio: str | None = N
     paths, reports, notes = sequence(clips, aspect)
     specs = [draft.ClipSpec(c.file, c.in_, c.out, [{"t": k.t, "ease": k.ease, **k.view.as_dict()} for k in kfs],
                             c.stabilize, c.horizon_correct, c.dlogm_lut) for c, kfs in zip(clips, paths)]
-    result = draft.write_timeline(project_id, specs, ratio, dry_run=dry_run, replace_existing=replace_existing)
+    with gui.editor_access():
+        result = draft.write_timeline(project_id, specs, ratio, dry_run=dry_run, replace_existing=replace_existing)
     for i, report in enumerate(reports):
         if report:
             result["clips"][i]["follow"] = report

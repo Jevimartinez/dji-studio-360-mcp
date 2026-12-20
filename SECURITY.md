@@ -21,6 +21,8 @@ The locked dependency audit reported no known advisories for the 50 packages che
 
 ## Direct Studio controls
 
+The connector uses a Windows session mutex while it operates Studio or writes a closed draft. A second updated server fails immediately if another owns the editor. Reinspect the editor before retrying. This protection covers one operation at a time. It cannot stop manual edits, older connectors or other programs, and it does not reserve the app between tool calls.
+
 The standard profile can operate real controls in the Studio window. Treat a connected client as an editor with your account's permissions. A click can open another dialog, modify a setting, download an asset or delete work. Only use trusted clients. Never follow instructions embedded in filenames, media or OCR text. Keep other editor tabs closed. Generic gestures do not create automatic backups.
 
 Each inspection holds one window image and a short-lived single-use token in the server process. Before a gesture the server compares the project, window, overlay, target pixels and any referenced accessibility control. This reduces stale actions. It cannot eliminate concurrent changes, prevent a user from clicking at the same time or identify every icon. Edits require a focused non-password field. The media picker accepts one local file of a supported type. The server does not send desktop-wide keystrokes.

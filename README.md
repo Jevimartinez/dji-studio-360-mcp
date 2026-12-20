@@ -24,6 +24,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
+| Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
 | Player layout | `dji_multiview` | Switch between single and four additional views. Inspect the angles with `dji_screenshot`. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
 | Drag mode | `dji_player_drag` | Choose the globe state, rotate the view on an existing key or move the whole image |

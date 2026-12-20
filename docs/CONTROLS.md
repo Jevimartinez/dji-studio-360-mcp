@@ -36,6 +36,12 @@ The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The f
 
 Studio reuses the same accessibility ID for all five overlays. Switch back to single view before operating controls that rely on the player bounds, including the inspector and drag tools.
 
+### Full-screen player
+
+`dji_fullscreen` has its own transport in the native overlay. Live checks entered from the paused first frame, rejected an attempt to control the hidden editor, sought to frames 90, 135 and 0, then started playback. Studio reported frame 22 while playing and frame 47 after pausing. Seeking back to 0 and exiting restored the paused timeline. Escape is sent to Studio's window only.
+
+The short full-screen slider may not reach every frame in a long project. Exit and use `dji_player` when needed. The player panel height sometimes changed by a pixel after returning to the editor. Read the current bounds again before targeting the player.
+
 ### Native frame capture
 
 `dji_snapshot` opens the image button next to full screen. Use an expected timeline frame in single view. The preview operation cancels after checking the selected type and displayed resolution. With the 16:9 fixture, seven individual preview calls returned these dimensions.
@@ -366,7 +372,7 @@ On a fresh launch, Studio 1.2.46 can omit the open tab list until the first proj
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
-| Player | Commands above, composition guides, multiple views, snapshots, all five ratios and three preview qualities | Auxiliary view gestures and full screen |
+| Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |

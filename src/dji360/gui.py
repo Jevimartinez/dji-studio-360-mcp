@@ -137,6 +137,15 @@ class Studio:
                 return h
         return None
 
+    def fullscreen_overlay(self):
+        left, top, right, bottom = self.rect()
+        for c in self.children():
+            if (c.AutomationId == "playerOverlay" and c.NativeWindowHandle
+                    and _user32.IsWindowVisible(c.NativeWindowHandle)
+                    and self.rel(c) == (0, 0, right-left, bottom-top)):
+                return c
+        return None
+
     def player(self, allow_preview=False):
         """The GPU preview is a separate child window and may be black in the parent capture."""
         names = ("editor_render", "mediaPreview_render") if allow_preview else ("editor_render",)
@@ -368,7 +377,7 @@ def _launch(exe: Path) -> None:
 
 
 @contextmanager
-def studio(launch: bool = True):
+def studio(launch: bool = True, *, allow_fullscreen=False):
     """Exclusive access to the DJI Studio window (starts DJI Studio if it is not running)."""
     with LOCK, uia.UIAutomationInitializerInThread():
         hwnd = _find_hwnd()
@@ -384,7 +393,11 @@ def studio(launch: bool = True):
             time.sleep(5)
         if hwnd is None:
             raise StudioError("DJI Studio is not running")
-        yield Studio(hwnd)
+        window = Studio(hwnd)
+        # UI Automation still lists the hidden timeline and toolbar under the full-screen player.
+        if not allow_fullscreen and window.fullscreen_overlay() is not None:
+            raise StudioError("Exit full screen with dji_fullscreen before operating the editor")
+        yield window
 
 
 # ---------------------------------------------------------------- projects

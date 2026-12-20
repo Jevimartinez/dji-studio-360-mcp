@@ -164,3 +164,20 @@ def test_outgoing_transition_belongs_to_the_track():
     assert not draft.summarize(doc)["tracks"][0]["clips"][0]["transition_out"]["linked"]
     with pytest.raises(ValueError, match="transition links"):
         draft._outgoing_transitions(nodes, "track", {"a", "b"})
+
+
+def test_native_titles_have_text_style_and_font_instead_of_a_video_path():
+    nodes = [
+        {"id": "d", "__type__": "Draft", "tracks": ["track"]},
+        {"id": "track", "__type__": "Track", "type": 3, "clips": [{"id": "title", "e": 3000000}]},
+        {"id": "title", "__type__": "TextClip", "resource_asset": "family", "text": "Aéreo 360°",
+         "filters": [{"k": "TextBasicFilter", "v": "text"}]},
+        {"id": "family", "__type__": "Asset", "locator": "Segoe UI"},
+        {"id": "text", "__type__": "TextBasicFilter", "parent_id": "title", "font_size": 90,
+         "align": 1, "color": [1, 1, 1], "stroke_color": [0, 0, 0, 1]},
+    ]
+    title = draft.summarize({"data": {"nodes": nodes}})["tracks"][0]["clips"][0]
+    assert title["text"] == "Aéreo 360°" and title["timeline"] == [0, 3]
+    assert title["font"] == "Segoe UI" and title["file"] is None
+    assert title["text_style"] == {"font_size": 90, "align": 1, "color": [1, 1, 1],
+                                   "stroke_color": [0, 0, 0, 1]}

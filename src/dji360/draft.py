@@ -273,6 +273,14 @@ def summarize(doc: dict) -> dict:
                     "id": node["right_trans"], "resource": resource.get("locator"),
                     "seconds": transition.get("duration", 0) / 1e6, "linked": linked,
                 }
+            if node.get("__type__") == "TextClip":
+                style = filt.get("TextBasicFilter", {})
+                item["font"], item["file"] = item["file"], None
+                item["text"] = node.get("text", "")
+                item["text_style"] = {
+                    k: v for k, v in style.items()
+                    if k not in ("id", "__type__", "parent_id", "layer", "local_range", "resource_asset")
+                }
             if node.get("__type__") in ("PanoramaVideo", "VideoClip"):
                 item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
                 item["beauty"] = beauty_values(filt.get("BytedEffectsFilter", {}))

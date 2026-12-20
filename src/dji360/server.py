@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, curves, diagnostics, display, framing, hsl, image_controls, playback, native, quality, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
+from . import apply_color, beauty, curves, diagnostics, display, framing, hsl, image_controls, playback, player_drag, native, quality, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -391,6 +391,17 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int) -
     """
     with gui.studio(launch=False) as st:
         return _json(timeline.edit(st, project_id, command, expected_frame))
+
+
+@tool
+def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expected_frame: int,
+                    dx: int = 0, dy: int = 0) -> str:
+    """Choose the player globe mode and optionally drag from the center in pixels, right and down positive.
+    Reframe changes yaw/pitch on an existing Free View key. Translate moves the whole 16:9 image
+    and can expose black borders. Select the shot and pause on expected_frame first.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(player_drag.change(st, project_id, clip_id, mode, expected_frame, dx, dy))
 
 
 @tool

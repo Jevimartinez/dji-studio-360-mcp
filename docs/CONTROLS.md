@@ -30,6 +30,17 @@ The preview quality sequence was HD to SD, UHD and back to HD. The project summa
 
 The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The final change required a fresh connection after a Windows accessibility error. Each confirmed change matched the saved canvas and the checked menu entry. The connector backs up the project before changing its aspect.
 
+### Globe button and player drag
+
+Use `dji_player_drag` with the selected clip ID and expected timeline frame. Omit both distances to set the mode and get the displayed frame size. Positive X moves right, positive Y moves down. This is measured in player pixels.
+
+| Mode | Button | Drag of (80, 40) at frame 0 |
+|---|---|---|
+| translate | Red | On a 1234 by 694 preview, stored translation X 0.129683 and Y 0.115274. This moved the image as a whole, exposing black edges. |
+| reframe | White | On the existing Free View key, yaw changed from 59 to 77.29 and pitch from -37 to -25.67. Other framing fields stayed unchanged. |
+
+Translation requires a 16:9 canvas with an existing transform. Reframe requires an existing key and normal playback speed. Camera response depends on the lens and the current view.
+
 ## Timeline editing
 
 Use the same two-shot fixture at frame 30. Each action goes through the toolbar. Compare the saved clip boundaries in frames and undo each trim before trying another.

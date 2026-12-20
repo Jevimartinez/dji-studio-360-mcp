@@ -33,6 +33,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Track audio | `dji_track_audio` | Mute or unmute the entire OSV track and check its saved volume |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
+| Remove a shot | `dji_delete_clip` | Confirm the complete clip order and current magnet setting before removing one shot from the timeline |
 | Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |

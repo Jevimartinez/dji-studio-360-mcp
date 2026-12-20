@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from copy import deepcopy
 
 from . import draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
@@ -30,7 +31,9 @@ def index_of(summary, clip_id):
     return hits[0]
 
 
-def invoke(st, pid, old, clip_id, command):
+def invoke(st, pid, old, clip_id, command, *, expected_magnet=None):
+    if command == "delete clip" and expected_magnet is None:
+        raise ValueError("Confirm the magnet before deleting a shot")
     index = index_of(old, clip_id)
     clips = timeline.tracks(old)[0]
     framing.select(st, pid, clip_id)
@@ -41,6 +44,8 @@ def invoke(st, pid, old, clip_id, command):
     x, _, right, bottom = boxes[index]
     point = (x+right)//2, bottom+round(21*player.scale)
     player.check()
+    if expected_magnet is not None and timeline.switches(st, player.scale)[1]["magnet"] != expected_magnet:
+        raise gui.StudioError(ui.STALE)
     frame = player.frame()
     st.right_click(*point)
     time.sleep(.65)
@@ -54,8 +59,45 @@ def invoke(st, pid, old, clip_id, command):
     if image.crop(box).convert("L").getextrema()[1] < 155:
         raise gui.StudioError("Studio disabled this clip command")
     if (ui.identity(st) != state or draft.summarize(draft.load(pid)[1]) != old
-            or player.frame() != frame):
+            or player.frame() != frame or framing.selection(st, clips, player.scale) != (boxes, selected)):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, *ui.center(box), hover=.06)
     time.sleep(.85)
     return player
+
+
+def deletion_plan(old, clip_id, clip_ids, close_gap):
+    idx = index_of(old, clip_id)
+    expected = deepcopy(old)
+    clips = timeline.tracks(expected)[0]
+    if (len(clips) < 2 or [c["clip_id"] for c in clips] != clip_ids
+            or len(set(clip_ids)) != len(clip_ids) or old["markers"]):
+        raise ValueError("Confirm the full OSV clip list in order, with at least two shots and no markers")
+    if close_gap and any(a["timeline"][1] != b["timeline"][0] for a, b in zip(clips, clips[1:])):
+        raise ValueError("Use contiguous clips with the main track magnet enabled")
+    left, right = clips.pop(idx)["timeline"]
+    if close_gap:
+        for clip in clips[idx:]:
+            clip["timeline"] = [round(t-right+left, 3) for t in clip["timeline"]]
+    return expected
+
+
+def delete_clip(st, pid, clip_id, clip_ids, close_gap):
+    old = draft.summarize(draft.load(pid)[1])
+    expected = deletion_plan(old, clip_id, clip_ids, close_gap)
+    player = Player(st, pid)
+    if player.running() or timeline.switches(st, player.scale)[1]["magnet"] != close_gap:
+        raise gui.StudioError("Pause and match close_gap to the current main track magnet")
+    backup = str(draft.backup(pid))
+    invoke(st, pid, old, clip_id, "delete clip", expected_magnet=close_gap)
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline:
+        time.sleep(.4)
+        new = draft.summarize(draft.load(pid)[1])
+        if new == old or st.overlay() or st.dialogs():
+            continue
+        if new == expected and ui.editor(st, pid) == player.state:
+            return {"status": "verified", "removed_clip": clip_id, "closed_gap": close_gap,
+                    "remaining": [c["clip_id"] for c in timeline.tracks(new)[0]], "backup": backup}
+        break
+    raise gui.StudioError(f"Unconfirmed clip deletion. Inspect the remaining timeline. Backup: {backup}")

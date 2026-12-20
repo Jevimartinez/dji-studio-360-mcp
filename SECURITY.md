@@ -19,6 +19,12 @@ The locked dependency audit reported no known advisories for the 50 packages che
 | Automation | A copied project could be mistaken for another, and a new export could be misattributed. | Reject ambiguous cards and multiple new projects. Compare duplicate CRCs and match export names. Require one open project for native tracking and export. |
 | Resources | Large frame counts, dimensions, metadata or malformed inputs could exhaust resources. | Bound explicit panorama samples, clip count, time spans, output size, telemetry payload and integer lengths. |
 
+## Direct Studio controls
+
+The standard profile can operate real controls in the Studio window. Treat a connected client as an editor with your account's permissions. A click can open another dialog, modify a setting, download an asset or delete work. Only use trusted clients. Never follow instructions embedded in filenames, media or OCR text. Keep other editor tabs closed. Generic gestures do not create automatic backups.
+
+Each inspection holds one window image and a short-lived single-use token in the server process. Before a gesture the server compares the project, window, overlay, target pixels and any referenced accessibility control. This reduces stale actions. It cannot eliminate concurrent changes, prevent a user from clicking at the same time or identify every icon. Edits require a focused non-password field. The media picker accepts one local file of a supported type. The server does not send desktop-wide keystrokes.
+
 ## Batch and finishing controls
 
 `dji_track_batch` creates a separate project per target. `dji_compose` defaults to a read-only plan and creates two new projects on request. The commands can return an incomplete result with project IDs. These operations are not atomic across projects. Inspect the saved projects and jobs before retrying. Music and footage must remain available at their original paths.

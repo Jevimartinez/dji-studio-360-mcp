@@ -201,6 +201,15 @@ def summarize(doc: dict) -> dict:
             item = {"clip_id": c["id"], "type": node.get("__type__"), "file": asset.get("locator"),
                     "timeline": [round(c.get("s", 0) / 1e6, 3), round(c["e"] / 1e6, 3)],
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
+            speed_filter = filt.get("SourceRangeFilter", {})
+            if "speed_type" in speed_filter or "speed" in speed_filter:
+                item["speed_type"] = speed_filter.get("speed_type", 0)
+                if item["speed_type"] == 3:
+                    item["curve_type"] = speed_filter.get("curve_type", 0)
+                    item["curve_speeds"] = [{"t": (k.get("position", 0)-sr[0])/1e6, "rate": k.get("speed")}
+                                            for k in speed_filter.get("curve_speeds", [])]
+                else:
+                    item["speed"] = speed_filter.get("speed", 1.0)
             if node.get("__type__") == "PanoramaVideo":
                 pf = filt.get("PanoramaFilter", {})
                 item["view_mode"] = "camera view" if node.get("view_type") == 2 else "free view"

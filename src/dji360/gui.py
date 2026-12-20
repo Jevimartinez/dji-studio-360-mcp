@@ -120,9 +120,10 @@ class Studio:
                 return h
         return None
 
-    def player(self):
+    def player(self, allow_preview=False):
         """The GPU preview is a separate child window and may be black in the parent capture."""
-        render = next((w for w in self.children() if w.Name == "editor_render" and w.NativeWindowHandle), None)
+        names = ("editor_render", "mediaPreview_render") if allow_preview else ("editor_render",)
+        render = next((w for w in self.children() if w.Name in names and w.NativeWindowHandle), None)
         if render is None or render.ProcessId != self.root().ProcessId:
             raise StudioError("No visible Studio player")
         box = self.rel(render)
@@ -133,7 +134,7 @@ class Studio:
     def shot(self, include_player: bool = False) -> Image.Image:
         im, over = self._capture(self.hwnd), self.overlay()
         if include_player and self.by_id("playerOverlay") is not None:
-            box, frame = self.player()
+            box, frame = self.player(allow_preview=True)
             im.paste(frame, box[:2])
         if over:
             top = self._capture(over)  # black where it is see-through
@@ -165,14 +166,15 @@ class Studio:
             _gdi32.DeleteDC(mem)
             _user32.ReleaseDC(hwnd, dc)
 
-    def ocr(self, box: tuple[int, int, int, int] | None = None, zoom: float = 1.0, contrast: bool = False) -> list[tuple[str, tuple]]:
+    def ocr(self, box: tuple[int, int, int, int] | None = None, zoom: float = 1.0, contrast: bool = False,
+            *, image=None, words: bool = False) -> list[tuple[str, tuple]]:
         """[(normalised text, (x0, y0, x1, y1) in window coordinates)]"""
         from winrt.windows.globalization import Language
         from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
         from winrt.windows.media.ocr import OcrEngine
         from winrt.windows.storage.streams import DataWriter
 
-        im = self.shot()
+        im = self.shot() if image is None else image
         ox, oy = (box[0], box[1]) if box else (0, 0)
         if box:
             im = im.crop(box)
@@ -193,8 +195,10 @@ class Studio:
             return await engine.recognize_async(sb)
 
         out = []
-        for line in _run_async(go).lines:
-            rs = [x.bounding_rect for x in line.words]
+        lines = _run_async(go).lines
+        items = [word for line in lines for word in line.words] if words else lines
+        for line in items:
+            rs = [line.bounding_rect] if words else [x.bounding_rect for x in line.words]
             x0, y0 = min(r.x for r in rs), min(r.y for r in rs)
             x1, y1 = max(r.x + r.width for r in rs), max(r.y + r.height for r in rs)
             out.append((norm_text(line.text), (int(x0 / zoom + ox), int(y0 / zoom + oy),

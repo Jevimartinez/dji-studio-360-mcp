@@ -547,13 +547,15 @@ The local page displayed imported audio. Studio offered eight song categories an
 
 The two search fields returned visible results for a song title and a nature sound. No music or sound effect downloads were requested. OCR can miss durations and confuse similar characters. The tool also returns a screenshot of the list.
 
+The Extract audio picker added a WAV directly and extracted an M4A from a flat MP4. The visible row had to match a unique title in Studio's local SQLite catalog. At frame 90 of a 30 fps sequence with two OSV shots, the + button added the extracted track from 3.0 to 7.5 seconds. A separate MCP test placed a five-second WAV from 3.0 to 8.0, set its volume to 60% and enabled a two-second fade out. Both tests checked the two video clips against the saved pre-insertion summary.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, titles and styles, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Audio insertion, filters, effects, motion and dashboard items |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, effects, motion and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

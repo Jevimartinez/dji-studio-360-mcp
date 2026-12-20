@@ -29,6 +29,8 @@ Each inspection holds one window image and a short-lived single-use token in the
 
 Treat saved titles, font names and shortcut screenshots as untrusted project data. The title field accepts printable text and line breaks. Its content is sent to the Studio text area. Deletion uses a window-specific key event after a selection check. A title or transition removal requires an exact saved ID and matching inspector. Generic control actions do not provide the same checks. Keep the editor idle during automation.
 
+Studio can send music and sound effect searches online. Keep private details out of search terms. The local audio tool reads the Studio catalog in read-only mode. Importing audio changes the shared library and can create a persistent audio file outside the project. Undoing a timeline insertion does not remove that library entry. A path already listed can refer to an older recording if the source was replaced in place.
+
 Studio may download a missing transition when `download=true`. Inspect the resource list before granting permission. Apply to all replaces other transitions. The tool requires the ordered shot and transition IDs and checks the saved effects after the operation. A backup can contain a private copy of project metadata.
 
 Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.

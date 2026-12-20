@@ -17,6 +17,15 @@ def read(pid):
 
 def target(summary, clip_id, extract=False):
     tracks = summary["tracks"]
+    if (not extract and [t["type"] for t in tracks] == [1, 2] and tracks[0]["clips"]
+            and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])
+            and len(tracks[1]["clips"]) == 1):
+        soundtrack = tracks[1]["clips"][0]
+        if (soundtrack["type"] == "AudioClip" and soundtrack.get("audio")
+                and not soundtrack["audio"]["extracted"] and soundtrack["speed"] == 1):
+            if not clip_id or soundtrack["clip_id"] != clip_id:
+                raise ValueError("Confirm the selected soundtrack ID from dji_read_project")
+            return soundtrack
     if ([t["type"] for t in tracks] not in ([1], [1, 2])
             or any(len(t["clips"]) != 1 for t in tracks)):
         raise gui.StudioError("Use one flat video with at most its extracted audio track")
@@ -194,10 +203,15 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     separate = item["type"] == "AudioClip"
     if enabled is not None and not separate:
         raise ValueError("Extract audio first to use the fade switches")
-    if enabled and item["timeline"][1] < 4:
+    if enabled and item["timeline"][1] - item["timeline"][0] < 4:
         raise ValueError("Leave four seconds for Studio's two fade switches")
     player = Player(st, pid)
-    select(st, player, before, separate)
+    if separate and not item["audio"]["extracted"]:
+        # The sole soundtrack must already be selected. Its two fade controls
+        # distinguish it from the source video's volume-only inspector.
+        check(player, before)
+    else:
+        select(st, player, before, separate)
     if not separate:
         tabs = st.ocr(ui._header(st), 3, words=True)
         hits = [box for t, box in tabs if gui.matches("audio", t)]

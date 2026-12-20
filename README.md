@@ -45,6 +45,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
+| Local soundtrack | `dji_import_audio`, `dji_add_audio` | Import WAV or extract sound from a video and insert a verified local asset at the playhead |
 | Clip audio | `dji_extract_audio`, `dji_clip_audio` | Separate a flat video's audio, adjust volume or toggle the two fades |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
@@ -182,6 +183,13 @@ Use `dji_music_library` with the open project ID. The default `library="local"` 
 
 The response includes the panel and an approximate list of visible titles and durations. Check the image for truncated titles. This operation only browses the list. It does not download assets or establish permission to use them.
 
+### Add a soundtrack to a 360° sequence
+
+1. Open a single video track, pause and use 100% Windows scaling. Call `dji_import_audio` with the project ID and the absolute path of a WAV or a video with sound (MP4 or MOV). The tool checks the audio stream with ffprobe. Studio adds a persistent entry to the local collection. A path already listed returns the existing entry.
+2. Check `visible_local` in `dji_music_library`. This list includes only visible rows that match Studio's local audio catalog and have an enabled add button.
+3. Position the playhead with `dji_player`. Call `dji_add_audio` with the chosen `audio_id` and `expected_frame`. The entire track must fit before the end of the video.
+4. Keep the new soundtrack selected. Pass its `audio_clip.clip_id` to `dji_clip_audio` for volume and fades. Some tools require a single populated track, so finish the picture edits first.
+
 ### Separate and mix clip audio
 
 Start with one normal-speed flat MP4 or MOV containing sound at the beginning of a paused timeline. Use 100% Windows scaling. Call `dji_clip_audio` with its `clip_id` to read the clip's settings, or add `setting="volume"` and an integer `value` from 0 to 100. Clip volume uses the inspector's percentage scale. Track volume is a separate multiplier.
@@ -230,7 +238,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 62 tools in the Studio profile and 76 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 64 tools in the Studio profile and 78 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

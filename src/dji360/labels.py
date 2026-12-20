@@ -40,7 +40,7 @@ LABELS = {
     "watermark": ("Watermark", "Filigrana"),
     "export selected clips": ("Export selected clips", "Exportar clips seleccionados"),
     "show in media": ("Show in media album", "Mostrar en el Álbum multimedia"),
-    "extract audio": ("Extract audio", "Extraer el audio"),
+    "extract audio": ("Extract audio", "Extraer el audio", "Extraer audio"),
     "select all": ("Select all", "Seleccionar todo"),
     "paste": ("Paste", "Pegar"),
     "guide master": ("Enable composition guides", "Habilitar guías de composición"),

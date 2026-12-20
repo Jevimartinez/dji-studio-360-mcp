@@ -355,6 +355,10 @@ Undoing a tracking pass took two history entries in this test. The first undo le
 
 `dji_remove_tracking` checks the selected clip, frame and ID of the sole tracking group. On the second shot the delete button removed the 180-sample group and left a static camera at yaw 59, pitch -37 and FOV 58. Beauty returned to enabled with zero levels. The first shot's full summary, including its 90-sample group, stayed unchanged. The earlier framing key did not reappear with Delete. Undoing the delete and the two tracking history entries restored the original key on the first test shot.
 
+### Opening the first project
+
+On a fresh launch, Studio 1.2.46 can omit the open tab list until the first project opens. The connector recognizes the observed home state for navigation. Direct draft writes, including template-based creation, require an explicit tab list while Studio is running. Opening and closing a saved project through `dji_open_project` and `dji_close_project` initialized that list in the live test. The next open restored just the requested project.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

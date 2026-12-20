@@ -77,3 +77,18 @@ def test_invalid_aspect(aspect):
 def test_bad_metadata_integer():
     with pytest.raises(ValueError):
         telemetry._varint(b"\x80" * 100, 0)
+
+
+def test_fresh_home_state_allows_opening_but_blocks_direct_writes(project, monkeypatch):
+    monkeypatch.setattr(draft, "studio_running", lambda: True)
+    draft.OPEN_JSON.write_text('{"isNormalClosed": false}')
+    assert draft.open_project_ids() == []
+    with pytest.raises(RuntimeError, match="open tabs"):
+        draft.load_for_write(1)
+    for data in ({}, {"isNormalClosed": 0}, {"isNormalClosed": True}, {"isNormalClosed": False, "other": 1},
+                 {"isNormalClosed": False, "openedProject": None}):
+        draft.OPEN_JSON.write_text(json.dumps(data))
+        with pytest.raises(RuntimeError):
+            draft.open_project_ids()
+    draft.OPEN_JSON.write_text('{"isNormalClosed": false, "openedProject": [5]}')
+    assert draft.open_project_ids(require_explicit=True) == [5]

@@ -71,9 +71,15 @@ def studio_running() -> bool:
     return bool(studio_processes())
 
 
-def open_project_ids() -> list[int]:
+def open_project_ids(*, require_explicit=False) -> list[int]:
     try:
-        ids = json.loads(OPEN_JSON.read_text(encoding="utf-8"))["openedProject"]
+        state = json.loads(OPEN_JSON.read_text(encoding="utf-8"))
+        # On a fresh launch Studio can omit the list until the first tab opens.
+        # This specific home state is useful for navigation, never for draft writes.
+        if (not require_explicit and isinstance(state, dict) and len(state) == 1
+                and state.get("isNormalClosed") is False):
+            return []
+        ids = state["openedProject"]
         if not isinstance(ids, list) or not all(type(x) is int and x > 0 for x in ids):
             raise ValueError
         return ids
@@ -470,7 +476,7 @@ def make_blank(pid: int, ratio: str | None = None) -> None:
 def check_writable(pid: int) -> None:
     if type(pid) is not int or pid <= 0:
         raise ValueError("Invalid project ID")
-    if studio_running() and pid in open_project_ids():
+    if studio_running() and pid in open_project_ids(require_explicit=True):
         raise RuntimeError(f"project {pid} is open in DJI Studio. Close its tab first (dji_close_project), "
                            "otherwise DJI Studio overwrites the change when it saves.")
 

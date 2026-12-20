@@ -456,7 +456,7 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
 def open_project(st: Studio, pid: int) -> None:
     _no_dialog(st)
     ids = draft.open_project_ids()
-    if pid in ids and len(st.tabs()) != len(ids):
+    if len(st.tabs()) != len(ids):
         raise StudioError("Project tabs changed. Try again once Studio has finished loading.")
     if pid in ids:  # already open: select its tab
         st.click_ctrl(st.tabs()[ids.index(pid)])
@@ -578,6 +578,8 @@ def new_project(st: Studio, name: str, template: int | None = None, ratio: str |
         if not nova:
             raise StudioError("Save and close a project with a clip in DJI Studio first")
         template = next((p.id for p in nova if p.name == "StudioSeed"), nova[0].id)
+    # Check before creating a copy if Studio has not written its tab list yet.
+    draft.open_project_ids(require_explicit=True)
     pid = duplicate_project(st, template)
     rename_project(st, pid, name)
     draft.make_blank(pid, ratio)

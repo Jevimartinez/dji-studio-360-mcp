@@ -72,3 +72,21 @@ def test_clip_and_timeline_markers_use_different_clocks():
     assert second["clip_id"] == "c" and second["source_seconds"] == 14 and second["seconds"] == 4
     doc["data"]["nodes"][3]["speed_type"] = 3
     assert draft.summarize(doc)["markers"][1]["seconds"] is None
+
+
+@pytest.mark.parametrize("mode,name,yaw", [(0, "free view", 20), (1, "direction lock", 35),
+                                            (2, "camera view", None), (99, "unknown", None)])
+def test_perspective_selects_its_own_channel(mode, name, yaw):
+    doc = {"data": {"nodes": [
+        {"__type__": "Draft", "id": "d", "tracks": ["t"]},
+        {"__type__": "Track", "id": "t", "clips": [{"id": "c", "e": 3_000_000}]},
+        {"__type__": "PanoramaVideo", "id": "c", "view_type": mode, "freedom_kfs_id": "f",
+         "dir_lock_kfs_id": "l", "viewing_view_id": "v"},
+        {"__type__": "PanoramaViewKeyframes", "id": "f", "keyframes": [draft._kf_in({"yaw": 20}, 0)]},
+        {"__type__": "PanoramaViewKeyframes", "id": "l", "keyframes": [draft._kf_in({"yaw": 35}, 0)]},
+        {"__type__": "PanoramaViewData", "id": "v", "view_param": [0, 0, 0, 60, 1]}
+    ]}}
+    clip = draft.summarize(doc)["tracks"][0]["clips"][0]
+    assert clip["view_mode"] == name
+    assert [k["yaw"] for k in clip["keyframes"]] == ([] if yaw is None else [yaw])
+    assert "static_view" not in clip

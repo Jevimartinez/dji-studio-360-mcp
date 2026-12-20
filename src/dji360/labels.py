@@ -4,6 +4,9 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "camera view": ("Camera View", "Vista de cámara"),
+    "direction lock": ("Direction Lock", "Direction Locked", "Bloqueo de dirección"),
+    "apply all": ("Apply to all", "Aplicar a todos", "Aplicar a todo"),
     "free view": ("Free View", "Vista libre", "\u81ea\u7531\u89c6\u89d2"),
     "constant speed": ("Constant speed", "Uniform speed", "Velocidad constante", "\u5e38\u89c4\u53d8\u901f"),
     "import": ("Import", "Importar", "\u5bfc\u5165"),

@@ -131,3 +131,13 @@ def test_clear_guards_before_click(monkeypatch, clip_id, count, groups):
     monkeypatch.setattr(f, "active", lambda *args: (None, {}, [clip], 0, 0, {}))
     with pytest.raises(gui.StudioError):
         f.clear_keys(None, 1, 0, clip_id, count)
+
+
+def test_perspective_requires_unambiguous_mode_label():
+    box = (10, 20, 200, 30)
+    assert f.mode_label([("Vista de cámara", box)], "camera view") == box
+    assert f.mode_label([("Bloqueodedirección", box)], "direction lock") == box
+    with pytest.raises(gui.StudioError):
+        f.mode_label([("Free view", box), ("Vista libre", box)], "free view")
+    with pytest.raises(gui.StudioError):
+        f.mode_label([("Camera View", box)], "free view")

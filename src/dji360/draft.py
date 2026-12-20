@@ -214,8 +214,11 @@ def summarize(doc: dict) -> dict:
                     item["speed"] = speed_filter.get("speed", 1.0)
             if node.get("__type__") == "PanoramaVideo":
                 pf = filt.get("PanoramaFilter", {})
-                item["view_mode"] = "camera view" if node.get("view_type") == 2 else "free view"
-                channel = by.get(node.get("freedom_kfs_id"), {})
+                mode = node.get("view_type", 0)
+                item["view_mode"], prefix = {
+                    0: ("free view", "freedom"), 1: ("direction lock", "dir_lock"), 2: ("camera view", "viewing")
+                }.get(mode, ("unknown", "unknown"))
+                channel = by.get(node.get(f"{prefix}_kfs_id"), {})
                 kfs = channel.get("keyframes", [])
                 groups = []
                 for ref in channel.get("group_refs", []):
@@ -230,8 +233,9 @@ def summarize(doc: dict) -> dict:
                 if groups:
                     item["keyframe_groups"] = groups
                 item["keyframes"] = [_kf_out(k, sr[0]) for k in kfs]
-                fv = by.get(node.get("freedom_view_id"), {}).get("view_param")
-                if fv and not kfs and not groups:
+                fv = by.get(node.get(f"{prefix}_view_id"), {}).get("view_param")
+                # Camera View follows the recorded flight view. Its default parameters are not a static pose.
+                if fv and mode in (0, 1) and not kfs and not groups:
                     item["static_view"] = _kf_out({"v": fv, "p": sr[0]}, sr[0])
                 item["stabilize"] = bool(pf.get("stabilize_inter_frame_freedom", pf.get("stabilize_inter_frame", 0)))
                 item["horizon_correct"] = bool(pf.get("horizon_correct_freedom", pf.get("horizon_correct", 0)))

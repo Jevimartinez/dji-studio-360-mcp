@@ -48,6 +48,20 @@ With `dji_zoom`, status returned the existing level, set reached 0, 100, 50, 23 
 
 Use an expendable project named `EditBench` with the two-shot fixture above, one key at the start of each shot, no tracking, no markers, normal speed, main track magnet on, both clip headers visible. Open only that project and pause playback. Run `uv run python tests/live_studio.py --edit-scratch-project 123`, replacing 123 with its project ID. The script starts a fresh stdio server and modifies the actual project. It checks the original ranges after undo. A failed run can leave changes behind. Do not interact with Studio while it runs.
 
+## Perspective selection
+
+The video inspector offers three modes. `dji_perspective` opens the dropdown, checks the three labels in order and verifies both the selected label and the saved mode. `dji_read_project` reads the active keyframe channel.
+
+| Command mode | Saved view type | Keyframe channel |
+|---|---|---|
+| free_view | 0 or omitted | freedom |
+| direction_lock | 1 | dir_lock |
+| camera_view | 2 | viewing |
+
+The round trip used Direction Lock, Free View and Camera View on the first clip. Applying Camera View to both clips and then applying Free View to both restored each original view key. Pass `apply_all=true` only when the selected shot already has the desired perspective.
+
+Camera View can follow the recorded flight view even when its keyframe list is empty. The default stored view parameters are not a fixed camera pose.
+
 ## Free View inspector
 
 With one visible OSV track, `dji_select_clip` selected the second and then the first shot by ID. The visible selection outline moved while the playhead stayed at frame zero. The following controls use `dji_view`.

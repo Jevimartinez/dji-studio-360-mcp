@@ -384,3 +384,104 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
                     "static_view": view, "backup": backup}
         break
     raise gui.StudioError(f"Unconfirmed key removal. Check the saved clip. Backup: {backup}")
+
+
+Perspective = Literal["free_view", "camera_view", "direction_lock"]
+MODES = ("camera view", "free view", "direction lock")
+
+
+def mode_label(lines, name):
+    hits = [box for text, box in lines if gui.matches(name, text)]
+    if len(hits) != 1:
+        raise gui.StudioError(f"Cannot identify a unique {name} option")
+    return hits[0]
+
+
+def perspective(st, pid, clip_id, mode, apply_all):
+    """Select a native perspective. A separate button propagates the active mode across clips."""
+    player = Player(st, pid)
+    target = mode.replace("_", " ")
+    old = draft.summarize(draft.load(pid)[1])
+    rows = timeline.tracks(old)
+    if target not in MODES or len(rows) != 1 or player.running():
+        raise gui.StudioError("Pause and select a visible OSV shot on one track")
+    clips = rows[0]
+    boxes, selected = selection(st, clips, player.scale)
+    if len(selected) != 1 or clips[selected[0]]["clip_id"] != clip_id:
+        raise gui.StudioError("Select the specified clip with dji_select_clip")
+    idx = selected[0]
+    current = clips[idx]["view_mode"]
+    if current not in MODES or (apply_all and current != target):
+        raise gui.StudioError("Apply all requires the selected shot to already have the requested mode")
+    ids = [c["clip_id"] for c in clips]
+    desired = [target if apply_all or j == idx else c["view_mode"] for j, c in enumerate(clips)]
+    result = {"mode": target, "clip_ids": ids if apply_all else [clip_id]}
+    if desired == [c["view_mode"] for c in clips]:
+        return {**result, "status": "unchanged"}
+
+    ui.inspector(st, pid, "video")
+    scale = player.scale
+    left, _, right, top = ui._header(st)
+    def region(start, end):
+        return left, top+round(start*scale), right, top+round(end*scale)
+
+    area = region(44, 80)
+    label = mode_label(st.ocr(area, 3), current)
+    backup = str(draft.backup(pid))
+    player.check()
+    if (player.running() or selection(st, clips, scale) != (boxes, selected)
+            or draft.summarize(draft.load(pid)[1]) != old):
+        raise gui.StudioError(ui.STALE)
+    if apply_all:
+        point = ui.center(mode_label(st.ocr(region(8, 44), 3), "apply all"))
+        for _ in range(3):
+            player.check()
+            if selection(st, clips, scale)[1] != selected:
+                raise gui.StudioError(ui.STALE)
+            st._send(st.hwnd, *point, hover=.03)
+            # A toast appears in the main window on some versions and an overlay on others.
+            for _ in range(10):
+                time.sleep(.1)
+                if st.overlay() or st.dialogs() or draft.summarize(draft.load(pid)[1]) != old:
+                    break
+            else:
+                continue
+            break
+    else:
+        for _ in range(3):
+            player.check()
+            st._send(st.hwnd, *ui.center(label), hover=.03)
+            time.sleep(.4)
+            if st.dialogs() or st.overlay():
+                break
+        for _ in range(3):
+            dialogs = st.dialogs()
+            if (len(dialogs) != 1 or dialogs[0].ClassName != "QQuickPopupItem" or st.overlay()
+                    or draft.open_project_ids() != [pid] or st.rect() != player.state[4]):
+                raise gui.StudioError("Cannot verify the Studio perspective dropdown")
+            # Exclude lens icons. OCR can merge the camera glyph into the label.
+            _, a, _, b = region(81, 252)
+            lines = st.ocr((left+round(51*scale), a, right-round(45*scale), b), 3)
+            choices = {name: mode_label(lines, name) for name in MODES}
+            if [r[1] for r in choices.values()] != sorted(r[1] for r in choices.values()):
+                raise gui.StudioError("Unexpected perspective option order")
+            st._send(st.hwnd, *ui.center(choices[target]), hover=.03)
+            time.sleep(.5)
+            if not st.dialogs() or st.overlay():
+                break
+    deadline = time.monotonic()+16
+    while time.monotonic() < deadline:
+        time.sleep(.35)
+        try:
+            new = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+            # The success notification can briefly remain as a Qt dialog after its overlay disappears.
+            if st.dialogs():
+                continue
+            if (len(new) == 1 and [c["clip_id"] for c in new[0]] == ids
+                    and [c["view_mode"] for c in new[0]] == desired and not st.overlay()
+                    and ui.editor(st, pid) == player.state):
+                mode_label(st.ocr(area, 3), target)
+                return {**result, "status": "verified", "backup": backup}
+        except (ValueError, OSError, COMError, gui.StudioError):
+            continue
+    raise gui.StudioError(f"Unconfirmed perspective. Check the active mode. Backup: {backup}")

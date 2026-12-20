@@ -51,7 +51,11 @@ def test_written_clip_reads_back():
 
 class FakeProcess:
     def __init__(self, pid, name, cmdline):
-        self.pid, self.info = pid, {"name": name, "cmdline": cmdline}
+        self.pid, self.info, self.args = pid, {"name": name}, cmdline
+
+    def cmdline(self):
+        assert self.info["name"] == "DJI Studio.exe"
+        return self.args
 
 
 def test_helpers_do_not_count_as_dji_studio(monkeypatch):
@@ -115,3 +119,24 @@ def test_image_inspector_filters(level):
         "chromatic_correction": True, "stitching": "high_precision", "composition_correction": True,
         "spherical_correction": False, "deflicker": level}
     assert "private lens data" not in str(result)
+
+
+def test_process_scan_limits_metadata_and_protects_inaccessible_editors(monkeypatch):
+    process = FakeProcess(3, "DJI Studio.exe", [])
+
+    def scan(attrs):
+        assert attrs == ["name"]
+        return iter([FakeProcess(1, "other.exe", []), process])
+
+    def denied():
+        raise draft.psutil.AccessDenied(3)
+
+    monkeypatch.setattr(draft.psutil, "process_iter", scan)
+    monkeypatch.setattr(process, "cmdline", denied)
+    assert draft.studio_running()
+
+    def gone():
+        raise draft.psutil.NoSuchProcess(3)
+
+    monkeypatch.setattr(process, "cmdline", gone)
+    assert not draft.studio_running()

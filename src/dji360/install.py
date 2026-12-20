@@ -18,9 +18,15 @@ def _find() -> Path | None:
         if p.is_absolute() and len(p.drive) == 2 and p.name.lower() == "dji studio.exe" and p.is_file():
             return p
         raise ValueError("Set DJI_STUDIO_EXE to the full path of DJI Studio.exe")
-    for p in psutil.process_iter(["name", "exe"]):
-        if (p.info["name"] or "").lower() == "dji studio.exe" and p.info["exe"]:
-            exe = Path(p.info["exe"])
+    for p in psutil.process_iter(["name"]):
+        if (p.info["name"] or "").lower() != "dji studio.exe":
+            continue
+        try:
+            path = p.exe()
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+        if path:
+            exe = Path(path)
             launcher = exe.parent.parent / "DJI Studio.exe"
             return launcher if launcher.exists() else exe
     for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):

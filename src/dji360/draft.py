@@ -52,10 +52,18 @@ def studio_processes() -> list[psutil.Process]:
     """The DJI Studio editor itself. Its helpers run the same exe with --type=..., such as the quick look that
     previews .OSV files in Explorer; they have no window and keep no project open."""
     found = []
-    for p in psutil.process_iter(["name", "cmdline"]):
-        if (p.info.get("name") or "").lower() == "dji studio.exe":
-            if not any(a.startswith("--type=") for a in (p.info.get("cmdline") or [])):
-                found.append(p)
+    for p in psutil.process_iter(["name"]):
+        if (p.info.get("name") or "").lower() != "dji studio.exe":
+            continue
+        try:
+            args = p.cmdline()
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied:
+            # Treat an inaccessible Studio instance as open to protect its draft.
+            args = []
+        if not any(a.startswith("--type=") for a in args):
+            found.append(p)
     return found
 
 

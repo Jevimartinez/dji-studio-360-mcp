@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import diagnostics, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
+from . import diagnostics, framing, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -64,7 +64,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_player", "dji_timeline",
+    "dji_settings", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -201,6 +201,27 @@ def dji_panel(project_id: int, panel: Literal["media", "music", "filters", "effe
     """Open a Studio material tab and verify its selected state. Use dji_inspect for its controls."""
     with gui.studio(launch=False) as st:
         return _json(studio_ui.panel(st, project_id, panel))
+
+
+@tool
+def dji_select_clip(project_id: int, clip_id: str) -> str:
+    """Select a clip by its dji_read_project ID. Pause with one fully visible OSV track.
+    The playhead stays independent of the clip selection. Use dji_player to move it.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(framing.select(st, project_id, clip_id))
+
+
+@tool
+def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
+             value: bool | float | None = None) -> str:
+    """Operate the selected OSV's Video > Free View controls at a paused timeline frame.
+    Set rocksteady or horizon with a boolean. At an existing normal-speed keyframe, set yaw,
+    pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments.
+    Omit value for a lens preset. Check the returned values as some controls interact.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(framing.change(st, project_id, expected_frame, setting, value))
 
 
 @tool

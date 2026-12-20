@@ -28,6 +28,8 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
+| Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |
+| Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking | `dji_smart_track` | Studio's player image, selection and saved Smart Tracking samples |
@@ -38,6 +40,12 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 Call `dji_player` with `command="pause"`, then `command="seek"` and either `seconds` or `frame`. Pass the reported frame as `expected_frame` to `dji_timeline`. Verify the result in `dji_read_project`. For example, split the only populated track one second into a 30 fps timeline with `{"project_id": 7, "command": "split", "expected_frame": 30}`.
 
 Trimming may move later clips. The marker button acts on the selected clip or the timeline. Clip markers include source seconds and their calculated timeline position, which is unknown on speed curves. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
+
+### Framing a shot in Studio
+
+1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
+2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Keep the Video inspector scrolled to the top.
+3. Call `dji_view` with `project_id`, `expected_frame`, `setting` and `value`. For example, use `"pitch"` with `-30` or `"distortion"` with `0.35`. Check the returned view before choosing another parameter. Changing RockSteady can also change the horizon switch.
 
 ### Working with a visible control
 

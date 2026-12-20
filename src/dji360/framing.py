@@ -1,0 +1,169 @@
+"""Native Free View inspector and selection on a visible OSV track."""
+from __future__ import annotations
+
+import math
+import time
+from typing import Literal
+
+from . import draft, gui, studio_ui as ui, timeline
+from .playback import Player
+
+Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "rocksteady", "horizon",
+                  "asteroid", "ultra_wide"]
+SWITCHES = {"rocksteady": "stabilize", "horizon": "horizon_correct"}
+# Left, top relative to the RockSteady checkbox, minimum, maximum, units per pixel.
+FIELDS = {"yaw": (41, 292, -180, 180, 1), "pitch": (171, 292, -90, 90, 1),
+          "roll": (41, 347, -180, 180, 1), "fov": (41, 237, 20, 138, 1),
+          "distortion": (171, 237, 0, 1, .01)}
+PRESETS = {"asteroid": (28, -90, 138, 1), "ultra_wide": (95, 0, 78, .5)}
+
+
+def selection(st, clips, scale):
+    """Match one visible view selector per shot and measure Studio's selection outline."""
+    bottom = st.rel(st.by_id("playerOverlay"))[3]
+    boxes = sorted(i["box"] for i, c in ui.controls(st)
+                   if c.ClassName.startswith("IconTextButton_") and i["enabled"]
+                   and i["role"] == "Button" and i["box"][1] > bottom)
+    if (len(boxes) != len(clips) or not boxes or any(c["type"] != "PanoramaVideo" for c in clips)
+            or any(abs(b[1]-boxes[0][1]) > 2 for b in boxes)):
+        raise gui.StudioError("Fit the entire OSV track in the visible timeline")
+    im = st.shot().convert("L")
+    active = []
+    for index, (x, y, r, _) in enumerate(boxes):
+        width = min(r-x, round(28*scale))
+        if width < 10*scale:
+            raise gui.StudioError("Zoom in to see the clip headers")
+        if any(sum(im.getpixel((u, v)) > 175 for u in range(x, x+width)) > width*.75
+               for v in range(y-round(4*scale), y)):
+            active.append(index)
+    return boxes, active
+
+
+def select(st, pid, clip_id):
+    player = Player(st, pid)
+    rows = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+    if player.running() or len(rows) != 1:
+        raise gui.StudioError("Pause and use one populated OSV track")
+    clips = rows[0]
+    idx = next((i for i, c in enumerate(clips) if c["clip_id"] == clip_id), None)
+    if idx is None:
+        raise ValueError("Use a clip_id from dji_read_project")
+    boxes, active = selection(st, clips, player.scale)
+    if active != [idx]:
+        x, _, right, bottom = boxes[idx]
+        player.check()
+        st.click((x+right)//2, bottom+round(21*player.scale))
+        time.sleep(.45)
+    player.check()
+    if selection(st, clips, player.scale)[1] != [idx]:
+        raise gui.StudioError("Cannot verify the selected clip")
+    return {"clip_id": clip_id, "status": "verified", "frame": player.frame()}
+
+
+def key_at(clip, offset, fps):
+    keys = [k for k in clip["keyframes"] if round(k["t"]*fps) == offset]
+    if (len(keys) != 1 or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
+            or clip.get("keyframe_groups")):
+        raise gui.StudioError("Use a normal-speed, untracked Free View clip at an existing keyframe")
+    return keys[0]
+
+
+def delta(setting, value, current):
+    *_, low, high, unit = FIELDS[setting]
+    if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
+        raise ValueError(f"{setting} must be between {low} and {high}")
+    pixels = (value-current)/unit
+    if not math.isclose(pixels, round(pixels), abs_tol=.001):
+        raise ValueError(f"Use increments of {unit} from the current value {current}")
+    return round(pixels)
+
+
+def verified(clip, offset, fps, setting, value):
+    if setting in SWITCHES:
+        return clip[SWITCHES[setting]] == value
+    key = key_at(clip, offset, fps)
+    if setting in PRESETS:
+        return (key["pitch"], key["fov"], key["distortion"]) == PRESETS[setting][1:]
+    return math.isclose(key[setting], value, abs_tol=.005)
+
+
+def switches(st):
+    right = st.rel(st.by_id("playerOverlay"))[2]
+    items = [(i, c) for i, c in ui.controls(st) if i["role"] == "CheckBox" and i["box"][0] > right]
+    rock = [i for i, _ in items if i.get("name") == "RockSteady"]
+    horizon = [i for i, c in items if c.ClassName.startswith("LightBaseSwitch_")]
+    if len(rock) != 1 or len(horizon) != 1:
+        raise gui.StudioError("Open Video > Free View and scroll to the top")
+    return {"rocksteady": rock[0], "horizon": horizon[0]}
+
+
+def change(st, pid, expected_frame, setting, value):
+    player = Player(st, pid)
+    if player.running() or player.frame() != expected_frame:
+        raise gui.StudioError("Pause at the expected frame first")
+    old = draft.summarize(draft.load(pid)[1])
+    idx, clip, start, _ = timeline.clip_at(old, expected_frame, player.fps)
+    clips = timeline.tracks(old)[0]
+    if clip.get("view_mode") != "free view" or selection(st, clips, player.scale)[1] != [idx]:
+        raise gui.StudioError("Select the Free View shot under the playhead with dji_select_clip")
+    offset = expected_frame-start
+    ui.inspector(st, pid, "video")
+    controls = switches(st)
+    x, y, _, _ = controls["rocksteady"]["box"]
+    scale = player.scale
+    if setting in SWITCHES:
+        if type(value) is not bool:
+            raise ValueError("Set the switch to true or false")
+        control = controls[setting]
+        if not control["enabled"] or control.get("checked") != clip[SWITCHES[setting]]:
+            raise gui.StudioError("Switch unavailable or still saving. Enable RockSteady before horizon leveling.")
+        point = ui.center(control["box"]) if setting == "horizon" else (x+round(7*scale), ui.center(control["box"])[1])
+    else:
+        key = key_at(clip, offset, player.fps)
+        if setting in PRESETS and value is None:
+            dx, dy = PRESETS[setting][0], 135
+        elif setting in FIELDS:
+            dx, dy = FIELDS[setting][:2]
+            steps = delta(setting, value, key[setting])
+        else:
+            raise ValueError("Choose a supported setting. Omit value for a preset.")
+        # Require the visible Zoom section at the expected height before using the field grid.
+        region = (x, y+round(183*scale), x+round(95*scale), y+round(216*scale))
+        if not any(label.lower() == "zoom" for label, _ in st.ocr(region, 3)):
+            raise gui.StudioError("Cannot confirm the manual framing layout")
+        point = x+round(dx*scale), y+round(dy*scale)
+
+    if verified(clip, offset, player.fps, setting, value):
+        return {"status": "unchanged", "clip_id": clip["clip_id"], "setting": setting}
+    backup = str(draft.backup(pid))
+    player.check()
+    if (player.running() or player.frame() != expected_frame or switches(st) != controls
+            or selection(st, clips, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
+        raise gui.StudioError(ui.STALE)
+    if setting in FIELDS:
+        # Studio's popup can silently parse fractional text as a different number.
+        # Scrub the actual field instead and verify the saved keyframe.
+        end = point[0] + round(steps*scale), point[1]
+        ui.check_point(end, st.shot().size)
+        ui._drag(st, st.hwnd, point, end)
+    else:
+        st.click(*point)
+    deadline = time.monotonic()+16
+    while time.monotonic() < deadline:
+        time.sleep(.35)
+        try:
+            rows = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+        except (ValueError, OSError):
+            continue
+        if len(rows) != 1 or len(rows[0]) != len(clips):
+            break
+        updated = rows[0][idx]
+        if updated["clip_id"] != clip["clip_id"]:
+            break
+        if verified(updated, offset, player.fps, setting, value):
+            player.check()
+            return {"status": "verified", "clip_id": clip["clip_id"], "setting": setting,
+                    "rocksteady": updated["stabilize"], "horizon": updated["horizon_correct"],
+                    "view": None if setting in SWITCHES else key_at(updated, offset, player.fps),
+                    "backup": backup}
+    raise gui.StudioError(f"Unconfirmed {setting}. Inspect the saved clip before retrying. Backup: {backup}")

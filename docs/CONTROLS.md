@@ -40,6 +40,28 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 
 The saved state check covers one populated video track for cuts and view keys. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
 
+### Repeat the live timeline test
+
+Use an expendable project named `EditBench` with the two-shot fixture above, one key at the start of each shot, no tracking, no markers, normal speed, main track magnet on, both clip headers visible. Open only that project and pause playback. Run `uv run python tests/live_studio.py --edit-scratch-project 123`, replacing 123 with its project ID. The script starts a fresh stdio server and modifies the actual project. It checks the original ranges after undo. A failed run can leave changes behind. Do not interact with Studio while it runs.
+
+## Free View inspector
+
+With one visible OSV track, `dji_select_clip` selected the second and then the first shot by ID. The visible selection outline moved while the playhead stayed at frame zero. The following controls use `dji_view`.
+
+| Setting | Saved result on the first clip |
+|---|---|
+| rocksteady | Off disabled the horizon control. On also re-enabled horizon leveling. |
+| horizon | Off and on, with RockSteady active |
+| asteroid | Pitch −90°, FOV 138°, distortion 1 |
+| ultra_wide | Pitch 0°, FOV 78°, distortion 0.5 |
+| yaw | 7° to 59° |
+| pitch | 0° to −37° |
+| roll | 0° to 15° and back |
+| fov | 78° to 58° |
+| distortion | 0.50 to 0.35 |
+
+The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. Wide and correction presets still need verification.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

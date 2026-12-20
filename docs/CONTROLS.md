@@ -214,6 +214,10 @@ For a precise RGB value use `action="set"`. For a gesture, the `values` argument
 | saturation | `{"up": -25}` | Gain S -0.03 |
 | luminance | `{"up": 28}` | Offset Y 0.04 |
 
+### Repeat the live color test
+
+Use the disposable EditBench fixture described in the timeline test with default Basic, Curves, HSL and Wheels settings, no custom samples and no first-use tips. Run `uv run python tests/live_studio.py --edit-scratch-project 123 --color` with its actual project ID. The test edits the first shot, applies three groups across the track, checks the destination and restores the default settings. It compares both saved clip summaries afterward. Interrupting the test may leave partial changes.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

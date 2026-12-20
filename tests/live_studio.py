@@ -13,7 +13,44 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid):
+async def color_pass(call, pid, clips):
+    """Run on a disposable two-shot fixture with default color settings."""
+    from dji360 import draft
+
+    ids = [clip["clip_id"] for clip in clips]
+    params = {"project_id": pid, "clip_id": ids[0]}
+    for clip in clips:
+        check(clip["hsl"] == draft.hsl_values({}) and clip["basic"] == draft.basic_values({})
+              and clip["wheels"] == draft.wheel_values({}) and clip["curves"]["enabled"]
+              and all(clip["curves"][ch] == [[0, 0], [1, 1]] for ch in "yrgb"),
+              "Start with default color controls")
+    await call("dji_select_clip", **params)
+    await call("dji_adjust", **params, action="set", values={"exposure": 11})
+    await call("dji_hsl", **params, action="set", color="green", values={"hue": -9})
+    await call("dji_wheels", **params, action="set", wheel="gamma", values={"g": .07})
+    await call("dji_curves", **params, action="add", channel="g", x=.48, y=.67)
+
+    async def apply(section, status="verified"):
+        result = await call("dji_apply_color", **params, clip_ids=ids, section=section)
+        check(result["status"] == status, "Unexpected Apply to all result")
+
+    await apply("curves")
+    await apply("curves", "unchanged")
+    await apply("hsl")
+    await apply("wheels")
+    result = await call("dji_read_project", project_id=pid)
+    a, b = next(t["clips"] for t in result["tracks"] if t["clips"])
+    check(a["basic"]["exposure"] == 11 and b["basic"]["exposure"] == 0, "Exposure changed")
+    check(a["hsl"] == b["hsl"] and b["hsl"]["colors"]["green"]["hue"] == -9, "Missing HSL")
+    check(a["curves"] == b["curves"] and len(b["curves"]["g"]) == 3, "Missing green curve")
+    check(a["wheels"] == b["wheels"] and b["wheels"]["gamma"]["g"] == .07, "Missing Gamma adjustment")
+    for section in ("wheels", "hsl", "curves"):
+        await call("dji_"+section, **params, action="reset_all")
+        await apply(section)
+    await call("dji_adjust", **params, action="reset")
+
+
+async def run(pid, color=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -34,6 +71,13 @@ async def run(pid):
         check([c["timeline"] for c in clips] == [[0, 3], [3, 9]], "Expected 3s and 6s shots")
         check(all(c.get("view_mode") == "free view" and c.get("speed") == 1 and not c.get("keyframe_groups")
                   and [k["t"] for k in c["keyframes"]] == [0] for c in clips), "Invalid fixture")
+
+        if color:
+            await color_pass(call, pid, clips)
+            final = await call("dji_read_project", project_id=pid)
+            check(final["tracks"] == project["tracks"] and not final["markers"], "Inspect the final draft")
+            print("Studio color smoke test passed")
+            return
 
         async def move(cmd, expected, **kwargs):
             result = await call("dji_player", project_id=pid, command=cmd, **kwargs)
@@ -76,4 +120,6 @@ async def run(pid):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    asyncio.run(run(parser.parse_args().edit_scratch_project))
+    parser.add_argument("--color", action="store_true", help="Run color tests instead of timeline edits")
+    args = parser.parse_args()
+    asyncio.run(run(args.edit_scratch_project, args.color))

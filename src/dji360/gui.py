@@ -639,14 +639,37 @@ def open_export_dialog(st: Studio) -> None:
     time.sleep(0.8)
 
 
-def cancel_export_dialog(st: Studio) -> None:
-    def act():
-        dlg, ok = _confirm(st)
-        buttons = [k for k in dlg.GetChildren() if k.ControlTypeName == "ButtonControl" and not k.AutomationId]
-        st.click_ctrl(buttons[-1])
+def _export_surface(st: Studio):
+    dlg, confirm = _confirm(st)
+    over = st.overlay()
+    if (dlg is None or len(st.dialogs()) != 1 or not over
+            or uia.ControlFromHandle(over).ProcessId != st.root().ProcessId):
+        raise StudioError("Expected one export dialog owned by DJI Studio")
+    return over, confirm
 
-    if _export_open(st):
-        st.until(act, lambda: not st.dialogs(), "close the export dialog")
+
+def cancel_export_dialog(st: Studio) -> None:
+    if not _export_open(st):
+        return
+    over, _ = _export_surface(st)
+    # A click-through Qt overlay can ignore Cancel. Notify only Studio's
+    # dialog of focus, then send Escape there without changing OS focus.
+    for focus in (False, True):
+        if focus:
+            _user32.PostMessageW(over, 0x0007, st.hwnd, 0)
+            time.sleep(.25)
+        if _export_surface(st)[0] != over:
+            raise StudioError("Export dialog changed before cancellation")
+        _user32.PostMessageW(over, 0x0100, 27, 0x00010001)
+        time.sleep(.08)
+        _user32.PostMessageW(over, 0x0101, 27, 0xC0010001)
+        for _ in range(6):
+            time.sleep(.2)
+            if not st.dialogs() and not st.overlay():
+                return
+        if _export_surface(st)[0] != over:
+            raise StudioError("Export dialog changed during cancellation")
+    raise StudioError("Studio did not dismiss the export dialog")
 
 
 def _form(st: Studio):
@@ -801,13 +824,49 @@ def set_name(st: Studio, name: str) -> None:
         raise StudioError("could not set the export file name")
 
 
-def export_folder(st: Studio | None = None) -> Path:
-    """The folder DJI Studio exports to (its own setting; shown as Save Location)."""
+def export_folder(*, panorama: bool = False) -> Path:
+    """Read the preference for this export type, including first use."""
+    from .media import local_path
+
     ini = draft.DJI_ROOT / "setting.ini"
-    for line in ini.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.startswith("key_export_folder="):
-            return Path(line.split("=", 1)[1].strip().strip('"'))
-    return Path.home() / "Videos"  # first export, before Studio saves a preference
+    key = "key_export_pano_folder" if panorama else "key_export_folder"
+    if ini.is_file():
+        for line in ini.read_text(encoding="utf-8", errors="replace").splitlines():
+            field, _, value = line.partition("=")
+            if field == key and value.strip().strip('"'):
+                return local_path(value.strip().strip('"'))
+    return local_path(Path.home() / "Videos")
+
+
+def export_name(name: str, folders, pending=()) -> str:
+    base = name[:-4] if name.lower().endswith(".mp4") else name
+    if (not base or not base.isprintable() or base != base.strip() or base.endswith(".")
+            or re.search(r'[\\/:*?"<>|]', base) or len(base.encode("utf-16-le")) > 470
+            or re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]",
+                            base.split(".", 1)[0].rstrip(), flags=re.I)):
+        raise ValueError("Use a valid local MP4 base name, without folder or device names")
+    reserved = {Path(p).stem.casefold() for p in pending}
+    for n in range(1, 1001):
+        final = base if n == 1 else f"{base} ({n})"
+        if final.casefold() not in reserved and not any(os.path.lexists(f / f"{final}.mp4") for f in folders):
+            return final
+    raise StudioError("Choose a different export name")
+
+
+def _submit_export(st: Studio) -> None:
+    target = st._target()
+    over, button = _export_surface(st)
+    if target != over or not button.IsEnabled:
+        raise StudioError("The export button is disabled")
+    a, b, c, d = st.rel(button)
+    st._send(over, (a+c)//2, (b+d)//2)
+    for _ in range(20):
+        time.sleep(.25)
+        if not _export_open(st):
+            return
+        if len(st.dialogs()) != 1:
+            break
+    raise StudioError("Export submission unconfirmed. Check Studio and dji_export_status before retrying.")
 
 
 def export_jobs(limit: int = 5) -> list[dict]:
@@ -837,23 +896,25 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
             choose(st, "frame rate", f"{fps}fps")
         if bitrate:
             choose(st, "bitrate", bitrate)
-        base = name or project_name(pid)
-        base = re.sub(r'[\\/:*?"<>|]', "_", base)
-        base = base[:-4] if base.lower().endswith(".mp4") else base
-        # 360° exports go to their own folder, so look everywhere DJI Studio has exported to
-        folders = {export_folder(), Path.home() / "Videos", *(Path(j["output"]).parent for j in export_jobs(50))}
-        final, n = base, 2
-        while any((f / f"{final}.mp4").exists() for f in folders):
-            final, n = f"{base} ({n})", n + 1
+        folders = {export_folder(), export_folder(panorama=True), Path.home() / "Videos"}
+        jobs = export_jobs(50)
+        pending = [j["output"] for j in jobs if j["status"] != "done"]
+        final = export_name(name if name is not None else project_name(pid), folders, pending)
         set_name(st, final)
         settings = {k: _row_value(st, k) for k in ("resolution", "frame rate", "bitrate")}
         if draft.open_project_ids() != [pid]:
             raise StudioError("Project changed during export setup")
-        before = {j["job"] for j in export_jobs(20)}
-        st.until(lambda: st.click_ctrl(_confirm(st)[1]), lambda: not _export_open(st), "start the export", wait=5)
+        jobs = export_jobs(50)
+        before = {j["job"] for j in jobs}
+        pending = [j["output"] for j in jobs if j["status"] != "done"]
+        if (export_name(final + ".mp4", folders, pending) != final
+                or _form(st)[1]["EditControl"].GetValuePattern().Value != final
+                or export_folder(panorama=panorama) not in folders):
+            raise StudioError("The export destination changed during setup")
     except Exception:
         cancel_export_dialog(st)
         raise
+    _submit_export(st)
     end = time.time() + 20
     while time.time() < end:
         new = [j for j in export_jobs(20) if j["job"] not in before]

@@ -1,0 +1,56 @@
+from types import SimpleNamespace
+
+import pytest
+
+from dji360 import gui
+
+
+@pytest.mark.parametrize("name", ["", " ", ".mp4", "..", "aux.mp4", "CON.MP4", "Com1.bak",
+                                  "COM¹", "a:b", "a/b", r"a\b", "name.", "x\n", "a"*236])
+def test_export_name_rejects_ambiguous_destinations(name):
+    with pytest.raises(ValueError):
+        gui.export_name(name, [])
+
+
+def test_separate_preferences_and_queued_names(tmp_path, monkeypatch):
+    normal, pano = tmp_path / "normal", tmp_path / "360"
+    normal.mkdir()
+    pano.mkdir()
+    monkeypatch.setattr(gui.draft, "DJI_ROOT", tmp_path)
+    (tmp_path / "setting.ini").write_text(
+        f'key_export_folder={normal}\nkey_export_pano_folder="{pano}"\n', encoding="utf-8")
+    assert gui.export_folder() == normal
+    assert gui.export_folder(panorama=True) == pano
+    (pano / "Cámara.mp4").touch()
+    (normal / "Cámara (2).mp4").mkdir()
+    queued = [normal / "CÁMARA (3).mp4"]
+    assert gui.export_name("Cámara.MP4", [normal, pano], queued) == "Cámara (4)"
+
+
+def test_submit_once_even_on_timeout(monkeypatch):
+    calls = []
+    st = SimpleNamespace(_target=lambda: 55, _send=lambda *a: calls.append(a), rel=lambda c: (30, 60, 40, 70), dialogs=lambda: [1])
+    monkeypatch.setattr(gui, "_export_surface", lambda s: (55, SimpleNamespace(IsEnabled=True)))
+    monkeypatch.setattr(gui, "_export_open", lambda s: True)
+    monkeypatch.setattr(gui.time, "sleep", lambda t: None)
+    with pytest.raises(gui.StudioError, match="unconfirmed"):
+        gui._submit_export(st)
+    assert calls == [(55, 35, 65)]
+
+
+def test_cancel_refuses_another_popup(monkeypatch):
+    st = SimpleNamespace(overlay=lambda: 42, dialogs=lambda: [1, 2])
+    monkeypatch.setattr(gui, "_confirm", lambda s: (1, 2))
+    with pytest.raises(gui.StudioError, match="one export"):
+        gui.cancel_export_dialog(st)
+
+
+def test_cancel_fallback_only_messages_studio_overlay(monkeypatch):
+    events = []
+    st = SimpleNamespace(hwnd=55, dialogs=lambda: [1] if len(events) < 5 else [], overlay=lambda: None)
+    monkeypatch.setattr(gui, "_export_open", lambda s: True)
+    monkeypatch.setattr(gui, "_export_surface", lambda s: (42, 1))
+    monkeypatch.setattr(gui, "_user32", SimpleNamespace(PostMessageW=lambda *a: events.append(a)))
+    monkeypatch.setattr(gui.time, "sleep", lambda t: None)
+    gui.cancel_export_dialog(st)
+    assert [(h, msg) for h, msg, *_ in events] == [(42, m) for m in (256, 257, 7, 256, 257)]

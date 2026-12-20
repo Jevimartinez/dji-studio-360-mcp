@@ -340,6 +340,10 @@ def summarize(doc: dict) -> dict:
                                    "source_in": ref.get("ss", 0) / 1e6, "source_out": ref.get("se", 0) / 1e6,
                                    "first": _kf_out(frames[0], sr[0]) if frames else None,
                                    "last": _kf_out(frames[-1], sr[0]) if frames else None})
+                    asset = by.get(group.get("asset_id"), {})
+                    if (group.get("type") == 1 and asset.get("__type__") == "Asset"
+                            and asset.get("type") == 15 and group["id"] in asset.get("ref_nodes", [])):
+                        groups[-1]["movement"] = {"preset": asset.get("locator"), "name": asset.get("name")}
                 if groups:
                     item["keyframe_groups"] = groups
                 item["keyframes"] = [_kf_out(k, sr[0]) for k in kfs]

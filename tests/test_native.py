@@ -45,6 +45,28 @@ def test_native_group_survives_summary(monkeypatch):
         native.single_clip(1)
 
 
+def test_camera_movement_needs_a_linked_template_asset():
+    spec = draft.ClipSpec("C:/dummy.OSV", 1, 6, [])
+    cid, nodes = draft._clip_nodes(spec, "track", 0, 5000000, 1000000, 6000000, "asset", None)
+    channel = next(n for n in nodes if n["id"] == nodes[-1]["freedom_kfs_id"])
+    channel["group_refs"] = [{"g": "group", "ss": 1000000, "se": 5000000, "kt": 1}]
+    nodes.extend([
+        {"__type__": "Draft", "id": "draft", "tracks": ["track"]},
+        {"__type__": "Track", "id": "track", "clips": [{"id": cid, "e": 5000000}]},
+        {"__type__": "PanoramaKeyframeGroup", "id": "group", "type": 1, "asset_id": "template",
+         "keyframes": [{"p": 1000000}, {"p": 5000000}]},
+        {"__type__": "Asset", "id": "template", "type": 15, "locator": "Camera_360_05",
+         "name": "Push In", "ref_nodes": ["group"]},
+    ])
+
+    def group():
+        return draft.summarize({"data": {"nodes": nodes}})["tracks"][0]["clips"][0]["keyframe_groups"][0]
+
+    assert group()["movement"] == {"preset": "Camera_360_05", "name": "Push In"}
+    nodes[-1]["ref_nodes"] = ["other"]
+    assert "movement" not in group()
+
+
 def two_shots():
     return {"tracks": [{"clips": [
         {"clip_id": name, "timeline": [n, n+1], "type": "PanoramaVideo",

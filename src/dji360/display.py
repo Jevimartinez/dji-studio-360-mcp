@@ -42,9 +42,10 @@ def checked(image, marks, scale):
 
 def menu(st, player, choices, want=None):
     scale = player.scale
-    _, _, right, bottom = st.rel(st.by_id("playerOverlay"))
+    _, _, _, bottom = st.rel(st.by_id("playerOverlay"))
+    right = player.box[2]  # Transport width stays fixed when the Info panel changes.
     ratio = choices == RATIOS
-    x = right-round((102 if ratio else 72)*scale)
+    x = right-round((110 if ratio else 80)*scale)
     y = bottom+round(32*scale)
     for _ in range(3):
         player.check()
@@ -65,7 +66,10 @@ def menu(st, player, choices, want=None):
     image = st.shot()
     width, height = image.size
     wide = right-round(288*scale), bottom+round(50*scale), width, min(height, bottom+round(246*scale))
-    for region, factor in ((wide, 2), (area, 2), (area, 3), (wide, 3), (area, 4)):
+    # A two-letter HD label is sometimes omitted unless tightly cropped.
+    a, b = (-23, 30) if ratio else (-71, -1)
+    tight = x+round(a*scale), area[1], x+round(b*scale), area[3]
+    for region, factor in ((wide, 2), (tight, 2), (area, 2), (area, 3), (wide, 3), (area, 4)):
         try:
             rows = parse(st.ocr(region, factor, image=image), choices, scale)
             break

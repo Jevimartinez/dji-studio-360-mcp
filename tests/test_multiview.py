@@ -13,6 +13,7 @@ PANES = [(1742, y, 1986, y+137) for y in (147, 288, 429, 570)]
 
 def test_buttons_are_centered_above_whole_slider():
     assert multiview.buttons(SLIDER, SINGLE, [], 1) == [(1176, 57), (1244, 57)]
+    assert multiview.buttons(SLIDER, (435, 80, 1978, 774), [], 1) == [(1176, 57), (1244, 57)]
     assert multiview.buttons(SLIDER, MULTI, PANES, 1) == [(1176, 57), (1244, 57)]
 
 

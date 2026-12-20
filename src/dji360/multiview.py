@@ -10,8 +10,10 @@ from .playback import Player
 def buttons(slider, overlay, panes, scale):
     x, floor, right, _ = slider
     left, top, end, bottom = overlay
+    # With no selected shot the Info panel takes an extra eight logical pixels.
+    gap = right-end
     if (abs(left-x) > 2 or abs(floor-bottom) > 2 or top < 35*scale or right-x < 180*scale
-            or len(panes) not in (0, 4) or (not panes and abs(end-right) > 2)):
+            or len(panes) not in (0, 4) or (not panes and min(abs(gap), abs(gap-8*scale)) > 2)):
         raise gui.StudioError("Unexpected player layout")
     last = top
     for a, b, c, d in panes:

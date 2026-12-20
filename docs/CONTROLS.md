@@ -579,13 +579,17 @@ The saved group references a camera template asset. Studio omits a hidden mirror
 
 To repeat on an expendable project named MotionBench, pause at frame zero with one eight-second OSV in Free View at 30 fps. Use default speed and no keys. Run `python tests/live_movements.py --edit-scratch-project ID --category classic --preset Camera_360_05`. Omit both optional filters for all unique presets. The test stops on an unconfirmed change. Inspect the shot before resuming.
 
+### Effects library
+
+The Effects panel displayed Basic (42 entries), Split (13), Light (14) and Retro (12). The 81 entries referenced 79 distinct effects. Both Movie effects appeared in two categories. The MCP client opened all four sections, read the download icons and scrolled to Bullet screen at the end of Basic. Catalog names and IDs come from Studio's cached metadata. The visible list checks the grid and on-screen captions. It does not return the resource URLs. The captured pages located 79 of the 81 entries by their captions. The other two, B&W and B&W Film, used both neighboring tiles to infer the position. The result marks these as `row_only` so clients can distinguish them from direct matches.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, effects and dashboard items |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, effect insertion and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

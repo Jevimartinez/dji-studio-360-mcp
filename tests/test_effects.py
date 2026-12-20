@@ -1,0 +1,66 @@
+import json
+
+import pytest
+from PIL import Image, ImageDraw
+
+from dji360 import effects, gui
+
+
+def sample():
+    return [{"name": "First", "preset": "FT_First"}, {"name": "Second", "preset": "FT_Second"},
+            {"name": "Third", "preset": "FT_Third"}]
+
+
+def test_catalog_does_not_expose_download_urls(tmp_path, monkeypatch):
+    folder = tmp_path / "effect"
+    folder.mkdir()
+    path = folder / "cloud_resource.json"
+    monkeypatch.setattr(effects.draft, "DJI_ROOT", tmp_path)
+    rows = [{"type": "effect", "slug": row["preset"], "name": row["name"],
+             "resource_url": "https://example.invalid"} for row in sample()]
+    data = {"resources": [{"name": "Básico", "resources": rows}]}
+    path.write_text(json.dumps(data))
+    assert effects.catalog("basic") == sample()
+    with pytest.raises(gui.StudioError):
+        effects.catalog("light")
+    rows[0]["slug"] = "file:///unexpected"
+    path.write_text(json.dumps(data))
+    with pytest.raises(gui.StudioError):
+        effects.catalog("basic")
+
+
+def test_grid_requires_aligned_labels_and_fully_visible_tiles():
+    first = ("First", (141, 215, 187, 225))
+    second = ("Second", (233, 215, 301, 225))
+    assert effects.visible(sample(), [[first], [second], []], 630) == {
+        "FT_First": (141, 128), "FT_Second": (233, 128)}
+    assert not effects.visible(sample(), [[first], [], []], 630)
+    assert not effects.visible(sample(), [[first], [second], []], 220)
+    assert not effects.visible(sample(), [[first], [("Second", (233, 327, 302, 336))], []], 630)
+    assert not effects.visible(sample(), [[second], [first], []], 630)
+
+
+def test_caption_recognizes_only_expected_ends():
+    assert effects.caption("Rolling Film 01", "Roll...lm01")
+    assert not effects.caption("Rolling Film 02", "Roll...lm01")
+    assert not effects.caption("Movie 01", "...")
+
+
+def test_badges_distinguish_arrows_and_bright_backgrounds():
+    im = Image.new("RGB", (16, 16))
+    assert effects.icon_status(im, 8, 8) == "no_badge"
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((7, 1, 8, 9), fill="white")
+    draw.rectangle((4, 11, 11, 12), fill="white")
+    assert effects.icon_status(im, 8, 8) == "download"
+    draw.rectangle((0, 0, 15, 15), fill="white")
+    assert effects.icon_status(im, 8, 8) == "unknown"
+
+
+def test_missing_caption_is_only_inferred_from_two_confirmed_neighbors():
+    matched = {"FT_First": (141, 128), "FT_Third": (325, 128)}
+    assert effects.fill_rows(sample(), matched)["FT_Second"] == (233, 128)
+    assert "FT_Second" not in matched
+    matched["FT_First"] = (141, 240)
+    assert effects.fill_rows(sample(), matched) == matched
+    assert effects.caption("Blur 01", "Biur01")

@@ -3,7 +3,7 @@ from importlib.metadata import version
 
 from dji360 import server
 
-TOOLS = {"dji_zoom", "dji_select_clip", "dji_view", "dji_timeline", "dji_player", "dji_settings", "dji_inspector", "dji_speed_curve", "dji_import_media", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
+TOOLS = {"dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_timeline", "dji_player", "dji_settings", "dji_inspector", "dji_speed_curve", "dji_import_media", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
          "dji_compose", "dji_track_batch", "dji_finish_edit", "dji_music_beats", "dji_check_motion",
          "dji_doctor", "dji_verify_export", "dji_smart_track", "list_footage", "panorama_sheet", "find_moments", "track_subject", "preview_views", "preview_path",
          "render_draft", "dji_list_projects", "dji_read_project", "dji_write_timeline", "dji_screenshot",

@@ -99,7 +99,7 @@ def switches(st):
     return {"rocksteady": rock[0], "horizon": horizon[0]}
 
 
-def change(st, pid, expected_frame, setting, value):
+def active(st, pid, expected_frame):
     player = Player(st, pid)
     if player.running() or player.frame() != expected_frame:
         raise gui.StudioError("Pause at the expected frame first")
@@ -110,7 +110,12 @@ def change(st, pid, expected_frame, setting, value):
         raise gui.StudioError("Select the Free View shot under the playhead with dji_select_clip")
     offset = expected_frame-start
     ui.inspector(st, pid, "video")
-    controls = switches(st)
+    return player, old, clips, idx, offset, switches(st)
+
+
+def change(st, pid, expected_frame, setting, value):
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
+    clip = clips[idx]
     x, y, _, _ = controls["rocksteady"]["box"]
     scale = player.scale
     if setting in SWITCHES:
@@ -192,3 +197,93 @@ def change(st, pid, expected_frame, setting, value):
                     "view": None if setting in SWITCHES else key_at(updated, offset, player.fps),
                     "backup": backup}
     raise gui.StudioError(f"Unconfirmed {setting}. Inspect the saved clip before retrying. Backup: {backup}")
+
+
+Animation = Literal["previous", "next", "none", "smooth", "fast_in_slow_out", "slow_in_fast_out",
+                    "fast_in_fast_out", "slow_in_slow_out", "linear"]
+# Studio grid position and saved outgoing interpolation code.
+EASING = {"none": (0, 0), "smooth": (1, 3), "fast_in_slow_out": (2, 8), "slow_in_fast_out": (3, 7),
+          "fast_in_fast_out": (4, 37), "slow_in_slow_out": (5, 9), "linear": (6, 1)}
+
+
+def neighbors(clip, frame, fps):
+    if (clip.get("speed_type") == 3 or clip.get("speed", 1) != 1 or clip.get("keyframe_groups")):
+        raise gui.StudioError("Use an untracked normal-speed shot")
+    start, end = [round(t*fps) for t in clip["timeline"]]
+    points = [start + round(k["t"]*fps) for k in clip["keyframes"]]
+    visible = sorted(p for p in points if start <= p < end)
+    if len(set(visible)) != len(visible):
+        raise gui.StudioError("More than one keyframe per frame")
+    return (max((p for p in visible if p < frame), default=None),
+            min((p for p in visible if p > frame), default=None), frame in visible)
+
+
+def animation(st, pid, expected_frame, command):
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
+    clip, scale = clips[idx], player.scale
+    prev, following, on_key = neighbors(clip, expected_frame, player.fps)
+    x, y, _, _ = controls["rocksteady"]["box"]
+
+    def point(dx, dy):
+        return x+round(dx*scale), y+round(dy*scale)
+
+    def guard():
+        player.check()
+        if (player.running() or player.frame() != expected_frame or switches(st) != controls
+                or selection(st, clips, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
+            raise gui.StudioError(ui.STALE)
+
+    if command in ("previous", "next"):
+        goal = prev if command == "previous" else following
+        if goal is None:
+            raise ValueError(f"No {command} keyframe inside this clip")
+        area = (*point(0, 74), *point(150, 113))
+        if not any("manual" in label.lower() for label, _ in st.ocr(area, 3)):
+            raise gui.StudioError("Cannot confirm the manual framing controls")
+        guard()
+        st._send(st.hwnd, *point(182 if command == "previous" else 222, 93), hover=.03)
+        time.sleep(.5)
+        player.check()
+        if player.frame() == expected_frame:
+            # A second relative click risks skipping a key. Use an absolute seek.
+            guard()
+            player.move(goal)
+        player.check()
+        if player.frame() != goal:
+            raise gui.StudioError("Keyframe navigation did not reach the expected position")
+        return {"status": "verified", "frame": goal, "clip_id": clip["clip_id"]}
+
+    if prev is None or following is None or on_key:
+        raise ValueError("Position the playhead strictly between two keyframes")
+    index, code = EASING[command]
+    key_offset = prev - (expected_frame-offset)
+    result = {"clip_id": clip["clip_id"], "from_frame": prev, "to_frame": following, "ease": code}
+    if key_at(clip, key_offset, player.fps)["ease"] == code:
+        return {**result, "status": "unchanged"}
+    area = (*point(0, 437), *point(256, 479))
+    if not any("fotogramasclave" in label.lower().replace(" ", "") or "keyframe" in label.lower()
+               for label, _ in st.ocr(area, 3)):
+        raise gui.StudioError("Cannot confirm the keyframe animation section")
+    a, b = point(28+67*(index % 4), 500+67*(index//4))
+    ui.check_point((a, b), st.shot().size)
+    backup = str(draft.backup(pid))
+    d = round(17*scale)
+    for _ in range(4):
+        guard()
+        st._send(st.hwnd, a, b, hover=.03)
+        time.sleep(.65)
+        icon = st.shot().crop((a-d, b-d, a+d, b+d)).convert("RGB")
+        colors = icon.getcolors(maxcolors=icon.width*icon.height)
+        if sum(n for n, (r, g, _) in colors if r > 170 and g < 100) > 4:
+            break
+    # Only the outgoing interpolation at the left endpoint may change.
+    key_at(clip, key_offset, player.fps)["ease"] = code
+    deadline = time.monotonic()+16
+    while time.monotonic() < deadline:
+        time.sleep(.35)
+        try:
+            if (draft.summarize(draft.load(pid)[1]) == old and ui.editor(st, pid) == player.state):
+                return {**result, "status": "verified", "backup": backup}
+        except (OSError, ValueError, COMError):
+            continue
+    raise gui.StudioError(f"Unconfirmed animation. Check the saved interval. Backup: {backup}")

@@ -68,6 +68,22 @@ With one visible OSV track, `dji_select_clip` selected the second and then the f
 
 The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. For lens presets the server checks the red selection icon between attempts and requires the saved framing values.
 
+### Animation between keyframes
+
+With keys at frames 0 and 60, previous moved from 30 to 0 and next moved from 0 to 60. Navigation uses an absolute slider seek if the arrow misses. At frame 30, the following grid buttons changed the outgoing code on the first key. Inspect the saved keyframes after each command.
+
+| Grid position | dji_animation command | Saved ease |
+|---|---|---|
+| Top 1 | none | 0 |
+| Top 2 | smooth | 3 |
+| Top 3 | fast_in_slow_out | 8 |
+| Top 4 | slow_in_fast_out | 7 |
+| Bottom 1 | fast_in_fast_out | 37 |
+| Bottom 2 | slow_in_slow_out | 9 |
+| Bottom 3 | linear | 1 |
+
+Use Studio to preview the curves. The extended draft preview does not model every native easing function. The all-intervals button is a separate control.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

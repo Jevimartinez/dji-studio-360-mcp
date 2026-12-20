@@ -64,7 +64,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -220,6 +220,16 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
     """
     with gui.studio(launch=False) as st:
         return _json(framing.select(st, project_id, clip_id))
+
+
+@tool
+def dji_animation(project_id: int, expected_frame: int, command: framing.Animation) -> str:
+    """Navigate previous/next view keys or set Studio's keyframe animation for one interval.
+    Pause on a selected, untracked, normal-speed Free View clip. For a curve, position the playhead
+    strictly between keys. Changing a curve updates the key at the start of that interval.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(framing.animation(st, project_id, expected_frame, command))
 
 
 @tool

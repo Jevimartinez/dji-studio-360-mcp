@@ -30,6 +30,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |
+| Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
@@ -47,6 +48,8 @@ Trimming may move later clips. The marker button acts on the selected clip or th
 1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
 2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Keep the Video inspector scrolled to the top.
 3. Call `dji_view` with `project_id`, `expected_frame`, `setting` and `value`. For example, use `"pitch"` with `-30` or `"distortion"` with `0.35`. Check the returned view before choosing another parameter. Changing RockSteady can also change the horizon switch. For a preset, omit `value` and choose `asteroid`, `ultra_wide`, `wide` or `spherical_correction`.
+
+To change an interval, pause strictly between two view keys. Use `dji_animation` with `expected_frame` and a curve from the [control checklist](docs/CONTROLS.md). Commands `previous` and `next` navigate the selected shot's visible keys.
 
 ### Working with a visible control
 

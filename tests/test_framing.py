@@ -83,3 +83,20 @@ def test_save_retries_readback_without_toggling_twice(monkeypatch):
     result = f.change(st, 1, 0, "horizon", False)
     assert result["status"] == "verified" and not result["horizon"]
     st.click.assert_called_once()
+
+
+def test_key_navigation_ignores_outside_trim_and_exclusive_end():
+    clip = {"timeline": [3, 6], "keyframes": [{"t": t} for t in [-2, 0, 1, 2, 3]]}
+    assert f.neighbors(clip, 120, 30) == (90, 150, True)
+    assert f.neighbors(clip, 105, 30) == (90, 120, False)
+    assert f.neighbors(clip, 90, 30) == (None, 120, True)
+    assert f.neighbors(clip, 151, 30) == (150, None, False)
+    with pytest.raises(gui.StudioError):
+        f.neighbors({**clip, "speed_type": 3}, 120, 30)
+    clip["keyframes"].append({"t": 1.001})
+    with pytest.raises(gui.StudioError):
+        f.neighbors(clip, 120, 30)
+
+
+def test_animation_codes_follow_the_studio_grid():
+    assert sorted(f.EASING.values()) == list(enumerate([0, 3, 8, 7, 37, 9, 1]))

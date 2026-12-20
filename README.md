@@ -59,7 +59,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track a selected OSV shot and verify samples, or remove a confirmed group |
-| Output | `dji_export_settings`, `dji_export`, `dji_export_status` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
+| Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
 
 ### Editing at an exact frame
 
@@ -138,6 +138,8 @@ Use `panorama=true` to preview or export a full 360° project. For native output
 
 Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
 
+Use `dji_export_queue` with `panel="active"` or `panel="history"` to see Studio's task panel. Pass `scroll=-1` for older entries or `scroll=1` for newer ones. Close the panel with `panel="close"` before returning to the editor. The tool does not click jobs or remove history.
+
 Call `dji_export_status` with `limit=100` for more history, or with a specific `job` ID. A missing ID returns an empty list. A completed queue entry can remain after a file is moved. Check `local_file_available` or pass `verify=true` with one job ID to read its actual video stream and projection metadata.
 
 ## Requirements
@@ -166,7 +168,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.15.0 exposes 50 tools in the Studio profile and 64 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current checkout exposes 51 tools in the Studio profile and 65 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

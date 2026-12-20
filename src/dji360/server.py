@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, clip_menu, curves, diagnostics, display, export_controls, framing, fullscreen, guides, hsl, image_controls, library, multiview, playback, player_drag, native, properties, quality, replace_clip, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
+from . import apply_color, beauty, clip_menu, curves, diagnostics, display, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, multiview, playback, player_drag, native, properties, quality, replace_clip, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -65,7 +65,7 @@ Read saved projects with dji_read_project. Use Studio for rendering and retiming
 STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
-    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
+    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
@@ -885,6 +885,18 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
         except Exception as exc:
             done["verification"] = {"issues": [f"Export finished but could not be verified: {exc}"]}
     return _json({**job, **done})
+
+
+@tool
+def dji_export_queue(project_id: int, panel: Literal["active", "history", "close"] = "active",
+                     scroll: Literal[-1, 0, 1] = 0) -> list:
+    """Open or close Studio's native export task panel. Leave it open to view the returned crop.
+    Scroll -1 for older or 1 for newer entries. Progress updates can also change the image.
+    Close the panel before editing. This tool never opens, cancels or clears an individual job.
+    """
+    with gui.studio(launch=False) as st:
+        result, image = export_queue.show(st, project_id, panel, scroll)
+    return [_json(result), _img(image)] if image is not None else [_json(result)]
 
 
 @tool

@@ -434,6 +434,10 @@ After an individual export, Studio can remember the batch method on the whole pr
 
 The same nine-second timeline rendered in Studio at 3840 × 1920 and 60 fps. The file probe reported HEVC with 10-bit color, 540 frames and equirectangular spherical metadata. A separate preview confirmed the regular 1080p and panoramic 4K preferences without submitting a job.
 
+### Task panel
+
+`dji_export_queue` opened the active and history tabs, scrolled the history in both directions, returned to the active tab and closed the panel. A second close did nothing. All 20 queue entries were unchanged. Both tabs reported an unselected state through Qt accessibility. The tool identifies the selected tab from the visible text brightness after checking the header controls. A changed image can also reflect a progress update.
+
 ### Export history by ID
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.
@@ -450,6 +454,6 @@ The status tool found all 11 test jobs. The default list returned the latest fiv
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV, consecutive shots and removal | Multiple ranges within one shot and correction |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Settings combinations and queue management |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

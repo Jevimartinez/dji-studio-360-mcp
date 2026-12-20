@@ -199,3 +199,17 @@ def test_file_dialog_rejects_multiple_studio_pickers(monkeypatch):
     monkeypatch.setattr(gui.uia, "ControlFromHandle", item)
     with pytest.raises(gui.StudioError, match="Multiple"):
         ui.file_dialog(st)
+
+
+def test_material_highlight_requires_unique_icon_and_caption():
+    tabs = [{"box": (i*40, 0, i*40+22, 41)} for i in range(8)]
+    im = Image.new("RGB", (320, 41))
+    red = (235, 32, 54)
+    assert ui.highlighted_material(tabs, im) is None
+    im.paste(red, (0, 0, 10, 10))
+    assert ui.highlighted_material(tabs, im) is None
+    im.paste(red, (0, 27, 10, 35))
+    assert ui.highlighted_material(tabs, im) is tabs[0]
+    assert ui.highlighted_material(tabs[:-1], im) is None
+    im.paste(red, (42, 0, 49, 37))
+    assert ui.highlighted_material(tabs, im) is None

@@ -113,6 +113,29 @@ def _value(c, role):
     return {}
 
 
+def highlighted_material(tabs, image):
+    """Qt sometimes clears every selected flag when focus returns from a dialog."""
+    if len(tabs) != len(MATERIALS):
+        return None
+    hits = []
+    for tab in tabs:
+        x, y, r, b = tab["box"]
+        if (r-x, b-y) != (22, 41):
+            return None
+        pixels = image.crop((x, y, r, b)).convert("RGB").load()
+
+        def count(start, end):
+            return sum(1 for u in range(22) for v in range(start, end)
+                       if pixels[u, v][0] > 175 and pixels[u, v][1] < 100 and pixels[u, v][2] < 140)
+
+        icon, caption = count(0, 23), count(23, 41)
+        if icon >= 30 and caption >= 10:
+            hits.append(tab)
+        elif icon or caption:
+            return None
+    return hits[0] if len(hits) == 1 else None
+
+
 def controls(st):
     root, overlay = st.root(), st.overlay()
     pid = root.ProcessId
@@ -147,6 +170,11 @@ def controls(st):
     if [t["id"] for t in tabs] == [f"titleBarFor{k}TypeIcon" for k in MATERIAL_IDS]:
         for tab, panel in zip(tabs, MATERIALS):
             tab["panel"] = panel
+        if not overlay and not any(t.get("selected") for t in tabs) and st.s == .4:
+            highlighted = highlighted_material(tabs, st.shot())
+            if highlighted is not None and highlighted["enabled"]:
+                highlighted["selected"] = True
+                highlighted["selection_source"] = "highlight"
     return found
 
 

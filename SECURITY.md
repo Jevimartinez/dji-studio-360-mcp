@@ -29,6 +29,8 @@ Each inspection holds one window image and a short-lived single-use token in the
 
 `dji_track_batch` creates a separate project per target. `dji_compose` defaults to a read-only plan and creates two new projects on request. The commands can return an incomplete result with project IDs. These operations are not atomic across projects. Inspect the saved projects and jobs before retrying. Music and footage must remain available at their original paths.
 
+The snapshot tool uses Studio's folder picker and native JPEG exporter. The location and image settings can persist for later manual captures. It checks for a new local filename before submitting and verifies the decoded image size afterward. Studio creates the file, so a concurrent writer can still create a collision. Use a private, nonsynchronized output folder.
+
 The finishing tool reads local reframed video and optional audio using explicit demuxers. It stages the result in a new temporary directory and checks frame count and duration before renaming it to an unused MP4 path on Windows. The finished file contains replacement music or silence. The motion check decodes local frames and can flag perspective changes or miss problems in low-detail footage. It does not repair footage.
 
 ## Remaining risks

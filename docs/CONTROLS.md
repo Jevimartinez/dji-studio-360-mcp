@@ -36,6 +36,22 @@ The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The f
 
 Studio reuses the same accessibility ID for all five overlays. Switch back to single view before operating controls that rely on the player bounds, including the inspector and drag tools.
 
+### Native frame capture
+
+`dji_snapshot` opens the image button next to full screen. Use an expected timeline frame in single view. The preview operation cancels after checking the selected type and displayed resolution. With the 16:9 fixture, seven individual preview calls returned these dimensions.
+
+| Still type | Setting | Width × height |
+|---|---|---|
+| Reframed | 720P | 1280 × 720 |
+| Reframed | 1080P | 1920 × 1080 |
+| Reframed | 2.7K | 2688 × 1512 |
+| Reframed | 4K | 3840 × 2160 |
+| Panorama | 1440x720 | 1440 × 720 |
+| Panorama | 3840x1920 | 3840 × 1920 |
+| Panorama | 7776x3888 | 7776 × 3888 |
+
+Studio also saved all seven sizes as JPEGs via the Windows folder picker. Each file was decoded and its dimensions checked. One initial 1080P confirmation left the dialog open without saving. The server reported the failure. After checking the destination and canceling, a fresh run succeeded. Confirmation is sent once to avoid duplicate exports.
+
 ### Composition guides
 
 Read `dji_guides` with just a project ID while paused. The master switch controls visibility. A disabled subitem can still have a saved check mark. Enable the master before changing individual guides.
@@ -346,7 +362,7 @@ Undoing a tracking pass took two history entries in this test. The first undo le
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
-| Player | Commands above, composition guides, multiple views, all five ratios and three preview qualities | Auxiliary view gestures, snapshot and full screen |
+| Player | Commands above, composition guides, multiple views, snapshots, all five ratios and three preview qualities | Auxiliary view gestures and full screen |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |

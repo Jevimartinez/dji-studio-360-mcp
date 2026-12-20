@@ -23,6 +23,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
+| Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Player layout | `dji_multiview` | Switch between single and four additional views. Inspect the angles with `dji_screenshot`. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
 | Drag mode | `dji_player_drag` | Choose the globe state, rotate the view on an existing key or move the whole image |
@@ -97,6 +98,12 @@ All positions are pixels relative to the reported surface. Global settings may a
 | `edit` | Editable field `ref` and printable single-line `text`. The field must report focus and accept clearing before typing. |
 
 4. Check the returned image and saved state. A `sent` result only confirms input delivery. Inspect again before another gesture. Tokens expire after three minutes and are consumed on use. A different project, changed target pixels or a moved control invalidates the action.
+
+### Export a frame
+
+Pause the timeline in single view. Pass `project_id` and the zero-based `expected_frame` to `dji_snapshot`. Without an output path it checks the settings in Studio and cancels. Choose a reframed image with `720P`, `1080P`, `2.7K` or `4K`. With `panorama=true`, choose `1440x720`, `3840x1920` or `7776x3888`.
+
+To save, provide a new absolute `output` path in an existing local directory, for example `C:/Videos/frame_30.jpg`. Use a filename of 1 to 60 ASCII letters, digits, underscores or hyphens followed by `.jpg`. Studio may remember the folder. The connector checks the decoded JPEG dimensions. For a screenshot of the editor controls, use `dji_screenshot`.
 
 ### Speed and Smart Tracking
 

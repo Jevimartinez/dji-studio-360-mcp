@@ -20,12 +20,33 @@ PRESETS = {"asteroid": (28, -90, 138, 1), "ultra_wide": (95, 0, 78, .5),
            "wide": (162, 0, 60, .6), "spherical_correction": (229, 0, 80, .2)}
 
 
+def clip_headers(buttons, count, scale):
+    active = [b["box"] for b in buttons if b["enabled"]]
+    if len(buttons) == len(active):
+        return sorted(active) if len(active) == count else []
+    # A speed badge is a second enabled IconTextButton. The disabled source
+    # name ends each clip's accessibility group, even when visually truncated.
+    boxes, group = [], []
+    for button in buttons:
+        if button["enabled"]:
+            group.append(button["box"])
+            continue
+        if not group or len(group) > 2:
+            return []
+        for a, b in zip(group, group[1:]+[button["box"]]):
+            if abs(a[1]-b[1]) > 2 or not 0 <= b[0]-a[2] <= 6*scale:
+                return []
+        boxes.append(group[0])
+        group = []
+    return [] if group or len(boxes) != count else sorted(boxes)
+
+
 def selection(st, clips, scale):
     """Match one visible view selector per shot and measure Studio's selection outline."""
     bottom = st.rel(st.by_id("playerOverlay"))[3]
-    boxes = sorted(i["box"] for i, c in ui.controls(st)
-                   if c.ClassName.startswith("IconTextButton_") and i["enabled"]
-                   and i["role"] == "Button" and i["box"][1] > bottom)
+    buttons = [i for i, c in ui.controls(st) if c.ClassName.startswith("IconTextButton_")
+               and i["role"] == "Button" and i["box"][1] > bottom]
+    boxes = clip_headers(buttons, len(clips), scale)
     if (len(boxes) != len(clips) or not boxes or any(c["type"] != "PanoramaVideo" for c in clips)
             or any(abs(b[1]-boxes[0][1]) > 2 for b in boxes)):
         raise gui.StudioError("Fit the entire OSV track in the visible timeline")

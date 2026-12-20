@@ -392,22 +392,23 @@ def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", 
 
 @tool
 def dji_speed_curve(project_id: int, preset: Literal["none", "custom", "montage", "hero_moment",
-                                                     "bullet_time", "jump", "fast_in", "fast_out"]) -> str:
-    """Select a native variable-speed preset on the sole selected video and read back its saved points.
+                                                     "bullet_time", "jump", "fast_in", "fast_out"],
+                    clip_id: str | None = None) -> str:
+    """Select a native variable-speed preset on the selected video. For multiple OSV shots give the selected clip_id.
     Times use source seconds relative to the clip start. Studio performs the retiming and export.
     Custom opens the editable Studio curve. Use dji_inspect and dji_control for its handles.
     """
     with gui.studio(launch=False) as st:
-        return _json(studio_ui.curve(st, project_id, preset))
+        return _json(studio_ui.curve(st, project_id, preset, clip_id))
 
 
 @tool
-def dji_speed(project_id: int, rate: float) -> str:
-    """Set native constant speed on one video. Select the clip in the timeline first.
+def dji_speed(project_id: int, rate: float, clip_id: str | None = None) -> str:
+    """Set native constant speed. Select the shot first. For multiple OSV shots give the selected clip_id.
     Uses Studio's numeric input and verifies the saved source range, multiplier and timeline duration.
     """
     with gui.studio(launch=False) as st:
-        return _json(studio_ui.speed(st, project_id, rate))
+        return _json(studio_ui.speed(st, project_id, rate, clip_id))
 
 
 @tool

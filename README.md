@@ -92,7 +92,7 @@ All positions are pixels relative to the reported surface. Global settings may a
 
 ### Speed and Smart Tracking
 
-Select the sole video clip before calling the speed tools. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves. A custom curve can be adjusted by dragging its visible points. The returned times count from the source in point. Review the saved values before exporting.
+Select the clip before calling the speed tools. For multiple OSV shots, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves. A custom curve can be adjusted by dragging its visible points. The returned times count from the source in point. Review the saved values before exporting.
 
 For native Smart Tracking, use a fresh project with one Free View OSV clip and at most one framing keyframe. Call `dji_smart_track` with the project ID to see the player. Call it again with a normalized `box=[left,top,right,bottom]` measured in that player. Check the range and number of samples in `dji_read_project`. Inspect any unconfirmed run before retrying. Export a reframed video to see the resulting camera path.
 

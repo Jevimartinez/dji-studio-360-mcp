@@ -218,6 +218,32 @@ For a precise RGB value use `action="set"`. For a gesture, the `values` argument
 
 Use the disposable EditBench fixture described in the timeline test with default Basic, Curves, HSL and Wheels settings, no custom samples and no first-use tips. Run `uv run python tests/live_studio.py --edit-scratch-project 123 --color` with its actual project ID. The test edits the first shot, applies three groups across the track, checks the destination and restores the default settings. It compares both saved clip summaries afterward. Interrupting the test may leave partial changes.
 
+## Speed inspector
+
+With one visible OSV track, supply the selected `clip_id` to `dji_speed` and `dji_speed_curve`. Studio adds a speed badge next to the perspective selector. The connector groups the controls by clip and checks that other shots keep their settings and durations. Trimming and retiming can shift later clips.
+
+| Shot | Constant rate | Saved timeline in seconds |
+|---|---|---|
+| First | 2 | [0, 1.5], [1.5, 7.5] |
+| First | 1 | [0, 3], [3, 9] |
+| Second | 0.75 | [0, 3], [3, 11] |
+| Second | 1 | [0, 3], [3, 9] |
+
+At 1x Studio can retain the constant-speed mode flag. Check the multiplier and duration when comparing with an untouched source.
+
+The following presets were tested through stdio on the second shot, with six seconds of source footage and a start at timeline second 3. Studio saved the following points and end times. Other material or frame rates may give different results.
+
+| Preset | Rates in source order | Timeline end (s) |
+|---|---|---|
+| montage | 1, 1.2, 4, 0.5, 1, 1 | 8.233 |
+| hero_moment | 1, 1.2, 4, 0.5, 0.5, 4, 1.2, 1 | 7.233 |
+| bullet_time | 4, 4, 0.5, 0.5, 4, 4 | 5.933 |
+| jump | 0.5, 0.5, 4, 0.5, 0.5 | 9.933 |
+| fast_in | 4, 4, 1, 1 | 6.500 |
+| fast_out | 1, 1, 4, 4 | 6.533 |
+| custom | 1, 1, 1, 1, 1 | 9.000 |
+| none | No variable-speed points | 9.000 |
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
@@ -228,7 +254,7 @@ Use the disposable EditBench fixture described in the timeline test with default
 | Player | Commands above | Preview modes, display options, screenshot and full screen |
 | Timeline | Playback and edits above | Remaining toolbar controls, track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
-| Speed | Saved constant rates and Jump curve, export | Full preset matrix, point editing and multiple clips |
+| Speed | Constant rates on two clips, eight variable speed choices, Jump export | Point editing, curve zoom and reset |
 | Smart Tracking | Single OSV selection and saved samples | Multiple ranges, correction and removal |
 | Export | Standard and panoramic output, job status | Settings combinations and queue management |
 

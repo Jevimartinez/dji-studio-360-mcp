@@ -343,12 +343,75 @@ def _video(pid):
     return videos[0]
 
 
-def speed(st, pid, rate):
+class SpeedTarget:
+    """Keep the original single-video path and require a verified selection for explicit clip IDs."""
+
+    def __init__(self, st, pid, clip_id):
+        self.st, self.pid, self.clip_id = st, pid, clip_id
+        if clip_id is None:
+            self.before = _video(pid)
+            return
+        from .playback import Player
+        from .timeline import tracks
+        self.player = Player(st, pid)
+        self.original = draft.summarize(draft.load(pid)[1])
+        rows = tracks(self.original)
+        if len(rows) != 1 or any(c["type"] != "PanoramaVideo" for c in rows[0]):
+            raise gui.StudioError("Use a single visible track of OSV shots")
+        self.clips = rows[0]
+        self.idx = next((i for i, c in enumerate(self.clips) if c["clip_id"] == clip_id), None)
+        if self.idx is None:
+            raise ValueError("The clip ID is missing from this project")
+        self.before = self.clips[self.idx]
+        self.check()
+
+    def check(self):
+        if self.clip_id is None:
+            if _video(self.pid)["clip_id"] != self.before["clip_id"]:
+                raise gui.StudioError(STALE)
+            return
+        from .framing import selection
+        self.player.check()
+        if self.player.running() or selection(self.st, self.clips, self.player.scale)[1] != [self.idx]:
+            raise gui.StudioError("Pause and select the target shot with dji_select_clip")
+        if draft.summarize(draft.load(self.pid)[1]) != self.original:
+            raise gui.StudioError("Studio changed the speed mode. Read the saved clip before continuing.")
+
+    def read(self):
+        if self.clip_id is None:
+            return _video(self.pid)
+        from .timeline import tracks
+        rows = tracks(draft.summarize(draft.load(self.pid)[1]))
+        if len(rows) != 1:
+            raise gui.StudioError(STALE)
+        return check_retime(self.clips, rows[0], self.idx)
+
+
+def check_retime(before, after, index):
+    """Studio can ripple later shots but must preserve their duration and all other settings."""
+    if len(before) != len(after):
+        raise gui.StudioError(STALE)
+    shift = after[index]["timeline"][1] - before[index]["timeline"][1]
+    timing = {"speed", "speed_type", "curve_type", "curve_speeds"}
+    for i, (old, new) in enumerate(zip(before, after)):
+        ignored = {"timeline"} | (timing if i == index else set())
+        if any(old.get(k) != new.get(k) for k in (old.keys() | new.keys()) - ignored):
+            raise gui.StudioError("Unexpected change to a shot. Inspect the project before retrying.")
+        delta = [y-x for x, y in zip(old["timeline"], new["timeline"])]
+        if (i < index and any(delta) or i == index and delta[0]
+                or i > index and (abs(delta[0]-delta[1]) > .002
+                                  or min(abs(delta[0]), abs(delta[0]-shift)) > .002)):
+            raise gui.StudioError("Unexpected movement on the timeline")
+    return after[index]
+
+
+def speed(st, pid, rate, clip_id=None):
     """Set constant speed via the numeric field in the visible speed panel."""
     if not 0.1 <= rate <= 100 or round(rate, 2) != rate:
         raise ValueError("Provide a speed from 0.1 to 100 with at most two decimal places")
     state = editor(st, pid)
-    old = _video(pid)
+    target = SpeedTarget(st, pid, clip_id)
+    old = target.before
     backup = str(draft.backup(pid))
     _speed_mode(st, pid, False)
     player = st.by_id("playerOverlay")
@@ -364,7 +427,8 @@ def speed(st, pid, rate):
               and top <= i["box"][1] < bottom]
     if len(fields) != 1:
         raise gui.StudioError("Cannot identify the playback speed field")
-    if editor(st, pid) != state or old["clip_id"] != _video(pid)["clip_id"]:
+    target.check()
+    if editor(st, pid) != state:
         raise gui.StudioError(STALE)
     enter(st, fields[0][1], f"{rate:g}", speed_field=True)
     end = time.monotonic() + 15
@@ -372,13 +436,13 @@ def speed(st, pid, rate):
         time.sleep(0.35)
         if editor(st, pid) != state:
             raise gui.StudioError(STALE)
-        clip = _video(pid)
+        clip = target.read()
         duration = clip["timeline"][1] - clip["timeline"][0]
         if (clip["clip_id"] == old["clip_id"] and clip["source_in"] == old["source_in"]
                 and clip["source_out"] == old["source_out"] and (clip.get("speed_type") == 1 or rate == 1)
                 and abs(clip.get("speed", 1) - rate) < 0.0001
                 and abs(duration - (clip["source_out"]-clip["source_in"])/rate) < 0.05):
-            return {"status": "verified", "rate": rate, "seconds": duration, "backup": backup}
+            return {"status": "verified", "clip_id": old["clip_id"], "rate": rate, "seconds": duration, "backup": backup}
     return {"status": "unconfirmed", "backup": backup, "next": "Check Studio and read the draft before retrying."}
 
 
@@ -537,28 +601,45 @@ def _preset_point(labels, preset, scale):
     return px, round(py-dy/2)
 
 
-def curve(st, pid, preset):
-    before = _video(pid)
+def preset_active(image, point, scale):
+    x, y = point
+    d = round(60*scale)
+    region = image.crop((x-d, y-d, x+d, y+d)).convert("RGB")
+    pixels = region.load()
+    return sum(pixels[a, b][0] > 180 and max(pixels[a, b][1:]) < 115
+               for b in range(2*d) for a in range(2*d)) >= max(6, round(80*scale*scale))
+
+
+def curve(st, pid, preset, clip_id=None):
+    target = SpeedTarget(st, pid, clip_id)
+    before = target.before
     state = editor(st, pid)
     backup = str(draft.backup(pid))
     labels = _speed_mode(st, pid, True)
     point = _preset_point(labels, preset, st.s)
-    if editor(st, pid) != state or _video(pid)["clip_id"] != before["clip_id"]:
-        raise gui.StudioError(STALE)
-    st.click(*point)
+    for attempt in range(4):
+        if editor(st, pid) != state:
+            raise gui.StudioError(STALE)
+        if preset_active(st.shot(), point, st.s) or (attempt and target.read() != before):
+            break
+        target.check()
+        st._send(st.hwnd, *point, hover=.04)
+        time.sleep(.8)
     end = time.monotonic() + 15
     while time.monotonic() < end:
         time.sleep(0.6)
         if editor(st, pid) != state:
             raise gui.StudioError(STALE)
-        item = _video(pid)
+        item = target.read()
         if (item["clip_id"] != before["clip_id"] or item["source_in"] != before["source_in"]
                 or item["source_out"] != before["source_out"]):
             raise gui.StudioError("Studio changed the source range. Inspect the project before retrying.")
+        if not preset_active(st.shot(), point, st.s):
+            continue
         if ((preset == "none" and item.get("speed_type") != 3)
                 or (item.get("speed_type") == 3 and item.get("curve_type") == PRESETS.index(preset)
                     and len(item.get("curve_speeds", [])) >= 2)):
-            return {"status": "verified", "preset": preset, "timeline": item["timeline"],
+            return {"status": "verified", "clip_id": before["clip_id"], "preset": preset, "timeline": item["timeline"],
                     "points": item.get("curve_speeds", []), "backup": backup}
     return {"status": "unconfirmed", "backup": backup, "next": "Inspect the saved clip before retrying."}
 

@@ -536,13 +536,24 @@ The test used a 4.5-second flat MP4 with stereo AAC. The available OSV samples h
 
 The extracted clip's inspector added Fade in and Fade out. Both saved a two-second duration. The test set volume to 75 and exported the full project through Studio at 1920 × 1080 and 30 fps. A local comparison of decoded test signals measured RMS amplitude in 250 ms windows. Relative to the source, the first window was 0.018, the central windows were 0.746 and 0.749, and the final window was 0.088. The comparison covered all 216,000 samples at 48 kHz. The connector does not process the exported audio.
 
+### Music panel
+
+The local page displayed imported audio. Studio offered eight song categories and seven sound effect categories. Opening one library shifted the other header. The tool starts from the collapsed local page, checks both headers, then confirms the highlight and caption for the target category. The live test visited every category below.
+
+| Library | Category keys |
+|---|---|
+| Music | recommended, travel, vlog, romantic, happy, tempo, cute, relaxed |
+| Effects | dji, style, nature, voice, animal, transition, variety |
+
+The two search fields returned visible results for a song title and a nature sound. No music or sound effect downloads were requested. OCR can miss durations and confuse similar characters. The tool also returns a screenshot of the list.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Native titles and styles, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
+| Library | Music and sound effect categories and search, titles and styles, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Audio insertion, filters, effects, motion and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

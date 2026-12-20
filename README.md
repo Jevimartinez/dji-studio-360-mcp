@@ -44,6 +44,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
+| Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
 | Clip audio | `dji_extract_audio`, `dji_clip_audio` | Separate a flat video's audio, adjust volume or toggle the two fades |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
@@ -175,6 +176,12 @@ For subsequent calls, select the title and use its **own** `clip_id` from the re
 
 Format the selected title with `dji_title_format` and its own `clip_id`. Set `enabled` for `bold`, `italic` or `stroke`. Use `left`, `center` or `right` without a value. The numeric controls accept an integer `value` in the units shown in Studio. Choose `font_size`, `opacity`, `scale`, `stroke_width` or `stroke_opacity`. Enable the stroke before setting its width or opacity.
 
+### Browse audio in Studio
+
+Use `dji_music_library` with the open project ID. The default `library="local"` shows Studio's extracted audio list. Use `library="music"` for songs or `library="effects"` for sound effects. Pass either a category or a short query such as `forest`. Studio may send searches to its online service. Avoid private information in queries.
+
+The response includes the panel and an approximate list of visible titles and durations. Check the image for truncated titles. This operation only browses the list. It does not download assets or establish permission to use them.
+
 ### Separate and mix clip audio
 
 Start with one normal-speed flat MP4 or MOV containing sound at the beginning of a paused timeline. Use 100% Windows scaling. Call `dji_clip_audio` with its `clip_id` to read the clip's settings, or add `setting="volume"` and an integer `value` from 0 to 100. Clip volume uses the inspector's percentage scale. Track volume is a separate multiplier.
@@ -223,7 +230,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 61 tools in the Studio profile and 75 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 62 tools in the Studio profile and 76 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

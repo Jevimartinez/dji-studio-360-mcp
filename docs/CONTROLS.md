@@ -409,6 +409,17 @@ Checking a panoramic video control through accessibility can leave both video ty
 
 Studio can ignore clicks on the export overlay after opening it in the background. The cancellation fallback sends Tab and Escape only to the verified Studio overlay. Never repeat an unconfirmed export before checking the queue.
 
+### Export one selected clip
+
+In Studio 1.2.46 the export overlay can ignore mouse commands. Opening the native task panel restores input. The connector identifies that panel by its history tab and checks that it sits beside the settings form. It never clicks a job, its trash icon or Clear All.
+
+The selected-clip command produced one folder per job, with one H.264 MP4 inside. Studio recorded the folder as the job output. The connector resolves the single fragment, checks the saved shot duration and returns both paths. Tests used two consecutive Free View shots of the same OSV.
+
+| Selection | Source interval | File duration | Decoded stream |
+|---|---|---|---|
+| First shot | 13–16 s | 3.000 s | 90 frames at 1920 × 1080, 30 fps |
+| Second shot | 16–22 s | 6.000 s | 180 frames at 1920 × 1080, 30 fps |
+
 ### Export history by ID
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.
@@ -421,10 +432,10 @@ The status tool found all 11 test jobs. The default list returned the latest fiv
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, selected-clip export, audio extraction and multi-selection |
+| Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV, consecutive shots and removal | Multiple ranges within one shot and correction |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews | Settings combinations and queue management |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Settings combinations and queue management |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

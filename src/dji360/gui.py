@@ -639,10 +639,68 @@ def open_export_dialog(st: Studio) -> None:
     time.sleep(0.8)
 
 
+def _is_queue(dlg) -> bool:
+    return dlg.ClassName == "QQuickPopupItem" and any(
+        item.AutomationId == "globalExportButtonEntrance" and item.ControlTypeName == "TabItemControl"
+        for bar in dlg.GetChildren() if bar.ControlTypeName == "TabControl" for item in bar.GetChildren()
+    )
+
+
+def _export_dialogs(st: Studio):
+    dialogs = st.dialogs()
+    if getattr(st, "_export_queue", None) and st.overlay() == st._export_queue:
+        return [d for d in dialogs if not _is_queue(d)]
+    return dialogs
+
+
+def _activate_export(st: Studio) -> None:
+    over, _ = _export_surface(st)
+    if not _user32.GetWindowLongW(over, -20) & 0x20:
+        return
+    # Studio's own task panel enables mouse input on a click-through overlay.
+    # It must fit to the right of the form. Never click any job or queue action.
+    button = st.by_id("exportListButton")
+    if not button or not button.IsEnabled or button.ProcessId != st.root().ProcessId:
+        raise StudioError("Cannot identify Studio's export task button")
+    a, b, c, d = st.rel(button)
+    right = st.rel(_form(st)[0])[2]
+    if c - right < 900*st.s or _export_surface(st)[0] != over:
+        raise StudioError("Widen the Studio window before opening export tasks")
+    st._send(st.hwnd, (a+c)//2, (b+d)//2)
+    time.sleep(.8)
+    panels = [dlg for dlg in st.dialogs() if _is_queue(dlg)]
+    if len(panels) == 1 and st.overlay() == over:
+        st._export_queue = over
+        if st.rel(panels[0])[0] <= right:
+            raise StudioError("Studio's task list obscures the export settings")
+    if _export_surface(st)[0] != over or _user32.GetWindowLongW(over, -20) & 0x20:
+        raise StudioError("Studio did not enable the export dialog")
+
+
+def _dismiss_queue(st: Studio) -> None:
+    over = getattr(st, "_export_queue", None)
+    if not over:
+        return
+    for _ in range(24):
+        if st.overlay() != over:
+            return
+        dialogs = st.dialogs()
+        if len(dialogs) == 1 and _is_queue(dialogs[0]):
+            if uia.ControlFromHandle(over).ProcessId != st.root().ProcessId:
+                raise StudioError("Studio's task panel changed")
+            x, y, _, _ = st.rel(dialogs[0])
+            st._send(over, x-round(60*st.s), y+round(60*st.s))
+            time.sleep(.6)
+            return
+        if _export_open(st):
+            return
+        time.sleep(.25)
+
+
 def _export_surface(st: Studio):
     dlg, confirm = _confirm(st)
     over = st.overlay()
-    if (dlg is None or len(st.dialogs()) != 1 or not over
+    if (dlg is None or len(_export_dialogs(st)) != 1 or not over
             or uia.ControlFromHandle(over).ProcessId != st.root().ProcessId):
         raise StudioError("Expected one export dialog owned by DJI Studio")
     return over, confirm
@@ -673,7 +731,8 @@ def cancel_export_dialog(st: Studio) -> None:
         _user32.PostMessageW(over, 0x0101, 27, 0xC0010001)
         for _ in range(6):
             time.sleep(.2)
-            if not st.dialogs() and not st.overlay():
+            if not _export_dialogs(st):
+                _dismiss_queue(st)
                 return
         if _export_surface(st)[0] != over:
             raise StudioError("Export dialog changed during cancellation")
@@ -710,7 +769,7 @@ def _row_value(st: Studio, label: str) -> str:
 
 
 def _popup(st: Studio) -> bool:
-    return len(st.dialogs()) >= 2
+    return len(_export_dialogs(st)) >= 2
 
 
 def _options(st: Studio, label_y: int, box) -> list[tuple[str, int, int]]:
@@ -856,7 +915,8 @@ def export_name(name: str, folders, pending=()) -> str:
     reserved = {Path(p).stem.casefold() for p in pending}
     for n in range(1, 1001):
         final = base if n == 1 else f"{base} ({n})"
-        if final.casefold() not in reserved and not any(os.path.lexists(f / f"{final}.mp4") for f in folders):
+        if final.casefold() not in reserved and not any(
+                os.path.lexists(f / (final + suffix)) for f in folders for suffix in ("", ".mp4")):
             return final
     raise StudioError("Choose a different export name")
 
@@ -881,7 +941,7 @@ def _submit_export(st: Studio) -> None:
         time.sleep(.25)
         if not _export_open(st):
             return
-        if len(st.dialogs()) != 1:
+        if len(_export_dialogs(st)) != 1:
             break
     raise StudioError("Export submission unconfirmed. Check Studio and dji_export_status before retrying.")
 
@@ -906,13 +966,20 @@ def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
     if job is not None and (type(job) is not int or not 1 <= job < 2**63):
         raise ValueError("Choose a positive Studio job ID")
     where = "" if job is None else f" where id={job}"
-    rows = draft._db_rows("select id, outPath, state, createTime from composeList"
+    columns = {row[1] for row in draft._db_rows("pragma table_info(composeList)")}
+    fragments = "isMultiFragment, fragmentCount" if {"isMultiFragment", "fragmentCount"} <= columns else "0, 0"
+    rows = draft._db_rows(f"select id, outPath, state, createTime, {fragments} from composeList"
                           f"{where} order by id desc limit {limit}")
     out = []
-    for jid, path, state, created in rows:
+    for jid, path, state, created, individual, count in rows:
         p = Path(path or "")
+        extra = {}
+        if individual and path:
+            extra = {"output_folder": str(p), "fragment_count": count}
+            if count == 1:
+                p = p / f"{p.name}_clip1.mp4"
         size = _output_size(p)
-        out.append({"job": jid, "output": str(p) if path else "",
+        out.append({"job": jid, "output": str(p) if path else "", **extra,
                     "status": {1: "exporting", 2: "done"}.get(state, f"state {state}"),
                     "studio_state": state, "started": created,
                     "local_file_available": size is not None, "size_mb": size or 0})
@@ -920,15 +987,30 @@ def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
 
 
 def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolution: str | None, fps: int | None,
-                 bitrate: str | None) -> dict:
+                 bitrate: str | None, *, clip_id: str | None = None) -> dict:
+    from . import clip_menu, export_controls, timeline
+
+    if clip_id is not None and panorama:
+        raise ValueError("Selected clip export requires regular video")
     if set(draft.open_project_ids()) - {pid}:
         raise StudioError("Close other project tabs before export so the active project can be verified.")
     open_project(st, pid)
     if draft.open_project_ids() != [pid]:
         raise StudioError("The active project could not be verified")
-    open_export_dialog(st)
+    selected = {}
+    if clip_id is None:
+        open_export_dialog(st)
+    else:
+        old = draft.summarize(draft.load(pid)[1])
+        index = clip_menu.index_of(old, clip_id)
+        start, end = timeline.tracks(old)[0][index]["timeline"]
+        selected = {"clip_id": clip_id, "expected_seconds": round(end-start, 3)}
+        clip_menu.invoke(st, pid, old, clip_id, "export selected clips")
     try:
+        _activate_export(st)
         set_kind(st, panorama)
+        if selected:
+            export_controls.read(st, True)
         if resolution:
             choose(st, "resolution", resolution)
         if fps:
@@ -951,6 +1033,11 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         check_export_type(checked("video"), checked("panorama"), panorama, settings["resolution"])
         if draft.open_project_ids() != [pid]:
             raise StudioError("Project changed during export setup")
+        if selected:
+            preview = export_controls.read(st, True)
+            if (draft.summarize(draft.load(pid)[1]) != old or preview["panorama"]
+                    or preview["name"] != final or any(preview[k] != v for k, v in settings.items())):
+                raise StudioError("The clip or export settings changed")
         jobs = export_jobs(50)
         before = {j["job"] for j in jobs}
         pending = [j["output"] for j in jobs if j["status"] != "done"]
@@ -962,12 +1049,17 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         cancel_export_dialog(st)
         raise
     _submit_export(st)
+    _dismiss_queue(st)
     end = time.time() + 20
     while time.time() < end:
         new = [j for j in export_jobs(20) if j["job"] not in before]
         for job in new:
-            if Path(job["output"]).stem.casefold() == final.casefold():
-                return {**job, "settings": settings}
+            if selected:
+                if job.get("fragment_count") != 1 or Path(job["output_folder"]) != export_folder() / final:
+                    continue
+            elif "output_folder" in job or Path(job["output"]).stem.casefold() != final.casefold():
+                continue
+            return {**job, **selected, "settings": settings}
         time.sleep(0.5)
     raise StudioError("DJI Studio closed the export dialog but no export job appeared")
 

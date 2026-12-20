@@ -132,7 +132,9 @@ To remove tracking, pause inside the selected shot and pass the saved group ID, 
 
 With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible OSV track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
 
-`dji_export` submits a project export. Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
+`dji_export` submits a project export. To render a single reframed OSV shot instead, pass its `clip_id`. Keep one OSV track visible and pause playback. Studio's **Export selected clips** mode includes video and filters only. It creates a new folder for the shot. The tool returns the MP4 inside that folder and checks its duration against the selected timeline interval when the job finishes within the wait period.
+
+Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
 
 Call `dji_export_status` with `limit=100` for more history, or with a specific `job` ID. A missing ID returns an empty list. A completed queue entry can remain after a file is moved. Check `local_file_available` or pass `verify=true` with one job ID to read its actual video stream and projection metadata.
 

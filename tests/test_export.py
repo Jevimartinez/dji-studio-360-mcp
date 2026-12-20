@@ -118,19 +118,59 @@ def test_historical_job_and_file_are_independent(tmp_path, monkeypatch):
     sql = []
     def query(statement):
         sql.append(statement)
-        return [(7, str(file), 2, 0)]
+        if statement.startswith("pragma"):
+            return []
+        return [(7, str(file), 2, 0, 0, 0)]
     monkeypatch.setattr(gui.draft, "_db_rows", query)
     missing = gui.wait_export(7, 0)
     assert missing["status"] == "done" and not missing["local_file_available"]
-    assert "where id=7 " in sql[0]
+    assert "where id=7 " in sql[-1]
     file.write_bytes(b"")
     assert gui.export_jobs(job=7)[0]["local_file_available"]
 
 
 def test_queue_avoids_relative_and_unc_files(monkeypatch):
     rows = [(1, r"\\server\share\output.mp4", 1, 0), (2, "relative.mp4", 99, 0)]
-    monkeypatch.setattr(gui.draft, "_db_rows", lambda q: rows)
+    monkeypatch.setattr(gui.draft, "_db_rows", lambda q: [] if q.startswith("pragma") else [(*r, 0, 0) for r in rows])
     monkeypatch.setattr(gui.Path, "is_file", lambda p: pytest.fail("unexpected path probe"))
     first, second = gui.export_jobs()
     assert first["status"] == "exporting" and second["status"] == "state 99"
     assert not first["local_file_available"] and not second["local_file_available"]
+
+
+def test_selected_output_is_a_folder_with_one_clip(tmp_path, monkeypatch):
+    folder = tmp_path / "View"
+    folder.mkdir()
+    file = folder / "View_clip1.mp4"
+    file.touch()
+    assert gui.export_name("View", [tmp_path]) == "View (2)"
+
+    def query(statement):
+        if statement.startswith("pragma"):
+            return [(1, "isMultiFragment"), (2, "fragmentCount")]
+        return [(9, str(folder), 2, 0, 1, 1), (8, str(folder), 2, 0, 1, 2)]
+
+    monkeypatch.setattr(gui.draft, "_db_rows", query)
+    single, multi = gui.export_jobs()
+    assert single["output"] == str(file) and single["local_file_available"]
+    assert single["output_folder"] == str(folder) and single["fragment_count"] == 1
+    assert multi["output"] == str(folder) and not multi["local_file_available"]
+
+
+def test_filter_only_the_known_task_panel_on_the_original_overlay():
+    marker = SimpleNamespace(AutomationId="globalExportButtonEntrance", ControlTypeName="TabItemControl")
+    bar = SimpleNamespace(ControlTypeName="TabControl", GetChildren=lambda: [marker])
+    panel = SimpleNamespace(ClassName="QQuickPopupItem", GetChildren=lambda: [bar])
+    other = SimpleNamespace(ClassName="QQuickPopupItem", GetChildren=lambda: [])
+    st = SimpleNamespace(_export_queue=9, overlay=lambda: 9, dialogs=lambda: [panel, other])
+    assert gui._export_dialogs(st) == [other]
+    st._export_queue = 8
+    assert gui._export_dialogs(st) == [panel, other]
+    st._export_queue = 9
+    marker.AutomationId = "unexpected"
+    assert gui._export_dialogs(st) == [panel, other]
+
+
+def test_reject_unverified_clip_panorama():
+    with pytest.raises(ValueError, match="regular video"):
+        gui.start_export(None, 1, None, True, None, None, None, clip_id="example")

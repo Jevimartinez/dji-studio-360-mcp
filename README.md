@@ -114,6 +114,8 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
+Version 0.8.0 exposes 26 tools in the Studio profile and 40 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls and seven animation curves.
+
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 
 A 2× Studio render of six seconds produced 90 frames at 30 fps. Frame 45 matched source frame 90. The Jump preset on the same OSV saved five points, survived closing and reopening the project and rendered 208 frames. The source slowed at both ends and accelerated in the middle.

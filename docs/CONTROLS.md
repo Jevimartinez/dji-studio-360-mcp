@@ -486,12 +486,16 @@ With three consecutive three-second shots, Apply to all copied Slide Right 01 an
 
 To repeat the single-cut smoke test, cache Zoom In 01, fit the two-shot EditBench fixture in view, then run `python tests/live_studio.py --edit-scratch-project ID --transitions`. The test edits the disposable project and compares the final tracks with the originals.
 
+### Project settings
+
+The dialog showed an editable name, a read-only location and an aspect menu. Cancel discarded a temporary name and a 9:16 selection together. The saved project retained the original name and 16:9 canvas. The confirmation tests cycled through 9:16, 1:1, 4:3, 3:4 and back to 16:9. The stdio client changed the name with the square format and restored it with the original aspect. All shots matched the original tracks.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
-| Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
+| Preferences | Project name and ratio, confirm and cancel, open global and shortcut pages | Global and shortcut settings, persistence and restoration |
 | Library | Ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |

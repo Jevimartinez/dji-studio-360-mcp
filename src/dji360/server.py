@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, clip_menu, curves, diagnostics, display, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, library_options, multiview, playback, player_drag, native, properties, quality, replace_clip, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, transitions, wheels
+from . import apply_color, beauty, clip_menu, curves, diagnostics, display, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, library_options, multiview, playback, player_drag, native, project_settings, properties, quality, replace_clip, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_media_favorite", "dji_transition", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_project_settings", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -543,6 +543,17 @@ def dji_player(project_id: int, command: playback.Command = "status", frame: int
     """
     with gui.studio(launch=False) as st:
         return _json(playback.playback(st, project_id, command, frame, seconds))
+
+
+@tool
+def dji_project_settings(project_id: int, expected_name: str | None = None,
+                         name: str | None = None, ratio: display.Ratio | None = None) -> str:
+    """Read or edit the open project's name and aspect ratio through Project settings at 100% scaling.
+    Pause first. To rename, supply the exact expected_name as well as a unique new name.
+    With no changes this checks the dialog and cancels. On error inspect the dialog before retrying.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(project_settings.change(st, project_id, expected_name, name, ratio))
 
 
 @tool

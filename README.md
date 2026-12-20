@@ -22,6 +22,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Projects | `dji_list_projects`, `dji_new_project`, `dji_open_project`, `dji_close_project` | Project ID and active editor tab. Creation duplicates a template through Studio and clears the copy's draft. |
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
+| Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
@@ -136,6 +137,10 @@ To remove tracking, pause inside the selected shot and pass the saved group ID, 
 Pause the timeline and call `dji_media_library` with the open project ID. Use `media_filter="video"`, `sort_by="created"`, `direction="descending"` and `layout="list"` to browse recent clips. Only visible tiles are reported. Studio may retain library settings. Use `media_filter="all"` and `layout="grid"` to return to the view used by import and source lookup.
 
 In the grid with all items shown, pass a visible tile's exact `filename` to `dji_media_favorite`. Omit `enabled` to check its state. Set `enabled=true` to mark it or `enabled=false` to unmark it. The tool selects the tile in Studio. Identical filenames require a unique visible match.
+
+### Change project settings
+
+Pause the editor and call `dji_project_settings` with the open project ID. The tool checks the dialog and cancels it when reading. To rename a project, pass the exact `expected_name` and a unique `name`. You can also set `ratio` to `16:9`, `9:16`, `1:1`, `4:3` or `3:4`. The tool verifies the name in Studio's project list and the canvas in the saved draft. If a dialog is left open after an error, inspect it before trying again.
 
 ### Add a native transition
 

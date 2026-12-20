@@ -181,3 +181,23 @@ def test_native_titles_have_text_style_and_font_instead_of_a_video_path():
     assert title["font"] == "Segoe UI" and title["file"] is None
     assert title["text_style"] == {"font_size": 90, "align": 1, "color": [1, 1, 1],
                                    "stroke_color": [0, 0, 0, 1]}
+
+
+def test_separated_audio_uses_percent_and_fades_in_seconds():
+    nodes = [
+        {"id": "d", "__type__": "Draft", "tracks": ["t"]},
+        {"id": "t", "__type__": "Track", "type": 2, "clips": [{"id": "a", "e": 4500000}]},
+        {"id": "a", "__type__": "AudioClip", "metadata_id": "m",
+         "filters": [{"k": "AudioBasicFilter", "v": "v"}, {"k": "FadeFilter", "v": "f"}]},
+        {"id": "m", "__type__": "Metadata", "entries": {"clip.audioIsFormSeparation": "1"}},
+        {"id": "v", "__type__": "AudioBasicFilter", "volume": .75},
+        {"id": "f", "__type__": "FadeFilter", "fade_in": 2000000, "fade_out": 1500000},
+    ]
+    doc = {"data": {"nodes": nodes}}
+    audio = draft.summarize(doc)["tracks"][0]["clips"][0]["audio"]
+    assert audio == {"muted": False, "volume": 75, "fade_in": 2, "fade_out": 1.5,
+                     "separated": False, "extracted": True}
+    nodes[4].pop("volume")
+    nodes[4]["is_muted"] = True
+    audio = draft.summarize(doc)["tracks"][0]["clips"][0]["audio"]
+    assert audio["volume"] == 0 and audio["muted"]

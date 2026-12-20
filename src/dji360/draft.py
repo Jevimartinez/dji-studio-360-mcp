@@ -273,6 +273,18 @@ def summarize(doc: dict) -> dict:
                     "id": node["right_trans"], "resource": resource.get("locator"),
                     "seconds": transition.get("duration", 0) / 1e6, "linked": linked,
                 }
+            if "AudioBasicFilter" in filt:
+                audio = filt["AudioBasicFilter"]
+                fade = filt.get("FadeFilter", {})
+                flags = by.get(node.get("metadata_id"), {}).get("entries", {})
+                item["audio"] = {
+                    "muted": bool(audio.get("is_muted")),
+                    "volume": round(audio.get("volume", 0)*100, 4),
+                    "fade_in": fade.get("fade_in", 0)/1e6,
+                    "fade_out": fade.get("fade_out", 0)/1e6,
+                    "separated": flags.get("clip.isAudioSeparation") == "1",
+                    "extracted": flags.get("clip.audioIsFormSeparation") == "1",
+                }
             if node.get("__type__") == "TextClip":
                 style = filt.get("TextBasicFilter", {})
                 item["font"], item["file"] = item["file"], None

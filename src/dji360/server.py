@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, curves, diagnostics, framing, hsl, image_controls, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline, wheels
+from . import apply_color, curves, diagnostics, framing, hsl, image_controls, playback, native, quality, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -391,12 +391,24 @@ def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", 
 
 
 @tool
+def dji_speed_graph(project_id: int, clip_id: str, action: speed_graph.Command,
+                    index: int | None = None, seconds: float | None = None, rate: float | None = None) -> str:
+    """Edit a selected OSV's custom speed curve. Zoom out to zero before editing.
+    Use status for zero-based point indices. Add at source seconds relative to the in point.
+    Move takes an index, rate (0.1 to 10) and optional source seconds. Read back the rounded values.
+    Remove takes an interior index. Reset restores five points at normal speed.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(speed_graph.change(st, project_id, clip_id, action, index, seconds, rate))
+
+
+@tool
 def dji_speed_curve(project_id: int, preset: Literal["none", "custom", "montage", "hero_moment",
                                                      "bullet_time", "jump", "fast_in", "fast_out"],
                     clip_id: str | None = None) -> str:
     """Select a native variable-speed preset on the selected video. For multiple OSV shots give the selected clip_id.
     Times use source seconds relative to the clip start. Studio performs the retiming and export.
-    Custom opens the editable Studio curve. Use dji_inspect and dji_control for its handles.
+    Custom opens the editable Studio curve. Use dji_speed_graph to edit its points.
     """
     with gui.studio(launch=False) as st:
         return _json(studio_ui.curve(st, project_id, preset, clip_id))

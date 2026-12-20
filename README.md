@@ -43,6 +43,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |
 | Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
+| Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking | `dji_smart_track` | Studio's player image, selection and saved Smart Tracking samples |
 | Output | `dji_export`, `dji_export_status` | Studio export job, resulting path and optional ffprobe checks |
@@ -92,7 +93,7 @@ All positions are pixels relative to the reported surface. Global settings may a
 
 ### Speed and Smart Tracking
 
-Select the clip before calling the speed tools. For multiple OSV shots, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves. A custom curve can be adjusted by dragging its visible points. The returned times count from the source in point. Review the saved values before exporting.
+Select the clip before calling the speed tools. For multiple OSV shots, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves. For a selected OSV, choose `custom`, then use `dji_speed_graph` with `action="status"` to read the points. With the graph zoomed out, use `action="move"`, `index=2` and `rate=2` to speed up its third point. The returned times count from the source in point. Review the saved values before exporting.
 
 For native Smart Tracking, use a fresh project with one Free View OSV clip and at most one framing keyframe. Call `dji_smart_track` with the project ID to see the player. Call it again with a normalized `box=[left,top,right,bottom]` measured in that player. Check the range and number of samples in `dji_read_project`. Inspect any unconfirmed run before retrying. Export a reframed video to see the resulting camera path.
 

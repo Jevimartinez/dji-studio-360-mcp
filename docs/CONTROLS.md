@@ -244,6 +244,23 @@ The following presets were tested through stdio on the second shot, with six sec
 | custom | 1, 1, 1, 1, 1 | 9.000 |
 | none | No variable-speed points | 9.000 |
 
+### Custom speed graph
+
+Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then call `status`. Controls use zero-based indices and seconds from the source in point. Zoom out to 0 for point edits. Studio rounds dragged positions to its graph pixels. Inspect the returned values before another edit.
+
+| Command | Observed result |
+|---|---|
+| status | Five 1x points at 0, 1.5, 3, 4.5 and 6 seconds |
+| move | Point 2 to 2.7 seconds at 4x saved 2.695312 seconds at 4x |
+| zoom_in, zoom_out | Zoom 0 to 11.1111 and back, points unchanged |
+| remove | Removing point 2 left four points |
+| add | Adding at 3 seconds restored five points |
+| move | Point 1 to 0.5x changed the timeline end from 9 to 10.133 seconds |
+| move | Last point to 2x preserved its source time of 6 seconds |
+| reset | Restored the five original points and the 9-second timeline end |
+
+The plus and minus share a button. The connector checks the graph cursor and symbol before pressing it. It rejects removal of an endpoint and edits that would cross neighboring points.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
@@ -254,7 +271,7 @@ The following presets were tested through stdio on the second shot, with six sec
 | Player | Commands above | Preview modes, display options, screenshot and full screen |
 | Timeline | Playback and edits above | Remaining toolbar controls, track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, Jump export | Point editing, curve zoom and reset |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV selection and saved samples | Multiple ranges, correction and removal |
 | Export | Standard and panoramic output, job status | Settings combinations and queue management |
 

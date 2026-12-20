@@ -550,7 +550,7 @@ def import_media(st, pid, file):
     return {"status": "unconfirmed", "next": "Inspect the media library before retrying."}
 
 
-SECTIONS = ("video", "image", "adjust", "beauty", "speed")
+SECTIONS = ("video", "image", "adjust", "beauty", "speed", "effects")
 PRESETS = ("none", "custom", "montage", "hero_moment", "bullet_time", "jump", "fast_in", "fast_out")
 
 
@@ -588,6 +588,10 @@ def inspector(st, pid, section):
             box = tabs[section]
             if image.crop(box).convert("L").getextrema()[1] > 213:
                 return {"section": section, "status": "verified"}
+        elif section == "effects" and "adjust" in tabs and attempt < 3:
+            # Effects appears to the right of Speed after a clip effect is added.
+            choices = [name for name in ("speed", "beauty", "adjust") if name in tabs]
+            box = tabs[choices[0]]
         elif len(tabs) >= 2 and section in ("speed", "video", "image") and "adjust" in tabs:
             # Move the tab strip by selecting an identified adjacent tab.
             if attempt == 0:

@@ -64,3 +64,24 @@ def test_missing_caption_is_only_inferred_from_two_confirmed_neighbors():
     matched["FT_First"] = (141, 240)
     assert effects.fill_rows(sample(), matched) == matched
     assert effects.caption("Blur 01", "Biur01")
+
+
+def test_linked_effect_filter_survives_toggle():
+    from dji360 import draft
+
+    nodes = [
+        {"id": "root", "__type__": "Draft", "tracks": ["t"]},
+        {"id": "t", "__type__": "Track", "type": 1, "clips": [{"id": "clip", "e": 5000000}]},
+        {"id": "clip", "__type__": "VideoClip", "filters": [{"k": "EffectFilter", "v": "fx"}]},
+        {"id": "fx", "__type__": "EffectFilter", "parent_id": "clip", "resource_asset": "resource"},
+        {"id": "resource", "__type__": "Asset", "type": 6, "locator": "FT_Snow1", "ref_nodes": ["fx"]},
+    ]
+
+    def read():
+        return draft.summarize({"data": {"nodes": nodes}})["tracks"][0]["clips"][0]["effect"]
+
+    assert read() == {"id": "fx", "preset": "FT_Snow1", "enabled": True, "linked": True}
+    nodes[3]["disable"] = True
+    assert not read()["enabled"] and read()["linked"]
+    nodes[4]["ref_nodes"] = []
+    assert not read()["linked"]

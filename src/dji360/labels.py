@@ -4,6 +4,7 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "effects": ("Effects", "Efectos"),
     "effect basic": ("Basic", "Básico"),
     "effect split": ("Split", "Dividir"),
     "effect light": ("Light", "Luz"),

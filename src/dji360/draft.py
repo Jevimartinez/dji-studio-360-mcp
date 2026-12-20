@@ -284,6 +284,14 @@ def summarize(doc: dict) -> dict:
                     "id": node["right_trans"], "resource": resource.get("locator"),
                     "seconds": transition.get("duration", 0) / 1e6, "linked": linked,
                 }
+            if "EffectFilter" in filt:
+                effect = filt["EffectFilter"]
+                resource = by.get(effect.get("resource_asset"), {})
+                linked = (effect.get("__type__") == "EffectFilter" and effect.get("parent_id") == c["id"]
+                          and resource.get("__type__") == "Asset" and resource.get("type") == 6
+                          and effect.get("id") in resource.get("ref_nodes", []) and bool(resource.get("locator")))
+                item["effect"] = {"id": effect.get("id"), "preset": resource.get("locator"),
+                                  "enabled": not effect.get("disable", False), "linked": linked}
             if "AudioBasicFilter" in filt:
                 audio = filt["AudioBasicFilter"]
                 fade = filt.get("FadeFilter", {})

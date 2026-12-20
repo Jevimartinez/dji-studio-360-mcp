@@ -718,7 +718,7 @@ def dji_settings(page: Literal["global", "project", "shortcuts"]) -> list:
 
 
 @tool
-def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", "beauty", "speed"]) -> str:
+def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", "beauty", "speed", "effects"]) -> str:
     """Open and verify a right-hand Studio tab for the selected timeline clip. Tabs depend on clip type."""
     with gui.studio(launch=False) as st:
         return _json(studio_ui.inspector(st, project_id, section))

@@ -218,3 +218,54 @@ def zoom(st, pid, command, level):
     if after != goal:
         raise gui.StudioError(f"Zoom {goal} not confirmed. Studio reports {after}")
     return {"level": after, "previous_level": before, "method": method}
+
+
+def audio_track(summary, track_id):
+    tracks = summary["tracks"]
+    if (len(tracks) != 1 or tracks[0]["id"] != track_id or tracks[0]["type"] != 1
+            or not tracks[0]["clips"] or any(c["type"] != "PanoramaVideo" for c in tracks[0]["clips"])):
+        raise gui.StudioError("Confirm the ID of the sole OSV track from dji_read_project")
+    return tracks[0]
+
+
+def mute(st, pid, track_id, muted):
+    from . import framing
+
+    player = Player(st, pid)
+    old = draft.summarize(draft.load(pid)[1])
+    track = audio_track(old, track_id)
+    result = {"track_id": track_id, "muted": muted, "volume": track["volume"]}
+    if muted == track["muted"]:
+        return {**result, "status": "unchanged"}
+    headers, _ = framing.selection(st, track["clips"], player.scale)
+    box = headers[0]
+    scale = player.scale
+    if abs(box[0]-106*scale) > 5*scale:
+        raise gui.StudioError("Scroll to the first clip in the timeline")
+    x, y = round(56*scale), box[1]+round(32*scale)
+    d = round(8*scale)
+    area = x-d, y-d, x+d, y+d
+    icon = st.shot().crop(area).convert("L")
+    if icon.getextrema()[1] < 110:
+        raise gui.StudioError("Cannot verify a visible track speaker")
+    backup = str(draft.backup(pid))
+    player.check()
+    if (player.running() or draft.summarize(draft.load(pid)[1]) != old
+            or framing.selection(st, track["clips"], scale)[0] != headers):
+        raise gui.StudioError(ui.STALE)
+    st._send(st.hwnd, x, y, hover=.04)
+    track["muted"] = muted
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline:
+        time.sleep(.4)
+        if st.dialogs() or st.overlay():
+            continue
+        try:
+            if draft.summarize(draft.load(pid)[1]) != old:
+                continue
+        except (ValueError, OSError):
+            continue
+        player.check()
+        if st.shot().crop(area).convert("L").tobytes() != icon.tobytes():
+            return {**result, "status": "verified", "backup": backup}
+    raise gui.StudioError(f"Unconfirmed mute switch. Read the track before retrying. Backup: {backup}")

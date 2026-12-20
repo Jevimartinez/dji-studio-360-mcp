@@ -323,7 +323,8 @@ def summarize(doc: dict) -> dict:
                 markers.append({"id": m.get("id"), "name": m.get("n", ""), "scope": "clip",
                                 "seconds": position, "source_seconds": source / 1e6, "clip_id": c["id"]})
             clips.append(item)
-        tracks.append({"track": ti, "id": tid, "type": tr.get("type"), "clips": clips})
+        tracks.append({"track": ti, "id": tid, "type": tr.get("type"),
+                       "muted": bool(tr.get("is_muted")), "volume": tr.get("volume", 1.0), "clips": clips})
     return {"fps": settings.get("fps"), "ratio": settings.get("ratio"), "tracks": tracks,
             "markers": markers}
 

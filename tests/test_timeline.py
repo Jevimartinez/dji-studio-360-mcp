@@ -72,3 +72,24 @@ def test_zoom_bounds_and_argument_validation():
     for cmd, level in [("in", 1), ("set", None), ("set", 101), ("set", -1), ("set", 0.1)]:
         with pytest.raises(ValueError):
             tl.zoom_target(cmd, level, 0)
+
+
+def test_mute_requires_confirming_the_entire_osv_track():
+    project = timeline((0, 3), (3, 9))
+    track = project["tracks"][0]
+    track.update(id="main", type=1, muted=True, volume=.8)
+    assert tl.audio_track(project, "main") == track
+    with pytest.raises(gui.StudioError):
+        tl.audio_track(project, "other")
+    with pytest.raises(gui.StudioError):
+        tl.audio_track({"tracks": [track, track]}, "main")
+    track["clips"][1]["type"] = "VideoClip"
+    with pytest.raises(gui.StudioError):
+        tl.audio_track(project, "main")
+
+
+def test_read_native_mute_and_volume():
+    nodes = [{"id": "d", "__type__": "Draft", "tracks": ["t"]},
+             {"id": "t", "__type__": "Track", "type": 1, "is_muted": True, "volume": .75}]
+    track = tl.draft.summarize({"data": {"nodes": nodes}})["tracks"][0]
+    assert track["muted"] and track["volume"] == .75

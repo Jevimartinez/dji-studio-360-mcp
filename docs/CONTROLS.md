@@ -48,6 +48,10 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 
 The saved state check covers one populated video track for cuts and view keys. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
 
+### Track speaker
+
+`dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes the ID of the sole OSV track and a target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio.
+
 ### Timeline magnification
 
 With `dji_zoom`, status returned the existing level, set reached 0, 100, 50, 23 and 20, and in/out moved from 0 to 10 and back to 0. The magnifier buttons sometimes missed background clicks. The server falls back to the slider and its focused arrow keys, checking the level afterward. The two clip headers were selectable at 20.
@@ -290,7 +294,7 @@ The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing l
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, all five ratios and three preview qualities | Preview modes, screenshot and full screen |
-| Timeline | Playback and edits above | Remaining toolbar controls, track headers, context menus and multi-selection |
+| Timeline | Playback, edits and track speaker above | Remaining toolbar controls, other track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV selection and saved samples | Multiple ranges, correction and removal |

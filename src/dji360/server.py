@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -361,6 +361,15 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     """
     with gui.studio(launch=False) as st:
         return _json(framing.change(st, project_id, expected_frame, setting, value))
+
+
+@tool
+def dji_track_audio(project_id: int, track_id: str, muted: bool) -> str:
+    """Mute or unmute the sole visible OSV track through its speaker button. Pause first.
+    Use the track's id from dji_read_project. This changes every clip on that track.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(timeline.mute(st, project_id, track_id, muted))
 
 
 @tool

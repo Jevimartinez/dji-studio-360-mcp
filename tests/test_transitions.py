@@ -88,3 +88,52 @@ def test_catalog_requires_known_labels_and_download_glyph():
         tr.catalog(lines, im)
     with pytest.raises(gui.StudioError):
         tr.catalog(lines[:-1], im)
+
+
+def three_shots():
+    doc = project(True)
+    clips = doc["tracks"][0]["clips"]
+    clips.append({"type": "PanoramaVideo", "clip_id": "last", "timeline": [9, 12]})
+    return doc, clips
+
+
+def test_apply_all_needs_complete_ordered_ids():
+    _, clips = three_shots()
+    ids = ["left", "right", "last"]
+    source = clips[0]["transition_out"]
+    tr.validate_all(clips, ids, ["T"], source)
+    for wrong in (None, ids[:-1], ids[::-1]):
+        with pytest.raises(ValueError):
+            tr.validate_all(clips, wrong, ["T"], source)
+    clips[1]["transition_out"] = dict(source, id="B", seconds=.6)
+    for wrong in (None, ["T"], ["B", "T"]):
+        with pytest.raises(ValueError):
+            tr.validate_all(clips, ids, wrong, source)
+    tr.validate_all(clips, ids, ["T", "B"], source)
+    clips[-1]["timeline"][0] += 1
+    with pytest.raises(ValueError):
+        tr.validate_all(clips, ids, ["T", "B"], source)
+
+
+def test_apply_all_requires_exact_source_and_unique_copies():
+    old, clips = three_shots()
+    new, saved = three_shots()
+    assert not tr.all_confirmed(old, new, 0)
+    saved[1]["transition_out"] = copy = dict(clips[0]["transition_out"])
+    assert not tr.all_confirmed(old, new, 0)
+    copy["id"] = "new"
+    assert tr.all_confirmed(old, new, 0)
+    for k, v in (("linked", False), ("seconds", .7), ("resource", "other")):
+        copy[k] = v
+        assert not tr.all_confirmed(old, new, 0)
+        copy[k] = clips[0]["transition_out"][k]
+    saved[0]["transition_out"]["id"] = "changed"
+    assert not tr.all_confirmed(old, new, 0)
+    saved[0]["transition_out"]["id"] = "T"
+    saved[2]["timeline"][1] = 11
+    assert not tr.all_confirmed(old, new, 0)
+
+
+def test_single_cut_rejects_bulk_confirmation():
+    with pytest.raises(ValueError):
+        tr.change(None, 1, "reset", clip_ids=["A", "B"])

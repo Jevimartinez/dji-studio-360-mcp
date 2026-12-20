@@ -211,15 +211,17 @@ def dji_media_favorite(project_id: int, filename: str, enabled: bool | None = No
 @tool
 def dji_transition(project_id: int, action: transitions.Action = "list", left_clip_id: str | None = None,
                    right_clip_id: str | None = None, preset: transitions.Preset | None = None,
-                   transition_id: str | None = None, seconds: float | None = None, download: bool = False) -> str:
+                   transition_id: str | None = None, seconds: float | None = None, download: bool = False,
+                   clip_ids: list[str] | None = None, transition_ids: list[str] | None = None) -> str:
     """List Basic transitions or edit a cut on a fully visible, paused OSV track at 100% scaling.
     Pass both adjacent clip IDs. Add accepts a preset and optional download with user consent.
-    Select, duration (0.1 to 1.5 seconds in tenths) and remove require the left shot's transition_out.id.
+    Select, duration (0.1 to 1.5 seconds in tenths), reset (0.9s), remove and apply_all need transition_out.id.
+    Apply_all replaces other cuts. Confirm all clip_ids and all existing transition_ids in timeline order.
     Check dji_read_project before retrying an unconfirmed change.
     """
     with gui.studio(launch=False) as st:
         return _json(transitions.change(st, project_id, action, left_clip_id, right_clip_id,
-                                       preset, transition_id, seconds, download))
+                                       preset, transition_id, seconds, download, clip_ids, transition_ids))
 
 
 @tool

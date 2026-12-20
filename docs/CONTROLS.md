@@ -482,6 +482,10 @@ The Basic library displayed ten tiles. Each downloaded through Studio and produc
 
 Through stdio, `dji_transition` listed all ten cached presets, added Zoom In 01, selected it, changed its duration to 0.6 seconds and removed it. A fresh project read matched the original tracks. The separate Zoom Out experiment verified undo and redo of a duration change. The tool checks the full three-column layout because OCR can lose the arrows in names.
 
+With three consecutive three-second shots, Apply to all copied Slide Right 01 and its duration to the second cut. Repeating the operation with a changed duration replaced the destination ID. The stdio test checked both cuts at 0.6 seconds and reset only the first to 0.9 seconds. Studio's reset icon updated the inspector immediately but the saved duration remained stale until another edit. The connector uses the numeric duration field for a verified reset.
+
+To repeat the single-cut smoke test, cache Zoom In 01, fit the two-shot EditBench fixture in view, then run `python tests/live_studio.py --edit-scratch-project ID --transitions`. The test edits the disposable project and compares the final tracks with the originals.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

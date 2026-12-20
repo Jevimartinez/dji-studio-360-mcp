@@ -143,6 +143,8 @@ In the grid with all items shown, pass a visible tile's exact `filename` to `dji
 2. Read two adjacent shots with `dji_read_project`. Pass their `left_clip_id` and `right_clip_id` to `dji_transition` with `action="add"` and a preset such as `zoom_in_01`. Use `download=true` only with permission to fetch a missing preset through Studio. Studio may preview the effect and move the playhead.
 3. Keep the two clip IDs and pass the returned `transition_out.id` as `transition_id` for `select`, `duration` or `remove`. For example, set `action="duration"` and `seconds=0.6`. Check the saved duration in the left shot's `transition_out` before making another change.
 
+Use `reset` to restore 0.9 seconds. For three or more contiguous shots, `apply_all` copies the selected effect and duration to every cut, replacing existing transitions. Also pass `clip_ids` for the whole track and `transition_ids` for every existing effect, both in timeline order. Refresh the IDs after the edit.
+
 Studio's native transitions are separate from the extended profile's camera moves. If a change is unconfirmed, read the project and check the cut before retrying.
 
 ### Preview an export

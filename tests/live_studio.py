@@ -50,7 +50,29 @@ async def color_pass(call, pid, clips):
     await call("dji_adjust", **params, action="reset")
 
 
-async def run(pid, color=False):
+async def transition_pass(call, pid, clips):
+    """Use one cached preset on the disposable two-shot fixture."""
+    a, b = clips
+    check(not any(c.get("transition_out") for c in clips), "Start without transitions")
+    args = {"project_id": pid, "left_clip_id": a["clip_id"], "right_clip_id": b["clip_id"]}
+    items = (await call("dji_transition", project_id=pid))["presets"]
+    check(items["zoom_in_01"]["ready"], "Download Zoom In 01 in Studio before this test")
+    effect = (await call("dji_transition", **args, action="add", preset="zoom_in_01"))["transition_out"]
+    check(effect["resource"] == "TR_ShotZoomInN" and effect["linked"], "Unexpected effect")
+    args["transition_id"] = effect["id"]
+    await call("dji_transition", **args, action="select")
+    changed = await call("dji_transition", **args, action="duration", seconds=.6)
+    check(changed["transition_out"] == dict(effect, seconds=.6), "Duration did not persist")
+    reset = await call("dji_transition", **args, action="reset")
+    check(reset["transition_out"] == effect, "Unexpected reset result")
+    removed = await call("dji_transition", **args, action="remove")
+    check(removed["transition_out"] is None, "Transition still present")
+    await call("dji_panel", project_id=pid, panel="media")
+    await call("dji_player", project_id=pid, command="start")
+    await call("dji_select_clip", project_id=pid, clip_id=a["clip_id"])
+
+
+async def run(pid, color=False, transitions=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -72,11 +94,12 @@ async def run(pid, color=False):
         check(all(c.get("view_mode") == "free view" and c.get("speed") == 1 and not c.get("keyframe_groups")
                   and [k["t"] for k in c["keyframes"]] == [0] for c in clips), "Invalid fixture")
 
-        if color:
-            await color_pass(call, pid, clips)
+        if color or transitions:
+            smoke = color_pass if color else transition_pass
+            await smoke(call, pid, clips)
             final = await call("dji_read_project", project_id=pid)
             check(final["tracks"] == project["tracks"] and not final["markers"], "Inspect the final draft")
-            print("Studio color smoke test passed")
+            print(f"Studio {smoke.__name__} smoke test passed")
             return
 
         async def move(cmd, expected, **kwargs):
@@ -120,6 +143,8 @@ async def run(pid, color=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    parser.add_argument("--color", action="store_true", help="Run color tests instead of timeline edits")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--transitions", action="store_true", help="Run the cached Zoom In 01 test")
+    group.add_argument("--color", action="store_true", help="Run color tests instead of timeline edits")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.color))
+    asyncio.run(run(args.edit_scratch_project, args.color, args.transitions))

@@ -16,7 +16,7 @@ LABELS = ("slide", "slide", "zoomout", "stretchright", "stretchleft",
 RESOURCES = ("TR_ShotMoveLeftN", "TR_ShotMoveUpN", "TR_ShotZoomOutN", "TR_StretchOffRightN",
              "TR_StretchOffLeftN", "TR_ShotMoveRotationRightN", "TR_ShotZoomInN",
              "TR_ShotMoveRightN", "TR_ShotMoveDownN", "TR_ShotMoveRotationLeftN")
-Action = Literal["list", "add", "select", "duration", "remove"]
+Action = Literal["list", "add", "select", "duration", "remove", "reset", "apply_all"]
 
 
 def catalog(lines, image):
@@ -46,8 +46,9 @@ def catalog(lines, image):
 def library(st, pid):
     state = ui.editor(st, pid)
     tabs = [i for i, _ in ui.controls(st) if i.get("panel") == "transitions" and i.get("selected")]
-    if (len(tabs) != 1 or tabs[0]["box"] != (290, 38, 312, 79)
-            or st.rel(st.by_id("playerOverlay"))[0] < 420 or st.s != .4):
+    overlay = st.by_id("playerOverlay")
+    if (overlay is None or len(tabs) != 1 or tabs[0]["box"] != (290, 38, 312, 79)
+            or st.rel(overlay)[0] < 420 or st.s != .4):
         raise gui.StudioError("Expected the expanded transition library at 100% Windows scaling")
     image = st.shot()
     result = catalog(st.ocr((135, 90, 423, 584), 3, image=image), image)
@@ -63,7 +64,8 @@ def target(summary, left, right, action, transition_id):
     clips = rows[0]
     matches = [i for i, (a, b) in enumerate(zip(clips, clips[1:]))
                if (a["clip_id"], b["clip_id"]) == (left, right) and a["timeline"][1] == b["timeline"][0]]
-    if not left or not right or left == right or len(matches) != 1:
+    if (not left or not right or left == right or len(matches) != 1
+            or len({c["clip_id"] for c in clips}) != len(clips)):
         raise ValueError("Confirm two adjacent clip IDs without a gap")
     idx = matches[0]
     current = clips[idx].get("transition_out")
@@ -113,17 +115,24 @@ def cut(st, clips, idx, player):
 
 def inspector(st, clips, idx, player, transition):
     x, top, active = cut(st, clips, idx, player)
-    if active or not outlined(st.shot(), x, top):
+    if (active or not outlined(st.shot(), x, top)
+            or transition["resource"] not in RESOURCES):
         return None
     left = st.rel(st.by_id("playerOverlay"))[2]
     items = [(i, c) for i, c in ui.controls(st) if i["enabled"] and i["box"][0] > left
              and 65 < i["box"][1] < 390 and i["role"] in ("Edit", "Slider")]
     fields = [c for i, c in items if i["role"] == "Edit" and i["box"][0]-left == 216
               and i["box"][1] == 163 and i.get("value") == f'{transition["seconds"]:.1f}s']
-    if len(fields) != 1 or len(items) != 2:
+    sliders = [i for i, _ in items if i["role"] == "Slider" and i["box"][0]-left == 90
+               and i["box"][1] == 169 and i.get("value") == transition["seconds"]]
+    if len(fields) != 1 or len(sliders) != 1 or len(items) != 2:
         return None
     lines = st.ocr((left+10, 37, left+295, 204), 3)
     if not all(any(gui.matches(k, t) for t, _ in lines) for k in ("transitions", "duration", "apply all")):
+        return None
+    label = LABELS[RESOURCES.index(transition["resource"])]
+    if not any(t.casefold().startswith(label) and abs(r[0]-left-90) <= 3 and abs(r[1]-134) <= 4
+               for t, r in lines):
         return None
     return fields[0]
 
@@ -184,9 +193,82 @@ def validate(action, left, right, preset, transition_id, seconds, download):
         raise ValueError("Use duration separately to adjust the length")
 
 
+def validate_all(clips, ids, existing, source):
+    if (len(clips) < 3 or ids != [c["clip_id"] for c in clips] or len(set(ids)) != len(ids)
+            or any(a["timeline"][1] != b["timeline"][0] for a, b in zip(clips, clips[1:]))
+            or clips[-1].get("transition_out")):
+        raise ValueError("Confirm all clip IDs in order on one contiguous track of at least three shots")
+    effects = [c["transition_out"] for c in clips if c.get("transition_out")]
+    if (existing != [t["id"] for t in effects] or len(set(existing)) != len(existing)
+            or not all(t.get("linked") for t in effects)):
+        raise ValueError("Confirm every existing transition ID in timeline order, including the source")
+    if (source["resource"] not in RESOURCES or not .1 <= source["seconds"] <= 1.5
+            or any(b-a < source["seconds"] for a, b in (c["timeline"] for c in clips))):
+        raise ValueError("Select a Basic transition that fits every clip")
+
+
+def all_confirmed(before, after, idx):
+    old, new = deepcopy(before), deepcopy(after)
+    if len(timeline.tracks(new)) != 1:
+        return False
+    clips, saved = timeline.tracks(old)[0], timeline.tracks(new)[0]
+    if len(clips) != len(saved):
+        return False
+    source = clips[idx]["transition_out"]
+    seen = set()
+    for i, (a, b) in enumerate(zip(clips[:-1], saved[:-1])):
+        a.pop("transition_out", None)
+        t = b.pop("transition_out", None)
+        if (not t or not t.get("id") or t["id"] in seen or t != dict(source, id=t["id"])
+                or (i == idx and t != source)):
+            return False
+        seen.add(t["id"])
+    return old == new
+
+
+def apply_all(st, player, clips, idx, before, result):
+    if all_confirmed(before, before, idx):
+        return {**result, "status": "unchanged"}
+    pid = player.pid
+    backup = str(draft.backup(pid))
+    for attempt in range(2):
+        if attempt and (st.dialogs() or st.overlay() or summary(pid) != before):
+            break
+        if inspector(st, clips, idx, player, result["transition_out"]) is None:
+            raise gui.StudioError(ui.STALE)
+        left = st.rel(st.by_id("playerOverlay"))[2]
+        buttons = [ui.center(r) for name, r in st.ocr((left+10, 37, left+295, 204), 3)
+                   if gui.matches("apply all", name)]
+        if len(buttons) != 1 or abs(buttons[0][0]-left-229) > 5 or abs(buttons[0][1]-105) > 3:
+            raise gui.StudioError("Cannot verify Apply to all in the transition inspector")
+        check(player, before)
+        st._send(st.hwnd, *buttons[0], hover=.16)
+        # Some builds consume the initial click as hover. A toast indicates acceptance.
+        time.sleep(.4)
+        if st.dialogs() or st.overlay():
+            break
+        time.sleep(2)
+    for _ in range(30):
+        time.sleep(.5)
+        try:
+            after = summary(pid)
+        except (ValueError, OSError):
+            continue
+        if st.dialogs() or after == before:
+            continue
+        if all_confirmed(before, after, idx):
+            player.check()
+            return {**result, "backup": backup, "status": "verified",
+                    "transitions": [c["transition_out"] for c in timeline.tracks(after)[0][:-1]]}
+        break
+    raise gui.StudioError(f"Unconfirmed Apply to all. Check every cut before retrying. Backup: {backup}")
+
+
 def change(st, pid, action="list", left=None, right=None, preset=None, transition_id=None,
-           seconds=None, download=False):
+           seconds=None, download=False, clip_ids=None, transition_ids=None):
     validate(action, left, right, preset, transition_id, seconds, download)
+    if action != "apply_all" and (clip_ids is not None or transition_ids is not None):
+        raise ValueError("Only apply_all accepts clip_ids and transition_ids")
     player = Player(st, pid)
     if player.running():
         raise gui.StudioError("Pause Studio before using transitions")
@@ -199,6 +281,13 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
     idx, current = target(before, left, right, action, transition_id)
     clips = timeline.tracks(before)[0]
     result = {"left_clip_id": left, "right_clip_id": right, "transition_out": current}
+    if action == "apply_all":
+        validate_all(clips, clip_ids, transition_ids, current)
+    if action == "reset":
+        if current["resource"] not in RESOURCES:
+            raise ValueError("Use reset only on a known Basic transition")
+        # The reset icon can change the display without saving until the next unrelated edit.
+        action, seconds = "duration", .9
     cut(st, clips, idx, player)
     if action == "add":
         item = tile(st, pid, preset, download)
@@ -208,6 +297,8 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
                                                   (c["timeline"] for c in clips[idx:idx+2])):
             raise ValueError("Choose a duration within both clips")
         select(st, clips, idx, player, current, before)
+        if action == "apply_all":
+            return apply_all(st, player, clips, idx, before, result)
         if action == "select" or (action == "duration" and seconds == current["seconds"]):
             return {**result, "status": "verified" if action == "select" else "unchanged"}
     backup = str(draft.backup(pid))

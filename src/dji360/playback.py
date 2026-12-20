@@ -1,0 +1,158 @@
+"""Operate the native timeline player using controls on the Studio window only."""
+from __future__ import annotations
+
+import math
+import time
+from typing import Literal
+
+from . import draft, gui, studio_ui as ui
+
+Command = Literal["status", "play", "pause", "seek", "step", "start", "end", "previous_cut", "next_cut"]
+
+
+def timing(summary):
+    num, den = summary["fps"] or (0, 1)
+    if num <= 0 or den <= 0:
+        raise gui.StudioError("Unknown timeline frame rate")
+    fps = num / den
+    edges = {round(t * fps) for track in summary["tracks"] for clip in track["clips"] for t in clip["timeline"]}
+    if not edges or max(edges) <= 0:
+        raise gui.StudioError("Use a nonempty timeline")
+    return fps, sorted(edges | {0})
+
+
+def target(command, frame, seconds, current, fps, edges):
+    if command == "seek":
+        if (frame is None) == (seconds is None):
+            raise ValueError("Seek requires either frame or seconds")
+        if seconds is not None:
+            if not math.isfinite(seconds) or seconds < 0:
+                raise ValueError("Use nonnegative seconds")
+            frame = round(seconds * fps)
+    elif command == "step":
+        if frame is None or seconds is not None:
+            raise ValueError("Step requires a signed frame count")
+        frame += current
+    elif frame is not None or seconds is not None:
+        raise ValueError("Only seek and step accept a position")
+    elif command == "start":
+        frame = 0
+    elif command == "end":
+        frame = edges[-1]
+    elif command == "previous_cut":
+        frame = max((x for x in edges if x < current), default=0)
+    elif command == "next_cut":
+        frame = next((x for x in edges if x > current), edges[-1])
+    elif command not in ("status", "play", "pause"):
+        raise ValueError("Unknown player command")
+    if frame is not None and not 0 <= frame <= edges[-1]:
+        raise ValueError(f"Outside the timeline (0 to {edges[-1]})")
+    return frame
+
+
+def playing(image, point, scale):
+    """Distinguish the pause bars from the play triangle. Reject unknown layouts."""
+    x, y = point
+    d = round(12 * scale)
+    icon = image.crop((x-d, y-d, x+d, y+d)).convert("L")
+    for row in (d-1, d, d+1):
+        bits = [icon.getpixel((i, row)) > 160 for i in range(2*d)]
+        if bits[0] or bits[-1] or sum(bits) < 5*scale:
+            continue
+        runs = sum(b and not a for a, b in zip(bits, bits[1:]))
+        if runs in (1, 2):
+            return runs == 2
+    raise gui.StudioError("Cannot identify the Studio play/pause button")
+
+
+class Player:
+    def __init__(self, st, pid):
+        self.st, self.pid = st, pid
+        self.state = ui.editor(st, pid)
+        self.scale = st.s / 0.4  # Studio.s is relative to 240 DPI.
+        self.fps, self.edges = timing(draft.summarize(draft.load(pid)[1]))
+        sliders = [c for i, c in ui.controls(st) if i["enabled"] and i["role"] == "Slider"
+                   and c.ClassName.startswith("PlayerSlider_")]
+        if len(sliders) != 1:
+            raise gui.StudioError("Cannot locate the timeline slider")
+        self.slider = sliders[0]
+        self.range = self.slider.GetRangeValuePattern()
+        self.box = st.rel(self.slider)
+        x, y = ui.center(self.box)
+        self.button = x, y + round(27*self.scale)
+        self.check()
+
+    def check(self):
+        if (ui.editor(self.st, self.pid) != self.state or self.st.rel(self.slider) != self.box
+                or not self.slider.IsEnabled or self.slider.IsOffscreen):
+            raise gui.StudioError(ui.STALE)
+        players = [c.Name for c in self.st.children() if c.Name in ("editor_render", "mediaPreview_render")
+                   and c.NativeWindowHandle and gui._user32.IsWindowVisible(c.NativeWindowHandle)]
+        if players != ["editor_render"]:
+            raise gui.StudioError("Switch from source preview to the timeline player")
+
+    def frame(self):
+        return round(self.range.Value)
+
+    def running(self):
+        return playing(self.st.shot(), self.button, self.scale)
+
+    def toggle(self, want):
+        self.check()
+        if self.running() == want:
+            return
+        self.st.click(*self.button)
+        for _ in range(12):
+            time.sleep(.1)
+            if self.running() == want:
+                return
+        raise gui.StudioError("Studio did not confirm the requested player state")
+
+    def move(self, goal):
+        """Click close to the goal, then correct rounding with focused slider arrows."""
+        if self.frame() == goal:
+            return
+        self.check()
+        left, top, right, bottom = self.box
+        inset = round(6*self.scale)
+        x = left + inset + round((right-left-2*inset) * goal / self.edges[-1])
+        self.st.click(x, (top+bottom)//2)
+        time.sleep(.2)
+        for _ in range(48):
+            here = self.frame()
+            if here == goal:
+                return
+            if (not self.slider.HasKeyboardFocus or self.st.overlay() or abs(goal-here) > 48
+                    or self.st.rel(self.slider) != self.box):
+                break
+            vk = 39 if goal > here else 37
+            lp = (gui._user32.MapVirtualKeyW(vk, 0) << 16) | 0x1000001
+            for event, param in ((256, lp), (257, lp | 0xc0000000)):
+                if not gui._user32.PostMessageW(self.st.hwnd, event, vk, param):
+                    raise gui.StudioError("Cannot step the Studio slider")
+            for _ in range(10):
+                time.sleep(.025)
+                if self.frame() != here:
+                    break
+            if self.frame() == here:
+                break
+        if self.frame() != goal:
+            raise gui.StudioError(f"Requested frame {goal}, Studio reports {self.frame()}. Check the saved timeline.")
+
+
+def playback(st, pid, command, frame=None, seconds=None):
+    player = Player(st, pid)
+    before = player.frame()
+    goal = target(command, frame, seconds, before, player.fps, player.edges)
+    if command in ("play", "pause"):
+        player.toggle(command == "play")
+    elif goal is not None:
+        if player.running():
+            raise gui.StudioError("Pause before navigating")
+        player.move(goal)
+    player.check()
+    running, after = player.running(), player.frame()
+    if (goal is not None and (running or after != goal)) or (command in ("play", "pause") and running != (command == "play")):
+        raise gui.StudioError(f"Unexpected playback state at frame {after}")
+    return {"command": command, "playing": running, "frame": after, "seconds": after/player.fps,
+            "fps": player.fps, "end_frame": player.edges[-1], "previous_frame": before}

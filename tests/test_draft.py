@@ -38,6 +38,11 @@ def test_written_clip_reads_back():
         {"__type__": "Asset", "id": "asset", "locator": "C:/x.OSV"}, *nodes]}}
     s = draft.summarize(doc)
     assert s["ratio"] == [9, 16]
+    clip = next(n for n in nodes if n["id"] == cid)
+    ref = next(f["v"] for f in clip["filters"] if f["k"] == "TransformFilter")
+    transform = next(n for n in nodes if n["id"] == ref)
+    assert transform["parent_id"] == cid
+    assert transform["scale_x"] == transform["scale_y"] == 1
     c = s["tracks"][0]["clips"][0]
     assert c["source_in"] == 10 and c["source_out"] == 14 and c["dlogm_lut"]
     assert [k["yaw"] for k in c["keyframes"]] == [0, -10]  # the short way round

@@ -203,6 +203,16 @@ def summarize(doc: dict) -> dict:
             item = {"clip_id": c["id"], "type": node.get("__type__"), "file": asset.get("locator"),
                     "timeline": [round(c.get("s", 0) / 1e6, 3), round(c["e"] / 1e6, 3)],
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
+            if "TransformFilter" in filt:
+                transform = filt["TransformFilter"]
+                item["transform"] = {
+                    "scale_x": round(transform.get("scale_x", 1)*100, 4),
+                    "scale_y": round(transform.get("scale_y", 1)*100, 4),
+                    "proportional": not transform.get("non_uniform_scale", False),
+                    "rotation": transform.get("rotation", 0),
+                    "translate_x": transform.get("translate_x", 0),
+                    "translate_y": transform.get("translate_y", 0),
+                }
             speed_filter = filt.get("SourceRangeFilter", {})
             if "speed_type" in speed_filter or "speed" in speed_filter:
                 item["speed_type"] = speed_filter.get("speed_type", 0)
@@ -326,7 +336,12 @@ def _clip_nodes(spec: ClipSpec, track_id: str, t0: int, t1: int, in_us: int, out
         nodes.append({"__type__": "LutRecoveryFilter", "id": lf, "parent_id": c, "resource_asset": lut_asset_id,
                       "layer": -1, "local_range": [0, 0], "factor": 1.0})
     st, hz = int(spec.stabilize), int(spec.horizon_correct)
-    filters += [{"k": "PanoramaFilter", "v": pf}, {"k": "SourceRangeFilter", "v": sr}]
+    # Studio silently drops Image > Transform edits when this filter is missing.
+    transform = new_id()
+    filters += [{"k": "PanoramaFilter", "v": pf}, {"k": "SourceRangeFilter", "v": sr},
+                {"k": "TransformFilter", "v": transform}]
+    nodes.append({"__type__": "TransformFilter", "id": transform, "parent_id": c, "layer": -1,
+                  "local_range": [0, 0], "scale_x": 1.0, "scale_y": 1.0})
     kfs = [_kf_in(k, in_us) for k in unwrap_yaw(spec.keyframes)] if spec.keyframes else []
     base_view = kfs[0]["v"] if kfs else [0.0, 0.0, 0.0, 60.0, 1.0]
     nodes += [

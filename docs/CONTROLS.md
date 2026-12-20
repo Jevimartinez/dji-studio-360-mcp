@@ -446,13 +446,26 @@ The same nine-second timeline rendered in Studio at 3840 × 1920 and 60 fps. The
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.
 
+### Local media toolbar
+
+`dji_media_library` reads the filter, sorting key and direction from native menu check marks. It checks the layout icon separately so it can also recognize an empty view.
+
+| Control | Tested options |
+|---|---|
+| Filter | All items, videos, images, favorites |
+| Sort | Import time, creation time, modification time, file type, file size, filename |
+| Direction | Ascending and descending |
+| View | Grid and list |
+
+The test project contained an MP4 and two OSVs. Filtering to images or favorites produced no visible tiles. The video filter showed all three. Sorting by descending filename reversed the order of the two OSVs. The test restored the grid, all items and ascending import time.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
-| Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
+| Library | Open all eight tabs, local OSV import, MP4 placement, filtering, sorting and layout | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

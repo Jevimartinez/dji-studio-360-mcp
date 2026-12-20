@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, clip_menu, curves, diagnostics, display, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, multiview, playback, player_drag, native, properties, quality, replace_clip, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
+from . import apply_color, beauty, clip_menu, curves, diagnostics, display, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, library_options, multiview, playback, player_drag, native, properties, quality, replace_clip, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -65,7 +65,7 @@ Read saved projects with dji_read_project. Use Studio for rendering and retiming
 STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
-    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
+    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
@@ -186,6 +186,17 @@ def dji_control(snapshot: str, action: studio_ui.Action) -> list:
         result = studio_ui.act(st, snapshot, action)
         image = studio_ui.surface(st).shot(True)
     return [_json(result), _img(image)]
+
+
+@tool
+def dji_media_library(project_id: int, media_filter: library_options.Filter | None = None,
+                      sort_by: library_options.Sort | None = None, direction: library_options.Order | None = None,
+                      layout: library_options.Layout | None = None) -> str:
+    """Open local media in a paused editor and inspect or change filters, sort order and grid/list view.
+    Reports visible media tiles. Studio can retain these settings. Use all and grid for import and reveal.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(library_options.change(st, project_id, media_filter, sort_by, direction, layout))
 
 
 @tool

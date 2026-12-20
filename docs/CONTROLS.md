@@ -102,6 +102,20 @@ With keys at frames 0 and 60, previous moved from 30 to 0 and next moved from 0 
 
 Use Studio to preview the curves. The extended draft preview does not model every native easing function. The separate `apply_all` button copied the active interval's linear curve to all four keys across two shots, including both final keys. Undo restored the previous codes.
 
+## Image inspector
+
+Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The two stitching switches are mutually exclusive. The tool reads the saved filters and checks the controls again after Studio finishes processing.
+
+| Setting | Tested values | Saved evidence |
+|---|---|---|
+| chromatic_correction | false, true | Color adjustment flag |
+| deflicker | default, high, off | Deflicker filter, its high level flag, or no filter |
+| stitching | high_precision, optical_flow | Precise stitching flag |
+| composition_correction | true, false | Calibration present or absent. The project reader omits calibration details. |
+| spherical_correction | false, true | Distortion correction flag |
+
+The spherical correction switch in Image is separate from the spherical correction lens preset in Video.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

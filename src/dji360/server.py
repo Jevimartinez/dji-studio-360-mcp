@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import diagnostics, framing, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
+from . import diagnostics, framing, image_controls, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -222,6 +222,16 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
     """
     with gui.studio(launch=False) as st:
         return _json(framing.select(st, project_id, clip_id))
+
+
+@tool
+def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, value: image_controls.Value) -> str:
+    """Set a selected OSV shot's native Image controls. Choose stitching optical_flow or high_precision,
+    deflicker off/default/high or boolean chromatic_correction, composition_correction, spherical_correction.
+    The clip must be selected on a single fully visible OSV track. Verifies both UI and saved filters.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(image_controls.change(st, project_id, clip_id, setting, value))
 
 
 @tool

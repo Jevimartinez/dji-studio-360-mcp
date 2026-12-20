@@ -240,6 +240,14 @@ def summarize(doc: dict) -> dict:
                 item["stabilize"] = bool(pf.get("stabilize_inter_frame_freedom", pf.get("stabilize_inter_frame", 0)))
                 item["horizon_correct"] = bool(pf.get("horizon_correct_freedom", pf.get("horizon_correct", 0)))
                 item["dlogm_lut"] = "LutRecoveryFilter" in filt
+                item["image"] = {
+                    "chromatic_correction": bool(pf.get("stitcher_color_adjust")),
+                    "stitching": "high_precision" if pf.get("stitcher_precise") else "optical_flow",
+                    "composition_correction": bool(pf.get("eis_intrinsic_extrinsic")),
+                    "spherical_correction": bool(pf.get("de_distortion")),
+                    "deflicker": ("off" if "DeflickerFilter" not in filt else
+                                  "high" if filt["DeflickerFilter"].get("high_level") else "default"),
+                }
             for m in by.get(node.get("marks_id"), {}).get("marks", []):
                 source = m.get("p", 0)
                 offset = source - sr[0]

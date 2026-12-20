@@ -90,3 +90,23 @@ def test_perspective_selects_its_own_channel(mode, name, yaw):
     assert clip["view_mode"] == name
     assert [k["yaw"] for k in clip["keyframes"]] == ([] if yaw is None else [yaw])
     assert "static_view" not in clip
+
+
+@pytest.mark.parametrize("level", ["off", "default", "high"])
+def test_image_inspector_filters(level):
+    filters = [{"k": "PanoramaFilter", "v": "pf"}]
+    if level != "off":
+        filters.append({"k": "DeflickerFilter", "v": "df"})
+    doc = {"data": {"nodes": [
+        {"__type__": "Draft", "id": "d", "tracks": ["t"]},
+        {"__type__": "Track", "id": "t", "clips": [{"id": "c", "e": 3_000_000}]},
+        {"__type__": "PanoramaVideo", "id": "c", "filters": filters},
+        {"__type__": "PanoramaFilter", "id": "pf", "stitcher_color_adjust": 1, "stitcher_precise": 1,
+         "de_distortion": 0, "eis_intrinsic_extrinsic": "private lens data"},
+        {"__type__": "DeflickerFilter", "id": "df", "high_level": int(level == "high")}
+    ]}}
+    result = draft.summarize(doc)
+    assert result["tracks"][0]["clips"][0]["image"] == {
+        "chromatic_correction": True, "stitching": "high_precision", "composition_correction": True,
+        "spherical_correction": False, "deflicker": level}
+    assert "private lens data" not in str(result)

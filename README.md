@@ -134,6 +134,8 @@ With one paused project open, call `dji_export_settings` with its project ID. Fo
 
 `dji_export` submits a project export. To render a single reframed OSV shot instead, pass its `clip_id`. Keep one OSV track visible and pause playback. Studio's **Export selected clips** mode includes video and filters only. It creates a new folder for the shot. The tool returns the MP4 inside that folder and checks its duration against the selected timeline interval when the job finishes within the wait period.
 
+Use `panorama=true` to preview or export a full 360° project. For native output switches, pass `ten_bit`, `noise_reduction` or `watermark`. Studio remembers export choices. A visible watermark requires a full regular timeline export. In the selected-clip test Studio showed the enabled switch but omitted the watermark in the file. The connector rejects that request.
+
 Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
 
 Call `dji_export_status` with `limit=100` for more history, or with a specific `job` ID. A missing ID returns an empty list. A completed queue entry can remain after a file is moved. Check `local_file_available` or pass `verify=true` with one job ID to read its actual video stream and projection metadata.

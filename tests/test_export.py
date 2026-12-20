@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dji360 import export_controls, gui
+from dji360 import diagnostics, export_controls, gui
 
 
 @pytest.mark.parametrize("name", ["", " ", ".mp4", "..", "aux.mp4", "CON.MP4", "Com1.bak",
@@ -59,7 +59,7 @@ def test_cancel_fallback_only_messages_studio_overlay(monkeypatch):
 @pytest.mark.parametrize("values,selected", [
     (["Cronología completa", "Un único clip"], True),
     (["Varios clips individuales"], False),
-    (["Entire timeline", "Multiple individual clips"], False),
+    (["Partial timeline", "Multiple individual clips"], False),
     (["Single clip"], True),
     ([], False),
 ])
@@ -174,3 +174,39 @@ def test_filter_only_the_known_task_panel_on_the_original_overlay():
 def test_reject_unverified_clip_panorama():
     with pytest.raises(ValueError, match="regular video"):
         gui.start_export(None, 1, None, True, None, None, None, clip_id="example")
+
+
+def test_watermark_requires_regular_export():
+    with pytest.raises(ValueError, match="watermark"):
+        gui.start_export(None, 1, None, False, None, None, None, clip_id="test", watermark=True)
+    with pytest.raises(ValueError, match="watermark"):
+        gui.start_export(None, 1, None, True, None, None, None, watermark=True)
+    with pytest.raises(ValueError, match="watermark"):
+        export_controls.inspect(None, 1, None, watermark=True, panorama=True)
+
+
+def test_native_switch_clicks_are_bound_to_the_visible_form(monkeypatch):
+    state = [1, 0, 1, 0, 0]
+    target = SimpleNamespace(IsEnabled=True)
+    st = SimpleNamespace(s=.4, rel=lambda item: (120, 230, 144, 244) if item is target else (0, 0, 100, 100))
+    monkeypatch.setattr(gui, "_export_surface", lambda s: (55, None))
+    monkeypatch.setattr(gui, "_form", lambda s: (None, {}))
+    monkeypatch.setattr(export_controls, "_scroll", lambda *args: None)
+    monkeypatch.setattr(export_controls, "switches", lambda s: ([target]*5, state.copy()))
+    with pytest.raises(gui.StudioError, match="moved"):
+        export_controls.configure(st, None, None, True, click=True)
+    assert state == [1, 0, 1, 0, 0]
+
+
+def test_remembered_batch_method_is_distinct_from_selected_shot():
+    assert export_controls.scope(["Cronologíacompleta", "Variosclipsindividuales"], False) == (
+        "timeline", "individual_clips")
+
+
+@pytest.mark.parametrize("fmt,want,ok", [
+    ("yuv420p10le", True, True), ("yuv420p", False, True), ("yuv420p", True, False),
+    ("yuv420p10le", False, False), ("", False, False), ("p010le", True, True),
+])
+def test_export_bit_depth_from_the_actual_stream(fmt, want, ok):
+    stream = {"pix_fmt": fmt, "duration": "3", "r_frame_rate": "30/1"}
+    assert bool(diagnostics.check_video(stream, False, 3, want)["issues"]) != ok

@@ -844,21 +844,23 @@ def dji_close_project(project_id: int) -> str:
 
 @tool
 def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduction: bool | None = None,
-                        watermark: bool | None = None) -> str:
+                        watermark: bool | None = None, ten_bit: bool | None = None,
+                        panorama: bool | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
     Pause with just this project open. Omit clip_id for the full timeline, or select an OSV shot
     by ID on one visible track. The latter leaves that clip selected. Estimates are Studio's UI text.
-    Optional noise reduction and watermark changes are previewed, verified and restored before closing.
+    Preview panorama, noise reduction, ten-bit color and watermark settings. Restore them before closing.
     """
     with gui.studio(launch=False) as st:
-        return _json(export_controls.inspect(st, project_id, clip_id, noise_reduction, watermark))
+        return _json(export_controls.inspect(st, project_id, clip_id, noise_reduction, watermark, ten_bit, panorama))
 
 
 @tool
 def dji_export(project_id: int, name: str | None = None, panorama: bool = False, resolution: str | None = None,
                fps: int | None = None, bitrate: str | None = None, wait_seconds: int = 300,
-               clip_id: str | None = None) -> str:
+               clip_id: str | None = None, noise_reduction: bool | None = None,
+               ten_bit: bool | None = None, watermark: bool | None = None) -> str:
     """Export a project with DJI Studio, to the export folder set in DJI Studio.
 
     panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended.
@@ -866,6 +868,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     bitrate.
     Pass clip_id for a single reframed OSV shot on one visible track. Studio creates a folder
     and includes only video and filters in this mode. Omit clip_id for the project.
+    Set noise_reduction, ten_bit or watermark to change native switches. A visible watermark requires a full regular timeline export.
     Asking for a value DJI Studio does not offer is an error that lists those it does.
     Close other project tabs first. Anything left out keeps DJI Studio's last-used value; DJI Studio remembers what you set.
     Returns when finished or after wait_seconds; then poll dji_export_status.
@@ -873,11 +876,12 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     if not 0 <= wait_seconds <= 3600:
         raise ValueError("wait_seconds must be between 0 and 3600")
     with gui.studio() as st:
-        job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate, clip_id=clip_id)
+        job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate, clip_id=clip_id,
+                               noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark)
     done = gui.wait_export(job["job"], wait_seconds)
     if done.get("status") == "done":
         try:
-            done["verification"] = diagnostics.verify(done["output"], panorama, job.get("expected_seconds"))
+            done["verification"] = diagnostics.verify(done["output"], panorama, job.get("expected_seconds"), ten_bit)
         except Exception as exc:
             done["verification"] = {"issues": [f"Export finished but could not be verified: {exc}"]}
     return _json({**job, **done})

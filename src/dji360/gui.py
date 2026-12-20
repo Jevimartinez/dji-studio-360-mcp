@@ -987,9 +987,14 @@ def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
 
 
 def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolution: str | None, fps: int | None,
-                 bitrate: str | None, *, clip_id: str | None = None) -> dict:
+                 bitrate: str | None, *, clip_id: str | None = None, noise_reduction: bool | None = None,
+                 ten_bit: bool | None = None, watermark: bool | None = None) -> dict:
     from . import clip_menu, export_controls, timeline
 
+    if clip_id is not None and watermark:
+        raise ValueError("Studio omits watermarks in selected-clip output. Export the full timeline for a watermark.")
+    if panorama and watermark is not None:
+        raise ValueError("Panoramic output does not offer a watermark")
     if clip_id is not None and panorama:
         raise ValueError("Selected clip export requires regular video")
     if set(draft.open_project_ids()) - {pid}:
@@ -1009,14 +1014,17 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
     try:
         _activate_export(st)
         set_kind(st, panorama)
-        if selected:
-            export_controls.read(st, True)
+        export_controls.method(st, bool(selected), prepare=True)
         if resolution:
             choose(st, "resolution", resolution)
         if fps:
             choose(st, "frame rate", f"{fps}fps")
         if bitrate:
             choose(st, "bitrate", bitrate)
+        options = {"noise_reduction": noise_reduction, "ten_bit": ten_bit, "watermark": watermark}
+        requested = {key: value for key, value in options.items() if value is not None}
+        if requested:
+            export_controls.configure(st, **options, click=True)
         folders = {export_folder(), export_folder(panorama=True), Path.home() / "Videos"}
         jobs = export_jobs(50)
         pending = [j["output"] for j in jobs if j["status"] != "done"]
@@ -1033,9 +1041,13 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         check_export_type(checked("video"), checked("panorama"), panorama, settings["resolution"])
         if draft.open_project_ids() != [pid]:
             raise StudioError("Project changed during export setup")
-        if selected:
-            preview = export_controls.read(st, True)
-            if (draft.summarize(draft.load(pid)[1]) != old or preview["panorama"]
+        if not selected and not requested:
+            export_controls.method(st, False)
+        if selected or requested:
+            preview = export_controls.read(st, bool(selected))
+            settings.update({key: preview[key] for key in options})
+            if ((selected and draft.summarize(draft.load(pid)[1]) != old) or preview["panorama"] != panorama
+                    or any(preview[k] != v for k, v in requested.items())
                     or preview["name"] != final or any(preview[k] != v for k, v in settings.items())):
                 raise StudioError("The clip or export settings changed")
         jobs = export_jobs(50)

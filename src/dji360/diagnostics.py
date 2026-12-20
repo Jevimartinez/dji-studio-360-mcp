@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 from . import draft, install, media
@@ -38,20 +39,22 @@ def doctor() -> dict:
     return {**result, "issues": issues}
 
 
-def verify(file: str, panorama: bool | None = None, expected_seconds: float | None = None) -> dict:
+def verify(file: str, panorama: bool | None = None, expected_seconds: float | None = None,
+           ten_bit: bool | None = None) -> dict:
     path = media.source(file, (".mp4", ".mov"))
     r = media.run([media.FFPROBE, "-v", "error", *media.LOCAL_MOV, "-select_streams", "v:0",
-                   "-show_entries", "stream=codec_name,width,height,nb_frames,duration,r_frame_rate,"
+                   "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_frames,duration,r_frame_rate,"
                    "sample_aspect_ratio:stream_side_data=side_data_type,projection", "-of", "json", path], 60)
     if r.returncode:
         raise ValueError(f"Cannot read export: {r.stderr[:300]}")
     streams = json.loads(r.stdout).get("streams", [])
     if not streams:
         raise ValueError("No video stream in export")
-    return check_video(streams[0], panorama, expected_seconds)
+    return check_video(streams[0], panorama, expected_seconds, ten_bit)
 
 
-def check_video(stream: dict, panorama: bool | None, expected_seconds: float | None) -> dict:
+def check_video(stream: dict, panorama: bool | None, expected_seconds: float | None,
+                ten_bit: bool | None = None) -> dict:
     spherical = any(item.get("projection") == "equirectangular" for item in stream.get("side_data_list", []))
     duration = float(stream.get("duration", 0))
     fps = media._fps(stream.get("r_frame_rate", ""))
@@ -63,6 +66,11 @@ def check_video(stream: dict, panorama: bool | None, expected_seconds: float | N
             raise ValueError("Expected duration must be positive and finite")
         if abs(duration - expected_seconds) > 1 / max(fps, 1) + 0.001:
             issues.append("Duration differs by more than one frame")
+    if ten_bit is not None:
+        fmt = stream.get("pix_fmt") or ""
+        expected = r"(?:yuv4(?:20|22|44)p10|p010)(?:le|be)" if ten_bit else r"(?:yuvj?4(?:20|22|44)p|nv12)"
+        if not re.fullmatch(expected, fmt):
+            issues.append(f"Cannot confirm {10 if ten_bit else 8}-bit output from pixel format {fmt!r}")
     if panorama is not None and panorama != spherical:
         issues.append("Unexpected spherical metadata" if spherical else "Missing equirectangular metadata")
     if (panorama or spherical) and stream.get("width") != 2 * stream.get("height", 0):

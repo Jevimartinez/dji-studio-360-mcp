@@ -420,6 +420,16 @@ The selected-clip command produced one folder per job, with one H.264 MP4 inside
 | First shot | 13–16 s | 3.000 s | 90 frames at 1920 × 1080, 30 fps |
 | Second shot | 16–22 s | 6.000 s | 180 frames at 1920 × 1080, 30 fps |
 
+### Output switches and method
+
+After an individual export, Studio can remember the batch method on the whole project. The tool reads the range and selects **Single clip** before rendering a project. A subsequent nine-second render produced one 270-frame file.
+
+| Control | Live result |
+|---|---|
+| 10-bit color | Enabled on a three-second shot produced HEVC `yuv420p10le`. Disabled produced H.264 `yuv420p`. The file probe checks the requested bit depth. |
+| Noise reduction | Enabled and disabled in Studio. The saved dialog state was checked. The effect on noise levels was not measured. |
+| Watermark | Studio displayed a DJI Avata 360 mark at the bottom right in the full timeline render. It omitted the mark in the individual clip render despite the active switch. The tool refuses `watermark=true` with a clip ID. |
+
 ### Export history by ID
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.

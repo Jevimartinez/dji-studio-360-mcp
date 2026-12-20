@@ -4,6 +4,11 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "guide master": ("Enable composition guides", "Habilitar guías de composición"),
+    "guide grid": ("Grid", "Cuadrícula"),
+    "guide center": ("Center point", "Punto central"),
+    "guide cross": ("Cross lines", "Crosshairs", "Líneas cruzadas"),
+    "guide diagonals": ("Diagonals", "Diagonales"),
     "camera view": ("Camera View", "Vista de cámara"),
     "direction lock": ("Direction Lock", "Direction Locked", "Bloqueo de dirección"),
     "reduction off": ("Off", "Disabled", "Desactivado"),

@@ -30,6 +30,12 @@ The preview quality sequence was HD to SD, UHD and back to HD. The project summa
 
 The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The final change required a fresh connection after a Windows accessibility error. Each confirmed change matched the saved canvas and the checked menu entry. The connector backs up the project before changing its aspect.
 
+### Composition guides
+
+Read `dji_guides` with just a project ID while paused. The master switch controls visibility. A disabled subitem can still have a saved check mark. Enable the master before changing individual guides.
+
+The live check read all four retained check marks while the master was off. With the master enabled, it switched grid, center, cross and diagonals off, then on, then off again individually. Each invocation checked all five marks and compared the saved project summary. The final read showed every switch off.
+
 ### Globe button and player drag
 
 Use `dji_player_drag` with the selected clip ID and expected timeline frame. Omit both distances to set the mode and get the displayed frame size. Positive X moves right, positive Y moves down. This is measured in player pixels.

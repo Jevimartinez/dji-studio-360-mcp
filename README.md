@@ -34,7 +34,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
 | Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels or HSL) from the selected OSV across a confirmed track |
-| Color grading | `dji_wheels` | Select Primary or Log, set RGB, reset a wheel, toggle or reset the group |
+| Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
 | Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |

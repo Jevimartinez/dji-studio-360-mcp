@@ -202,6 +202,18 @@ Through stdio the mode went from Log to Primary, Log and Primary again. Individu
 
 The left arc on Lift stored saturation (`s`) of 0.03 and the right arc stored luminance (`y`) of -0.03. Studio shows these amounts in hundredths. The mode selector is verified from the live menu. A mode change alone did not add a separate Log filter to the test draft.
 
+### Wheel gestures
+
+For a precise RGB value use `action="set"`. For a gesture, the `values` argument describes a drag from the center of the control in pixels at 100% scale. Positive X goes right, positive Y goes down. On the arcs, positive `up` goes toward the top of the control. Studio determines the amount. Check the returned values before another gesture.
+
+| Action | Values | Verification |
+|---|---|---|
+| tint | `{"x": 12, "y": -8}` | Gamma stored RGB (0, -0.01, 0.01), with unchanged S and Y |
+| saturation | `{"up": -20}` | Only S changed on Lift, ending at -0.03 |
+| luminance | `{"up": -20}` | Only Y changed on Lift, ending at -0.03 |
+| saturation | `{"up": -25}` | Gain S -0.03 |
+| luminance | `{"up": 28}` | Offset Y 0.04 |
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

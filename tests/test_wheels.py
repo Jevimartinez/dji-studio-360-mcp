@@ -27,3 +27,18 @@ def test_retain_adjacent_wheels_and_channels():
 def test_bad_commands(cmd, name, values):
     with pytest.raises(ValueError):
         wheels.target(draft.wheel_values({}), cmd, name, values)
+
+
+def test_arc_and_tint_drags_use_relative_distances():
+    assert wheels.gesture("tint", "gamma", {"x": 20, "y": -10}) == (58, 20, -10)
+    assert wheels.gesture("saturation", "gain", {"up": -12}) == (11, 0, 12)
+    assert wheels.gesture("luminance", "lift", {"up": 30}) == (105, 0, -30)
+    for values in ({"x": 0}, {"x": 31}, {"x": -31}, {"y": .3}, {"x": True}, {"other": 1}):
+        with pytest.raises(ValueError):
+            wheels.gesture("tint", "offset", values)
+    base = draft.wheel_values({})["lift"]
+    assert wheels.moved(base, {**base, "y": .12}, "luminance", -30)
+    assert not wheels.moved(base, {**base, "y": .12}, "luminance", 30)
+    assert not wheels.moved(base, {**base, "s": .12, "b": .03}, "saturation", -30)
+    assert wheels.moved(base, {**base, "r": .12, "b": -.03}, "tint", -30)
+    assert not wheels.moved(base, base, "tint", 30)

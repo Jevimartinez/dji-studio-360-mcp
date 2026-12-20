@@ -5,10 +5,10 @@ import math
 import time
 from typing import Literal
 
-from . import curves, draft, framing, gui, image_controls, studio_ui as ui
+from . import curves, draft, framing, gui, image_controls, studio_ui as ui, timeline
 
 Wheel = Literal["lift", "gamma", "gain", "offset"]
-Command = Literal["primary", "log", "set", "reset", "enable", "disable", "reset_all"]
+Command = Literal["saturation", "luminance", "tint", "primary", "log", "set", "reset", "enable", "disable", "reset_all"]
 
 
 def panel(st):
@@ -46,6 +46,27 @@ def target(before, command, wheel, values):
     return expected
 
 
+def gesture(command, wheel, values):
+    if wheel not in draft.WHEELS or not values:
+        raise ValueError("Provide a wheel and nonzero drag distances")
+    keys = {"x", "y"} if command == "tint" else {"up"}
+    if (set(values) - keys or not any(values.values()) or any(
+            type(v) not in (int, float) or not math.isfinite(v) or int(v) != v
+            or abs(v) > (30 if command == "tint" else 80) for v in values.values())):
+        raise ValueError("Use whole pixel distances, x/y up to 30 for tint or up to 80 for an arc")
+    if command == "tint":
+        return 58, int(values.get("x", 0)), int(values.get("y", 0))
+    return (11 if command == "saturation" else 105), 0, -int(values["up"])
+
+
+def moved(before, after, command, dy):
+    changed = {k for k in before if before[k] != after[k]}
+    if command == "tint":
+        return bool(changed) and changed <= set("rgb")
+    key = "s" if command == "saturation" else "y"
+    return changed == {key} and (after[key]-before[key])*dy < 0
+
+
 def change(st, pid, clip_id, command, wheel, values):
     player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
     before = clips[idx]["wheels"]
@@ -67,7 +88,12 @@ def change(st, pid, clip_id, command, wheel, values):
             if not gui.matches("grading "+command, panel(st)[1].get("name", "")):
                 raise gui.StudioError("Studio did not confirm the requested grading mode")
         return {"status": "verified", "clip_id": clip_id, "mode": command}
-    goal = target(before, command, wheel, values)
+    drag = None
+    if command in ("tint", "saturation", "luminance"):
+        if not before["enabled"]:
+            raise ValueError("Enable color grading before dragging")
+        drag = gesture(command, wheel, values)
+    goal = None if drag else target(before, command, wheel, values)
     result = {"clip_id": clip_id, "wheels": goal}
     if goal == before:
         return {**result, "status": "unchanged"}
@@ -98,6 +124,41 @@ def change(st, pid, clip_id, command, wheel, values):
             return
         raise gui.StudioError(f"Unconfirmed color wheel change. Check partial edits. Backup: {backup}")
 
+    if drag:
+        px, dx, dy = drag
+        start = left + round(px*scale), row + round(62*scale)
+        end = start[0]+round(dx*scale), start[1]+round(dy*scale)
+        guard()
+        ui._drag(st, st.hwnd, start, end)
+        time.sleep(.45)
+        if not st.overlay():
+            # Leave the arc so Studio closes its floating level popup.
+            for pos in (px, 58, 134-index%2*140):
+                away = left+round(pos*scale), start[1]
+                if st.overlay() or not gui._user32.PostMessageW(st.hwnd, 0x200, 0, (away[1]<<16) | away[0]):
+                    raise gui.StudioError(f"Studio interface changed during drag. Backup: {backup}")
+                time.sleep(.28)
+        deadline = time.monotonic()+14
+        while time.monotonic() < deadline:
+            time.sleep(.4)
+            try:
+                saved = draft.summarize(draft.load(pid)[1])
+            except (OSError, ValueError):
+                continue
+            if saved == old:
+                continue
+            rows = timeline.tracks(saved)
+            if len(rows) != 1 or len(rows[0]) != len(clips):
+                break
+            after = rows[0][idx]["wheels"][wheel]
+            if not moved(before[wheel], after, command, dy):
+                break
+            clips[idx]["wheels"] = {**before, wheel: after}
+            if saved == old:
+                player.check()
+                return {"clip_id": clip_id, "status": "verified", "wheels": clips[idx]["wheels"], "backup": backup}
+            break
+        raise gui.StudioError(f"Unconfirmed drag. Read back the saved levels. Backup: {backup}")
     if command == "set":
         for i, channel in enumerate("rgb"):
             value = goal[wheel][channel]

@@ -229,6 +229,9 @@ def dji_wheels(project_id: int, clip_id: str, action: wheels.Command, wheel: whe
                values: dict[str, float] | None = None) -> str:
     """Adjust Studio grading on the selected OSV. Select primary or log in the panel.
     Set one wheel with r, g or b (-1 to 1, two decimal places). Reset one wheel or reset_all.
+    For a relative tint drag pass x/y distances in values, positive right/down, up to 30 pixels.
+    For saturation or luminance pass signed "up" distance up to 80. Distances use 100% scale.
+    Drags return the actual levels Studio saved. They do not target exact numbers.
     Enable or disable affects the group. Check the project if a multi-field edit is interrupted.
     """
     with gui.studio(launch=False) as st:

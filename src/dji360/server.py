@@ -722,16 +722,18 @@ def dji_screenshot() -> list:
 
 
 @tool
-def dji_smart_track(project_id: int, box: list[float] | None = None) -> list:
-    """Use DJI Studio's native Smart Tracking on one open Free View OSV clip.
+def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: str | None = None,
+                    expected_frame: int | None = None) -> list:
+    """Use native Smart Tracking on the Free View OSV shot under the paused playhead.
 
-    Start with a new project with one clip and at most one framing keyframe. Close other tabs.
-    Call without box to see the player. Then pass [left, top, right, bottom] from 0 to 1 in that
+    Use one visible OSV track. Select an untracked normal-speed shot with at most one framing key.
+    Call without box for the clip ID, frame and preview. Confirm clip_id and expected_frame when
+    editing a multi-clip track. Pass box [left, top, right, bottom] from 0 to 1 in that
     player image, measured from its top left. This edits the project. Verify saved groups and coverage
     with dji_read_project. Never retry an unconfirmed run without checking the editor first.
     """
     with gui.studio(launch=False) as st:
-        result, image = native.smart_track(st, project_id, box)
+        result, image = native.smart_track(st, project_id, box, clip_id, expected_frame)
     return [_json(result), _img(image)]
 
 

@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import time
+from copy import deepcopy
 from pathlib import Path
 
-from . import draft, gui
+from . import draft, framing, gui, studio_ui as ui, timeline
+from .playback import Player
 from .labels import key, matches
 
 
@@ -68,15 +70,75 @@ def _clip_label(text, file):
     return text.upper().endswith(".OSV") or (len(stem) >= 10 and stem[:10] in key(text))
 
 
-def smart_track(st, pid, box=None):
-    """Preview, or select the target in that same visible player and verify the saved group."""
-    _guard(st, pid)
-    clip = single_clip(pid)
+def tracking_target(summary, position, fps, clip_id, expected_frame, editing):
+    index, clip, _, _ = timeline.clip_at(summary, position, fps)
+    if clip.get("view_mode") != "free view" or clip["type"] != "PanoramaVideo":
+        raise gui.StudioError("Place the playhead on a Free View OSV shot")
+    if editing and len(timeline.tracks(summary)[0]) > 1 and (clip_id is None or expected_frame is None):
+        raise ValueError("Confirm the clip_id and expected_frame from the tracking preview")
+    if ((clip_id is not None and clip_id != clip["clip_id"])
+            or (expected_frame is not None and expected_frame != position)):
+        raise gui.StudioError("The clip or frame changed. Preview the target again.")
+    if editing and (clip.get("keyframe_groups") or len(clip["keyframes"]) > 1
+                    or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
+        raise gui.StudioError("Use an untracked normal-speed shot with at most one framing keyframe")
+    beauty = clip.get("beauty", {})
+    if editing and beauty.get("enabled") and any(beauty.get(k) for k in draft.BEAUTY):
+        raise gui.StudioError("Studio may disable Beauty during tracking. Disable it explicitly first.")
+    return index, clip
+
+
+def beauty_changes(old, new):
+    return [{"clip_id": a["clip_id"], "enabled": b["beauty"]["enabled"]}
+            for a, b in zip(timeline.tracks(old)[0], timeline.tracks(new)[0])
+            if a.get("beauty") != b.get("beauty")]
+
+
+def tracked(old, new, idx):
+    new = deepcopy(new)
+    rows = timeline.tracks(new)
+    before = timeline.tracks(old)[0][idx]
+    if len(rows) != 1 or len(rows[0]) <= idx:
+        return None
+    clip = rows[0][idx]
+    groups = clip.get("keyframe_groups", [])
+    if len(groups) != 1 or groups[0]["type"] != 2 or groups[0]["samples"] < 2:
+        return None
+    # Studio replaces the initial framing key when a group starts there.
+    fields = {"keyframes", "static_view", "keyframe_groups"}
+    # The next save can also re-enable the previous tracked shot's empty Beauty filter.
+    on, off = draft.beauty_values({}), draft.beauty_values({"disable": True})
+    for i, (a, b) in enumerate(zip(timeline.tracks(old)[0], rows[0])):
+        empty_switch = (a.get("beauty"), b.get("beauty"))
+        if ((i == idx and empty_switch == (on, off))
+                or (i != idx and a.get("keyframe_groups") and empty_switch == (off, on))):
+            b["beauty"] = a["beauty"]
+
+    def other(c):
+        return {k: v for k, v in c.items() if k not in fields}
+
+    if other(clip) != other(before):
+        return None
+    rows[0][idx] = before
+    return groups if new == old else None
+
+
+def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
+    """Preview or track the selected shot, guarding the playhead and neighboring clips."""
+    player_state = Player(st, pid)
+    position = player_state.frame()
+    if player_state.running():
+        raise gui.StudioError("Pause on the tracking start frame")
+    old = draft.summarize(draft.load(pid)[1])
+    idx, clip = tracking_target(old, position, player_state.fps, clip_id, expected_frame, box is not None)
+    clips = timeline.tracks(old)[0]
     frame, image = st.player()
     if box is None:
-        return {"project_id": pid, "clip": clip, "player_size": image.size}, image
-    if clip.get("keyframe_groups") or len(clip["keyframes"]) > 1:
-        raise gui.StudioError("Start with a fresh clip with at most one framing keyframe")
+        return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size}, image
+    if len(clips) > 1:
+        if framing.selection(st, clips, player_state.scale)[1] != [idx]:
+            raise gui.StudioError("Select the target shot with dji_select_clip")
+        ui.inspector(st, pid, "video")
     coords = rectangle(box, frame)
     gui._no_dialog(st)
     player = st.by_id("playerOverlay")
@@ -87,7 +149,7 @@ def smart_track(st, pid, box=None):
     panel = (right + 1, y, r - l, bottom)
     bar = (x, bottom, right, min(b - t, bottom + round(150 * st.s)))
     button = _find(st, panel, "smart")
-    if not button:
+    if not button and len(clips) == 1:
         # There is only one clip. Select near the start of its visible timeline label.
         for zoom in (2, 3, 1.6):
             labels = [rect for text, rect in st.ocr((0, bar[3], r - l, b - t), zoom)
@@ -104,7 +166,11 @@ def smart_track(st, pid, box=None):
     if not button:
         raise gui.StudioError("Smart Tracking is not visible on the Video panel")
     _guard(st, pid)
-    if st.player()[0] != frame or st.overlay() or single_clip(pid)["clip_id"] != clip["clip_id"]:
+    player_state.check()
+    if (st.player()[0] != frame or player_state.running() or player_state.frame() != position
+            or draft.summarize(draft.load(pid)[1]) != old
+            or (len(clips) > 1 and framing.selection(st, clips, player_state.scale)[1] != [idx])
+            or _find(st, panel, "smart") != button):
         raise gui.StudioError("The player changed. Preview the clip again.")
     backup = str(draft.backup(pid))
     st.until(lambda: st.click(*button), lambda: bool(st.overlay()), "open Smart Tracking", tries=2, wait=3)
@@ -115,7 +181,8 @@ def smart_track(st, pid, box=None):
         time.sleep(0.5)
     _guard(st, pid)
     overlay = st.overlay()
-    if not overlay or st.player()[0] != frame:
+    if (not overlay or st.player()[0] != frame or player_state.frame() != position
+            or ui.identity(st)[1:3] != (player_state.state[1], overlay)):
         raise gui.StudioError("Cannot verify the target selection window")
     # Qt sometimes leaves AppOverlay click-through after export or rename. Re-engage the
     # already visible Smart Tracking control behind it, then check the selection mode again.
@@ -134,13 +201,21 @@ def smart_track(st, pid, box=None):
     if not start or st.overlay() != overlay:
         raise gui.StudioError("Cannot verify Start Tracking. Check the box in Studio.")
     _guard(st, pid)
+    if (st.overlay() != overlay or st.player()[0] != frame or player_state.frame() != position
+            or draft.summarize(draft.load(pid)[1]) != old):
+        raise gui.StudioError(ui.STALE)
     st.click(*start)
     end = time.monotonic() + max(45, 4 * (clip['source_out'] - clip['source_in']))
     while time.monotonic() < end:
         time.sleep(0.7)
         if st.overlay():
             continue
-        groups = single_clip(pid).get("keyframe_groups", [])
-        if any(g["type"] == 2 and g["samples"] > 1 for g in groups):
-            return {"status": "saved", "backup": backup, "groups": groups}, st.player()[1]
+        _guard(st, pid)
+        new = draft.summarize(draft.load(pid)[1])
+        groups = tracked(old, new, idx)
+        if groups:
+            after = timeline.tracks(new)[0][idx]
+            return {"status": "saved", "clip_id": clip["clip_id"], "frame": position,
+                    "backup": backup, "groups": groups, "beauty_changes": beauty_changes(old, new),
+                    "keys_before": len(clip["keyframes"]), "keys_after": len(after["keyframes"])}, st.player()[1]
     return {"status": "unconfirmed", "backup": backup, "next": "Check dji_read_project before retrying"}, image

@@ -102,7 +102,11 @@ All positions are pixels relative to the reported surface. Global settings may a
 
 Select the clip before calling the speed tools. For multiple OSV shots, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves. For a selected OSV, choose `custom`, then use `dji_speed_graph` with `action="status"` to read the points. With the graph zoomed out, use `action="move"`, `index=2` and `rate=2` to speed up its third point. The returned times count from the source in point. Review the saved values before exporting.
 
-For native Smart Tracking, use a fresh project with one Free View OSV clip and at most one framing keyframe. Call `dji_smart_track` with the project ID to see the player. Call it again with a normalized `box=[left,top,right,bottom]` measured in that player. Check the range and number of samples in `dji_read_project`. Inspect any unconfirmed run before retrying. Export a reframed video to see the resulting camera path.
+Use one visible OSV track. Pause on an untracked, normal-speed Free View shot with at most one framing key. Select the shot with `dji_select_clip` and call `dji_smart_track` with the project ID to see the player.
+
+Use the returned `clip.clip_id` and `frame` as `clip_id` and `expected_frame` on the next call. Both are required for tracks with multiple shots. Pass a normalized `box=[left,top,right,bottom]` measured in the player image. Check the saved source range and number of samples in `dji_read_project` before retrying.
+
+Studio can replace the framing key and disable Beauty. The tool reports the key counts and any Beauty change. If Beauty is active with nonzero values, explicitly disable it before tracking. Use the backup if you need to recover the exact original framing.
 
 ## Requirements
 

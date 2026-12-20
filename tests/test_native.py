@@ -43,3 +43,71 @@ def test_native_group_survives_summary(monkeypatch):
     nodes[-2]["clips"].append({"id": cid, "e": 2000000})
     with pytest.raises(gui.StudioError, match="one Free View"):
         native.single_clip(1)
+
+
+def two_shots():
+    return {"tracks": [{"clips": [
+        {"clip_id": name, "timeline": [n, n+1], "type": "PanoramaVideo",
+         "view_mode": "free view", "keyframes": [{"t": 0}]} for n, name in enumerate("ab")]}]}
+
+
+def test_tracking_selects_clip_after_cut():
+    assert native.tracking_target(two_shots(), 30, 30, None, None, False)[0] == 1
+    assert native.tracking_target(two_shots(), 30, 30, "b", 30, True)[0] == 1
+    for target, frame in [(None, 30), ("b", None), (None, None)]:
+        with pytest.raises(ValueError):
+            native.tracking_target(two_shots(), 30, 30, target, frame, True)
+    for target, frame in [("a", 30), ("b", 29)]:
+        with pytest.raises(gui.StudioError):
+            native.tracking_target(two_shots(), 30, 30, target, frame, True)
+
+
+@pytest.mark.parametrize("fields", [
+    {"keyframe_groups": [{"type": 2}]}, {"keyframes": [{}, {}]}, {"speed_type": 3},
+    {"speed": 2}, {"view_mode": "camera view"}, {"type": "VideoClip"}])
+def test_reject_unsafe_tracking_targets(fields):
+    old = two_shots()
+    old["tracks"][0]["clips"][0].update(fields)
+    with pytest.raises(gui.StudioError):
+        native.tracking_target(old, 0, 30, "a", 0, True)
+
+
+def test_tracking_guard_compares_other_shots():
+    old, new = two_shots(), two_shots()
+    clips = new["tracks"][0]["clips"]
+    groups = [{"type": 2, "samples": 90}]
+    clips[1].update(keyframe_groups=groups, keyframes=[])
+    assert native.tracked(old, new, 1) == groups
+    assert native.tracked(old, new, 0) is None
+    clips[0]["keyframes"] = []
+    assert native.tracked(old, new, 1) is None
+
+
+def test_track_protects_active_beauty_edits():
+    old, new = two_shots(), two_shots()
+    old["tracks"][0]["clips"][0]["beauty"] = draft.beauty_values({"smooth": .4})
+    with pytest.raises(gui.StudioError, match="Beauty"):
+        native.tracking_target(old, 0, 30, "a", 0, True)
+    old["tracks"][0]["clips"][0]["beauty"] = draft.beauty_values({})
+    groups = [{"type": 2, "samples": 30}]
+    after = new["tracks"][0]["clips"][0]
+    after.update(keyframe_groups=groups, beauty=draft.beauty_values({"disable": True}))
+    assert native.tracked(old, new, 0) == groups
+    assert not after["beauty"]["enabled"]
+    after["beauty"]["smooth"] = 1
+    assert native.tracked(old, new, 0) is None
+
+
+def test_next_tracking_save_can_restore_empty_beauty_filter():
+    old, new = two_shots(), two_shots()
+    a, b = old["tracks"][0]["clips"]
+    c, d = new["tracks"][0]["clips"]
+    groups = [{"type": 2, "samples": 30}]
+    a.update(keyframe_groups=groups, beauty=draft.beauty_values({"disable": True}))
+    b.update(beauty=draft.beauty_values({}))
+    c.update(keyframe_groups=groups, beauty=draft.beauty_values({}))
+    d.update(keyframe_groups=groups, beauty=draft.beauty_values({"disable": True}))
+    assert native.tracked(old, new, 1) == groups
+    assert native.beauty_changes(old, new) == [{"clip_id": "a", "enabled": True}, {"clip_id": "b", "enabled": False}]
+    c["beauty"]["tan"] = 1
+    assert native.tracked(old, new, 1) is None

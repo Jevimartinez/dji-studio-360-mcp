@@ -322,6 +322,19 @@ The plus and minus share a button. The connector checks the graph cursor and sym
 
 The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing levels 10, 20, 40 and 55 respectively. Each test compared all fifteen levels. The maximum preset survived a disable/enable cycle. After Reset, a single Set request changed smooth to 8, mouth to -9 and head to 21, including the field under the footer. The `beauty` section in `dji_apply_color` copied those three settings to the second clip.
 
+## Smart Tracking on consecutive shots
+
+`dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.
+
+| Start frame | Source interval | Native result |
+|---|---|---|
+| 0 | 13 to 16 seconds | 90 samples. The other shot retained its framing key. |
+| 90 | 16 to 22 seconds | 180 samples. The first shot retained its 90-sample group. |
+
+Both runs tracked the same roof on either side of a cut. Each group replaced one framing key. Studio temporarily disabled the empty Beauty filter on the tracked shot. Saving the second track re-enabled the empty filter on the first. The response lists the affected clip IDs in `beauty_changes`. The guard compares the remaining project summary, including the other group's ID, range, sample count and endpoints.
+
+Undoing a tracking pass took two history entries in this test. The first undo left a static view. The second brought back the original key. Read the project between history actions. A saved group proves that tracking ran, but a person or agent should still review framing throughout the range.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
@@ -333,7 +346,7 @@ The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing l
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
-| Smart Tracking | Single OSV selection and saved samples | Multiple ranges, correction and removal |
+| Smart Tracking | Single OSV and consecutive shots | Multiple ranges within one shot, correction and removal |
 | Export | Standard and panoramic output, job status | Settings combinations and queue management |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

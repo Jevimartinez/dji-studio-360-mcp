@@ -448,8 +448,18 @@ def speed(st, pid, rate, clip_id=None):
 
 def file_dialog(st):
     pid = st.root().ProcessId
-    found = {c.NativeWindowHandle: c for c in st.children() + gui.uia.GetRootControl().GetChildren()
-             if c.ProcessId == pid and c.ClassName == "#32770" and c.NativeWindowHandle and not c.IsOffscreen}
+    # Querying every desktop application's accessibility tree on each frame
+    # can stall Studio controls and raise unrelated COM errors.
+    handles = gui.dialog_handles(pid)
+    children = [c for c in st.children() if c.ClassName == "#32770"]
+    found = {c.NativeWindowHandle: c for c in children if c.ProcessId == pid and c.NativeWindowHandle
+             and not c.IsOffscreen}
+    for handle in handles - found.keys():
+        item = gui.uia.ControlFromHandle(handle)
+        if (not item or item.ProcessId != pid or item.ClassName != "#32770"
+                or item.NativeWindowHandle != handle or item.IsOffscreen):
+            raise gui.StudioError("Studio file dialog changed")
+        found[handle] = item
     if len(found) > 1:
         raise gui.StudioError("Multiple Studio file dialogs")
     return next(iter(found.values()), None)

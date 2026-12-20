@@ -175,3 +175,27 @@ def test_menu_click_uses_accessibility_not_underlying_window(window, monkeypatch
     snap, _ = ui.inspect(st, words=False)
     ui.act(st, snap["snapshot"], ui.Action(kind="click", ref="u0"))
     assert not calls and invoked == [True]
+
+
+def test_file_dialog_only_queries_studio_windows(monkeypatch):
+    queries = []
+    dialog = SimpleNamespace(NativeWindowHandle=42, ProcessId=7, ClassName="#32770", IsOffscreen=False)
+    st = SimpleNamespace(root=lambda: SimpleNamespace(ProcessId=7), children=lambda: [])
+    monkeypatch.setattr(gui, "dialog_handles", lambda pid: {42} if pid == 7 else set())
+    monkeypatch.setattr(gui.uia, "ControlFromHandle", lambda handle: queries.append(handle) or dialog)
+    monkeypatch.setattr(gui.uia, "GetRootControl", lambda: pytest.fail("Desktop-wide UIA query"))
+    assert ui.file_dialog(st) is dialog
+    assert queries == [42]
+    dialog.ProcessId = 8
+    with pytest.raises(gui.StudioError, match="changed"):
+        ui.file_dialog(st)
+
+
+def test_file_dialog_rejects_multiple_studio_pickers(monkeypatch):
+    def item(hwnd):
+        return SimpleNamespace(NativeWindowHandle=hwnd, ProcessId=7, ClassName="#32770", IsOffscreen=False)
+    st = SimpleNamespace(root=lambda: SimpleNamespace(ProcessId=7), children=lambda: [item(11)])
+    monkeypatch.setattr(gui, "dialog_handles", lambda pid: {11, 12})
+    monkeypatch.setattr(gui.uia, "ControlFromHandle", item)
+    with pytest.raises(gui.StudioError, match="Multiple"):
+        ui.file_dialog(st)

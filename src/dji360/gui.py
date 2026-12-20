@@ -93,6 +93,23 @@ def _find_hwnd() -> int | None:
     return max(found)[1] if found else None
 
 
+def dialog_handles(pid):
+    """Filter native top-level dialogs before requesting accessibility data."""
+    seen, own = set(), set()
+    hwnd = None
+    while True:
+        hwnd = _user32.FindWindowExW(None, hwnd, "#32770", None)
+        if not hwnd:
+            return own
+        if hwnd in seen or len(seen) >= 512:
+            raise StudioError("The list of Windows dialogs changed")
+        seen.add(hwnd)
+        owner = w.DWORD()
+        _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and _user32.IsWindowVisible(hwnd):
+            own.add(hwnd)
+
+
 class Studio:
     """One DJI Studio main window. Coordinates are pixels from the window's top-left.
 

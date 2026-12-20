@@ -41,6 +41,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
+| Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
@@ -135,6 +136,14 @@ To remove tracking, pause inside the selected shot and pass the saved group ID, 
 Pause the timeline and call `dji_media_library` with the open project ID. Use `media_filter="video"`, `sort_by="created"`, `direction="descending"` and `layout="list"` to browse recent clips. Only visible tiles are reported. Studio may retain library settings. Use `media_filter="all"` and `layout="grid"` to return to the view used by import and source lookup.
 
 In the grid with all items shown, pass a visible tile's exact `filename` to `dji_media_favorite`. Omit `enabled` to check its state. Set `enabled=true` to mark it or `enabled=false` to unmark it. The tool selects the tile in Studio. Identical filenames require a unique visible match.
+
+### Add a native transition
+
+1. Pause the timeline and fit one OSV track in the window at 100% Windows scaling. Call `dji_transition` with the project ID to list Basic presets and their download state.
+2. Read two adjacent shots with `dji_read_project`. Pass their `left_clip_id` and `right_clip_id` to `dji_transition` with `action="add"` and a preset such as `zoom_in_01`. Use `download=true` only with permission to fetch a missing preset through Studio. Studio may preview the effect and move the playhead.
+3. Keep the two clip IDs and pass the returned `transition_out.id` as `transition_id` for `select`, `duration` or `remove`. For example, set `action="duration"` and `seconds=0.6`. Check the saved duration in the left shot's `transition_out` before making another change.
+
+Studio's native transitions are separate from the extended profile's camera moves. If a change is unconfirmed, read the project and check the cut before retrying.
 
 ### Preview an export
 

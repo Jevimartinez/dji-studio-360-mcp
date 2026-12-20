@@ -463,13 +463,32 @@ The test project contained an MP4 and two OSVs. Filtering to images or favorites
 
 The local grid's context menu includes a file manager action and a removal command. The tool requires the favorite action in the middle row, a unique filename, the tile selection outline and a verified menu layout. It uses Studio's task panel to keep the overlay interactive and checks the favorite state again after a change. The scratch test marked an OSV, repeated the request without toggling it off, then unmarked it.
 
+### Native transitions
+
+The Basic library displayed ten tiles. Each downloaded through Studio and produced a linked transition of 0.9 seconds at a cut between two OSV shots. The test read back each asset, then removed the effect or undid the edit and compared both shots with the baseline.
+
+| Preset | Saved Studio resource |
+|---|---|
+| `slide_left` | TR_ShotMoveLeftN |
+| `slide_up` | TR_ShotMoveUpN |
+| `zoom_out` | TR_ShotZoomOutN |
+| `stretch_right` | TR_StretchOffRightN |
+| `stretch_left` | TR_StretchOffLeftN |
+| `twist_roll_right` | TR_ShotMoveRotationRightN |
+| `zoom_in_01` | TR_ShotZoomInN |
+| `slide_right_01` | TR_ShotMoveRightN |
+| `slide_down_01` | TR_ShotMoveDownN |
+| `roll_left_01` | TR_ShotMoveRotationLeftN |
+
+Through stdio, `dji_transition` listed all ten cached presets, added Zoom In 01, selected it, changed its duration to 0.6 seconds and removed it. A fresh project read matched the original tracks. The separate Zoom Out experiment verified undo and redo of a duration change. The tool checks the full three-column layout because OCR can lose the arrows in names.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
-| Library | Open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
+| Library | Ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

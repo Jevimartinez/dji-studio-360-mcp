@@ -84,7 +84,9 @@ Comfortable turning speeds, in degrees per second for yaw / pitch / roll: 35 / 3
 
 ## Transitions
 
-Transitions only change the camera's path near the cut, sampled at 30 Hz and written as constant-speed keyframes:
+Studio saves a native transition as a `TransitionClip` on the track. The preceding shot references it through `right_trans`. The reader checks the parent, left shot and asset before reporting a linked transition. The connector drags a verified Basic tile onto the cut and checks the resulting resource in the saved project. A duration change must preserve the transition ID. Removal requires the selected transition outline on both edges, the duration inspector and no selected shot. Right-clicking the cut can open the underlying shot's menu.
+
+The extended profile's clip-level camera transitions only change the camera's path near the cut, sampled at 30 Hz and written as constant-speed keyframes:
 
 - `whip` (0.4 s each side): extra yaw `sgn * 200 * d * (u^3 - u^4 / 2)` speeds the turn up to 200 deg/s at the cut, along the direction the camera already turns; the next clip starts at the same speed and slows down.
 - `planet` (1 s): blends to pitch -90, fov 130, distortion 1 with a smoothstep and spins at up to 90 deg/s, then out of it in the next clip.

@@ -58,13 +58,15 @@ With one visible OSV track, `dji_select_clip` selected the second and then the f
 | horizon | Off and on, with RockSteady active |
 | asteroid | Pitch −90°, FOV 138°, distortion 1 |
 | ultra_wide | Pitch 0°, FOV 78°, distortion 0.5 |
+| wide | Pitch 0°, FOV 60°, distortion 0.6 |
+| spherical_correction | Pitch 0°, FOV 80°, distortion 0.2 |
 | yaw | 7° to 59° |
 | pitch | 0° to −37° |
 | roll | 0° to 15° and back |
 | fov | 78° to 58° |
 | distortion | 0.50 to 0.35 |
 
-The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. Wide and correction presets still need verification.
+The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. For lens presets the server checks the red selection icon between attempts and requires the saved framing values.
 
 ## Other surfaces
 

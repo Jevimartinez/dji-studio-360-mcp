@@ -46,3 +46,40 @@ def test_selection_requires_matching_visible_headers(monkeypatch):
         f.selection(st, clips[:1], 1)
     with pytest.raises(gui.StudioError):
         f.selection(st, [clips[0], {"type": "VideoClip"}], 1)
+
+
+@pytest.mark.parametrize("setting,pitch,fov,distortion", [
+    ("asteroid", -90, 138, 1), ("ultra_wide", 0, 78, .5),
+    ("wide", 0, 60, .6), ("spherical_correction", 0, 80, .2)])
+def test_saved_presets(setting, pitch, fov, distortion):
+    key = {"t": 0, "pitch": pitch, "fov": fov, "distortion": distortion}
+    clip = {"keyframes": [key]}
+    assert f.verified(clip, 0, 30, setting, None)
+    key["distortion"] += .01
+    assert not f.verified(clip, 0, 30, setting, None)
+
+
+def test_save_retries_readback_without_toggling_twice(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    st = SimpleNamespace(click=Mock())
+    player = SimpleNamespace(frame=lambda: 0, running=lambda: False, fps=30, scale=1, state=("editor",),
+                             check=lambda: None)
+    clip = {"clip_id": "first", "timeline": [0, 3], "type": "PanoramaVideo", "view_mode": "free view",
+            "stabilize": True, "horizon_correct": True}
+    updated = {**clip, "horizon_correct": False}
+    controls = {name: {"checked": True, "enabled": True, "box": (20, 20, 40, 40)}
+                for name in ("rocksteady", "horizon")}
+    monkeypatch.setattr(f, "Player", lambda *args: player)
+    monkeypatch.setattr(f, "selection", lambda *args: ([], [0]))
+    monkeypatch.setattr(f, "switches", lambda st: controls)
+    monkeypatch.setattr(f.ui, "inspector", lambda *args: None)
+    monkeypatch.setattr(f.ui, "editor", Mock(side_effect=[f.COMError(-2147220991, "stale", None), player.state]))
+    monkeypatch.setattr(f.draft, "load", lambda pid: (None, updated if st.click.called else clip))
+    monkeypatch.setattr(f.draft, "summarize", lambda c: {"tracks": [{"clips": [c]}]})
+    monkeypatch.setattr(f.draft, "backup", lambda pid: "test")
+    monkeypatch.setattr(f.time, "sleep", lambda _: None)
+    result = f.change(st, 1, 0, "horizon", False)
+    assert result["status"] == "verified" and not result["horizon"]
+    st.click.assert_called_once()

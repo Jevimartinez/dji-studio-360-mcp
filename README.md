@@ -46,7 +46,7 @@ Trimming may move later clips. The marker button acts on the selected clip or th
 
 1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
 2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Keep the Video inspector scrolled to the top.
-3. Call `dji_view` with `project_id`, `expected_frame`, `setting` and `value`. For example, use `"pitch"` with `-30` or `"distortion"` with `0.35`. Check the returned view before choosing another parameter. Changing RockSteady can also change the horizon switch.
+3. Call `dji_view` with `project_id`, `expected_frame`, `setting` and `value`. For example, use `"pitch"` with `-30` or `"distortion"` with `0.35`. Check the returned view before choosing another parameter. Changing RockSteady can also change the horizon switch. For a preset, omit `value` and choose `asteroid`, `ultra_wide`, `wide` or `spherical_correction`.
 
 ### Working with a visible control
 

@@ -3,19 +3,21 @@ from __future__ import annotations
 
 import math
 import time
+from _ctypes import COMError
 from typing import Literal
 
 from . import draft, gui, studio_ui as ui, timeline
 from .playback import Player
 
 Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "rocksteady", "horizon",
-                  "asteroid", "ultra_wide"]
+                  "asteroid", "ultra_wide", "wide", "spherical_correction"]
 SWITCHES = {"rocksteady": "stabilize", "horizon": "horizon_correct"}
 # Left, top relative to the RockSteady checkbox, minimum, maximum, units per pixel.
 FIELDS = {"yaw": (41, 292, -180, 180, 1), "pitch": (171, 292, -90, 90, 1),
           "roll": (41, 347, -180, 180, 1), "fov": (41, 237, 20, 138, 1),
           "distortion": (171, 237, 0, 1, .01)}
-PRESETS = {"asteroid": (28, -90, 138, 1), "ultra_wide": (95, 0, 78, .5)}
+PRESETS = {"asteroid": (28, -90, 138, 1), "ultra_wide": (95, 0, 78, .5),
+           "wide": (162, 0, 60, .6), "spherical_correction": (229, 0, 80, .2)}
 
 
 def selection(st, clips, scale):
@@ -130,7 +132,10 @@ def change(st, pid, expected_frame, setting, value):
         # Require the visible Zoom section at the expected height before using the field grid.
         region = (x, y+round(183*scale), x+round(95*scale), y+round(216*scale))
         if not any(label.lower() == "zoom" for label, _ in st.ocr(region, 3)):
-            raise gui.StudioError("Cannot confirm the manual framing layout")
+            # A lingering preset tooltip can obscure Zoom. Check the FOV caption instead.
+            region = (x, y+round(244*scale), x+round(129*scale), y+round(275*scale))
+            if not any("fov" in label.lower() for label, _ in st.ocr(region, 3)):
+                raise gui.StudioError("Cannot confirm the manual framing layout")
         point = x+round(dx*scale), y+round(dy*scale)
 
     if verified(clip, offset, player.fps, setting, value):
@@ -146,6 +151,20 @@ def change(st, pid, expected_frame, setting, value):
         end = point[0] + round(steps*scale), point[1]
         ui.check_point(end, st.shot().size)
         ui._drag(st, st.hwnd, point, end)
+    elif setting in PRESETS:
+        # Presets are absolute. Retry missed clicks only until the preset icon turns red.
+        d = round(14*scale)
+        a, b = point
+        for _ in range(4):
+            player.check()
+            if player.frame() != expected_frame or player.running() or selection(st, clips, scale)[1] != [idx]:
+                raise gui.StudioError(ui.STALE)
+            st._send(st.hwnd, *point, hover=.03)
+            time.sleep(.65)
+            icon = st.shot().crop((a-d, b-d, a+d, b+d))
+            colors = icon.convert("RGB").getcolors(maxcolors=icon.width*icon.height)
+            if sum(n for n, (r, g, _) in colors if r > 170 and g < 100) > 5:
+                break
     else:
         st.click(*point)
     deadline = time.monotonic()+16
@@ -161,7 +180,13 @@ def change(st, pid, expected_frame, setting, value):
         if updated["clip_id"] != clip["clip_id"]:
             break
         if verified(updated, offset, player.fps, setting, value):
-            player.check()
+            # A tooltip or the player may be recreated during a save. Only repeat
+            # this read-only check, never the gesture that produced the edit.
+            try:
+                if ui.editor(st, pid) != player.state:
+                    raise gui.StudioError(ui.STALE)
+            except COMError:
+                continue
             return {"status": "verified", "clip_id": clip["clip_id"], "setting": setting,
                     "rocksteady": updated["stabilize"], "horizon": updated["horizon_correct"],
                     "view": None if setting in SWITCHES else key_at(updated, offset, player.fps),

@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import diagnostics, framing, image_controls, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
+from . import curves, diagnostics, framing, image_controls, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -222,6 +222,24 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
     """
     with gui.studio(launch=False) as st:
         return _json(framing.select(st, project_id, clip_id))
+
+
+@tool
+def dji_color_panel(project_id: int, section: curves.Tab) -> str:
+    """Open and verify a tab within the selected clip's Adjust inspector."""
+    with gui.studio(launch=False) as st:
+        return _json(curves.tab(st, project_id, section))
+
+
+@tool
+def dji_curves(project_id: int, clip_id: str, action: curves.Operation, channel: curves.Channel = "linked",
+               x: float | None = None, y: float | None = None, index: int | None = None) -> str:
+    """Control Studio tone curves on the selected OSV. Y is luma. Linked adjusts all four matching curves.
+    Add or move a point using normalized input x and output y. Move uses a zero-based interior index
+    from dji_read_project. Reset one individual channel or use reset_all to clear all four.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(curves.change(st, project_id, clip_id, action, channel, x, y, index))
 
 
 @tool

@@ -146,6 +146,24 @@ Use `dji_adjust` with `action="set"` and a dictionary of integer values in Studi
 
 Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` reports the UI sign. Disabling basic correction keeps the values. Re-enabling restores their effect. Reset sets all 13 levels to zero.
 
+## Adjust panels and tone curves
+
+`dji_color_panel` activated Basic, Wheels, HSL, Filter and Curves in sequence. A first-use tip in Studio may need dismissal. Tab activation alone does not test the content.
+
+`dji_curves` accepts normalized input/output pairs in the graph, from bottom left to top right. The default `linked` channel edits matching curves together. The server checks all four saved point lists with a tolerance of 0.006 for pixel rounding.
+
+| Control | Live check |
+|---|---|
+| Linked | Added (0.50, 0.64). All channels stored (0.50, 0.63867). |
+| Luma | Added two points at inputs 0.25 and 0.75. |
+| Green and blue | Added (0.45, 0.52) and (0.40, 0.33) to their separate channels. |
+| Red | Moved point 1 to (0.50, 0.42). Other channels stayed unchanged. |
+| Reset channel | Removed the interior red point, retaining the other curves. |
+| Disable, enable | Preserved the points through both toggles. |
+| Reset all | Restored the two endpoints in every channel. |
+
+Read actual points from `dji_read_project` before using a zero-based index. Use `move` only for interior points, and keep new points separated in the input direction. Curve tangents are computed by Studio. The server uses existing handles to locate the segment when adding a point.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

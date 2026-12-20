@@ -326,7 +326,9 @@ def read_levels(st):
 
 
 def adjust(st, pid, clip_id, action, values):
+    from .curves import tab
     player, old, clips, idx = image_panel(st, pid, clip_id, "adjust")
+    tab(st, pid, "basic")
     before = clips[idx]["basic"]
     goal = basic_target(before, action, values)
     if read_levels(st) != before:

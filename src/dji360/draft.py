@@ -216,6 +216,11 @@ def summarize(doc: dict) -> dict:
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
             if node.get("__type__") in ("PanoramaVideo", "VideoClip"):
                 item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
+                curve = filt.get("CurveColorFilter", {})
+                item["curves"] = {"enabled": not curve.get("disable", False)}
+                for color in "yrgb":
+                    knots = curve.get("knots_"+color)
+                    item["curves"][color] = [p[0] for p in knots] if knots else [[0, 0], [1, 1]]
             if "TransformFilter" in filt:
                 transform = filt["TransformFilter"]
                 item["transform"] = {

@@ -9,6 +9,8 @@ LABELS = {
     "reduction off": ("Off", "Disabled", "Desactivado"),
     "reduction default": ("Default", "Predeterminado"),
     "reduction high": ("High", "Alto"),
+    "curves": ("Curves", "Curvas"),
+    "wheels": ("Color grading", "Color wheels", "Gradación de color"),
     "basic correction": ("Basic correction", "Basic adjustments", "Corrección básica"),
     "apply all": ("Apply to all", "Aplicar a todos", "Aplicar a todo"),
     "free view": ("Free View", "Vista libre", "\u81ea\u7531\u89c6\u89d2"),

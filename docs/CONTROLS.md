@@ -22,6 +22,14 @@ Test fixture: two adjacent Free View shots of the same OSV, 3 and 6 seconds at 3
 
 Navigation reads all saved clip edges including audio. Pause before seeking. For very long edits, a slider pixel may span many frames. The server limits fine corrections to 48 steps and reports a mismatch instead of accepting an approximate result. Start, end and cut commands use the native player slider. The adjacent transport icons were separately observed to jump to the beginning and end on this fixture.
 
+### Player settings
+
+Call `dji_display` on a paused timeline without optional arguments to read both menu selections. Each read opens the menus and checks the selection marks. Supply one of `quality` and `ratio` to change it.
+
+The preview quality sequence was HD to SD, UHD and back to HD. The project summary stayed unchanged. Studio's menu describes this as a preview setting. Export resolution is selected separately.
+
+The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The final change required a fresh connection after a Windows accessibility error. Each confirmed change matched the saved canvas and the checked menu entry. The connector backs up the project before changing its aspect.
+
 ## Timeline editing
 
 Use the same two-shot fixture at frame 30. Each action goes through the toolbar. Compare the saved clip boundaries in frames and undo each trim before trying another.
@@ -281,7 +289,7 @@ The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing l
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
-| Player | Commands above | Preview modes, display options, screenshot and full screen |
+| Player | Commands above, all five ratios and three preview qualities | Preview modes, screenshot and full screen |
 | Timeline | Playback and edits above | Remaining toolbar controls, track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |

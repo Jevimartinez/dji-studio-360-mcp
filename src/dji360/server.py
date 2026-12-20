@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, curves, diagnostics, framing, hsl, image_controls, playback, native, quality, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
+from . import apply_color, beauty, curves, diagnostics, display, framing, hsl, image_controls, playback, native, quality, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -372,6 +372,16 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int) -
     """
     with gui.studio(launch=False) as st:
         return _json(timeline.edit(st, project_id, command, expected_frame))
+
+
+@tool
+def dji_display(project_id: int, quality: display.Quality | None = None, ratio: display.Ratio | None = None) -> str:
+    """Read both Studio player menus or change one setting. Pause playback first.
+    Quality controls the preview. Ratio changes the project canvas for every shot.
+    Recheck framing before export if the project aspect changes.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(display.display(st, project_id, quality, ratio))
 
 
 @tool

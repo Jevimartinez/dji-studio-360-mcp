@@ -23,6 +23,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
+| Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
 | Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |

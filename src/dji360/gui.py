@@ -150,9 +150,14 @@ class Studio:
 
     def shot(self, include_player: bool = False) -> Image.Image:
         im, over = self._capture(self.hwnd), self.overlay()
-        if include_player and self.by_id("playerOverlay") is not None:
+        if include_player and any(c.AutomationId == "playerOverlay" for c in self.children()):
             box, frame = self.player(allow_preview=True)
             im.paste(frame, box[:2])
+            for c in self.children():
+                if c.Name != "multiView_render" or not c.NativeWindowHandle:
+                    continue
+                if c.ProcessId == self.root().ProcessId and _user32.IsWindowVisible(c.NativeWindowHandle):
+                    im.paste(self._capture(c.NativeWindowHandle), self.rel(c)[:2])
         if over:
             top = self._capture(over)  # black where it is see-through
             if top.size == im.size:
@@ -234,6 +239,14 @@ class Studio:
         return r.left - x0, r.top - y0, r.right - x0, r.bottom - y0
 
     def by_id(self, aid: str):
+        if aid == "playerOverlay":
+            # Multi-view reuses this ID on all four side windows. Neither the
+            # main overlay nor a side window spans the entire player toolbar.
+            found = [c for c in self.children() if c.AutomationId == aid
+                     and c.NativeWindowHandle and _user32.IsWindowVisible(c.NativeWindowHandle)]
+            if len(found) > 1 or any(c.Name == "multiView_overlay" for c in found):
+                raise StudioError("Switch to single view with dji_multiview(enabled=false) first")
+            return found[0] if found else None
         return next((k for k in self.children() if k.AutomationId == aid), None)
 
     def dialogs(self) -> list:

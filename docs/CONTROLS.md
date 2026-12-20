@@ -30,6 +30,12 @@ The preview quality sequence was HD to SD, UHD and back to HD. The project summa
 
 The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The final change required a fresh connection after a Windows accessibility error. Each confirmed change matched the saved canvas and the checked menu entry. The connector backs up the project before changing its aspect.
 
+### Single view and multiple views
+
+`dji_multiview` reads the layout while paused. At frame zero the live test switched between single view and four additional 244 by 137 previews. Repeating the enabled state left the layout unchanged. The MCP screenshot contained the main image and four distinct viewing angles. The playhead and project summary stayed unchanged.
+
+Studio reuses the same accessibility ID for all five overlays. Switch back to single view before operating controls that rely on the player bounds, including the inspector and drag tools.
+
 ### Composition guides
 
 Read `dji_guides` with just a project ID while paused. The master switch controls visibility. A disabled subitem can still have a saved check mark. Enable the master before changing individual guides.
@@ -323,7 +329,7 @@ The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing l
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
-| Player | Commands above, all five ratios and three preview qualities | Preview modes, screenshot and full screen |
+| Player | Commands above, composition guides, multiple views, all five ratios and three preview qualities | Auxiliary view gestures, snapshot and full screen |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |

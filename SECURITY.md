@@ -1,4 +1,4 @@
-# Security review for 0.5.0
+# Security review for 0.6.0
 
 This is an unofficial Windows desktop integration. Run it as your normal user with a trusted local stdio client, a trusted checkout and trusted camera files. Do not expose it as a network service.
 
@@ -18,6 +18,12 @@ The locked dependency audit reported no known advisories for the 50 packages che
 | Media | Paths passed to decoders could select arbitrary protocols. A predictable temporary filename could collide with another render. | Require absolute drive paths, constrain extensions and demuxing, restrict FFmpeg input to the file protocol and pass a temporary output handle. |
 | Automation | A copied project could be mistaken for another, and a new export could be misattributed. | Reject ambiguous cards and multiple new projects. Compare duplicate CRCs and match export names. Require one open project for native tracking and export. |
 | Resources | Large frame counts, dimensions, metadata or malformed inputs could exhaust resources. | Bound explicit panorama samples, clip count, time spans, output size, telemetry payload and integer lengths. |
+
+## Batch and finishing controls
+
+`dji_track_batch` creates a separate project per target. `dji_compose` defaults to a read-only plan and creates two new projects on request. The commands can return an incomplete result with project IDs. These operations are not atomic across projects. Inspect the saved projects and jobs before retrying. Music and footage must remain available at their original paths.
+
+The finishing tool reads local reframed video and optional audio using explicit demuxers. It stages the result in a new temporary directory and checks frame count and duration before renaming it to an unused MP4 path on Windows. The finished file contains replacement music or silence. The motion check decodes local frames and can flag perspective changes or miss problems in low-detail footage. It does not repair footage.
 
 ## Remaining risks
 

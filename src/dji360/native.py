@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 from . import draft, gui
-from .labels import matches
+from .labels import key, matches
 
 
 def single_clip(pid):
@@ -61,6 +62,12 @@ def _drag(st, overlay, coords):
         send(0x0202, 0, c, d)
 
 
+def _clip_label(text, file):
+    # Short clips truncate the extension. Match a substantial source-name prefix.
+    stem = key(Path(file).stem)
+    return text.upper().endswith(".OSV") or (len(stem) >= 10 and stem[:10] in key(text))
+
+
 def smart_track(st, pid, box=None):
     """Preview, or select the target in that same visible player and verify the saved group."""
     _guard(st, pid)
@@ -82,8 +89,11 @@ def smart_track(st, pid, box=None):
     button = _find(st, panel, "smart")
     if not button:
         # There is only one clip. Select near the start of its visible timeline label.
-        labels = [rect for text, rect in st.ocr((0, bar[3], r - l, b - t), 2)
-                  if text.upper().endswith(".OSV")]
+        for zoom in (2, 3, 1.6):
+            labels = [rect for text, rect in st.ocr((0, bar[3], r - l, b - t), zoom)
+                      if _clip_label(text, clip["file"]) or matches("free view", text)]
+            if labels:
+                break
         if len(labels) != 1:
             raise gui.StudioError("Select the panoramic clip and show the Smart Tracking button")
         a, _, _, b1 = labels[0]
@@ -107,6 +117,17 @@ def smart_track(st, pid, box=None):
     overlay = st.overlay()
     if not overlay or st.player()[0] != frame:
         raise gui.StudioError("Cannot verify the target selection window")
+    # Qt sometimes leaves AppOverlay click-through after export or rename. Re-engage the
+    # already visible Smart Tracking control behind it, then check the selection mode again.
+    if gui._user32.GetWindowLongW(overlay, -20) & 0x20:
+        if _find(st, panel, "smart") != button or not _find(st, bar, "select"):
+            raise gui.StudioError("Cannot verify the Smart Tracking panel")
+        st._send(st.hwnd, *button)
+        time.sleep(0.8)
+        _guard(st, pid)
+        if (st.overlay() != overlay or gui._user32.GetWindowLongW(overlay, -20) & 0x20
+                or st.player()[0] != frame or not _find(st, bar, "select")):
+            raise gui.StudioError("Cannot activate the target selection overlay")
     _drag(st, overlay, coords)
     time.sleep(0.6)
     start = _find(st, bar, "start", contrast=True)
@@ -114,7 +135,7 @@ def smart_track(st, pid, box=None):
         raise gui.StudioError("Cannot verify Start Tracking. Check the box in Studio.")
     _guard(st, pid)
     st.click(*start)
-    end = time.monotonic() + 45
+    end = time.monotonic() + max(45, 4 * (clip['source_out'] - clip['source_in']))
     while time.monotonic() < end:
         time.sleep(0.7)
         if st.overlay():

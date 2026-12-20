@@ -373,8 +373,39 @@ def _main_track(tracks: list[dict], by: dict[str, dict]) -> dict | None:
     return next((t for t in video if t.get("clips")), None) or next(iter(video), None)
 
 
+@dataclass
+class Soundtrack:
+    file: str
+    start: float
+    duration: float
+
+
+def _add_music(nodes, root, music, end):
+    """Match the audio-only asset and negative track index used by Studio's Extract Audio."""
+    start = round(music.start * 1e6)
+    if start < 0 or start + end > round(music.duration * 1e6):
+        raise ValueError("Soundtrack does not cover the timeline")
+    path = media.source(music.file, (".wav", ".mp3", ".flac", ".m4a"))
+    asset, track, clip, volume, source = (new_id() for _ in range(5))
+    nodes.extend([
+        {"__type__": "Asset", "id": asset, "type": 2, "locator": path, "name": Path(path).name,
+         "duration_us": round(music.duration * 1e6), "checksum_method": "md5", "ref_nodes": [clip]},
+        {"__type__": "Track", "id": track, "parent_id": root["id"], "type": 2, "index": -1,
+         "volume": 1.0, "clips": [{"e": end, "id": clip}]},
+        {"__type__": "AudioClip", "id": clip, "parent_id": track, "resource_asset": asset,
+         "time_range": [0, end], "filters": [{"k": "AudioBasicFilter", "v": volume},
+                                            {"k": "SourceRangeFilter", "v": source}]},
+        {"__type__": "AudioBasicFilter", "id": volume, "parent_id": clip, "layer": -1,
+         "local_range": [0, 0], "volume": 1.0},
+        {"__type__": "SourceRangeFilter", "id": source, "parent_id": clip, "layer": -1,
+         "local_range": [0, 0], "source_range": [start, start + end], "speed": 1.0},
+    ])
+    root["assets"].append(asset)
+    root["tracks"].append(track)
+
+
 def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fps: int | None = None,
-                   dry_run: bool = False, replace_existing: bool = False) -> dict:
+                   dry_run: bool = False, replace_existing: bool = False, music: Soundtrack | None = None) -> dict:
     """Replace the main video track of project `pid` with `clips`, placed back to back."""
     if not clips:
         raise ValueError("clips is empty")
@@ -392,6 +423,8 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
     fps_v = f[0] / f[1]
 
     tracks = [by[t] for t in draft.get("tracks", []) if t in by]
+    if music and any(t.get("type") == 2 for t in tracks):
+        raise ValueError("Use a new project for a soundtrack")
     main = _main_track(tracks, by)
     if main is None:
         main = {"__type__": "Track", "id": new_id(), "parent_id": draft["id"], "type": 1, "volume": 1.0}
@@ -462,6 +495,9 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
     live = {n["id"] for n in nodes}
     draft["assets"] = [a for a in draft["assets"] if a in live]
 
+    if music:
+        _add_music(nodes, draft, music, cursor)
+        main["volume"] = 0.0
     result = {"replaces_clips": len(old_clip_ids), "project": pid, "draft": str(path), "duration": round(cursor / 1e6, 3), "clips": report,
               "fps": settings.get("fps"), "ratio": settings.get("ratio")}
     if install.version_warning():

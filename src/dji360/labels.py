@@ -4,6 +4,7 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "free view": ("Free View", "Vista libre", "\u81ea\u7531\u89c6\u89d2"),
     "smart": ("Smart Tracking", "Intelligent Tracking", "Seguimiento inteligente", "智能跟随", "智能跟踪"),
     "select": ("Select a target to track in the camera view", "Select a subject to track in the camera view",
                "Seleccionar un objetivo a seguir en la vista de cámara", "在画面中框选跟随目标"),

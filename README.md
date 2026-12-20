@@ -32,6 +32,51 @@ For native subject tracking, use a fresh project with one Free View OSV clip.
 
 Use the regular video export for this reframed view. A panoramic export preserves the full sphere and ignores the camera path.
 
+### Several subjects, consecutive shots and both orientations
+
+Close all editor tabs. Supply a short, unique alphanumeric name and a closed template. Keep the template and new cards visible on the home page. Increase the MCP client timeout for long batches.
+
+1. For each shot, choose a first-frame 16:9 view. Measure one normalized box per subject in that view.
+2. Call `dji_track_batch` with the selections. Each box gets a separate new project and a real Studio tracking pass. Use up to four boxes per shot, twelve passes per batch and 1–60 seconds per shot. Very short timeline labels can be hard to recognize.
+3. Check `status`, the sample counts and time coverage. An incomplete batch leaves the projects in place. Inspect the failed pass and trim to valid coverage or retry only missing selections with a fresh name.
+4. Pass the resulting `clips` to `dji_compose`. It also accepts ordinary OSV clips in the same list. With multiple `track_projects`, it centers their directions on the sphere and chooses a field of view to keep those centers visible. It rejects missing coverage and incompatible sources. The original tracking projects keep the native groups. The combined projects use editable camera keys.
+5. Check the dry run. Repeat with `dry_run=false` to create two new projects. Add `export_resolution="1080P"` or `"4K"` to export both automatically. Review the edges in the vertical version, especially with large or widely separated subjects. The connector adjusts the field of view and recomputes follow shots for each aspect.
+
+Example `dji_track_batch` arguments, with illustrative boxes and paths
+
+```json
+{
+  "name": "Coast",
+  "shots": [
+    {"file": "D:/footage/a.OSV", "in": 5, "out": 10, "framing": {"pitch": -20},
+     "boxes": [[0.35, 0.4, 0.46, 0.56], [0.55, 0.4, 0.66, 0.55]]},
+    {"file": "D:/footage/b.OSV", "in": 1, "out": 6, "framing": {"yaw": 40},
+     "boxes": [[0.44, 0.35, 0.56, 0.58]]}
+  ]
+}
+```
+
+Example `dji_compose` preview, assuming the first two tracking passes returned projects 21 and 22
+
+```json
+{
+  "name": "Harbor",
+  "clips": [
+    {"file": "D:/footage/a.OSV", "in": 5, "out": 10, "track_projects": [21, 22]},
+    {"file": "D:/footage/b.OSV", "in": 1, "out": 6, "smooth": true,
+     "keyframes": [{"t": 0, "yaw": 30}, {"t": 2.45, "yaw": 50}, {"t": 5, "yaw": 70}]}
+  ],
+  "music": "D:/music/score.wav",
+  "snap_seconds": 0.15,
+  "export_resolution": "1080P",
+  "dry_run": true
+}
+```
+
+Music accents move interior manual camera keys within the requested tolerance. The connector accounts for earlier clips and speed changes, rounds to Studio frames and reports the actual times in `synced_keys`. Endpoints, shot boundaries and tracked directions stay tied to the source. Set `snap_seconds=0` to leave all keys alone. Music must cover the final edit, up to 600 seconds with automatic analysis.
+
+At normal speed, Studio receives an editable soundtrack and a muted video track. With `speeds`, the Studio projects stay at original speed. Automatic export also makes two retimed copies with music or silence. For manual export use `finish_args` from the plan with `dji_finish_edit`. Run `dji_check_motion` with the plan's `final_cuts` on each finished file.
+
 ### Following a fixed subject with OpenCV
 
 When you fly past something that **stays put**, such as a lighthouse, a rock or a house, the agent only has to point it out once. `track_subject` follows it through the footage, checks the result against the flight data, and works out where it is for the whole shot, so the camera stays on it. Stretches where it was hidden or lost are reported, with a sheet to check by eye. Just ask the agent to keep the subject in frame.
@@ -92,6 +137,8 @@ The server runs locally with your account's permissions. Only connect trusted cl
 | Tool | Purpose |
 |---|---|
 | `dji_doctor` | Check Studio, OCR, template availability, FFmpeg and FFprobe |
+| `dji_track_batch` | Run native tracking passes on multiple subjects and consecutive shots |
+| `dji_compose` | Create 16:9 and 9:16 Studio projects, sync manual camera moves and optionally export both |
 | `dji_music_beats` | Find musical accents and estimate a regular tempo in local audio |
 | `dji_finish_edit` | Apply progressive speed ramps to a Studio export, with separate music or explicit silence |
 | `dji_check_motion` | Flag abrupt motion and uneven scaling in up to 120 seconds of a reframed MP4/MOV. Pass known cuts in seconds. Check the returned times visually, since parallax can trigger warnings and blank areas can prevent measurement. |
@@ -129,7 +176,7 @@ The timeline accepts absolute local MP4 and MOV paths for straight cuts alongsid
 
 - **Keep the mouse pointer off the DJI Studio window while the agent works**, or background clicks may fail. The window can be covered or minimized.
 - `dji_write_timeline` **replaces the project's main video track**. Use dry_run=true to see the number of clips that would be replaced. A populated track also requires replace_existing=true. The old draft is first backed up to `%LOCALAPPDATA%\dji-avata360-mcp\backups`.
-- Transitions are camera moves; the cut itself is still a hard cut. Add music, titles and DJI Studio's own transition effects in DJI Studio.
+- Transitions are camera moves; the cut itself is still a hard cut. Use `dji_compose` for music. Add titles and Studio transition effects in the editor.
 - Heights in found moments are relative to the takeoff point, not to the ground or water below.
 - Previews and drafts use DJI Studio's own D-Log M LUT, so their color is close to the final video. Their stitching is approximate.
 - DJI Studio remembers the export settings the agent picks and uses them as the new defaults.
@@ -140,13 +187,13 @@ Close the project in DJI Studio, then replace the whole folder `%LOCALAPPDATA%\D
 
 ## Compatibility
 
-This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. A second export through MCP verified two cuts totalling 90 frames. Synthetic dual-stream footage with simulated telemetry exercised previews, tracking, keyframes and a vertical draft. With real Avata 360 footage, native Smart Tracking saved 226 samples over 7.5 seconds. Studio exported the tracked view at 3840×2160 and the equirectangular panorama at 3840×1920 with spherical metadata. Both exports contained 450 frames at 60 fps. The English interface still needs live verification.
+This fork was exercised with DJI Studio 1.2.46.36626 in Spanish at 100% scaling. A synthetic flat video was duplicated, renamed and exported at 3840×2160, 60 fps. A second export through MCP verified two cuts totalling 90 frames. Synthetic dual-stream footage with simulated telemetry exercised previews, tracking, keyframes and a vertical draft. With real Avata 360 footage, native Smart Tracking saved 226 samples over 7.5 seconds. Studio exported the tracked view at 3840×2160 and the equirectangular panorama at 3840×1920 with spherical metadata. Both exports contained 450 frames at 60 fps. A two-source test with overlapping tracking passes and beat-aligned camera keys produced 12-second 1920×1080 and 1080×1920 exports with 360 frames and a separate soundtrack each. The English interface still needs live verification.
 
 Upstream reported tests on one computer running Windows 10, DJI Studio 1.0.0.30440 and 1.2.46.36626, a 4K screen at 250% scaling, and D-Log M footage from an Avata 360. Horizontal, vertical and 360° panorama exports were tested, at several resolutions and frame rates. Not tested yet:
 
 - Other screen scaling, window sizes and Windows versions
 - So many projects that the home page has to scroll
-- Footage in the normal color mode (not D-Log M)
+- Variable frame rates and HDR finishing
 
 Changes to the code can be checked with the automated tests, which need neither footage nor DJI Studio:
 

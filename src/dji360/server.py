@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import diagnostics, native, quality, finish, timing
+from . import diagnostics, native, quality, compose, batch, finish, timing
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -40,11 +40,14 @@ Typical flow:
  3. dji_new_project -> dji_write_timeline -> dji_read_project. Only change one of the user's existing projects
     when they ask for it; that project must be closed in DJI Studio first (dji_close_project).
  4. For native Smart Tracking use dji_open_project then dji_smart_track on a separate single-clip project.
- 5. dji_export to render with DJI Studio, or render_draft for a quick ffmpeg draft.
+    For multiple targets or shots use dji_track_batch, then pass the returned clips to dji_compose.
+ 5. dji_compose can prepare and export both aspects, sync moves to music and apply speed ramps.
+    Use dji_music_beats to inspect accents. Use dji_export for one Studio project or render_draft for a preview.
+ 6. dji_finish_edit retimes existing exports. Screen reframed results with dji_check_motion.
 Between keyframes the camera takes the short way round; add keyframes in between for longer turns.
 DJI Studio is driven in the background. If a step reports that the mouse pointer rests on its window, ask
 the user to move it. A clip's `transition` (whip, planet, roll) moves the camera across the cut to the next
-clip; the cut itself stays hard. Music, titles and DJI Studio's own transition effects are added in DJI Studio.
+clip; the cut itself stays hard. Add titles and DJI Studio's own transition effects in DJI Studio.
 Previews of D-Log M footage use DJI Studio's own LUT; only the stitching is approximate.
 """
 
@@ -106,6 +109,31 @@ def dji_finish_edit(file: str, output: str, speeds: list[timing.Speed], music: s
     Samples frames without optical interpolation. Use high frame rates for slow motion.
     """
     return _json(finish.finish(file, output, speeds, music, music_start, silent))
+
+
+@tool
+def dji_track_batch(shots: list[batch.Selection], name: str, template_project_id: int | None = None) -> str:
+    """Track several subjects and shots sequentially with DJI Smart Tracking. Close all project tabs first.
+    Use a short unique name and first-frame boxes in the 16:9 player [left, top, right, bottom] from 0 to 1.
+    Each selection creates its own project. Use the returned clips with dji_compose.
+    """
+    with gui.studio() as st:
+        return _json(batch.track(st, shots, name, template_project_id))
+
+
+@tool
+def dji_compose(clips: list[compose.Shot], name: str, template_project_id: int | None = None,
+                music: str | None = None, music_start: float = 0, snap_seconds: float = 0.15,
+                speeds: list[timing.Speed] | None = None, fps: int = 30, dry_run: bool = True,
+                export_resolution: str | None = None) -> str:
+    """Create Wide and Tall OSV projects. Optionally export both at 1080P or 4K. Preview by default.
+    Supply regular clips or track_projects IDs from dji_track_batch. Camera keys inside manual moves
+    snap to music attacks in final time. Tracking stays locked to source time. Set snap_seconds=0 to disable.
+    With speeds, music and ramps apply after export. Without music, speed ramps produce silent copies.
+    With no export_resolution, use dji_export then dji_finish_edit with the returned finish_args if present.
+    """
+    return _json(compose.compose(clips, name, template_project_id, speeds or [], music, music_start,
+                                 snap_seconds, fps, dry_run, export_resolution))
 
 
 @tool

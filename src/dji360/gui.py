@@ -391,7 +391,7 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
     top = int(540 * st.s)
     W, H = st.rect()[2] - st.rect()[0], st.rect()[3] - st.rect()[1]
     best: list[list] = []  # [score, x0, y0, matching ids]; OCR at two sizes, the better reading of a label wins
-    for zoom in (1.0, 1.6):
+    for zoom in (1.6, 1.0):
         # Windows OCR can deskew a large crop differently at each zoom.
         # Avoid interpreting the shifted second reading as another thumbnail.
         if len({pid for score, _, _, ids in best if score >= 0.9 for pid in ids}) == len(projects):
@@ -403,7 +403,7 @@ def _cards(st: Studio) -> list[tuple[int, int, int]]:
                 # The Spanish build still appends a Chinese copy suffix.
                 stem, suffix = name.removesuffix(COPY_SUFFIX), COPY_SUFFIX
                 if name.endswith(suffix) and text.startswith(norm_text(stem) + "-"):
-                    score = 0.96
+                    score = 0.96 if any(other.startswith(stem + '-') and other != name for _, other in projects) else 1.01
                 else:
                     score = difflib.SequenceMatcher(None, label, _bare(norm_text(name))).ratio()
                 scored.append((score, pid))

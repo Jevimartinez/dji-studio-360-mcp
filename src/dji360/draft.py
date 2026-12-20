@@ -195,6 +195,20 @@ def basic_values(node):
                for name in BASIC_FIELDS}}
 
 
+BEAUTY = {
+    "smooth": "smooth", "brightness": "whiten", "tan": "palette_light",
+    "slim_face": "Internal_Deform_Face", "eyes": "reshape_eye", "eye_bags": "beauty_remove_pouch",
+    "nose": "reshape_nose", "mouth": "reshape_zoom_mouth", "teeth": "beauty_whiten_teeth",
+    "chin": "Internal_Deform_Chin", "lipstick": "lip", "blush": "blush", "eyebrows": "brow",
+    "legs": "body_long_leg", "head": "body_shrink_head",
+}
+
+
+def beauty_values(node):
+    return {"enabled": not node.get("disable", False),
+            **{name: round(node.get(field, 0)*100, 4) for name, field in BEAUTY.items()}}
+
+
 WHEELS = ("lift", "gamma", "gain", "offset")
 
 
@@ -237,6 +251,7 @@ def summarize(doc: dict) -> dict:
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
             if node.get("__type__") in ("PanoramaVideo", "VideoClip"):
                 item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
+                item["beauty"] = beauty_values(filt.get("BytedEffectsFilter", {}))
                 item["wheels"] = wheel_values(filt.get("PrimaryWheelsFilter", {}))
                 item["hsl"] = hsl_values(filt.get("HslFilter", {}))
                 curve = filt.get("CurveColorFilter", {})

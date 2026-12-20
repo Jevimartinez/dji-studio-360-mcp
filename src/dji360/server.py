@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, curves, diagnostics, framing, hsl, image_controls, playback, native, quality, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
+from . import apply_color, beauty, curves, diagnostics, framing, hsl, image_controls, playback, native, quality, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -225,6 +225,17 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
 
 
 @tool
+def dji_beauty(project_id: int, clip_id: str, action: beauty.Command, values: dict[str, int] | None = None) -> str:
+    """Set native Beauty presets, individual levels or the group switch on one selected OSV.
+    Set accepts smooth, brightness, tan, slim_face, eyes, eye_bags, nose, mouth, teeth, chin,
+    lipstick, blush, eyebrows, legs and head. Use integers 0 to 100. Tan, mouth and chin also
+    accept negative levels down to -100. Verification checks settings, not face detection.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(beauty.change(st, project_id, clip_id, action, values))
+
+
+@tool
 def dji_wheels(project_id: int, clip_id: str, action: wheels.Command, wheel: wheels.Wheel | None = None,
                values: dict[str, float] | None = None) -> str:
     """Adjust Studio grading on the selected OSV. Select primary or log in the panel.
@@ -240,7 +251,7 @@ def dji_wheels(project_id: int, clip_id: str, action: wheels.Command, wheel: whe
 
 @tool
 def dji_apply_color(project_id: int, clip_id: str, clip_ids: list[str], section: apply_color.Section) -> str:
-    """Overwrite the specified color section on all clips from the selected OSV via Apply to all.
+    """Overwrite the specified color or Beauty section on all clips from the selected OSV via Apply to all.
     Confirm every clip ID in timeline order, including the selected source. One OSV track only.
     Transfers the entire section including custom HSL samples or curve tangents.
     """

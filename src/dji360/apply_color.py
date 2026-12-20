@@ -5,10 +5,11 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import curves, draft, framing, gui, image_controls, studio_ui as ui
+from . import beauty, curves, draft, framing, gui, image_controls, studio_ui as ui
 
-Section = Literal["curves", "hsl", "wheels"]
-FILTERS = {"curves": "CurveColorFilter", "hsl": "HslFilter", "wheels": "PrimaryWheelsFilter"}
+Section = Literal["curves", "hsl", "wheels", "beauty"]
+FILTERS = {"curves": "CurveColorFilter", "hsl": "HslFilter", "wheels": "PrimaryWheelsFilter",
+           "beauty": "BytedEffectsFilter"}
 
 
 def payloads(doc, clips, section):
@@ -43,6 +44,8 @@ def button(st, scale, section):
         raise gui.StudioError("Cannot verify the active adjustment")
     x, y = checks[0]["box"][0], ui.center(checks[0]["box"])[1]
     area = x+round(151*scale), y-round(16*scale), x+round(261*scale), y+round(15*scale)
+    if section == "beauty":
+        area = x+round(151*scale), bottom+round(25*scale), x+round(261*scale), bottom+round(58*scale)
     labels = [box for name, box in st.ocr(area, 3) if gui.matches("apply all", name)]
     if len(labels) != 1:
         raise gui.StudioError("Cannot locate Apply to all in this section")
@@ -50,9 +53,15 @@ def button(st, scale, section):
 
 
 def apply(st, pid, clip_id, ids, section):
-    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
+    inspector = "beauty" if section == "beauty" else "adjust"
+    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, inspector)
     source = plan(clips, ids, idx, section)
-    curves.tab(st, pid, section)
+    if section == "beauty":
+        beauty.scroll(st, player, False)
+        if beauty.read(st, player.scale) != source:
+            raise gui.StudioError(ui.STALE)
+    else:
+        curves.tab(st, pid, section)
     doc = draft.load(pid)[1]
     if draft.summarize(doc) != old:
         raise gui.StudioError(ui.STALE)

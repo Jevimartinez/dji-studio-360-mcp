@@ -33,7 +33,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
-| Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels or HSL) from the selected OSV across a confirmed track |
+| Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels, HSL or Beauty) from the selected OSV across a confirmed track |
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
@@ -42,6 +42,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Image | `dji_image` | Select a stitching method, set deflicker and toggle chromatic, composition or spherical correction |
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |
 | Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
+| Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
 | Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |

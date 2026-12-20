@@ -261,6 +261,19 @@ Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then 
 
 The plus and minus share a button. The connector checks the graph cursor and symbol before pressing it. It rejects removal of an endpoint and edits that would cross neighboring points.
 
+## Beauty inspector
+
+`dji_beauty` operates the selected OSV. It compares all fifteen displayed values with the saved filter. Use a tall editor window. The bottom fields can sit under Studio's fixed footer, so the connector scrolls the panel before entering the final values. Settings can be saved on shots where there is no visible face. These checks cover saved settings and do not assess detection or the visual result.
+
+| Group | Fields in inspector order | Test levels |
+|---|---|---|
+| Skin | smooth, brightness, tan | 11, 12, -13 |
+| Face | slim_face, eyes, eye_bags, nose, mouth, teeth, chin | 14, 15, 16, 17, -18, 19, -20 |
+| Makeup | lipstick, blush, eyebrows | 21, 22, 23 |
+| Body | legs, head | 24, 25 |
+
+The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing levels 10, 20, 40 and 55 respectively. Each test compared all fifteen levels. The maximum preset survived a disable/enable cycle. After Reset, a single Set request changed smooth to 8, mouth to -9 and head to 21, including the field under the footer. The `beauty` section in `dji_apply_color` copied those three settings to the second clip.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

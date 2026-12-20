@@ -187,6 +187,21 @@ Red also stored saturation -13 and lightness 14. Reset on Orange left all other 
 
 The first clip had exposure +11 and the second had 0. Applying HSL copied Red hue +31 without copying exposure. Applying Curves copied a green point (0.48047, 0.66992) and its control handles. A repeated request detected identical curves and skipped the click. Further tests copied Green hue -9 and then restored both HSL and Curves to their original values across the two clips. The server compares the saved section on every shot and checks the rest of the project summary after the notification disappears.
 
+## Adjust > Color wheels
+
+Use `dji_wheels` with the selected OSV clip ID. Values in `dji_read_project` come from Studio's PrimaryWheelsFilter. The numbers below were entered individually in the inspector. Each row has an independent set of controls.
+
+| Wheel | Red | Green | Blue |
+|---|---|---|---|
+| Lift | 0.11 | -0.12 | 0.13 |
+| Gamma | 0.14 | -0.15 | 0.16 |
+| Gain | 0.17 | -0.18 | 0.19 |
+| Offset | 0.20 | -0.21 | 0.22 |
+
+Through stdio the mode went from Log to Primary, Log and Primary again. Individual resets cleared Lift, Gamma, Gain and Offset separately. Setting Lift to (0.11, -0.08, 0.09) survived disabling and enabling the group. Apply to all propagated all twelve RGB fields. Reset All cleared the group.
+
+The left arc on Lift stored saturation (`s`) of 0.03 and the right arc stored luminance (`y`) of -0.03. Studio shows these amounts in hundredths. The mode selector is verified from the live menu. A mode change alone did not add a separate Log filter to the test draft.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

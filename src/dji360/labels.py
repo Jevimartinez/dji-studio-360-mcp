@@ -10,6 +10,8 @@ LABELS = {
     "reduction default": ("Default", "Predeterminado"),
     "reduction high": ("High", "Alto"),
     "curves": ("Curves", "Curvas"),
+    "grading primary": ("Primary", "Principal"),
+    "grading log": ("Log", "Registro"),
     "wheels": ("Color grading", "Color wheels", "Gradación de color"),
     "basic correction": ("Basic correction", "Basic adjustments", "Corrección básica"),
     "apply all": ("Apply to all", "Aplicar a todos", "Aplicar a todo"),

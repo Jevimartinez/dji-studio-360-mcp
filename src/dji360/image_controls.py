@@ -63,19 +63,24 @@ def validate(setting, value):
 
 
 def choose_level(st, pid, combo, value, scale):
+    choose_menu(st, pid, combo, value, scale, "reduction ", LEVELS)
+
+
+def choose_menu(st, pid, combo, value, scale, prefix, choices):
     st.click(*ui.center(combo["box"]))
     time.sleep(.45)
     dialogs = st.dialogs()
     if (st.overlay() or len(dialogs) != 1 or dialogs[0].ClassName != "QQuickPopupItem"
             or draft.open_project_ids() != [pid]):
-        raise gui.StudioError("Cannot verify the deflicker menu")
+        raise gui.StudioError("Cannot verify the inspector menu")
     a, b, r, d = st.rel(dialogs[0])
     x, _, right, _ = combo["box"]
     if abs(a-x) > 3*scale or abs(r-right) > 3*scale:
-        raise gui.StudioError("Unexpected deflicker menu layout")
+        raise gui.StudioError("Unexpected inspector menu layout")
     lines = st.ocr((a+round(32*scale), b, r, d), 3)
-    options = {k: framing.mode_label(lines, "reduction "+k) for k in LEVELS}
-    if (not options["off"][1] < options["default"][1] < options["high"][1]
+    options = {k: framing.mode_label(lines, prefix+k) for k in choices}
+    rows = [options[k][1] for k in choices]
+    if (rows != sorted(set(rows))
             or st.rel(dialogs[0]) != (a, b, r, d) or not st.dialogs()):
         raise gui.StudioError(ui.STALE)
     for _ in range(3):

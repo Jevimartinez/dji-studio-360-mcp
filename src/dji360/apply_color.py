@@ -7,8 +7,8 @@ from typing import Literal
 
 from . import curves, draft, framing, gui, image_controls, studio_ui as ui
 
-Section = Literal["curves", "hsl"]
-FILTERS = {"curves": "CurveColorFilter", "hsl": "HslFilter"}
+Section = Literal["curves", "hsl", "wheels"]
+FILTERS = {"curves": "CurveColorFilter", "hsl": "HslFilter", "wheels": "PrimaryWheelsFilter"}
 
 
 def payloads(doc, clips, section):

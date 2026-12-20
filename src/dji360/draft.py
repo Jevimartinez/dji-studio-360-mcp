@@ -195,6 +195,14 @@ def basic_values(node):
                for name in BASIC_FIELDS}}
 
 
+WHEELS = ("lift", "gamma", "gain", "offset")
+
+
+def wheel_values(node):
+    return {"enabled": not node.get("disable", False),
+            **{name: {ch: round(node.get(name+"_"+ch, 0), 6) for ch in "rgbsy"} for name in WHEELS}}
+
+
 HSL_COLORS = ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta")
 HSL_FIELDS = ("hue", "saturation", "lightness")
 
@@ -229,6 +237,7 @@ def summarize(doc: dict) -> dict:
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
             if node.get("__type__") in ("PanoramaVideo", "VideoClip"):
                 item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
+                item["wheels"] = wheel_values(filt.get("PrimaryWheelsFilter", {}))
                 item["hsl"] = hsl_values(filt.get("HslFilter", {}))
                 curve = filt.get("CurveColorFilter", {})
                 item["curves"] = {"enabled": not curve.get("disable", False)}

@@ -39,6 +39,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
 | Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
+| Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |
@@ -133,6 +134,8 @@ To remove tracking, pause inside the selected shot and pass the saved group ID, 
 
 Pause the timeline and call `dji_media_library` with the open project ID. Use `media_filter="video"`, `sort_by="created"`, `direction="descending"` and `layout="list"` to browse recent clips. Only visible tiles are reported. Studio may retain library settings. Use `media_filter="all"` and `layout="grid"` to return to the view used by import and source lookup.
 
+In the grid with all items shown, pass a visible tile's exact `filename` to `dji_media_favorite`. Omit `enabled` to check its state. Set `enabled=true` to mark it or `enabled=false` to unmark it. The tool selects the tile in Studio. Identical filenames require a unique visible match.
+
 ### Preview an export
 
 With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible OSV track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
@@ -175,7 +178,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current checkout exposes 52 tools in the Studio profile and 66 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current checkout exposes 53 tools in the Studio profile and 67 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

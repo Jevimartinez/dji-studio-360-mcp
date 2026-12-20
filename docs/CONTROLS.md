@@ -459,13 +459,17 @@ The status tool found all 11 test jobs. The default list returned the latest fiv
 
 The test project contained an MP4 and two OSVs. Filtering to images or favorites produced no visible tiles. The video filter showed all three. Sorting by descending filename reversed the order of the two OSVs. The test restored the grid, all items and ascending import time.
 
+### Media favorites
+
+The local grid's context menu includes a file manager action and a removal command. The tool requires the favorite action in the middle row, a unique filename, the tile selection outline and a verified menu layout. It uses Studio's task panel to keep the overlay interactive and checks the favorite state again after a change. The scratch test marked an OSV, repeated the request without toggling it off, then unmarked it.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
-| Library | Open all eight tabs, local OSV import, MP4 placement, filtering, sorting and layout | Subcategories, search, presets and insertion per resource type |
+| Library | Open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

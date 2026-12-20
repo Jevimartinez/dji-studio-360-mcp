@@ -107,6 +107,12 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 
 With `light`, `hsl` and `skin` selected, the second clip received exposure 9, contrast 13, green hue -7 and smoothing 8. Saturation, vignette, Gamma, mouth and head stayed unchanged. Repeating the request skipped the paste. A second selection copied saturation 17, vignette -6, Gamma green 0.07, mouth -9 and head 21. The Body checkbox required scrolling inside the Beauty column. A final Makeup-only paste copied lipstick 13 without changing the other sections.
 
+### Replace clip
+
+`dji_replace_clip` opens the Windows picker and the Studio-owned replacement dialog. The default preview returned a 357 × 201 player image and canceled. It reported one framing key at risk and no tracking groups. The saved shots matched the preflight read.
+
+On the second timeline shot the replacement used seconds 0–6 of another OSV and kept the 3–9 second timeline interval. Applying with the original effects retained exposure 12 and Free View, with a new static view. Clearing the checkbox reset exposure to zero and selected Camera View. Both cases removed the old key. Undo restored the previous shots after each test. The tests did not cover replacing a tracked shot, choosing a later source in point or mixed media.
+
 ### Show in media album
 
 `dji_reveal_media` selected a timeline shot and returned from the Text tab to the media library. Both shots pointed to the same OSV tile. The connector checks the visible filename and the red selection outline on all four edges. A second visible tile with the same basename makes the result ambiguous. The saved project summary remained unchanged.
@@ -395,7 +401,7 @@ On a fresh launch, Studio 1.2.46 can omit the open tab list until the first proj
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, context menus and multi-selection |
+| Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, selected-clip export, audio extraction and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV, consecutive shots and removal | Multiple ranges within one shot and correction |

@@ -465,6 +465,25 @@ def file_dialog(st):
     return next(iter(found.values()), None)
 
 
+def pick_open_file(st, pid, path):
+    deadline = time.monotonic()+8
+    while not (dlg := file_dialog(st)) and time.monotonic() < deadline:
+        time.sleep(0.25)
+    if not dlg or not gui.matches("open", dlg.Name) or draft.open_project_ids() != [pid]:
+        raise gui.StudioError("Expected Studio's Open dialog")
+    edit = dlg.EditControl(AutomationId="1148")
+    button = dlg.SplitButtonControl(AutomationId="1")
+    if not edit.Exists(2) or not button.Exists(2):
+        raise gui.StudioError("Cannot verify the filename and Open controls")
+    pattern = edit.GetValuePattern()
+    pattern.SetValue(str(Path(path)))
+    if (pattern.Value != str(Path(path)) or draft.open_project_ids() != [pid]
+            or dlg.ProcessId != st.root().ProcessId or not dlg.Exists(0.1)):
+        raise gui.StudioError("Studio filename changed before opening")
+    if not button.GetInvokePattern().Invoke():
+        raise gui.StudioError("Studio rejected the file selection")
+
+
 def import_media(st, pid, file):
     """Import one local media file using Studio's own Import command and Windows picker."""
     path = media.source(file, (".osv", ".mp4", ".mov", ".jpg", ".jpeg", ".png"))
@@ -485,21 +504,7 @@ def import_media(st, pid, file):
     if len(hits) != 1 or file_dialog(st) or editor(st, pid) != state:
         raise gui.StudioError("Cannot verify the Import button in Studio")
     st.click(*center(hits[0]))
-    deadline = time.monotonic()+8
-    while not (dlg := file_dialog(st)) and time.monotonic() < deadline:
-        time.sleep(0.25)
-    if not dlg or not gui.matches("open", dlg.Name) or draft.open_project_ids() != [pid]:
-        raise gui.StudioError("Expected Studio's Open dialog")
-    edit = dlg.EditControl(AutomationId="1148")
-    button = dlg.SplitButtonControl(AutomationId="1")
-    if not edit.Exists(2) or not button.Exists(2):
-        raise gui.StudioError("Cannot verify the filename and Open controls")
-    pattern = edit.GetValuePattern()
-    pattern.SetValue(str(Path(path)))
-    if (pattern.Value != str(Path(path)) or draft.open_project_ids() != [pid]
-            or dlg.ProcessId != st.root().ProcessId or not dlg.Exists(0.1)):
-        raise gui.StudioError("Studio filename changed before import")
-    button.GetInvokePattern().Invoke()
+    pick_open_file(st, pid, path)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(0.5)

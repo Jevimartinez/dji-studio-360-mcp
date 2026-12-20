@@ -36,6 +36,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Remove a shot | `dji_delete_clip` | Confirm the complete clip order and current magnet setting before removing one shot from the timeline |
 | Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
+| Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
 | Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
@@ -102,6 +103,12 @@ All positions are pixels relative to the reported surface. Global settings may a
 | `edit` | Editable field `ref` and printable single-line `text`. The field must report focus and accept clearing before typing. |
 
 4. Check the returned image and saved state. A `sent` result only confirms input delivery. Inspect again before another gesture. Tokens expire after three minutes and are consumed on use. A different project, changed target pixels or a moved control invalidates the action.
+
+### Replace an OSV shot
+
+Call `dji_replace_clip` with `project_id`, `clip_id`, a different local OSV `file` and an explicit `keep_effects` choice. The default opens Studio's replacement preview, returns the player image and cancels. Use one visible OSV track without markers, normal speed, Free View and a replacement at least as long as the shot. Studio starts at the beginning of the replacement file.
+
+**Replacement can discard framing keys and tracking even when keeping effects.** If the losses are acceptable, supply the returned `keys_at_risk` and `groups_at_risk` as `expected_keys` and `expected_groups`, and set `apply=true`. Inspect the saved perspective afterward. Studio can reset the grade and choose Camera View when `keep_effects=false`.
 
 ### Export a frame
 

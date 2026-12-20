@@ -6,6 +6,8 @@ COPY_SUFFIX = "-副本"
 LABELS = {
     "copy properties": ("Copy properties", "Copiar propiedades"),
     "paste properties": ("Paste properties", "Pegar propiedades"),
+    "replace": ("Replace", "Sustituir"),
+    "keep video effects": ("Apply original video effects", "Aplicar efectos de vídeo originales"),
     "replace clip": ("Replace clip", "Sustituir clip"),
     "delete clip": ("Delete clip", "Eliminar clip"),
     "export selected clips": ("Export selected clips", "Exportar clips seleccionados"),

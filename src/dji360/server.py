@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, clip_menu, curves, diagnostics, display, framing, fullscreen, guides, hsl, image_controls, library, multiview, playback, player_drag, native, properties, quality, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
+from . import apply_color, beauty, clip_menu, curves, diagnostics, display, framing, fullscreen, guides, hsl, image_controls, library, multiview, playback, player_drag, native, properties, quality, replace_clip, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -391,6 +391,21 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int) -
     """
     with gui.studio(launch=False) as st:
         return _json(timeline.edit(st, project_id, command, expected_frame))
+
+
+@tool
+def dji_replace_clip(project_id: int, clip_id: str, file: str, keep_effects: bool,
+                     apply: bool = False, expected_keys: int | None = None,
+                     expected_groups: list[str] | None = None) -> list:
+    """Preview a replacement OSV and cancel by default. Studio takes the replacement from its start.
+    Applying discards framing keys and tracking, even with keep_effects. Confirm the preview's
+    keys_at_risk and groups_at_risk as expected_keys and expected_groups, then set apply=true.
+    Disabling keep_effects can also reset the perspective and grade. Use normal-speed Free View.
+    """
+    with gui.studio(launch=False) as st:
+        result, image = replace_clip.replace(st, project_id, clip_id, file, keep_effects, apply,
+                                             expected_keys, expected_groups)
+    return [_json(result), _img(image)]
 
 
 @tool

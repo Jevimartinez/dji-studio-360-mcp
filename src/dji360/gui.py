@@ -988,9 +988,11 @@ def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
 
 def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolution: str | None, fps: int | None,
                  bitrate: str | None, *, clip_id: str | None = None, noise_reduction: bool | None = None,
-                 ten_bit: bool | None = None, watermark: bool | None = None) -> dict:
+                 ten_bit: bool | None = None, watermark: bool | None = None,
+                 noise_priority: str | None = None, watermark_position: str | None = None) -> dict:
     from . import clip_menu, export_controls, timeline
 
+    export_controls.validate_options(noise_reduction, watermark, noise_priority, watermark_position)
     if clip_id is not None and watermark:
         raise ValueError("Studio omits watermarks in selected-clip output. Export the full timeline for a watermark.")
     if panorama and watermark is not None:
@@ -1025,6 +1027,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         requested = {key: value for key, value in options.items() if value is not None}
         if requested:
             export_controls.configure(st, **options, click=True)
+        choices = export_controls.advanced(st, noise_priority, watermark_position)
         folders = {export_folder(), export_folder(panorama=True), Path.home() / "Videos"}
         jobs = export_jobs(50)
         pending = [j["output"] for j in jobs if j["status"] != "done"]
@@ -1050,6 +1053,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                     or any(preview[k] != v for k, v in requested.items())
                     or preview["name"] != final or any(preview[k] != v for k, v in settings.items())):
                 raise StudioError("The clip or export settings changed")
+        settings.update(choices)
         jobs = export_jobs(50)
         before = {j["job"] for j in jobs}
         pending = [j["output"] for j in jobs if j["status"] != "done"]

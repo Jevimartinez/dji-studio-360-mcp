@@ -136,6 +136,8 @@ With one paused project open, call `dji_export_settings` with its project ID. Fo
 
 Use `panorama=true` to preview or export a full 360° project. For native output switches, pass `ten_bit`, `noise_reduction` or `watermark`. Studio remembers export choices. A visible watermark requires a full regular timeline export. In the selected-clip test Studio showed the enabled switch but omitted the watermark in the file. The connector rejects that request.
 
+Use `noise_priority="speed"` or `"quality"` with `noise_reduction=true`. With `watermark=true`, choose `watermark_position` from `top_left`, `top_right`, `bottom_left`, `bottom_right`, `top` or `bottom`. The placement uses the watermark design already selected in Studio.
+
 Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
 
 Use `dji_export_queue` with `panel="active"` or `panel="history"` to see Studio's task panel. Pass `scroll=-1` for older entries or `scroll=1` for newer ones. Close the panel with `panel="close"` before returning to the editor. The tool does not click jobs or remove history.

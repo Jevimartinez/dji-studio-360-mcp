@@ -430,6 +430,10 @@ After an individual export, Studio can remember the batch method on the whole pr
 | Noise reduction | Enabled and disabled in Studio. The saved dialog state was checked. The effect on noise levels was not measured. |
 | Watermark | Studio displayed a DJI Avata 360 mark at the bottom right in the full timeline render. It omitted the mark in the individual clip render despite the active switch. The tool refuses `watermark=true` with a clip ID. |
 
+### Noise reduction priority and watermark placement
+
+Both Speed and Quality priority were selected and read back. The position menu exposed all six choices. Each was applied and verified against the combo box. The two nine-second test renders showed the DJI Avata 360 watermark at bottom right and then at top left. Studio showed Quality before export and returned to Speed when the form reopened. Set the desired priority for each render. These checks cover placement, not selection of a different device logo.
+
 ### Full panorama
 
 The same nine-second timeline rendered in Studio at 3840 × 1920 and 60 fps. The file probe reported HEVC with 10-bit color, 540 frames and equirectangular spherical metadata. A separate preview confirmed the regular 1080p and panoramic 4K preferences without submitting a job.

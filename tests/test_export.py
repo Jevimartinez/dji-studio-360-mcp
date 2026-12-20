@@ -210,3 +210,36 @@ def test_remembered_batch_method_is_distinct_from_selected_shot():
 def test_export_bit_depth_from_the_actual_stream(fmt, want, ok):
     stream = {"pix_fmt": fmt, "duration": "3", "r_frame_rate": "30/1"}
     assert bool(diagnostics.check_video(stream, False, 3, want)["issues"]) != ok
+
+
+@pytest.mark.parametrize("args", [
+    (False, None, "quality", None),
+    (True, None, "high", None),
+    (True, False, "speed", "top"),
+    (None, True, None, "invalid"),
+])
+def test_export_submenus_require_enabled_parents(args):
+    with pytest.raises(ValueError):
+        export_controls.validate_options(*args)
+
+
+def test_export_choices_have_unambiguous_labels():
+    from dji360.labels import LABELS
+    for options in (export_controls.POSITIONS, export_controls.PRIORITIES):
+        for value in options:
+            for label in LABELS[f"export {value}"]:
+                assert export_controls._identify(options, label) == value
+        with pytest.raises(gui.StudioError, match="Unrecognized"):
+            export_controls._identify(options, "unknown")
+
+
+def test_preview_restores_both_submenus(monkeypatch):
+    state = {export_controls.PRIORITIES: "speed", export_controls.POSITIONS: "bottom_right"}
+    before = state.copy()
+    monkeypatch.setattr(gui, "_export_surface", lambda s: (55, None))
+    monkeypatch.setattr(export_controls, "_scroll", lambda *args: None)
+    monkeypatch.setattr(export_controls, "_choice", lambda s, options: (state[options], None))
+    monkeypatch.setattr(export_controls, "_select", lambda s, options, value: state.update({options: value}))
+    assert export_controls.advanced(None, "quality", "top_left", preview=True) == {
+        "noise_priority": "quality", "watermark_position": "top_left"}
+    assert state == before

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import time
+from typing import Literal, get_args
 
 from . import clip_menu, draft, gui, studio_ui as ui, timeline
 from .playback import Player
@@ -112,6 +113,110 @@ def configure(st, noise_reduction, watermark, ten_bit=None, *, click=False):
             _scroll(st, 12)
 
 
+Priority = Literal["speed", "quality"]
+Position = Literal["bottom_right", "top_right", "bottom_left", "top_left", "bottom", "top"]
+PRIORITIES = get_args(Priority)
+POSITIONS = get_args(Position)
+
+
+def validate_options(noise_reduction, watermark, noise_priority, watermark_position):
+    if noise_priority is not None and (noise_priority not in PRIORITIES or not noise_reduction):
+        raise ValueError("Choose speed or quality with noise_reduction=true")
+    if watermark_position is not None and (watermark_position not in POSITIONS or not watermark):
+        raise ValueError("Choose a supported position with watermark=true")
+
+
+def _identify(options, text):
+    hits = [value for value in options if gui.matches(f"export {value}", text)]
+    if len(hits) != 1:
+        raise gui.StudioError("Unrecognized Studio export option")
+    return hits[0]
+
+
+def _choice(st, options):
+    checks, states = switches(st)
+    pane = gui._form(st)[0]
+    a, b, c, d = st.rel(pane)
+    scale = st.s / .4
+    if options == POSITIONS:
+        items = [k for k in pane.GetChildren() if k.ControlTypeName == "ComboBoxControl" and k.IsEnabled]
+        if len(states) != 5 or not states[4] or len(items) != 1:
+            raise gui.StudioError("Watermark position is unavailable")
+        x, y, right, bottom = st.rel(items[0])
+        value = _identify(options, items[0].Name)
+    else:
+        if not states[2]:
+            raise gui.StudioError("Noise reduction is disabled")
+        _, center = ui.center(st.rel(checks[2]))
+        x, y, right, bottom = a, center+round(50*scale), c-round(20*scale), center+round(79*scale)
+        lines = st.ocr((x+round(2*scale), y, right-round(24*scale), bottom), 3)
+        if len(lines) != 1:
+            raise gui.StudioError("Cannot read noise reduction priority")
+        value = _identify(options, lines[0][0])
+    if not (a <= x < right <= c and b <= y < bottom <= d):
+        raise gui.StudioError("Export option outside the visible form")
+    return value, (x, y, right, bottom)
+
+
+def _select(st, options, value):
+    over, _ = gui._export_surface(st)
+    current, box = _choice(st, options)
+    if current == value:
+        return
+    x, y, right, bottom = box
+    scale = st.s / .4
+    if gui._export_surface(st)[0] != over:
+        raise gui.StudioError(ui.STALE)
+    st._send(over, right-round(18*scale), (y+bottom)//2)
+    time.sleep(.6)
+    if len(gui._export_dialogs(st)) != 2 or st.overlay() != over:
+        raise gui.StudioError("Expected one export options menu")
+    try:
+        if options == POSITIONS:
+            l, t, r, b = st.rel(gui._export_dialogs(st)[1])
+            if abs(l-x) > 3 or abs(right-r) > 3 or abs(b-t-196*scale) > 4:
+                raise gui.StudioError("Unexpected watermark menu")
+        else:
+            l, t, r, b = x, bottom+round(4*scale), right, bottom+round(70*scale)
+        rows = st.ocr((l+round(29*scale), t, r, b), 3)
+        if (tuple(_identify(options, text) for text, _ in rows) != options
+                or any(first[1][3] >= second[1][1] for first, second in zip(rows, rows[1:]))
+                or st.overlay() != over or len(gui._export_dialogs(st)) != 2):
+            raise gui.StudioError("Cannot verify all export choices")
+        st._send(over, *ui.center(rows[options.index(value)][1]))
+        time.sleep(.65)
+    finally:
+        if st.overlay() == over and len(gui._export_dialogs(st)) == 2:
+            st._send(over, x-round(100*scale), y)
+            time.sleep(.5)
+    if gui._export_surface(st)[0] != over or _choice(st, options)[0] != value:
+        raise gui.StudioError("Studio did not confirm the requested export option")
+
+
+def advanced(st, noise_priority, watermark_position, *, preview=False):
+    desired = (("noise_priority", PRIORITIES, noise_priority),
+               ("watermark_position", POSITIONS, watermark_position))
+    if not any(value is not None for _, _, value in desired):
+        return {}
+    undo, result = [], {}
+    over, _ = gui._export_surface(st)
+    _scroll(st, -12)
+    try:
+        for key, options, value in desired:
+            if value is not None:
+                undo.append((options, _choice(st, options)[0]))
+                _select(st, options, value)
+                result[key] = value
+        return result
+    finally:
+        if gui._export_surface(st)[0] != over:
+            raise gui.StudioError(ui.STALE)
+        if preview:
+            for options, value in reversed(undo):
+                _select(st, options, value)
+        _scroll(st, 12)
+
+
 def read(st, selected, *, preview=False):
     overlay, _ = gui._export_surface(st)
     _, states = switches(st)
@@ -144,7 +249,9 @@ def read(st, selected, *, preview=False):
             "watermark": bool(states[4]) if len(states) == 5 else None, **fields}
 
 
-def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None):
+def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
+            noise_priority=None, watermark_position=None):
+    validate_options(noise_reduction, watermark, noise_priority, watermark_position)
     if panorama and (clip_id is not None or watermark is not None):
         raise ValueError("Use a full timeline without watermark for panorama preview")
     player = Player(st, pid)
@@ -164,14 +271,17 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
         if ui.identity(st)[3] != (pid,):
             raise gui.StudioError(ui.STALE)
         original_kind = bool(switches(st)[1][1])
-        if panorama is not None and panorama != original_kind:
+        change_kind = panorama is not None and panorama != original_kind
+        if change_kind or noise_priority or watermark_position:
             gui._activate_export(st)
+        if change_kind:
             gui.set_kind(st, panorama)
         state = ui.identity(st)
         _, initial = switches(st)
         try:
             configure(st, noise_reduction, watermark, ten_bit)
-            settings = read(st, clip_id is not None, preview=True)
+            choices = advanced(st, noise_priority, watermark_position, preview=True)
+            settings = {**read(st, clip_id is not None, preview=True), **choices}
         finally:
             if ui.identity(st) != state:
                 raise gui.StudioError(ui.STALE)

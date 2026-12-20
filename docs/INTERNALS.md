@@ -2,6 +2,12 @@
 
 Findings from DJI Studio 1.0.0.30440 and 1.2.46.36626 on Windows. None of this is documented by DJI and any update may change it.
 
+## Native window control
+
+The standard profile registers an explicit allowlist. The extended server also registers optional editing and analysis tools. Both use a process-local lock around calls. Direct gestures use an expiring reference to one inspected surface. Qt menus may require an accessibility invocation. Global preferences are a separate owned Qt window. Project settings appear in AppOverlay. A media drag may create a temporary overlay while mouse capture stays on the main window.
+
+The timeline has separate source and output clocks. On the tested Studio build, the constant speed control sets `SourceRangeFilter.speed_type` to 1 and stores the multiplier in `speed`. A speed value alone did not retime the exported footage. A variable speed preset uses mode 3 with `curve_type` and `curve_speeds`. Each point has a source position in microseconds and a multiplier. Studio may retain old values from the inactive mode. The server reads the active mode and uses Studio's own timeline duration. Generic gestures report input delivery separately from verified saved edits.
+
 ## Draft format
 
 A project lives in `%LOCALAPPDATA%\DJI Studio\project\<id>\nova\draft.proj\<generation>\draft.json`:

@@ -1,4 +1,4 @@
-# Security review for 0.6.0
+# Security review for 0.7.0
 
 This is an unofficial Windows desktop integration. Run it as your normal user with a trusted local stdio client, a trusted checkout and trusted camera files. Do not expose it as a network service.
 

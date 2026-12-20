@@ -15,7 +15,7 @@ from .specs import _Strict
 
 Point = tuple[int, int]
 Box = tuple[int, int, int, int]
-Kind = Literal["click", "double_click", "right_click", "drag", "scroll", "edit", "toggle", "slider"]
+Kind = Literal["click", "hover", "invoke", "double_click", "right_click", "drag", "scroll", "edit", "toggle", "slider"]
 STALE = "Studio changed. Inspect the window again before acting."
 MATERIALS = ("media", "music", "filters", "effects", "motion", "transitions", "text", "dashboard")
 MATERIAL_IDS = ("File", "Music", "Filter", "Filter", "DashBoard", "DashBoard", "Text", "DashBoard")
@@ -36,7 +36,7 @@ class Action(_Strict):
         if (self.ref is None) == (self.point is None):
             raise ValueError("Choose exactly one control reference or point")
         extra = {"drag": "end", "edit": "text", "toggle": "checked", "slider": "fraction", "scroll": "notches"}
-        if self.kind in ("edit", "toggle", "slider") and not self.ref:
+        if self.kind in ("edit", "toggle", "slider", "invoke") and not self.ref:
             raise ValueError("Use a live accessibility control for this action")
         for key in extra.values():
             if (getattr(self, key) is not None) != (extra.get(self.kind) == key):
@@ -56,6 +56,21 @@ class Snapshot:
 
 
 _last: Snapshot | None = None
+
+
+def surface(st):
+    """Studio preferences and project settings may use a separate owned Qt window."""
+    dialogs = [c for c in st.dialogs() if c.NativeWindowHandle and c.NativeWindowHandle != st.overlay()]
+    if not dialogs:
+        return st
+    if len(dialogs) != 1:
+        raise gui.StudioError("Ambiguous Studio dialogs")
+    dlg = dialogs[0]
+    hwnd = dlg.NativeWindowHandle
+    if (dlg.ProcessId != st.root().ProcessId or not dlg.ClassName.startswith("CustomWindow_")
+            or gui._user32.GetWindow(hwnd, 4) != st.hwnd or not gui._user32.IsWindowVisible(hwnd)):
+        raise gui.StudioError("Unsupported dialog. Only Studio-owned Qt windows can be controlled.")
+    return gui.Studio(hwnd)
 
 
 def identity(st):
@@ -135,10 +150,12 @@ def controls(st):
     return found
 
 
-def inspect(st, region=None, words=True):
+def inspect(st, region=None, words=True, contrast=False):
     global _last
     _last = None
-    state = identity(st)
+    parent = st
+    st = surface(parent)
+    state = (identity(parent), st.hwnd, st.rect())
     image = st.shot(True)
     w, h = image.size
     a, b, c, d = region or (0, 0, w, h)
@@ -151,14 +168,15 @@ def inspect(st, region=None, words=True):
             items[f"u{i}"] = item
     if words:
         zoom = min(3, 3800/max(c-a, d-b))
-        for i, (label, rect) in enumerate(st.ocr((a,b,c,d), zoom, image=image, words=True)[:300]):
+        for i, (label, rect) in enumerate(st.ocr((a,b,c,d), zoom, contrast, image=image, words=True)[:300]):
             items[f"w{i}"] = {"role": "Word", "name": label[:100], "box": rect}
-    if state != identity(st):
+    if state != (identity(parent), surface(parent).hwnd, st.rect()):
         raise gui.StudioError(STALE)
     token = secrets.token_hex(12)
     _last = Snapshot(token, time.monotonic(), state, image, items)
-    return {"snapshot": token, "project_id": next(iter(state[3]), None), "window_size": image.size,
-            "image_origin": [a,b], "overlay": bool(state[2]), "controls": items}, image.crop((a,b,c,d))
+    return {"snapshot": token, "project_id": next(iter(state[0][3]), None), "window_size": image.size,
+            "surface": "studio" if parent is st else "dialog",
+            "image_origin": [a,b], "overlay": bool(st.overlay()), "controls": items}, image.crop((a,b,c,d))
 
 
 def _unchanged(old, new, point):
@@ -193,29 +211,42 @@ def _drag(st, hwnd, start, end):
         gui._user32.PostMessageW(hwnd, 0x202, 0, (y<<16) | x)
 
 
-def enter(st, control, text):
+def enter(st, control, text, speed_field=False):
     """Qt numeric fields need real edit events. ValuePattern alone may update only the display."""
     point = center(st.rel(control))
     hwnd = st.overlay() or st.hwnd
     st._send(hwnd, *point)
-    st._send(hwnd, *point, 0x203, 0x202)
-    time.sleep(0.16)
+    time.sleep(0.25)
     if (control.IsPassword or not control.HasKeyboardFocus or control.GetValuePattern().IsReadOnly
             or (st.overlay() or st.hwnd) != hwnd):
         raise gui.StudioError("Cannot verify a writable focused Studio field")
+    pattern = control.GetValuePattern()
+    original = pattern.Value
+    suffix = original[-1:] if speed_field and original.endswith(("x", "×")) else ""
+    pattern.SetValue("")
+    if pattern.Value not in ("", suffix):
+        pattern.SetValue(original.removesuffix(suffix))
+        raise gui.StudioError("Could not clear the field safely")
     for ch in text:
         if not control.HasKeyboardFocus or not gui._user32.PostMessageW(hwnd, 0x102, ord(ch), 1):
             raise gui.StudioError("Studio edit field lost focus")
         time.sleep(0.02)
     if not control.HasKeyboardFocus or st._target() != hwnd:
         raise gui.StudioError("Studio edit field changed before Enter")
+    if speed_field and pattern.Value.removesuffix(suffix) != text:
+        pattern.SetValue(original.removesuffix(suffix))
+        raise gui.StudioError("The speed field rejected the requested multiplier")
     st.press_enter()
 
 
 def act(st, token, action):
     global _last
     snap, _last = _last, None
-    if not snap or token != snap.token or time.monotonic()-snap.created > 180 or identity(st) != snap.identity:
+    if not snap or token != snap.token or time.monotonic()-snap.created > 180:
+        raise gui.StudioError(STALE)
+    parent = st
+    st = surface(parent)
+    if (identity(parent), st.hwnd, st.rect()) != snap.identity:
         raise gui.StudioError(STALE)
     item, control = {}, None
     if action.ref is not None:
@@ -235,7 +266,7 @@ def act(st, token, action):
         raise ValueError(f"This action requires a {required} control")
     if action.kind == "slider":
         a, b, c, d = item["box"]
-        point = (a + round((c-a-1)*action.fraction), (b+d)//2)
+        point = (min(c-1, a + round((c-a)*action.fraction)), (b+d)//2)
     if action.kind == "toggle":
         if item.get("checked") is None:
             raise gui.StudioError("Cannot read current checkbox state")
@@ -245,10 +276,20 @@ def act(st, token, action):
     _unchanged(snap.image, fresh, point)
     if action.end:
         _unchanged(snap.image, fresh, action.end)
-    if identity(st) != snap.identity:
+    if (identity(parent), surface(parent).hwnd, st.rect()) != snap.identity:
         raise gui.StudioError(STALE)
     hwnd = st.overlay() or st.hwnd
-    if action.kind == "drag":
+    if action.kind == "invoke" or (action.kind == "click" and item.get("role") == "MenuItem"):
+        if item.get("role") not in ("MenuItem", "Button"):
+            raise ValueError("Invoke requires a visible menu item or button")
+        pattern = control.GetInvokePattern()
+        if not pattern or not pattern.Invoke():
+            raise gui.StudioError("Studio did not accept the requested invocation")
+    elif action.kind == "hover":
+        x, y = point
+        if not gui._user32.PostMessageW(hwnd, 0x200, 0, (y<<16) | x):
+            raise gui.StudioError("Hover failed")
+    elif action.kind == "drag":
         _drag(st, hwnd, point, action.end)
     elif action.kind == "scroll":
         st.wheel(*point, action.notches)
@@ -308,6 +349,8 @@ def speed(st, pid, rate):
         raise ValueError("Provide a speed from 0.1 to 100 with at most two decimal places")
     state = editor(st, pid)
     old = _video(pid)
+    backup = str(draft.backup(pid))
+    _speed_mode(st, pid, False)
     player = st.by_id("playerOverlay")
     if not player:
         raise gui.StudioError("Studio player missing")
@@ -321,11 +364,10 @@ def speed(st, pid, rate):
               and top <= i["box"][1] < bottom]
     if len(fields) != 1:
         raise gui.StudioError("Cannot identify the playback speed field")
-    backup = str(draft.backup(pid))
-    if editor(st, pid) != state or old != _video(pid):
+    if editor(st, pid) != state or old["clip_id"] != _video(pid)["clip_id"]:
         raise gui.StudioError(STALE)
-    enter(st, fields[0][1], f"{rate:g}")
-    end = time.monotonic() + 6
+    enter(st, fields[0][1], f"{rate:g}", speed_field=True)
+    end = time.monotonic() + 15
     while time.monotonic() < end:
         time.sleep(0.35)
         if editor(st, pid) != state:
@@ -394,3 +436,156 @@ def import_media(st, pid, file):
         if len(tiles()) == 1:
             return {"status": "verified", "tile": name, "project_id": pid}
     return {"status": "unconfirmed", "next": "Inspect the media library before retrying."}
+
+
+SECTIONS = ("video", "image", "adjust", "beauty", "speed")
+PRESETS = ("none", "custom", "montage", "hero_moment", "bullet_time", "jump", "fast_in", "fast_out")
+
+
+def _header(st):
+    player = st.by_id("playerOverlay")
+    if player is None:
+        raise gui.StudioError("Select a timeline clip first")
+    _, y, x, _ = st.rel(player)
+    l, _, r, _ = st.rect()
+    return x, max(0, y-round(110*st.s)), r-l-1, y-1
+
+
+def _sections(st, image):
+    area = _header(st)
+    words = st.ocr(area, min(4, 3600/(area[2]-area[0])), image=image, words=True)
+    found = {}
+    for word, box in words:
+        for section in SECTIONS:
+            if gui.matches(section, word):
+                if section in found:
+                    raise gui.StudioError("Ambiguous inspector labels")
+                found[section] = box
+    return found
+
+
+def inspector(st, pid, section):
+    """The right-hand tabs scroll horizontally as the selected tab changes."""
+    state = editor(st, pid)
+    if section not in SECTIONS:
+        raise ValueError("Unknown inspector section")
+    for attempt in range(4):
+        image = st.shot()
+        tabs = _sections(st, image)
+        if section in tabs:
+            box = tabs[section]
+            if image.crop(box).convert("L").getextrema()[1] > 213:
+                return {"section": section, "status": "verified"}
+        elif len(tabs) >= 2 and section in ("speed", "video", "image") and "adjust" in tabs:
+            # Move the tab strip by selecting an identified adjacent tab.
+            if attempt == 0:
+                box = tabs["adjust"]
+            elif section == "speed" and "beauty" in tabs:
+                box = tabs["beauty"]
+            elif section == "video" and "image" in tabs:
+                box = tabs["image"]
+            else:
+                break
+        else:
+            break
+        if editor(st, pid) != state:
+            raise gui.StudioError(STALE)
+        st.click(*center(box))
+        time.sleep(0.65)
+    raise gui.StudioError("Could not verify the requested section. Select the clip and inspect its tabs.")
+
+
+def _speed_mode(st, pid, variable):
+    inspector(st, pid, "speed")
+    state = editor(st, pid)
+    left, _, right, top = _header(st)
+    area = (left, top, right, top+round(580*st.s))
+    mode = "variable speed" if variable else "constant speed"
+    for attempt in range(3):
+        labels = st.ocr(area, 3)
+        hits = [box for text, box in labels if gui.matches(mode, text)]
+        if len(hits) != 1 or editor(st, pid) != state:
+            break
+        grid = any(gui.matches("jump", text) for text, _ in labels)
+        if grid == variable and (grid or any(i["role"] == "Edit" and i["box"][0] >= left
+                and i.get("value", "").lower().endswith(("x", "×")) for i, _ in controls(st))):
+            return labels
+        if attempt < 2:
+            a, b, c, d = hits[0]
+            st.click((a+3*c)//4, (b+d)//2)
+            time.sleep(0.8)
+    raise gui.StudioError(f"Open Speed > {mode} and verify the selected clip")
+
+
+def _preset_point(labels, preset, scale):
+    """Use the localized caption and the two-row layout to reject a partial or shifted grid."""
+    coords = {}
+    for name in PRESETS:
+        hits = [center(box) for label, box in labels if gui.matches(name, label)]
+        if len(hits) == 1:
+            coords[name] = hits[0]
+    if not all(name in coords for name in ("none", "montage", "jump", preset)):
+        raise gui.StudioError("Could not read the Studio speed preset labels")
+    x, y = coords["none"]
+    dx = (coords["montage"][0] - x)/2
+    dy = coords["jump"][1] - y
+    i = PRESETS.index(preset)
+    px, py = coords[preset]
+    if (not 100*scale < dx < 250*scale or not 150*scale < dy < 300*scale
+            or abs(px - x - i%4*dx) > dx/3 or abs(py - y - i//4*dy) > dy/4):
+        raise gui.StudioError("Unrecognized Studio speed preset grid")
+    return px, round(py-dy/2)
+
+
+def curve(st, pid, preset):
+    before = _video(pid)
+    state = editor(st, pid)
+    backup = str(draft.backup(pid))
+    labels = _speed_mode(st, pid, True)
+    point = _preset_point(labels, preset, st.s)
+    if editor(st, pid) != state or _video(pid)["clip_id"] != before["clip_id"]:
+        raise gui.StudioError(STALE)
+    st.click(*point)
+    end = time.monotonic() + 15
+    while time.monotonic() < end:
+        time.sleep(0.6)
+        if editor(st, pid) != state:
+            raise gui.StudioError(STALE)
+        item = _video(pid)
+        if (item["clip_id"] != before["clip_id"] or item["source_in"] != before["source_in"]
+                or item["source_out"] != before["source_out"]):
+            raise gui.StudioError("Studio changed the source range. Inspect the project before retrying.")
+        if ((preset == "none" and item.get("speed_type") != 3)
+                or (item.get("speed_type") == 3 and item.get("curve_type") == PRESETS.index(preset)
+                    and len(item.get("curve_speeds", [])) >= 2)):
+            return {"status": "verified", "preset": preset, "timeline": item["timeline"],
+                    "points": item.get("curve_speeds", []), "backup": backup}
+    return {"status": "unconfirmed", "backup": backup, "next": "Inspect the saved clip before retrying."}
+
+
+def open_settings(st, page):
+    """Navigate the Studio menu through typed accessible menu items."""
+    original = identity(st)
+    if original[2] or original[-1]:
+        raise gui.StudioError("Close the current menu or dialog before opening settings")
+    available = [i for i, _ in controls(st) if i["role"] == "Button" and i["enabled"]
+                 and i["box"][0] < st.s*55 and i["box"][1] < st.s*50]
+    if len(available) != 1:
+        raise gui.StudioError("Cannot identify the Studio main menu")
+    button = available[0]["box"]
+    if not any(gui.matches("menu", t) for t, _ in st.ocr(button, 4)) or original != identity(st):
+        raise gui.StudioError("Cannot confirm the Studio menu caption")
+    st.click(*center(button))
+    for label in ("preferences", page):
+        time.sleep(0.55)
+        if not st.overlay() or identity(st)[3] != original[3]:
+            raise gui.StudioError("Studio menu changed")
+        items = [c for i, c in controls(st) if i["role"] == "MenuItem" and i["enabled"]
+                 and gui.matches(label, i.get("name", ""))]
+        if len(items) != 1 or not items[0].GetInvokePattern().Invoke():
+            raise gui.StudioError(f"Cannot identify or open {label} in Studio")
+    time.sleep(0.8)
+    view = surface(st)
+    if view is st and not st.dialogs():
+        raise gui.StudioError("Studio did not show a settings dialog")
+    return {"requested": page, "status": "dialog_open", "next": "Inspect the dialog before editing."}

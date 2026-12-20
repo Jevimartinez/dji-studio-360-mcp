@@ -1,7 +1,7 @@
 [project]
 name = "dji-avata360-mcp"
-version = "0.6.0"
-description = "Unofficial MCP server for editing DJI Avata 360 footage with Codex and DJI Studio on Windows"
+version = "0.7.0"
+description = "Control native DJI Studio panels, timelines, tracking, speed curves and exports over MCP on Windows"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

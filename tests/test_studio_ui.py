@@ -43,6 +43,7 @@ def window(monkeypatch):
     calls = []
     item = {"role": "Button", "enabled": True, "box": (20, 20, 40, 40)}
     st = SimpleNamespace(hwnd=55, overlay=lambda: None, shot=lambda _: im.copy(),
+                         dialogs=lambda: [], rect=lambda: (0, 0, 200, 80),
                          _send=lambda *args: calls.append(args))
     state = (55, 33, None, (1,), (0, 0, 200, 80), ())
     monkeypatch.setattr(ui, "identity", lambda st: state)
@@ -90,3 +91,87 @@ def test_native_speed_rejects_multiple_videos_and_invalid_rate(monkeypatch):
         ui._video(1)
     with pytest.raises(ValueError):
         ui.speed(None, 1, float("nan"))
+
+
+def test_speed_grid_rejects_missing_or_moved_labels():
+    labels = [("Ninguno", (0, 0, 40, 10)), ("Montaje", (134, 0, 174, 10)),
+              ("Saltar", (67, 87, 107, 97)), ("Salida rá...", (201, 87, 241, 97))]
+    assert ui._preset_point(labels, "jump", 0.4) == (87, 48)
+    assert ui._preset_point(labels, "fast_out", 0.4) == (221, 48)
+    with pytest.raises(gui.StudioError):
+        ui._preset_point(labels, "montage", 1.0)
+    with pytest.raises(gui.StudioError):
+        ui._preset_point(labels[1:], "jump", 0.4)
+    with pytest.raises(gui.StudioError):
+        ui._preset_point(labels+labels, "jump", 0.4)
+
+
+def test_native_curve_uses_source_relative_times():
+    nodes = [
+        {"id": "d", "__type__": "Draft", "tracks": ["t"]},
+        {"id": "t", "__type__": "Track", "clips": [{"id": "c", "e": 2000000}]},
+        {"id": "c", "__type__": "VideoClip", "filters": [{"k": "SourceRangeFilter", "v": "s"}]},
+        {"id": "s", "__type__": "SourceRangeFilter", "speed_type": 3, "speed": 1.5, "curve_type": 5,
+         "source_range": [2000000, 5000000], "curve_speeds": [
+             {"position": 2000000, "speed": 1}, {"position": 3500000, "speed": 4}]},
+    ]
+    clip = ui.draft.summarize({"data": {"nodes": nodes}})["tracks"][0]["clips"][0]
+    assert clip["curve_type"] == 5 and "speed" not in clip
+    assert clip["curve_speeds"] == [{"t": 0, "rate": 1}, {"t": 1.5, "rate": 4}]
+
+
+def test_halfway_slider_lands_in_the_center(window, monkeypatch):
+    st, _, calls, item, _ = window
+    item.update(role="Slider", box=(10, 10, 152, 20))
+    snap, _ = ui.inspect(st, words=False)
+    ui.act(st, snap["snapshot"], ui.Action(kind="slider", ref="u0", fraction=0.5))
+    assert calls == [(55, 81, 15)]
+
+
+def test_speed_edit_clears_prefix_and_checks_before_committing(monkeypatch):
+    pattern = SimpleNamespace(Value="1x", IsReadOnly=False)
+    pattern.SetValue = lambda value: setattr(pattern, "Value", value+"x")
+    control = SimpleNamespace(IsPassword=False, HasKeyboardFocus=True, GetValuePattern=lambda: pattern)
+    submitted = []
+    st = SimpleNamespace(hwnd=55, overlay=lambda: None, _target=lambda: 55, rel=lambda _: (5, 6, 12, 14),
+                         _send=lambda *args: None, press_enter=lambda: submitted.append(pattern.Value))
+    def post(hwnd, msg, ch, flags):
+        pattern.Value = pattern.Value[:-1] + chr(ch) + "x"
+        return True
+    monkeypatch.setattr(ui.time, "sleep", lambda t: None)
+    monkeypatch.setattr(ui.gui, "_user32", SimpleNamespace(PostMessageW=post))
+    ui.enter(st, control, "2", speed_field=True)
+    assert submitted == ["2x"]
+    pattern.SetValue = lambda value: None
+    with pytest.raises(gui.StudioError, match="clear"):
+        ui.enter(st, control, "3", speed_field=True)
+    assert submitted == ["2x"]
+
+
+def test_foreign_window_is_never_an_action_target():
+    dlg = SimpleNamespace(NativeWindowHandle=42, ProcessId=123, ClassName="CustomWindow_QMLTYPE")
+    st = SimpleNamespace(dialogs=lambda: [dlg], overlay=lambda: None, root=lambda: SimpleNamespace(ProcessId=321))
+    with pytest.raises(gui.StudioError, match="Unsupported dialog"):
+        ui.surface(st)
+
+
+def test_dialog_inspection_uses_its_own_geometry(window, monkeypatch):
+    parent, _, _, _, _ = window
+    surface = SimpleNamespace(hwnd=62, rect=lambda: (110, 30, 180, 90), overlay=lambda: None,
+                              shot=lambda _: Image.new("RGB", (70, 60)))
+    monkeypatch.setattr(ui, "surface", lambda _: surface)
+    r, im = ui.inspect(parent, words=False)
+    assert r["surface"] == "dialog" and im.size == (70, 60)
+    with pytest.raises(ValueError):
+        ui.act(parent, r["snapshot"], ui.Action(kind="click", point=(110, 30)))
+
+
+def test_menu_click_uses_accessibility_not_underlying_window(window, monkeypatch):
+    st, _, calls, item, _ = window
+    item.update(role="MenuItem")
+    invoked = []
+    node = SimpleNamespace(GetInvokePattern=lambda: SimpleNamespace(Invoke=lambda: invoked.append(True) or True))
+    monkeypatch.setattr(ui, "controls", lambda s: [(item, node)])
+    snap, _ = ui.inspect(st, words=False)
+    ui.act(st, snap["snapshot"], ui.Action(kind="click", ref="u0"))
+    assert not calls and invoked == [True]

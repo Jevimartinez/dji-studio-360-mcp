@@ -49,6 +49,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip audio | `dji_extract_audio`, `dji_clip_audio` | Separate a flat video's audio, adjust volume or toggle the two fades |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
+| Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
 | Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |
@@ -159,6 +160,14 @@ Changes affect **all projects**. With permission, supply a `setting` and an expl
 
 Call `dji_shortcuts` with the project ID and `page="player"`, `"edit"` or `"basic"`. The result includes a crop of Studio's current key map. Omitting both profile arguments keeps the current selection. Studio applies profile changes **immediately** across projects. To change it, pass the current `expected_profile` and the desired `profile`. The available values are `premiere_pro`, `final_cut_pro`, `custom_1` and `custom_2`. This leaves individual bindings intact.
 
+### Apply a camera movement
+
+Call `dji_camera_movement` with a project ID and a category. Choose `recommended`, `classic`, `creative`, `asteroid`, `forward`, `rotation` or `flight`. Studio can use the same name for different templates. Choose the exact `preset` from the category response and check its duration.
+
+Pause a single OSV track, fit the entire track in the window from zero and use 100% Windows scaling. For example, pass `category="classic"`, `preset="Camera_360_05"` and the target `clip_id` for Push In. Use Free View at normal speed with no adjacent transitions or existing groups. The connector drags the preset onto the start of the shot. Leave room for the entire preset. An existing first-frame key needs an extra frame.
+
+Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.
+
 ### Add a native transition
 
 1. Pause the timeline and fit one OSV track in the window at 100% Windows scaling. Call `dji_transition` with the project ID to list Basic presets and their download state.
@@ -238,7 +247,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.19.0 exposes 64 tools in the Studio profile and 78 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 65 tools in the Studio profile and 79 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

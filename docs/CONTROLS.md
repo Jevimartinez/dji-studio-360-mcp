@@ -551,13 +551,33 @@ The Extract audio picker added a WAV directly and extracted an M4A from a flat M
 
 A full 1920 × 1080 export at 30 fps contained 270 video frames. With the WAV at 100% and no fades, a local decode at 48 kHz measured the first sample over 0.0005 at 3.000 s and the last at 7.9997 s. The windows before 2.95 s and after 8.05 s were silent. This separately verifies that the rendered sound follows the saved playhead insertion.
 
+### Camera movements
+
+DJI Studio displayed seven categories with 57 entries and 50 distinct template IDs. Some names occur more than once. The tool reads the installed catalog in order, validates the library heading and the target caption, then drags the preset onto the target shot. The catalog is only used for metadata. Studio creates the actual keyframe group.
+
+On the eight-second, 30 fps OSV fixture the following examples were applied and undone. The restored track matched the complete original summary each time.
+
+| Category | Example | Seconds | Saved samples |
+|---|---|---:|---:|
+| Recommended | 360° Asteroid Unfold | 4 | 2 |
+| Classic | Push In | 4 | 2 |
+| Creative | Out & In | 5 | 3 |
+| Asteroid | Fwd to Asteroid 1 | 6 | 4 |
+| Forward | Half-Orbit Move | 4 | 2 |
+| Rotation | CW Roll | 4 | 2 |
+| Flight | Pan Left 180° | 4 | 2 |
+
+The saved group references a camera template asset. Studio omits a hidden mirror tail when saving rolls and flips. On a separate two-shot sequence with a manual key at zero, Push In started one frame into the second shot. It retained the existing manual key and changed the field of view from 80° to 40° over four seconds.
+
+To repeat on an expendable project named MotionBench, pause at frame zero with one eight-second OSV in Free View at 30 fps. Use default speed and no keys. Run `python tests/live_movements.py --edit-scratch-project ID --category classic --preset Camera_360_05`. Omit both optional filters for all unique presets. The test stops on an unconfirmed change. Inspect the shot before resuming.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, effects, motion and dashboard items |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, effects and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

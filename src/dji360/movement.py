@@ -1,0 +1,182 @@
+"""Apply a Studio camera movement to the beginning of a Free View shot."""
+from __future__ import annotations
+
+import json
+import time
+from copy import deepcopy
+from typing import Literal, get_args
+
+from . import clip_menu, draft, framing, gui, labels, studio_ui as ui, timeline
+from .playback import Player
+
+Category = Literal["recommended", "classic", "creative", "asteroid", "forward", "rotation", "flight"]
+CATEGORIES = get_args(Category)
+# Use the Studio identifiers, not translated or truncated display names.
+ORDER = ("50 03 17 19 54 22 18", "05 03 07 06 04 08", "20 25 02 09 57 01 19 22 24 27 31 33 34 42 51",
+         "26 52 38 53 10 23 29 32 39 41 50", "54 49 16 40", "17 18 28 11 12", "36 37 34 35 39 40 38 41 42")
+
+
+def catalog(category):
+    if category not in CATEGORIES:
+        raise ValueError("Choose a Studio camera movement category")
+    index = CATEGORIES.index(category)
+    path = draft.DJI_ROOT / "camera_movement" / "davinci_resource_zh_en.json"
+    if not path.is_file() or path.stat().st_size > 4_000_000:
+        raise gui.StudioError("Open the camera movement library in DJI Studio first")
+    items = json.loads(path.read_text(encoding="utf-8-sig"))["resources"][index]
+    resources = items["resources"]
+    prefix = "WACamera_360_" if category == "flight" else "Camera_360_"
+    if (items["name"].casefold() != category
+            or [a["slug"] for a in resources] != [prefix+n for n in ORDER[index].split()]):
+        raise gui.StudioError("The installed movement collection differs from the tested layout")
+    result = []
+    for item in resources:
+        meta = json.loads(item["meta"])
+        duration = meta["length"]/30000
+        # Roll and flip resources include a hidden mirror tail outside the saved interval.
+        samples = sum(not r.get("isMirrorTailHide") for r in meta["recordData"])
+        if not 1 <= duration <= 30 or not item["name"] or samples < 2:
+            raise gui.StudioError("Invalid movement metadata")
+        result.append({"preset": item["slug"], "name": item["name"], "seconds": duration,
+                       "samples": samples})
+    return result
+
+
+def normalized(value):
+    return labels.key(value.replace("°", "0")).replace("l", "i")
+
+
+def caption(title, observed):
+    name = normalized(title)
+    parts = [normalized(s) for s in observed.replace("…", "...").split("...")]
+    if len(parts) == 1:
+        return name == parts[0]
+    return (len(parts) == 2 and min(map(len, parts)) >= 3
+            and name.startswith(parts[0]) and name.endswith(parts[1]))
+
+
+def guard(st, player, old):
+    player.check()
+    if (player.scale != 1 or player.running() or draft.summarize(draft.load(player.pid)[1]) != old
+            or not any(i.get("panel") == "motion" and i.get("selected") and i["box"] == (236, 38, 258, 79)
+                       for i, _ in ui.controls(st))):
+        raise gui.StudioError("Pause on the unchanged timeline at 100% Windows scaling with Motion open")
+
+
+def heading(st, category, image):
+    # At the end of the list the last headings cannot scroll flush with the top.
+    if category in ("rotation", "flight"):
+        lines = st.ocr((133, 87, 231, 650), 3, image=image)
+    else:
+        lines = st.ocr((133, 91, 285, 123), 3, image=image)
+    hits = [ui.center(r)[1] for t, r in lines if labels.key(t) == category and abs(r[0]-141) <= 3]
+    if len(hits) != 1:
+        raise gui.StudioError("Cannot verify the camera movement heading")
+    return 104 if abs(hits[0]-104) <= 5 else hits[0]
+
+
+def show(st, player, old, category):
+    ui.panel(st, player.pid, "motion")
+    guard(st, player, old)
+    y = 190+36*CATEGORIES.index(category)
+    image = st.shot()
+    names = {category, "recomm"} if category == "recommended" else {category}
+    for scale in (4, 3, 2):
+        lines = st.ocr((24, 87, 129, 524), scale, image=image)
+        hits = [r for t, r in lines if abs(ui.center(r)[1]-y) <= 5 and labels.key(t) in names]
+        if len(hits) == 1:
+            break
+    if len(hits) != 1:
+        raise gui.StudioError("Open the expanded list of movement categories")
+    player.check()
+    st._send(st.hwnd, *ui.center(hits[0]), hover=.15)
+    time.sleep(1.05)
+    image = st.shot()
+    heading(st, category, image)
+    return image
+
+
+def tile(st, category, item, index, image):
+    y = heading(st, category, image) + 116 + 112*(index//3)
+    x = 141+92*(index%3)
+    if y+14 > st.rel(st.by_id("playerOverlay"))[3]+48:
+        raise gui.StudioError("Enlarge the movement panel to see the entire preset")
+    for scale in (3, 4, 2):
+        lines = st.ocr((x-3, y-12, x+85, y+14), scale, image=image)
+        if caption(item["name"], "".join(t for t, _ in lines)):
+            return x+40, y-52
+    raise gui.StudioError("The visible movement caption does not match Studio's preset")
+
+
+def target(summary, clip_id, item, fps):
+    idx = clip_menu.index_of(summary, clip_id)
+    clips = timeline.tracks(summary)[0]
+    clip = clips[idx]
+    keys = clip["keyframes"]
+    if (clip.get("view_mode") != "free view" or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
+            or clip.get("keyframe_groups") or len(keys) > 1 or (keys and keys[0]["t"] != 0)
+            or clip.get("transition_out") or (idx and clips[idx-1].get("transition_out"))):
+        raise gui.StudioError("Use a normal-speed Free View shot without transitions, groups or keys after zero")
+    if clip["timeline"][1]-clip["timeline"][0] < item["seconds"] + (1/fps if keys else 0) - .001:
+        raise ValueError("Leave enough time for the full preset and any first-frame key")
+    return idx
+
+
+def confirmed(old, new, idx, item, fps):
+    a, b = deepcopy(old), deepcopy(new)
+    before = timeline.tracks(a)[0][idx]
+    rows = timeline.tracks(b)
+    if len(rows) != 1 or len(rows[0]) <= idx:
+        return False
+    after = rows[0][idx]
+    groups = after.pop("keyframe_groups", [])
+    before.pop("static_view", None)
+    if a != b or len(groups) != 1:
+        return False
+    group = groups[0]
+    return (group["type"] == 1 and group.get("movement", {}).get("preset") == item["preset"]
+            and group["samples"] == item["samples"] and group.get("first") and group.get("last")
+            and abs(group["source_in"] - before["source_in"] - (1/fps if before["keyframes"] else 0)) < .002
+            and abs(group["source_out"] - group["source_in"] - item["seconds"]) < .002)
+
+
+def movement(st, pid, category, preset=None, clip_id=None):
+    if (preset is None) != (clip_id is None) or preset == "" or clip_id == "":
+        raise ValueError("Supply both a movement preset and target clip ID, or neither to browse")
+    before = draft.summarize(draft.load(pid)[1])
+    player = Player(st, pid)
+    items = catalog(category)
+    if preset is None:
+        image = show(st, player, before, category)
+        guard(st, player, before)
+        return {"category": category, "presets": items}, image.crop((8, 80, 434, 818))
+    index = next((i for i, a in enumerate(items) if a["preset"] == preset), None)
+    if index is None:
+        raise ValueError("Check the movement preset ID in this category")
+    item = items[index]
+    idx = target(before, clip_id, item, player.fps)
+    show(st, player, before, category)
+    framing.select(st, pid, clip_id)
+    clips = timeline.tracks(before)[0]
+    boxes, selected = framing.selection(st, clips, player.scale)
+    if selected != [idx] or boxes[0][0] != 106 or clips[0]["timeline"][0] != 0:
+        raise gui.StudioError("Scroll to zero and fit the OSV track")
+    x, y = boxes[idx][:2]
+    backup = str(draft.backup(pid))
+    start = tile(st, category, item, index, st.shot())
+    guard(st, player, before)
+    if framing.selection(st, clips, player.scale) != (boxes, selected):
+        raise gui.StudioError(ui.STALE)
+    ui._drag(st, st.hwnd, start, (x-21, y+34))
+    deadline = time.monotonic()+16
+    while time.monotonic() < deadline:
+        time.sleep(.5)
+        new = draft.summarize(draft.load(pid)[1])
+        if new == before:
+            continue
+        if confirmed(before, new, idx, item, player.fps):
+            player.check()
+            group = timeline.tracks(new)[0][idx]["keyframe_groups"][0]
+            return {"status": "verified", "clip_id": clip_id, "group": group, "backup": backup}, None
+        break
+    raise gui.StudioError(f"Unconfirmed movement. Inspect the shot before retrying. Backup: {backup}")

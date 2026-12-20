@@ -181,6 +181,12 @@ Use `dji_hsl` with the selected clip ID. Values are integers from -100 to 100. A
 
 Red also stored saturation -13 and lightness 14. Reset on Orange left all other samples unchanged. Cyan accepted hue -10, saturation 17 and lightness -11. Disabling HSL and enabling it again preserved those levels. Reset All returned all eight colors to zero. The preset values in `dji_read_project` use the units of the inspector. Custom samples and the advanced selection ranges are outside this check.
 
+## Adjust > Apply to all
+
+`dji_apply_color` takes the selected source `clip_id`, a `section` and the complete ordered list `clip_ids` including the source. It uses Studio's own button. The list confirms the full scope and cannot be used to select a subset. Use one OSV track. The operation overwrites that section on every destination, including advanced settings. A backup precedes the click.
+
+The first clip had exposure +11 and the second had 0. Applying HSL copied Red hue +31 without copying exposure. Applying Curves copied a green point (0.48047, 0.66992) and its control handles. A repeated request detected identical curves and skipped the click. Further tests copied Green hue -9 and then restored both HSL and Curves to their original values across the two clips. The server compares the saved section on every shot and checks the rest of the project summary after the notification disappears.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

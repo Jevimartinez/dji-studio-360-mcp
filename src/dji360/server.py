@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import diagnostics, playback, native, quality, studio_ui, compose, batch, finish, timing
+from . import diagnostics, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -64,7 +64,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_player",
+    "dji_settings", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -201,6 +201,17 @@ def dji_panel(project_id: int, panel: Literal["media", "music", "filters", "effe
     """Open a Studio material tab and verify its selected state. Use dji_inspect for its controls."""
     with gui.studio(launch=False) as st:
         return _json(studio_ui.panel(st, project_id, panel))
+
+
+@tool
+def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int) -> str:
+    """Edit a paused Studio timeline at the exact frame reported by dji_player. Backs up before clicking.
+    Split and trim require one populated video track. Trims may shift later clips. Select the target
+    normal-speed Free View clip to change a view keyframe. Undo/redo act on Studio's latest history
+    entry and require a change visible in dji_read_project. Returned track ranges use frames.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(timeline.edit(st, project_id, command, expected_frame))
 
 
 @tool

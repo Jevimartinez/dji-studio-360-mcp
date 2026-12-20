@@ -24,6 +24,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
+| Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
@@ -31,6 +32,12 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking | `dji_smart_track` | Studio's player image, selection and saved Smart Tracking samples |
 | Output | `dji_export`, `dji_export_status` | Studio export job, resulting path and optional ffprobe checks |
+
+### Editing at an exact frame
+
+Call `dji_player` with `command="pause"`, then `command="seek"` and either `seconds` or `frame`. Pass the reported frame as `expected_frame` to `dji_timeline`. Verify the result in `dji_read_project`. For example, split the only populated track one second into a 30 fps timeline with `{"project_id": 7, "command": "split", "expected_frame": 30}`.
+
+Trimming may move later clips. The marker button acts on the selected clip or the timeline. Clip markers include source seconds and their calculated timeline position, which is unknown on speed curves. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
 
 ### Working with a visible control
 

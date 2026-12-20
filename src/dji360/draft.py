@@ -189,6 +189,8 @@ def summarize(doc: dict) -> dict:
     by = {n["id"]: n for n in nodes}
     draft = next(n for n in nodes if n["__type__"] == "Draft")
     settings = by.get(draft.get("draft_settings"), {})
+    markers = [{"id": m.get("id"), "name": m.get("n", ""), "seconds": m.get("p", 0)/1e6,
+                "scope": "timeline"} for m in by.get(draft.get("marks_id"), {}).get("marks", [])]
     tracks = []
     for ti, tid in enumerate(draft.get("tracks", [])):
         tr = by.get(tid, {})
@@ -234,9 +236,18 @@ def summarize(doc: dict) -> dict:
                 item["stabilize"] = bool(pf.get("stabilize_inter_frame_freedom", pf.get("stabilize_inter_frame", 0)))
                 item["horizon_correct"] = bool(pf.get("horizon_correct_freedom", pf.get("horizon_correct", 0)))
                 item["dlogm_lut"] = "LutRecoveryFilter" in filt
+            for m in by.get(node.get("marks_id"), {}).get("marks", []):
+                source = m.get("p", 0)
+                offset = source - sr[0]
+                speed = item.get("speed", 1)
+                position = None if item.get("speed_type") == 3 or speed <= 0 else (
+                    c.get("s", 0) + offset / speed) / 1e6
+                markers.append({"id": m.get("id"), "name": m.get("n", ""), "scope": "clip",
+                                "seconds": position, "source_seconds": source / 1e6, "clip_id": c["id"]})
             clips.append(item)
         tracks.append({"track": ti, "id": tid, "type": tr.get("type"), "clips": clips})
-    return {"fps": settings.get("fps"), "ratio": settings.get("ratio"), "tracks": tracks}
+    return {"fps": settings.get("fps"), "ratio": settings.get("ratio"), "tracks": tracks,
+            "markers": markers}
 
 
 # ---------------------------------------------------------------- writing

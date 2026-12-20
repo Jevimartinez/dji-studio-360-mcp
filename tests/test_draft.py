@@ -56,3 +56,19 @@ def test_helpers_do_not_count_as_dji_studio(monkeypatch):
     assert not draft.studio_running()
     procs.append(FakeProcess(3, "DJI Studio.exe", [exe]))
     assert [p.pid for p in draft.studio_processes()] == [3]
+
+
+def test_clip_and_timeline_markers_use_different_clocks():
+    doc = {"data": {"nodes": [
+        {"__type__": "Draft", "id": "d", "tracks": ["t"], "marks_id": "m"},
+        {"__type__": "Track", "id": "t", "clips": [{"id": "c", "s": 3_000_000, "e": 9_000_000}]},
+        {"__type__": "VideoClip", "id": "c", "marks_id": "mc", "filters": [{"k": "SourceRangeFilter", "v": "r"}]},
+        {"__type__": "SourceRangeFilter", "id": "r", "source_range": [13_000_000, 19_000_000]},
+        {"__type__": "Marks", "id": "m", "marks": [{"id": "a", "n": "one"}]},
+        {"__type__": "Marks", "id": "mc", "marks": [{"id": "b", "p": 14_000_000}]}
+    ]}}
+    first, second = draft.summarize(doc)["markers"]
+    assert first["scope"] == "timeline" and first["seconds"] == 0
+    assert second["clip_id"] == "c" and second["source_seconds"] == 14 and second["seconds"] == 4
+    doc["data"]["nodes"][3]["speed_type"] = 3
+    assert draft.summarize(doc)["markers"][1]["seconds"] is None

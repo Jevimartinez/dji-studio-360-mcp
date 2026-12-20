@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import diagnostics, native
+from . import diagnostics, native, quality
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -87,6 +87,15 @@ def dji_doctor() -> str:
 def dji_verify_export(file: str, panorama: bool | None = None, expected_seconds: float | None = None) -> str:
     """Check local MP4/MOV stream metadata, dimensions, duration and spherical projection with ffprobe."""
     return _json(diagnostics.verify(file, panorama, expected_seconds))
+
+
+@tool
+def dji_check_motion(file: str, start: float = 0, seconds: float = 60, cuts: list[float] | None = None) -> str:
+    """Screen a local reframed constant-frame-rate MP4/MOV for jolts and uneven stretching.
+    Times and optional known cuts are absolute seconds. Inspect up to 120 seconds per call.
+    Review candidates visually, especially on turns or when only part of the image moves.
+    """
+    return _json(quality.inspect(file, start, seconds, cuts or ()))
 
 
 # ---------------------------------------------------------------- footage

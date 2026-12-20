@@ -92,6 +92,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 | Tool | Purpose |
 |---|---|
 | `dji_doctor` | Check Studio, OCR, template availability, FFmpeg and FFprobe |
+| `dji_check_motion` | Flag abrupt motion and uneven scaling in up to 120 seconds of a reframed MP4/MOV. Pass known cuts in seconds. Check the returned times visually, since parallax can trigger warnings and blank areas can prevent measurement. |
 | `dji_verify_export` | Check duration, frame rate, pixel aspect and spherical metadata on disk |
 | `list_footage` | List the OSV files in a folder |
 | `panorama_sheet` | Panoramas with an angle grid, for finding subjects |

@@ -23,6 +23,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
+| Global settings | `dji_global_settings` | Open six sections, read switches, change media and hardware codec preferences |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
@@ -141,6 +142,12 @@ In the grid with all items shown, pass a visible tile's exact `filename` to `dji
 ### Change project settings
 
 Pause the editor and call `dji_project_settings` with the open project ID. The tool checks the dialog and cancels it when reading. To rename a project, pass the exact `expected_name` and a unique `name`. You can also set `ratio` to `16:9`, `9:16`, `1:1`, `4:3` or `3:4`. The tool verifies the name in Studio's project list and the canvas in the saved draft. If a dialog is left open after an error, inspect it before trying again.
+
+### Inspect global preferences
+
+Call `dji_global_settings` with the open project ID and a `section` of `advanced`, `paths`, `cache`, `media`, `codecs` or `environment`. The tool reads checkboxes on the advanced, media and codecs pages. For other pages, pass `keep_open=true` and inspect the dialog with `dji_inspect`. Close it before calling another editor tool.
+
+Changes affect **all projects**. With permission, supply a `setting` and an explicit `enabled` value. The media settings are `log_preview`, `log_add_to_track` and `hide_loop_merge_prompt`. The codec settings are `hardware_decode` and `hardware_encode`. Keep the returned `previous` value to restore it later. The tool checks the native checkbox and the saved preference.
 
 ### Add a native transition
 

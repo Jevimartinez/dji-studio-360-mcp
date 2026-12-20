@@ -490,12 +490,25 @@ To repeat the single-cut smoke test, cache Zoom In 01, fit the two-shot EditBenc
 
 The dialog showed an editable name, a read-only location and an aspect menu. Cancel discarded a temporary name and a 9:16 selection together. The saved project retained the original name and 16:9 canvas. The confirmation tests cycled through 9:16, 1:1, 4:3, 3:4 and back to 16:9. The stdio client changed the name with the square format and restored it with the original aspect. All shots matched the original tracks.
 
+### Global settings
+
+All six pages were opened and identified by the selected row and the title. Studio showed a separate owned window. The media page truncates the text of both Log switches to the same prefix in Spanish. The connector checks the exact row positions and verifies the saved boolean in the General section of Studio's preferences file. Writes use the Studio UI.
+
+| Section | Live checks |
+|---|---|
+| Advanced | Read the disabled usage data checkbox and enabled QuickLook checkbox. Both are read-only in this tool. |
+| Paths | Opened the draft and download folder page. Neither location changed. |
+| Cache | Opened the resource and system cache page. No content deleted. |
+| Media | Toggled Log recovery for preview, Log recovery on insertion and suppression of the loop recording merge prompt individually. Restored all three. |
+| Codecs | Toggled hardware decode and encode separately and restored both. |
+| Environment | Located the compatibility check page. |
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
-| Preferences | Project name and ratio, confirm and cancel, open global and shortcut pages | Global and shortcut settings, persistence and restoration |
+| Preferences | Project settings, global pages and five persistent switches, open shortcuts | Storage, path changes, environment check and individual shortcut settings |
 | Library | Ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |

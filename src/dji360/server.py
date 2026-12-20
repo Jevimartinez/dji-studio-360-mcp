@@ -64,7 +64,7 @@ with the user's permission. Prefer dji_smart_track, dji_speed and dji_export for
 Read saved projects with dji_read_project. Use Studio for rendering and retiming by default.
 """
 STUDIO_TOOLS = frozenset({
-    "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
+    "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_duplicate_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_effect_library", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
@@ -1024,6 +1024,16 @@ def dji_new_project(name: str, ratio: str = "16:9", template_project_id: int | N
     with gui.studio() as st:
         pid = gui.new_project(st, name, template_project_id, ratio)
     return _json({"project_id": pid, "name": name, "ratio": ratio})
+
+
+@tool
+def dji_duplicate_project(project_id: int, expected_name: str, name: str) -> str:
+    """Duplicate an entire closed project through Studio Home, retaining edits and media references.
+    Close all tabs and keep the project card visible. Confirm its current name and use a unique copy name.
+    The new project stays closed. Source media files are shared between the two projects.
+    """
+    with gui.studio() as st:
+        return _json(project_settings.duplicate(st, project_id, expected_name, name))
 
 
 @tool

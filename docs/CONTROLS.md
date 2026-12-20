@@ -583,11 +583,15 @@ To repeat on an expendable project named MotionBench, pause at frame zero with o
 
 The Effects panel displayed Basic (42 entries), Split (13), Light (14) and Retro (12). The 81 entries referenced 79 distinct effects. Both Movie effects appeared in two categories. The MCP client opened all four sections, read the download icons and scrolled to Bullet screen at the end of Basic. Catalog names and IDs come from Studio's cached metadata. The visible list checks the grid and on-screen captions. It does not return the resource URLs. The captured pages located 79 of the 81 entries by their captions. The other two, B&W and B&W Film, used both neighboring tiles to infer the position. The result marks these as `row_only` so clients can distinguish them from direct matches.
 
+### Duplicate on Home
+
+The native Duplicate command copied a closed eight-second OSV project and preserved the full draft data. Rename changed the new project's name. Reopening the copy confirmed the expected frame range and linked source. The tool leaves the source closed and does not rewrite either draft.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
-| Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
+| Projects | Duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, effect insertion and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |

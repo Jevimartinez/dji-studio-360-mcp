@@ -177,3 +177,32 @@ def change(st, pid, expected=None, name=None, ratio=None):
         except (ValueError, OSError):
             continue
     raise gui.StudioError(f"Unconfirmed project settings. Inspect the project before retrying. Backup: {backup}")
+
+
+def duplicate(st, pid, expected_name, name):
+    """Use Home's Duplicate and Rename commands, keeping the complete timeline."""
+    original = names()
+    validate(original, pid, expected_name, name)
+    if not name or expected_name.casefold() == name.casefold():
+        raise ValueError("Choose a new, distinct name for the duplicate")
+    if draft.open_project_ids(require_explicit=True) or st.tabs():
+        raise gui.StudioError("Close project tabs before duplicating a project on Home")
+    before = draft.load_for_write(pid)[1]["data"]
+    if names() != original:
+        raise gui.StudioError(ui.STALE)
+    copy_id = gui.duplicate_project(st, pid)
+    try:
+        current = names()
+        if (copy_id in original or set(current) != set(original) | {copy_id}
+                or any(current[i] != value for i, value in original.items())
+                or draft.load_for_write(copy_id)[1]["data"] != before):
+            raise gui.StudioError("The new copy or project list changed")
+        if current[copy_id] != name:
+            validate(current, copy_id, current[copy_id], name)
+            gui.rename_project(st, copy_id, name)
+        if (names() != {**original, copy_id: name} or draft.load_for_write(pid)[1]["data"] != before
+                or draft.load_for_write(copy_id)[1]["data"] != before):
+            raise gui.StudioError("The source or duplicate changed during verification")
+    except Exception as exc:
+        raise gui.StudioError(f"Studio created project {copy_id}. Inspect it before retrying. {exc}") from exc
+    return {"status": "verified", "project_id": copy_id, "name": name, "source_project_id": pid}

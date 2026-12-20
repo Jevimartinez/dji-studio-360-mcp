@@ -20,6 +20,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 |---|---|---|
 | Installation | `dji_doctor` | Studio version, OCR language, media utilities and template |
 | Projects | `dji_list_projects`, `dji_new_project`, `dji_open_project`, `dji_close_project` | Project ID and active editor tab. Creation duplicates a template through Studio and clears the copy's draft. |
+| Duplicate a project | `dji_duplicate_project` | Keep the complete saved timeline in a new project with shared source files |
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
@@ -73,6 +74,12 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track a selected OSV shot and verify samples, or remove a confirmed group |
 | Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
+
+### Duplicate an edit before experimenting
+
+Close project tabs and keep the source card visible on Home. Use `dji_list_projects` to confirm the source ID and name. Call `dji_duplicate_project` with that ID, the current `expected_name` and a distinct new `name`. The connector uses Studio's Duplicate and Rename commands. It compares all saved draft data with the original and returns the new project ID. The copy stays closed until opened.
+
+The copy references the same footage. Keep source files available at their existing paths. If Studio creates a copy and the rename fails, inspect the project list before retrying.
 
 ### Editing at an exact frame
 
@@ -256,7 +263,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 66 tools in the Studio profile and 80 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 67 tools in the Studio profile and 81 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

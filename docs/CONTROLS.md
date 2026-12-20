@@ -513,6 +513,23 @@ Dragging the default text tile above a shot created a three-second `TextClip` on
 
 The preset grid was tested left to right. The first row contains `none`, `white_black`, `black_white`, `yellow_black`, `pink` and `blue`. The second contains `green`, `red_white`, `white_blue`, `brown` and `purple`. The tests compared the selected tile and color swatches with the saved foreground and outline. Removal checks the title outline, inspector, clip ID and absence of a video selection before directing Delete to Studio.
 
+### Title formatting
+
+The selected title inspector exposed the following controls on the same OSV fixture.
+
+| Control | Saved result |
+|---|---|
+| Bold and italic | Independent flags. Studio omits a disabled flag. |
+| Left, center, right | An absent alignment field, 1 and 2, respectively. |
+| Font size | 90 to 72 and back. |
+| Opacity | 80% saved as 0.8. |
+| Stroke | Off cleared the outline alpha. On restored the last opacity. |
+| Stroke width | 18 in the inspector saved as 36. |
+| Stroke opacity | 65% saved as 166/255. |
+| Scale | 120% changed both axes together. |
+
+Run `python tests/live_studio.py --edit-scratch-project ID --titles` on the two-shot fixture to repeat a title insertion, multi-line edit, style changes and removal. The tool checks the native slider or button state before acting. A numeric popup must be the expected size and show selected text. The readback compares the entire project summary with only the requested field allowed to change.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

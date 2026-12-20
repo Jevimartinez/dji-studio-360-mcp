@@ -57,3 +57,48 @@ def test_selection_requires_title_color_and_horizontal_edges():
     draw.rectangle((78, 65, 185, 83), fill=(10, 155, 131), outline="white")
     assert titles.title_outline(im, 100, 100)
     assert not titles.title_outline(im, 100, 115)
+
+
+@pytest.mark.parametrize("setting,enabled,value", [
+    ("bold", None, 1), ("stroke", None, None), ("left", True, None), ("right", None, 2),
+    ("font_size", None, 0), ("stroke_width", None, 65), ("opacity", None, 101), ("scale", None, 49),
+    ("stroke_opacity", None, None), ("color", None, None),
+])
+def test_bad_format_request_stops_before_ui(setting, enabled, value):
+    with pytest.raises(ValueError):
+        titles.format_title(None, 1, "id", setting, enabled, value)
+
+
+def test_native_stroke_units_and_unchanged_title():
+    old, new = fixture(), fixture()
+    item = titles.title(new)
+    style = item["text_style"]
+    style["stroke_color"][3] = 166/255
+    assert titles.formatted(old, new, "stroke", True)
+    assert titles.formatted(old, new, "stroke_opacity", 65)
+    assert not titles.formatted(old, new, "stroke_opacity", 64)
+    old = deepcopy(new)
+    style["stroke_width"] = 36
+    assert titles.formatted(old, new, "stroke_width", 18)
+    item["text"] = "Modified"
+    assert not titles.formatted(old, new, "stroke_width", 18)
+
+
+def test_omitted_alignment_is_left_and_disabled_flags_are_absent():
+    old, new = fixture(), fixture()
+    style = titles.title(new)["text_style"]
+    style.update(align=1, bold=True)
+    assert titles.formatted(old, new, "center", True) is False
+    style.pop("bold")
+    assert titles.formatted(old, new, "center", True)
+    assert titles.formatted(new, old, "left", True)
+    assert not titles.formatted(new, old, "right", True)
+
+
+def test_title_scale_requires_both_dimensions():
+    old, new = fixture(), fixture()
+    titles.title(old)["transform"] = {"scale_x": 100, "scale_y": 100}
+    titles.title(new)["transform"] = {"scale_x": 120, "scale_y": 100}
+    assert not titles.formatted(old, new, "scale", 120)
+    titles.title(new)["transform"]["scale_y"] = 120
+    assert titles.formatted(old, new, "scale", 120)

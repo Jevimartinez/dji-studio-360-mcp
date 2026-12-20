@@ -240,3 +240,129 @@ def change(st, pid, action, clip_id, text=None, preset=None):
         after = remove(st, player, before, backup)
     return {"status": "unchanged" if before == after else "verified", "backup": backup,
             "title": title(after) if action != "remove" else None}
+
+
+Format = Literal["bold", "italic", "left", "center", "right", "stroke", "font_size",
+                 "opacity", "stroke_width", "stroke_opacity", "scale"]
+ALIGN = ("left", "center", "right")
+POINTS = {"bold": (79, 359), "italic": (115, 359), "stroke": (7, 524),
+          "left": (83, 435), "center": (115, 435), "right": (147, 435)}
+NUMBERS = {"font_size": (323, 10, 200), "opacity": (471, 1, 100),
+           "stroke_width": (596, 1, 64), "stroke_opacity": (632, 1, 100), "scale": (717, 50, 200)}
+
+
+def lit(image, x, y):
+    rgb_image = image.crop((x-8, y-8, x+8, y+8)).convert("RGB")
+    pixels = rgb_image.load()
+    return sum(r > 160 and g < 100 and b < 140 for x in range(16) for y in range(16)
+               for r, g, b in [pixels[x, y]]) >= 15
+
+
+def arguments(setting, enabled, value):
+    if setting not in get_args(Format):
+        raise ValueError("Choose a text formatting control")
+    if (setting in ("bold", "italic", "stroke")) != (enabled is not None):
+        raise ValueError("Only bold, italic and stroke take an enabled state")
+    if setting in NUMBERS:
+        _, lo, hi = NUMBERS[setting]
+        if type(value) is not int or not lo <= value <= hi:
+            raise ValueError(f"Use an integer from {lo} to {hi} for {setting}")
+    elif value is not None:
+        raise ValueError("This formatting control does not take a number")
+
+
+def format_value(item, setting):
+    style = item["text_style"]
+    if setting in ALIGN:
+        return style.get("align", 0) == ALIGN.index(setting)
+    if setting == "scale":
+        return item["transform"]["scale_x"]
+    if setting == "opacity":
+        return round(100*style.get("alpha", 0))
+    if setting == "stroke_width":
+        return style.get("stroke_width", 0)/2
+    if setting in ("stroke", "stroke_opacity"):
+        alpha = style["stroke_color"][3]
+        return alpha > 0 if setting == "stroke" else round(alpha*100)
+    return style.get(setting, False)
+
+
+def formatted(before, after, setting, want):
+    old, new = deepcopy(before), deepcopy(after)
+    a, b = title(old), title(new)
+    if format_value(b, setting) != want:
+        return False
+    if setting == "scale":
+        if b["transform"]["scale_y"] != want:
+            return False
+        for item in (a, b):
+            for key in ("scale_x", "scale_y"):
+                item["transform"].pop(key)
+    elif setting in ("stroke_opacity", "stroke"):
+        for item in (a, b):
+            item["text_style"]["stroke_color"] = item["text_style"]["stroke_color"][:3]
+    else:
+        key = "align" if setting in ALIGN else "alpha" if setting == "opacity" else setting
+        for item in (a, b):
+            item["text_style"].pop(key, None)
+    return old == new
+
+
+def press(st, player, before, setting, want):
+    item = title(before)
+    dx, dy = POINTS[setting]
+    for _ in range(3):
+        _, x, y = field(st, item)
+        image = st.shot()
+        if lit(image, x+dx, y+dy) == want:
+            return
+        if setting in ALIGN:
+            visible = [key for key in ALIGN if lit(image, x+POINTS[key][0], y+POINTS[key][1])]
+            if visible != [ALIGN[item["text_style"].get("align", 0)]]:
+                raise gui.StudioError("Unexpected alignment selection")
+        check(player, before)
+        st._send(st.hwnd, x+dx, y+dy, hover=.15)
+        time.sleep(.8)
+        if lit(st.shot(), x+dx, y+dy) == want:
+            return
+    raise gui.StudioError("Inspect the title formatting controls before retrying")
+
+
+def format_title(st, pid, clip_id, setting, enabled=None, value=None):
+    from .image_controls import enter_number
+
+    arguments(setting, enabled, value)
+    player = Player(st, pid)
+    before = read(pid)
+    item = title(before)
+    if player.scale != 1 or player.running() or not clip_id or item["clip_id"] != clip_id:
+        raise gui.StudioError("Pause and select the requested title at 100% Windows scaling")
+    _, x, y = field(st, item)
+    if not any(gui.matches("text settings", t) for t, _ in st.ocr((x-9, y+221, x+269, y+301), 3)):
+        raise gui.StudioError("Cannot verify the title formatting section")
+    if setting in ("stroke_width", "stroke_opacity") and not format_value(item, "stroke"):
+        raise ValueError("Enable the stroke before adjusting it")
+    if setting == "scale" and not item["transform"]["proportional"]:
+        raise ValueError("Use a proportional title scale")
+    want = True if setting in ALIGN else value if setting in NUMBERS else enabled
+    previous = format_value(item, setting)
+    if setting in NUMBERS:
+        sy = y+NUMBERS[setting][0]
+        sliders = [i for i, _ in ui.controls(st) if i["role"] == "Slider" and i["enabled"]
+                   and i["box"] == (x+67, sy-12, x+184, sy+12)]
+        if len(sliders) != 1 or sliders[0].get("value") != previous:
+            raise gui.StudioError("Title slider and saved value disagree")
+    else:
+        dx, dy = POINTS[setting]
+        if lit(st.shot(), x+dx, y+dy) != previous:
+            raise gui.StudioError("Title button and saved value disagree")
+    if previous == want:
+        return {"status": "unchanged", "title": item}
+    backup = str(draft.backup(pid))
+    check(player, before)
+    if setting in NUMBERS:
+        enter_number(st, pid, (x+220, sy), value, 1)
+    else:
+        press(st, player, before, setting, want)
+    after = wait(player, before, lambda data: formatted(before, data, setting, want), backup)
+    return {"status": "verified", "title": title(after), "backup": backup}

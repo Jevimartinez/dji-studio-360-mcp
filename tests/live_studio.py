@@ -72,7 +72,29 @@ async def transition_pass(call, pid, clips):
     await call("dji_select_clip", project_id=pid, clip_id=a["clip_id"])
 
 
-async def run(pid, color=False, transitions=False):
+async def title_pass(call, pid, clips):
+    """Check that the only text overlay can be removed without touching the video."""
+    item = (await call("dji_title", project_id=pid, action="add", clip_id=clips[1]["clip_id"],
+                       text="Aéreo 360°"))["title"]
+    check(item["timeline"] == [3, 6], "Unexpected title interval")
+    args = {"project_id": pid, "clip_id": item["clip_id"]}
+    text = "Vista aérea\n360°"
+    edited = await call("dji_title", **args, action="edit", text=text)
+    check(edited["title"]["text"] == text, "Unexpected title content")
+    await call("dji_title", **args, action="preset", preset="yellow_black")
+    await call("dji_title_format", **args, setting="bold", enabled=True)
+    await call("dji_title_format", **args, setting="font_size", value=72)
+    result = await call("dji_title_format", **args, setting="right")
+    style = result["title"]["text_style"]
+    check(style["font_size"] == 72 and style["bold"] and style["align"] == 2, "Unexpected text style")
+    removed = await call("dji_title", **args, action="remove")
+    check(removed["title"] is None, "Title still present")
+    await call("dji_panel", project_id=pid, panel="media")
+    await call("dji_player", project_id=pid, command="start")
+    await call("dji_select_clip", project_id=pid, clip_id=clips[0]["clip_id"])
+
+
+async def run(pid, color=False, transitions=False, titles=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -94,8 +116,8 @@ async def run(pid, color=False, transitions=False):
         check(all(c.get("view_mode") == "free view" and c.get("speed") == 1 and not c.get("keyframe_groups")
                   and [k["t"] for k in c["keyframes"]] == [0] for c in clips), "Invalid fixture")
 
-        if color or transitions:
-            smoke = color_pass if color else transition_pass
+        if color or transitions or titles:
+            smoke = color_pass if color else transition_pass if transitions else title_pass
             await smoke(call, pid, clips)
             final = await call("dji_read_project", project_id=pid)
             check(final["tracks"] == project["tracks"] and not final["markers"], "Inspect the final draft")
@@ -144,7 +166,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--titles", action="store_true", help="Run the native title test")
     group.add_argument("--transitions", action="store_true", help="Run the cached Zoom In 01 test")
     group.add_argument("--color", action="store_true", help="Run color tests instead of timeline edits")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.color, args.transitions))
+    asyncio.run(run(args.edit_scratch_project, args.color, args.transitions, args.titles))

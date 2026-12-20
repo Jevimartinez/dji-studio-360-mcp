@@ -44,6 +44,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
+| Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
@@ -171,6 +172,8 @@ Finish the single-track edits first. Pause and fit the entire OSV track in the w
 
 For subsequent calls, select the title and use its **own** `clip_id` from the returned `title`. Use `edit` for text, `preset` with one of the eleven options, or `remove` to delete the title. Line breaks are supported. The first implementation supports a single title and verifies the video track after each change. If a change is unconfirmed, check `dji_read_project` before retrying. Studio may have saved the default title already.
 
+Format the selected title with `dji_title_format` and its own `clip_id`. Set `enabled` for `bold`, `italic` or `stroke`. Use `left`, `center` or `right` without a value. The numeric controls accept an integer `value` in the units shown in Studio. Choose `font_size`, `opacity`, `scale`, `stroke_width` or `stroke_opacity`. Enable the stroke before setting its width or opacity.
+
 ### Preview an export
 
 With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible OSV track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
@@ -213,7 +216,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 58 tools in the Studio profile and 72 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native transitions, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 59 tools in the Studio profile and 73 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native transitions, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

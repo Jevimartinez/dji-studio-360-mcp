@@ -65,7 +65,7 @@ Read saved projects with dji_read_project. Use Studio for rendering and retiming
 STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
-    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_media_favorite", "dji_transition", "dji_title", "dji_inspector", "dji_speed_curve",
+    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_media_favorite", "dji_transition", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
@@ -206,6 +206,18 @@ def dji_media_favorite(project_id: int, filename: str, enabled: bool | None = No
     """
     with gui.studio(launch=False) as st:
         return _json(library.favorite(st, project_id, filename, enabled))
+
+
+@tool
+def dji_title_format(project_id: int, clip_id: str, setting: titles.Format,
+                     enabled: bool | None = None, value: int | None = None) -> str:
+    """Format the selected single title. Confirm its title clip_id. Pause at 100% scaling.
+    Use enabled for bold, italic or stroke. Select left, center or right without a value.
+    Use integer value for font_size (10–200), opacity or stroke_opacity (1–100), stroke_width (1–64)
+    or proportional scale (50–200). Enable stroke before changing its width or opacity.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(titles.format_title(st, project_id, clip_id, setting, enabled, value))
 
 
 @tool

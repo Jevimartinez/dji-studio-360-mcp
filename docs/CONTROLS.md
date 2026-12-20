@@ -93,6 +93,20 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 
 The saved state check covers one populated video track for cuts and view keys. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
 
+### Copy and Paste Properties
+
+Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections. Studio selects the source, copies its properties and opens Paste Properties on the destination. The connector clears the previous selection and checks all the selected subgroups before submitting. Studio keeps the destination selected. Each edit is compared against the saved project summary.
+
+| Section | Included fields |
+|---|---|
+| wheels, hsl | Color wheels and HSL respectively |
+| light | Exposure, brightness, contrast, highlights, shadows, whites and blacks |
+| color | Temperature, tint, saturation and vibrance |
+| effect | Sharpness and vignette |
+| skin, face, makeup, body | Corresponding Beauty subgroups |
+
+With `light`, `hsl` and `skin` selected, the second clip received exposure 9, contrast 13, green hue -7 and smoothing 8. Saturation, vignette, Gamma, mouth and head stayed unchanged. Repeating the request skipped the paste. A second selection copied saturation 17, vignette -6, Gamma green 0.07, mouth -9 and head 21. The Body checkbox required scrolling inside the Beauty column. A final Makeup-only paste copied lipstick 13 without changing the other sections.
+
 ### Track speaker
 
 `dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes the ID of the sole OSV track and a target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio.

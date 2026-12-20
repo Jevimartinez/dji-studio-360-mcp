@@ -21,9 +21,8 @@ KEYS = {"log_preview": "auto_log_restore_preview", "log_add_to_track": "auto_log
         "hardware_decode": "hardware_decode_on", "hardware_encode": "hardware_encode_on"}
 
 
-def persisted(path, setting):
-    """Read one boolean from General. Never return unrelated preferences or write the INI."""
-    key = KEYS[setting]
+def general_value(path, key):
+    """Read only one key from General. Never write the INI."""
     general = False
     values = []
     with path.open(encoding="utf-8-sig") as file:
@@ -35,9 +34,18 @@ def persisted(path, setting):
                 values.append(value.strip().lower())
     if not values:
         return None  # Studio can omit a default until its first change.
-    if len(values) != 1 or values[0] not in ("true", "false"):
+    if len(values) != 1:
         raise gui.StudioError("Ambiguous Studio preference")
-    return values[0] == "true"
+    return values[0]
+
+
+def persisted(path, setting):
+    value = general_value(path, KEYS[setting])
+    if value is None:
+        return None
+    if value not in ("true", "false"):
+        raise gui.StudioError("Expected a boolean Studio preference")
+    return value == "true"
 
 
 def validate(section, setting, enabled):

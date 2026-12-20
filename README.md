@@ -24,6 +24,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
 | Global settings | `dji_global_settings` | Open six sections, read switches, change media and hardware codec preferences |
+| Keyboard shortcuts | `dji_shortcuts` | Read the active key map or switch between four profiles |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
@@ -149,6 +150,10 @@ Call `dji_global_settings` with the open project ID and a `section` of `advanced
 
 Changes affect **all projects**. With permission, supply a `setting` and an explicit `enabled` value. The media settings are `log_preview`, `log_add_to_track` and `hide_loop_merge_prompt`. The codec settings are `hardware_decode` and `hardware_encode`. Keep the returned `previous` value to restore it later. The tool checks the native checkbox and the saved preference.
 
+### Read the keyboard shortcuts
+
+Call `dji_shortcuts` with the project ID and `page="player"`, `"edit"` or `"basic"`. The result includes a crop of Studio's current key map. Omitting both profile arguments keeps the current selection. Studio applies profile changes **immediately** across projects. To change it, pass the current `expected_profile` and the desired `profile`. The available values are `premiere_pro`, `final_cut_pro`, `custom_1` and `custom_2`. This leaves individual bindings intact.
+
 ### Add a native transition
 
 1. Pause the timeline and fit one OSV track in the window at 100% Windows scaling. Call `dji_transition` with the project ID to list Basic presets and their download state.
@@ -201,7 +206,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.17.0 exposes 56 tools in the Studio profile and 70 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native transitions, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 57 tools in the Studio profile and 71 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, native transitions, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

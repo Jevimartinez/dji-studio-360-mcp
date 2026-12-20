@@ -503,12 +503,16 @@ All six pages were opened and identified by the selected row and the title. Stud
 | Codecs | Toggled hardware decode and encode separately and restored both. |
 | Environment | Located the compatibility check page. |
 
+### Keyboard shortcuts
+
+The player, edit and basic tabs use different dialog heights. The tool checks the highlighted tab, profile selector and saved preference, then returns the visible key map. It closes the dialog with Cancel. Studio applied each of the four profile choices immediately, including when Cancel was pressed. The test switched back to the original Premiere Pro profile. It did not reset or edit custom bindings.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
-| Preferences | Project settings, global pages and five persistent switches, open shortcuts | Storage, path changes, environment check and individual shortcut settings |
+| Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |

@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, clip_menu, curves, diagnostics, display, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, library_options, multiview, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, transitions, wheels
+from . import apply_color, beauty, clip_audio, clip_menu, curves, diagnostics, display, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, library_options, multiview, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_media_favorite", "dji_transition", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -432,6 +432,27 @@ def dji_timeline_options(project_id: int, setting: timeline.Switch | None = None
     """
     with gui.studio(launch=False) as st:
         return _json(timeline.options(st, project_id, setting, enabled))
+
+
+@tool
+def dji_extract_audio(project_id: int, clip_id: str) -> str:
+    """Extract audio from a single normal-speed flat video with sound through Studio's context menu.
+    Pause, show the full clip from zero at 100% scaling and use default volume. Studio mutes the original.
+    The returned audio_clip has its own clip_id for mixing. Inspect the tracks before retrying.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(clip_audio.extract(st, project_id, clip_id))
+
+
+@tool
+def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | None = None,
+                   value: int | None = None, enabled: bool | None = None) -> str:
+    """Read or mix a single flat video or its extracted audio clip. Use the extracted ID after separation.
+    Set volume with integer value 0–100. For extracted audio at least four seconds long, use enabled
+    with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(clip_audio.mix(st, project_id, clip_id, setting, value, enabled))
 
 
 @tool

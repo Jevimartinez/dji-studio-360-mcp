@@ -530,6 +530,12 @@ The selected title inspector exposed the following controls on the same OSV fixt
 
 Run `python tests/live_studio.py --edit-scratch-project ID --titles` on the two-shot fixture to repeat a title insertion, multi-line edit, style changes and removal. The tool checks the native slider or button state before acting. A numeric popup must be the expected size and show selected text. The readback compares the entire project summary with only the requested field allowed to change.
 
+### Clip audio and separation
+
+The test used a 4.5-second flat MP4 with stereo AAC. The available OSV samples had no audio streams. On the video clip the Audio tab offered a volume slider. The MCP client changed it from 100 to 60 and back. Extract audio muted the source clip and created an AudioClip with the same asset path, source range and timeline interval. Studio marked both clips as separated. Undo during the initial experiment restored the original one-track summary.
+
+The extracted clip's inspector added Fade in and Fade out. Both saved a two-second duration. The test set volume to 75 and exported the full project through Studio at 1920 × 1080 and 30 fps. A local comparison of decoded test signals measured RMS amplitude in 250 ms windows. Relative to the source, the first window was 0.018, the central windows were 0.746 and 0.749, and the final window was 0.088. The comparison covered all 216,000 samples at 48 kHz. The connector does not process the exported audio.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
@@ -538,7 +544,7 @@ Run `python tests/live_studio.py --edit-scratch-project ID --titles` on the two-
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Native titles and styles, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |
+| Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV, consecutive shots and removal | Multiple ranges within one shot and correction |

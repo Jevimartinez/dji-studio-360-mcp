@@ -26,3 +26,19 @@ def test_follow_takes_styles_and_clips_take_transitions():
 
 def test_the_server_reports_its_version():
     assert server.mcp.version == version("dji-avata360-mcp")
+
+
+def test_doctor_counts_loaded_tools_and_flags_a_stale_process(monkeypatch):
+    import json
+
+    monkeypatch.setattr(server.diagnostics, "doctor", lambda: {"issues": []})
+    for target, args, expected in [(server.studio, [], "studio"), (server.mcp, ["--extended"], "extended")]:
+        monkeypatch.setattr(server.sys, "argv", ["server", *args])
+        info = json.loads(server.dji_doctor())
+        assert not info["issues"]
+        assert info["connector"] == {
+            "profile": expected, "tool_count": len(asyncio.run(target.list_tools())),
+            "loaded_version": target.version, "installed_version": version("dji-avata360-mcp"),
+        }
+    monkeypatch.setattr(server, "version", lambda _: "new-install")
+    assert "Reconnect" in json.loads(server.dji_doctor())["issues"][0]

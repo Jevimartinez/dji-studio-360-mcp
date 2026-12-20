@@ -243,6 +243,8 @@ codex mcp get dji360
 
 For long batches, set `tool_timeout_sec = 1200` under `[mcp_servers.dji360]` in the Codex configuration. Start a new Codex session and ask it to call `dji_doctor` and `dji_list_projects`. Check the detected version and project list before writing. To disconnect, run `codex mcp remove dji360`. Other stdio clients can launch the same executable directly.
 
+After updating a checkout, reconnect the MCP server so the client reloads its tool list. In `dji_doctor`, compare `connector.loaded_version` with `connector.installed_version` and check `connector.profile` and `connector.tool_count`. An editable installation can gain new tools between version bumps. Check the count even when the version strings match.
+
 The server runs locally with your account's permissions. Only connect trusted clients. File paths, project metadata, previews and screenshots returned to the client can enter its conversation. Keep private recordings outside the folders you ask it to scan.
 
 ## Coverage and limits

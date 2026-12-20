@@ -52,7 +52,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
 | Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
-| Tracking | `dji_smart_track` | Studio's player image, selection and saved Smart Tracking samples |
+| Tracking | `dji_smart_track`, `dji_remove_tracking` | Track a selected OSV shot and verify samples, or remove a confirmed group |
 | Output | `dji_export`, `dji_export_status` | Studio export job, resulting path and optional ffprobe checks |
 
 ### Editing at an exact frame
@@ -107,6 +107,8 @@ Use one visible OSV track. Pause on an untracked, normal-speed Free View shot wi
 Use the returned `clip.clip_id` and `frame` as `clip_id` and `expected_frame` on the next call. Both are required for tracks with multiple shots. Pass a normalized `box=[left,top,right,bottom]` measured in the player image. Check the saved source range and number of samples in `dji_read_project` before retrying.
 
 Studio can replace the framing key and disable Beauty. The tool reports the key counts and any Beauty change. If Beauty is active with nonzero values, explicitly disable it before tracking. Use the backup if you need to recover the exact original framing.
+
+To remove tracking, pause inside the selected shot and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. This uses Studio's delete button and leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
 
 ## Requirements
 

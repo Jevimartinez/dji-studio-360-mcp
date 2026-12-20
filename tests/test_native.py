@@ -111,3 +111,32 @@ def test_next_tracking_save_can_restore_empty_beauty_filter():
     assert native.beauty_changes(old, new) == [{"clip_id": "a", "enabled": True}, {"clip_id": "b", "enabled": False}]
     c["beauty"]["tan"] = 1
     assert native.tracked(old, new, 1) is None
+
+
+def test_removal_requires_single_matching_group():
+    old, new = two_shots(), two_shots()
+    clip = old["tracks"][0]["clips"][1]
+    group = {"id": "test", "type": 2, "samples": 30}
+    clip.update(keyframe_groups=[group], keyframes=[])
+    assert native.removal_target(old, 30, 30, "b", "test") == (1, clip)
+    for cid, gid in [("a", "test"), ("b", "wrong")]:
+        with pytest.raises(gui.StudioError):
+            native.removal_target(old, 30, 30, cid, gid)
+    assert not native.removed(old, new, 1)
+    new["tracks"][0]["clips"][1].update(static_view={"yaw": 40}, keyframes=[])
+    assert native.removed(old, new, 1)
+    new["tracks"][0]["clips"][0]["keyframes"] = []
+    assert not native.removed(old, new, 1)
+    clip["beauty"] = draft.beauty_values({"disable": True, "smooth": .4})
+    with pytest.raises(gui.StudioError, match="Beauty"):
+        native.removal_target(old, 30, 30, "b", "test")
+    del clip["beauty"]
+    clip["keyframe_groups"].append(group)
+    with pytest.raises(gui.StudioError):
+        native.removal_target(old, 30, 30, "b", "test")
+
+
+def test_delete_button_distinct_from_start():
+    assert matches("remove smart", "Eliminar seguimiento inteligente")
+    assert not matches("remove smart", "Seguimiento inteligente")
+    assert not matches("remove smart", "Smart Tracking")

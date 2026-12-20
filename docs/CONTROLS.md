@@ -335,6 +335,10 @@ Both runs tracked the same roof on either side of a cut. Each group replaced one
 
 Undoing a tracking pass took two history entries in this test. The first undo left a static view. The second brought back the original key. Read the project between history actions. A saved group proves that tracking ran, but a person or agent should still review framing throughout the range.
 
+### Delete Smart Tracking
+
+`dji_remove_tracking` checks the selected clip, frame and ID of the sole tracking group. On the second shot the delete button removed the 180-sample group and left a static camera at yaw 59, pitch -37 and FOV 58. Beauty returned to enabled with zero levels. The first shot's full summary, including its 90-sample group, stayed unchanged. The earlier framing key did not reappear with Delete. Undoing the delete and the two tracking history entries restored the original key on the first test shot.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
@@ -346,7 +350,7 @@ Undoing a tracking pass took two history entries in this test. The first undo le
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
-| Smart Tracking | Single OSV and consecutive shots | Multiple ranges within one shot, correction and removal |
+| Smart Tracking | Single OSV, consecutive shots and removal | Multiple ranges within one shot and correction |
 | Export | Standard and panoramic output, job status | Settings combinations and queue management |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

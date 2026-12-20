@@ -219,3 +219,78 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
                     "backup": backup, "groups": groups, "beauty_changes": beauty_changes(old, new),
                     "keys_before": len(clip["keyframes"]), "keys_after": len(after["keyframes"])}, st.player()[1]
     return {"status": "unconfirmed", "backup": backup, "next": "Check dji_read_project before retrying"}, image
+
+
+def removal_target(summary, frame, fps, clip_id, group_id):
+    idx, clip = tracking_target(summary, frame, fps, clip_id, frame, False)
+    groups = clip.get("keyframe_groups", [])
+    beauty = clip.get("beauty", {})
+    if any(beauty.get(k) for k in draft.BEAUTY):
+        raise gui.StudioError("Studio may re-enable Beauty. Check the existing Beauty levels first.")
+    if (len(groups) != 1 or groups[0]["id"] != group_id or groups[0]["type"] != 2
+            or clip["keyframes"] or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
+        raise gui.StudioError("Confirm the only Smart Tracking group on a normal-speed shot without other keys")
+    return idx, clip
+
+
+def removed(old, new, idx):
+    before = timeline.tracks(old)[0][idx]
+    expected = deepcopy(old)
+    after = timeline.tracks(expected)[0][idx]
+    after.pop("keyframe_groups")
+    rows = timeline.tracks(new)
+    if len(rows) != 1 or len(rows[0]) <= idx:
+        return False
+    actual = rows[0][idx]
+    if not actual.get("static_view"):
+        return False
+    after["static_view"] = actual["static_view"]
+    if (before.get("beauty") == draft.beauty_values({"disable": True})
+            and actual.get("beauty") == draft.beauty_values({})):
+        after["beauty"] = actual["beauty"]
+    return expected == new
+
+
+def remove_tracking(st, pid, clip_id, group_id, expected_frame):
+    player = Player(st, pid)
+    old = draft.summarize(draft.load(pid)[1])
+    idx, clip = removal_target(old, expected_frame, player.fps, clip_id, group_id)
+    clips = timeline.tracks(old)[0]
+    scale = player.scale
+
+    def guard():
+        player.check()
+        if (player.running() or player.frame() != expected_frame or draft.summarize(draft.load(pid)[1]) != old
+                or framing.selection(st, clips, scale)[1] != [idx]):
+            raise gui.StudioError("Pause on the selected shot and verify the tracking group")
+
+    guard()
+    ui.inspector(st, pid, "video")
+    x, y, _, _ = framing.switches(st)["rocksteady"]["box"]
+    # Crop off the bin icon, which OCR can turn into an extra letter.
+    region = x+round(42*scale), y+round(392*scale), x+round(269*scale), y+round(429*scale)
+    button = _find(st, region, "remove smart")
+    if not button:
+        raise gui.StudioError("Cannot identify the Delete Smart Tracking button")
+    backup = str(draft.backup(pid))
+    for _ in range(3):
+        guard()
+        if _find(st, region, "remove smart") != button:
+            break
+        st._send(st.hwnd, *button, hover=.06)
+        time.sleep(.8)
+        if st.overlay() or st.dialogs() or draft.summarize(draft.load(pid)[1]) != old:
+            break
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline:
+        time.sleep(.4)
+        new = draft.summarize(draft.load(pid)[1])
+        if new == old:
+            continue
+        if ui.editor(st, pid) == player.state and removed(old, new, idx):
+            actual = timeline.tracks(new)[0][idx]
+            return {"status": "verified", "clip_id": clip_id, "removed_group": group_id,
+                    "static_view": actual["static_view"], "beauty_changed": actual.get("beauty") != clip.get("beauty"),
+                    "backup": backup}
+        break
+    raise gui.StudioError(f"Unconfirmed tracking removal. Inspect the shot before retrying. Backup: {backup}")

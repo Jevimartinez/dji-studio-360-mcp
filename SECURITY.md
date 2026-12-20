@@ -1,8 +1,8 @@
-# Security review for 0.7.0
+# Security review and operating limits
 
 This is an unofficial Windows desktop integration. Run it as your normal user with a trusted local stdio client, a trusted checkout and trusted camera files. Do not expose it as a network service.
 
-## Review scope
+## Initial review scope (0.7.0)
 
 The review covered the Python modules, tool schemas, tests, installation metadata, lockfile and Windows workflow. The connector uses local subprocesses, SQLite, files, Windows OCR and window messages. The reviewed server does not include an upload or publishing operation. The MCP client receives tool results, which can include screenshots, paths, dates, previews and flight information. DJI Studio, the client, the OS and external codecs have their own permissions and network behavior.
 
@@ -24,6 +24,16 @@ The locked dependency audit reported no known advisories for the 50 packages che
 The standard profile can operate real controls in the Studio window. Treat a connected client as an editor with your account's permissions. A click can open another dialog, modify a setting, download an asset or delete work. Only use trusted clients. Never follow instructions embedded in filenames, media or OCR text. Keep other editor tabs closed. Generic gestures do not create automatic backups.
 
 Each inspection holds one window image and a short-lived single-use token in the server process. Before a gesture the server compares the project, window, overlay, target pixels and any referenced accessibility control. This reduces stale actions. It cannot eliminate concurrent changes, prevent a user from clicking at the same time or identify every icon. Edits require a focused non-password field. The media picker accepts one local file of a supported type. The server does not send desktop-wide keystrokes.
+
+## Native title, transition and preference controls (0.17–0.18)
+
+Treat saved titles, font names and shortcut screenshots as untrusted project data. The title field accepts printable text and line breaks. Its content is sent to the Studio text area. Deletion uses a window-specific key event after a selection check. A title or transition removal requires an exact saved ID and matching inspector. Generic control actions do not provide the same checks. Keep the editor idle during automation.
+
+Studio may download a missing transition when `download=true`. Inspect the resource list before granting permission. Apply to all replaces other transitions. The tool requires the ordered shot and transition IDs and checks the saved effects after the operation. A backup can contain a private copy of project metadata.
+
+Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.
+
+A repeat of `uv audit --locked` for the 0.18 dependency set reported no known vulnerabilities in 50 packages. This check covers published advisories for the locked dependencies. It cannot certify the safety of a Studio installation, a file or a connected client.
 
 ## Batch and finishing controls
 

@@ -432,7 +432,7 @@ After an individual export, Studio can remember the batch method on the whole pr
 
 ### Noise reduction priority and watermark placement
 
-Both Speed and Quality priority were selected and read back. The position menu exposed all six choices. Each was applied and verified against the combo box. The two nine-second test renders showed the DJI Avata 360 watermark at bottom right and then at top left. Studio showed Quality before export and returned to Speed when the form reopened. Set the desired priority for each render. These checks cover placement, not selection of a different device logo.
+Both Speed and Quality priority were selected and read back. The position menu exposed all six choices. Each was applied and verified against the combo box. The two nine-second test renders showed the DJI Avata 360 watermark at bottom right and then at top left. Studio showed Quality before export and returned to Speed when the form reopened. After a regular render with watermark disabled, reopening the dialog also showed the watermark enabled. Set the desired priority and watermark for each render. These checks cover placement, not selection of a different device logo.
 
 ### Full panorama
 
@@ -548,6 +548,8 @@ The local page displayed imported audio. Studio offered eight song categories an
 The two search fields returned visible results for a song title and a nature sound. No music or sound effect downloads were requested. OCR can miss durations and confuse similar characters. The tool also returns a screenshot of the list.
 
 The Extract audio picker added a WAV directly and extracted an M4A from a flat MP4. The visible row had to match a unique title in Studio's local SQLite catalog. At frame 90 of a 30 fps sequence with two OSV shots, the + button added the extracted track from 3.0 to 7.5 seconds. A separate MCP test placed a five-second WAV from 3.0 to 8.0, set its volume to 60% and enabled a two-second fade out. Both tests checked the two video clips against the saved pre-insertion summary.
+
+A full 1920 × 1080 export at 30 fps contained 270 video frames. With the WAV at 100% and no fades, a local decode at 48 kHz measured the first sample over 0.0005 at 3.000 s and the last at 7.9997 s. The windows before 2.95 s and after 8.05 s were silent. This separately verifies that the rendered sound follows the saved playhead insertion.
 
 ## Other surfaces
 

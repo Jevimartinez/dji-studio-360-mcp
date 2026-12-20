@@ -1028,7 +1028,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     Set noise_reduction, ten_bit or watermark to change native switches. A visible watermark requires a full regular timeline export.
     Set noise_priority with noise_reduction=true and watermark_position with watermark=true.
     Asking for a value DJI Studio does not offer is an error that lists those it does.
-    Close other project tabs first. Anything left out keeps DJI Studio's last-used value; DJI Studio remembers what you set.
+    Close other project tabs first. Omitted settings use the current dialog defaults. Set watermark explicitly on each regular export.
     Returns when finished or after wait_seconds; then poll dji_export_status.
     """
     if not 0 <= wait_seconds <= 3600:

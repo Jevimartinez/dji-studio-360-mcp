@@ -166,9 +166,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.14.0 exposes 47 tools in the Studio profile and 61 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views and tracking across consecutive shots.
+Version 0.15.0 exposes 50 tools in the Studio profile and 64 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
+
+A nine-second native panorama exported through the MCP contained 540 frames at 3840 × 1920 and 60 fps, HEVC 10-bit color and equirectangular metadata. The same timeline yielded a single 270-frame 1080p file or two individually selected shots of 90 and 180 frames.
 
 A 2× Studio render of six seconds produced 90 frames at 30 fps. Frame 45 matched source frame 90. The Jump preset on the same OSV saved five points, survived closing and reopening the project and rendered 208 frames. The source slowed at both ends and accelerated in the middle.
 

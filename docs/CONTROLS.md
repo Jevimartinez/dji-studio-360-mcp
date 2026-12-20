@@ -430,6 +430,10 @@ After an individual export, Studio can remember the batch method on the whole pr
 | Noise reduction | Enabled and disabled in Studio. The saved dialog state was checked. The effect on noise levels was not measured. |
 | Watermark | Studio displayed a DJI Avata 360 mark at the bottom right in the full timeline render. It omitted the mark in the individual clip render despite the active switch. The tool refuses `watermark=true` with a clip ID. |
 
+### Full panorama
+
+The same nine-second timeline rendered in Studio at 3840 × 1920 and 60 fps. The file probe reported HEVC with 10-bit color, 540 frames and equirectangular spherical metadata. A separate preview confirmed the regular 1080p and panoramic 4K preferences without submitting a job.
+
 ### Export history by ID
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.

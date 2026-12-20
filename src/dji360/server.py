@@ -64,7 +64,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -201,6 +201,16 @@ def dji_panel(project_id: int, panel: Literal["media", "music", "filters", "effe
     """Open a Studio material tab and verify its selected state. Use dji_inspect for its controls."""
     with gui.studio(launch=False) as st:
         return _json(studio_ui.panel(st, project_id, panel))
+
+
+@tool
+def dji_zoom(project_id: int, command: Literal["status", "set", "in", "out"] = "status",
+             level: int | None = None) -> str:
+    """Control timeline magnification. Set accepts level 0 to 100. In and out change it by ten points.
+    Returns the actual slider level. This changes timeline visibility without reframing the video.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(timeline.zoom(st, project_id, command, level))
 
 
 @tool

@@ -61,3 +61,14 @@ def test_toolbar_requires_known_anchors():
     row[3][0]["box"] = (170, 863, 190, 888)
     with pytest.raises(gui.StudioError):
         tl.button(row, "split")
+
+
+def test_zoom_bounds_and_argument_validation():
+    assert tl.zoom_target("status", None, 19.62) == 19.62
+    assert tl.zoom_target("set", 23, 100) == 23
+    assert tl.zoom_target("in", None, 96) == 100
+    assert tl.zoom_target("out", None, 4) == 0
+    assert tl.zoom_target("in", None, 19.62) == 30
+    for cmd, level in [("in", 1), ("set", None), ("set", 101), ("set", -1), ("set", 0.1)]:
+        with pytest.raises(ValueError):
+            tl.zoom_target(cmd, level, 0)

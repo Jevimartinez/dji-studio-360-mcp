@@ -155,3 +155,66 @@ def edit(st, pid, command, expected_frame):
         return {"command": command, "status": "verified", "at_frame": frame, "backup": backup,
                 "markers": new["markers"], "tracks": [ranges(row, fps) for row in tracks(new)]}
     raise gui.StudioError(f"Unconfirmed {command}. Inspect Studio before retrying. Backup: {backup}")
+
+
+def zoom_target(command, level, before):
+    if command == "set":
+        if type(level) is not int or not 0 <= level <= 100:
+            raise ValueError("Set requires an integer zoom level from 0 to 100")
+        return level
+    if level is not None or command not in ("status", "in", "out"):
+        raise ValueError("Specify a level only for set")
+    if command == "status":
+        return before
+    return min(100, max(0, round(before) + (10 if command == "in" else -10)))
+
+
+def zoom(st, pid, command, level):
+    from .playback import arrow
+
+    state = ui.editor(st, pid)
+    items = ui.controls(st)
+    _, row = button(items, "split")
+    sliders = [(i["box"], c) for i, c in items if i["role"] == "Slider" and i["enabled"]
+               and c.ClassName.startswith("LightSlider_") and abs(ui.center(i["box"])[1]-row) <= 2]
+    if len(sliders) != 1:
+        raise gui.StudioError("Cannot locate the timeline zoom slider")
+    box, slider = sliders[0]
+    a, b, r, bottom = box
+    height = bottom-b
+    pattern = slider.GetRangeValuePattern()
+    before = pattern.Value
+    if height <= 0 or r-a < 2*height or not 0 <= before <= 100:
+        raise gui.StudioError("Unsupported zoom slider geometry")
+    goal = zoom_target(command, level, before)
+
+    def check():
+        if (ui.editor(st, pid) != state or st.rel(slider) != box or not slider.IsEnabled or slider.IsOffscreen):
+            raise gui.StudioError(ui.STALE)
+
+    method = "unchanged"
+    if command in ("in", "out") and goal != before:
+        check()
+        x = r+round(height*.625) if command == "in" else a-round(height*.625)
+        st.click(*ui.check_point((x, row), st.shot().size))
+        time.sleep(.35)
+        method = "button"
+    if pattern.Value != goal:
+        check()
+        x = round(a + height/2 + (r-a-height)*goal/100)
+        st.click(x, row)
+        time.sleep(.25)
+        method = "slider"
+        for _ in range(4):
+            value = pattern.Value
+            if value == goal or abs(value-goal) > 4:
+                break
+            if slider.IsOffscreen or st.rel(slider) != box:
+                raise gui.StudioError(ui.STALE)
+            arrow(st, slider, goal > value)
+            time.sleep(.13)
+    check()
+    after = pattern.Value
+    if after != goal:
+        raise gui.StudioError(f"Zoom {goal} not confirmed. Studio reports {after}")
+    return {"level": after, "previous_level": before, "method": method}

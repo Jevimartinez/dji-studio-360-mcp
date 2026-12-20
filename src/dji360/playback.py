@@ -65,6 +65,16 @@ def playing(image, point, scale):
     raise gui.StudioError("Cannot identify the Studio play/pause button")
 
 
+def arrow(st, slider, right):
+    if not slider.HasKeyboardFocus or st.overlay():
+        raise gui.StudioError("Studio slider lost focus")
+    vk = 39 if right else 37
+    lp = (gui._user32.MapVirtualKeyW(vk, 0) << 16) | 0x1000001
+    for event, param in ((256, lp), (257, lp | 0xc0000000)):
+        if not gui._user32.PostMessageW(st.hwnd, event, vk, param):
+            raise gui.StudioError("Cannot step the Studio slider")
+
+
 class Player:
     def __init__(self, st, pid):
         self.st, self.pid = st, pid
@@ -125,11 +135,7 @@ class Player:
             if (not self.slider.HasKeyboardFocus or self.st.overlay() or abs(goal-here) > 48
                     or self.st.rel(self.slider) != self.box):
                 break
-            vk = 39 if goal > here else 37
-            lp = (gui._user32.MapVirtualKeyW(vk, 0) << 16) | 0x1000001
-            for event, param in ((256, lp), (257, lp | 0xc0000000)):
-                if not gui._user32.PostMessageW(self.st.hwnd, event, vk, param):
-                    raise gui.StudioError("Cannot step the Studio slider")
+            arrow(self.st, self.slider, goal > here)
             for _ in range(10):
                 time.sleep(.025)
                 if self.frame() != here:

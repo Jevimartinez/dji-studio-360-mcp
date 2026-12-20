@@ -40,6 +40,10 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 
 The saved state check covers one populated video track for cuts and view keys. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
 
+### Timeline magnification
+
+With `dji_zoom`, status returned the existing level, set reached 0, 100, 50, 23 and 20, and in/out moved from 0 to 10 and back to 0. The magnifier buttons sometimes missed background clicks. The server falls back to the slider and its focused arrow keys, checking the level afterward. The two clip headers were selectable at 20.
+
 ### Repeat the live timeline test
 
 Use an expendable project named `EditBench` with the two-shot fixture above, one key at the start of each shot, no tracking, no markers, normal speed, main track magnet on, both clip headers visible. Open only that project and pause playback. Run `uv run python tests/live_studio.py --edit-scratch-project 123`, replacing 123 with its project ID. The script starts a fresh stdio server and modifies the actual project. It checks the original ranges after undo. A failed run can leave changes behind. Do not interact with Studio while it runs.
@@ -70,7 +74,7 @@ The text popup accepted decimal strings that Studio later saved as different val
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above | Preview modes, display options, screenshot and full screen |
-| Timeline | Playback and edits above | Remaining toolbar controls, zoom, track headers, context menus and multi-selection |
+| Timeline | Playback and edits above | Remaining toolbar controls, track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Saved constant rates and Jump curve, export | Full preset matrix, point editing and multiple clips |
 | Smart Tracking | Single OSV selection and saved samples | Multiple ranges, correction and removal |

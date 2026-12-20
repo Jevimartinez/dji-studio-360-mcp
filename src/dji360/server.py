@@ -763,7 +763,7 @@ def dji_list_projects() -> str:
 
 @tool
 def dji_read_project(project_id: int) -> str:
-    """Timeline of a DJI Studio project: clips, source in/out, view mode, keyframes (DJI angles)."""
+    """Timeline of a DJI Studio project: clips, source in/out, view mode, keyframes (DJI angles) and native outgoing transitions."""
     path, doc = draft.load(project_id)
     return _json({"project": project_id, "draft": str(path), **draft.summarize(doc)})
 

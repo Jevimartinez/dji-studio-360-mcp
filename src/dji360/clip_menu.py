@@ -75,6 +75,8 @@ def deletion_plan(old, clip_id, clip_ids, close_gap):
         raise ValueError("Confirm the full OSV clip list in order, with at least two shots and no markers")
     if close_gap and any(a["timeline"][1] != b["timeline"][0] for a, b in zip(clips, clips[1:])):
         raise ValueError("Use contiguous clips with the main track magnet enabled")
+    if any(c.get("transition_out") for c in clips[max(0, idx-1):idx+1]):
+        raise ValueError("Remove transitions touching this shot before deleting it")
     left, right = clips.pop(idx)["timeline"]
     if close_gap:
         for clip in clips[idx:]:

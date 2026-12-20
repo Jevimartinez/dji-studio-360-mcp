@@ -140,3 +140,27 @@ def test_process_scan_limits_metadata_and_protects_inaccessible_editors(monkeypa
 
     monkeypatch.setattr(process, "cmdline", gone)
     assert not draft.studio_running()
+
+
+def test_outgoing_transition_belongs_to_the_track():
+    nodes = [
+        {"id": "draft", "__type__": "Draft", "tracks": ["track"]},
+        {"id": "track", "__type__": "Track", "clips": [{"id": "a", "e": 3000000},
+                                                         {"id": "b", "s": 3000000, "e": 9000000}]},
+        {"id": "a", "__type__": "PanoramaVideo", "right_trans": "transition"},
+        {"id": "b", "__type__": "PanoramaVideo"},
+        {"id": "transition", "__type__": "TransitionClip", "parent_id": "track", "duration": 900000,
+         "left_clip": "a", "resource_asset": "resource"},
+        {"id": "resource", "__type__": "Asset", "locator": "TR_ShotZoomOutN"},
+        {"id": "other", "__type__": "TransitionClip", "parent_id": "other-track"},
+    ]
+    doc = {"data": {"nodes": nodes}}
+    a, b = draft.summarize(doc)["tracks"][0]["clips"]
+    assert a["transition_out"] == {"id": "transition", "resource": "TR_ShotZoomOutN",
+                                    "seconds": .9, "linked": True}
+    assert "transition_out" not in b
+    assert draft._outgoing_transitions(nodes, "track", {"a", "b"}) == {"transition"}
+    nodes[4]["left_clip"] = "b"
+    assert not draft.summarize(doc)["tracks"][0]["clips"][0]["transition_out"]["linked"]
+    with pytest.raises(ValueError, match="transition links"):
+        draft._outgoing_transitions(nodes, "track", {"a", "b"})

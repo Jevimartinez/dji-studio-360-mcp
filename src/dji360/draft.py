@@ -263,6 +263,16 @@ def summarize(doc: dict) -> dict:
             item = {"clip_id": c["id"], "type": node.get("__type__"), "file": asset.get("locator"),
                     "timeline": [round(c.get("s", 0) / 1e6, 3), round(c["e"] / 1e6, 3)],
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
+            if node.get("right_trans"):
+                transition = by.get(node["right_trans"], {})
+                resource = by.get(transition.get("resource_asset"), {})
+                linked = (transition.get("__type__") == "TransitionClip" and transition.get("parent_id") == tid
+                          and transition.get("left_clip") == c["id"] and resource.get("__type__") == "Asset"
+                          and bool(resource.get("locator")))
+                item["transition_out"] = {
+                    "id": node["right_trans"], "resource": resource.get("locator"),
+                    "seconds": transition.get("duration", 0) / 1e6, "linked": linked,
+                }
             if node.get("__type__") in ("PanoramaVideo", "VideoClip"):
                 item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
                 item["beauty"] = beauty_values(filt.get("BytedEffectsFilter", {}))
@@ -435,6 +445,15 @@ def _clip_nodes(spec: ClipSpec, track_id: str, t0: int, t1: int, in_us: int, out
     return c, nodes
 
 
+def _outgoing_transitions(nodes, track_id, clip_ids):
+    refs = {n["right_trans"]: n["id"] for n in nodes if n["id"] in clip_ids and n.get("right_trans")}
+    linked = {n["id"]: n.get("left_clip") for n in nodes
+              if n.get("__type__") == "TransitionClip" and n.get("parent_id") == track_id}
+    if refs != linked or len(refs) != sum(bool(n.get("right_trans")) for n in nodes if n["id"] in clip_ids):
+        raise ValueError("Unrecognized transition links. Inspect this track in Studio before replacing it.")
+    return set(linked)
+
+
 def _descendants(nodes: list[dict], root_ids: set[str]) -> set[str]:
     kids = set(root_ids)
     changed = True
@@ -551,7 +570,9 @@ def write_timeline(pid: int, clips: list[ClipSpec], ratio: str | None = None, fp
     old_clip_ids = {c["id"] for c in main.get("clips", [])}
     if old_clip_ids and not dry_run and not replace_existing:
         raise ValueError("This track contains clips. Use a new project or explicitly set replace_existing=true.")
-    drop = _descendants(nodes, old_clip_ids)
+    # Native transitions belong to the track, not to the shot's child tree.
+    transitions = _outgoing_transitions(nodes, main["id"], old_clip_ids)
+    drop = _descendants(nodes, old_clip_ids | transitions)
     nodes[:] = [n for n in nodes if n["id"] not in drop]
     for n in nodes:
         if n["__type__"] == "Asset":

@@ -82,7 +82,7 @@ With keys at frames 0 and 60, previous moved from 30 to 0 and next moved from 0 
 | Bottom 2 | slow_in_slow_out | 9 |
 | Bottom 3 | linear | 1 |
 
-Use Studio to preview the curves. The extended draft preview does not model every native easing function. The all-intervals button is a separate control.
+Use Studio to preview the curves. The extended draft preview does not model every native easing function. The separate `apply_all` button copied the active interval's linear curve to all four keys across two shots, including both final keys. Undo restored the previous codes.
 
 ## Other surfaces
 

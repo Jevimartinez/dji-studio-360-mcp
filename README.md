@@ -49,7 +49,7 @@ Trimming may move later clips. The marker button acts on the selected clip or th
 2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Keep the Video inspector scrolled to the top.
 3. Call `dji_view` with `project_id`, `expected_frame`, `setting` and `value`. For example, use `"pitch"` with `-30` or `"distortion"` with `0.35`. Check the returned view before choosing another parameter. Changing RockSteady can also change the horizon switch. For a preset, omit `value` and choose `asteroid`, `ultra_wide`, `wide` or `spherical_correction`.
 
-To change an interval, pause strictly between two view keys. Use `dji_animation` with `expected_frame` and a curve from the [control checklist](docs/CONTROLS.md). Commands `previous` and `next` navigate the selected shot's visible keys.
+To change an interval, pause strictly between two view keys. Use `dji_animation` with `expected_frame` and a curve from the [control checklist](docs/CONTROLS.md). Commands `previous` and `next` navigate the selected shot's visible keys. Use `apply_all` only to copy the active interval's curve to **every key of every clip** on the supported track.
 
 ### Working with a visible control
 

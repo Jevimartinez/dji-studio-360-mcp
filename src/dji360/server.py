@@ -227,6 +227,7 @@ def dji_animation(project_id: int, expected_frame: int, command: framing.Animati
     """Navigate previous/next view keys or set Studio's keyframe animation for one interval.
     Pause on a selected, untracked, normal-speed Free View clip. For a curve, position the playhead
     strictly between keys. Changing a curve updates the key at the start of that interval.
+    Use apply_all only when requested. It copies the current interval's curve to ALL clips and keys.
     """
     with gui.studio(launch=False) as st:
         return _json(framing.animation(st, project_id, expected_frame, command))

@@ -100,3 +100,16 @@ def test_key_navigation_ignores_outside_trim_and_exclusive_end():
 
 def test_animation_codes_follow_the_studio_grid():
     assert sorted(f.EASING.values()) == list(enumerate([0, 3, 8, 7, 37, 9, 1]))
+
+
+def test_apply_all_includes_last_key_and_other_clips():
+    a = {"view_mode": "free view", "keyframes": [{"ease": 1}, {"ease": 3}]}
+    b = {"view_mode": "free view", "keyframes": [{"ease": 7}]}
+    keys = f.all_keys([a, b])
+    assert [k["ease"] for k in keys] == [1, 3, 7]
+    keys[-1]["ease"] = 1
+    assert b["keyframes"][0]["ease"] == 1
+    for extra in ({"view_mode": "camera view"}, {"keyframes": []}, {"keyframe_groups": ["track"]},
+                  {"speed_type": 3}, {"speed": 2}):
+        with pytest.raises(gui.StudioError):
+            f.all_keys([a, {**b, **extra}])

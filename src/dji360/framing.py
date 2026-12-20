@@ -199,7 +199,7 @@ def change(st, pid, expected_frame, setting, value):
     raise gui.StudioError(f"Unconfirmed {setting}. Inspect the saved clip before retrying. Backup: {backup}")
 
 
-Animation = Literal["previous", "next", "none", "smooth", "fast_in_slow_out", "slow_in_fast_out",
+Animation = Literal["previous", "next", "apply_all", "none", "smooth", "fast_in_slow_out", "slow_in_fast_out",
                     "fast_in_fast_out", "slow_in_slow_out", "linear"]
 # Studio grid position and saved outgoing interpolation code.
 EASING = {"none": (0, 0), "smooth": (1, 3), "fast_in_slow_out": (2, 8), "slow_in_fast_out": (3, 7),
@@ -216,6 +216,25 @@ def neighbors(clip, frame, fps):
         raise gui.StudioError("More than one keyframe per frame")
     return (max((p for p in visible if p < frame), default=None),
             min((p for p in visible if p > frame), default=None), frame in visible)
+
+
+def all_keys(clips):
+    if any(c.get("view_mode") != "free view" or c.get("keyframe_groups") or c.get("speed_type") == 3
+           or c.get("speed", 1) != 1 or not c.get("keyframes") for c in clips):
+        raise gui.StudioError("Apply all requires only normal-speed, untracked Free View clips with keys")
+    return [k for c in clips for k in c["keyframes"]]
+
+
+def confirm_animation(st, pid, state, expected, result, backup):
+    deadline = time.monotonic()+16
+    while time.monotonic() < deadline:
+        time.sleep(.35)
+        try:
+            if draft.summarize(draft.load(pid)[1]) == expected and not st.overlay() and ui.editor(st, pid) == state:
+                return {**result, "status": "verified", "backup": backup}
+        except (OSError, ValueError, COMError):
+            continue
+    raise gui.StudioError(f"Unconfirmed animation. Check the saved interval. Backup: {backup}")
 
 
 def animation(st, pid, expected_frame, command):
@@ -255,15 +274,37 @@ def animation(st, pid, expected_frame, command):
 
     if prev is None or following is None or on_key:
         raise ValueError("Position the playhead strictly between two keyframes")
-    index, code = EASING[command]
     key_offset = prev - (expected_frame-offset)
-    result = {"clip_id": clip["clip_id"], "from_frame": prev, "to_frame": following, "ease": code}
-    if key_at(clip, key_offset, player.fps)["ease"] == code:
-        return {**result, "status": "unchanged"}
+    current = key_at(clip, key_offset, player.fps)["ease"]
+    result = {"clip_id": clip["clip_id"], "from_frame": prev, "to_frame": following}
     area = (*point(0, 437), *point(256, 479))
     if not any("fotogramasclave" in label.lower().replace(" ", "") or "keyframe" in label.lower()
                for label, _ in st.ocr(area, 3)):
         raise gui.StudioError("Cannot confirm the keyframe animation section")
+    if command == "apply_all":
+        keys = all_keys(clips)
+        result.update(ease=current, affected_keys=len(keys), clip_ids=[c["clip_id"] for c in clips])
+        if all(k["ease"] == current for k in keys):
+            return {**result, "status": "unchanged"}
+        area = (*point(183, 445), *point(257, 479))
+        if not any(label.lower().replace(" ", "") in ("applytoall", "aplicaratodo", "aplicaratodos")
+                   for label, _ in st.ocr(area, 3)):
+            raise gui.StudioError("Cannot identify the animation Apply to all button")
+        backup = str(draft.backup(pid))
+        for _ in range(3):
+            guard()
+            st._send(st.hwnd, *point(222, 462), hover=.03)
+            time.sleep(.55)
+            if st.overlay() or draft.summarize(draft.load(pid)[1]) != old:
+                break
+        for key in keys:
+            key["ease"] = current
+        return confirm_animation(st, pid, player.state, old, result, backup)
+
+    index, code = EASING[command]
+    result.update(ease=code)
+    if current == code:
+        return {**result, "status": "unchanged"}
     a, b = point(28+67*(index % 4), 500+67*(index//4))
     ui.check_point((a, b), st.shot().size)
     backup = str(draft.backup(pid))
@@ -278,12 +319,4 @@ def animation(st, pid, expected_frame, command):
             break
     # Only the outgoing interpolation at the left endpoint may change.
     key_at(clip, key_offset, player.fps)["ease"] = code
-    deadline = time.monotonic()+16
-    while time.monotonic() < deadline:
-        time.sleep(.35)
-        try:
-            if (draft.summarize(draft.load(pid)[1]) == old and ui.editor(st, pid) == player.state):
-                return {**result, "status": "verified", "backup": backup}
-        except (OSError, ValueError, COMError):
-            continue
-    raise gui.StudioError(f"Unconfirmed animation. Check the saved interval. Backup: {backup}")
+    return confirm_animation(st, pid, player.state, old, result, backup)

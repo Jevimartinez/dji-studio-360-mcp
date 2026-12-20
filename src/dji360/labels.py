@@ -58,6 +58,7 @@ LABELS = {
     "grading log": ("Log", "Registro"),
     "wheels": ("Color grading", "Color wheels", "Gradación de color"),
     "basic correction": ("Basic correction", "Basic adjustments", "Corrección básica"),
+    "default text": ("Default text", "Texto predeterminado"),
     "basic transitions": ("Basic", "Básico"),
     "transitions": ("Transitions", "Transiciones"),
     "duration": ("Duration", "Duración"),

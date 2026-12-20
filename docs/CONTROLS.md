@@ -507,13 +507,19 @@ All six pages were opened and identified by the selected row and the title. Stud
 
 The player, edit and basic tabs use different dialog heights. The tool checks the highlighted tab, profile selector and saved preference, then returns the visible key map. It closes the dialog with Cancel. Studio applied each of the four profile choices immediately, including when Cancel was pressed. The test switched back to the original Premiere Pro profile. It did not reset or edit custom bindings.
 
+### Native titles
+
+Dragging the default text tile above a shot created a three-second `TextClip` on a type 3 track. The tests placed it at zero and at the second shot's start, three seconds in. The stdio client edited a two-line title containing an accented character and the degree symbol. The connector uses the selected `textContentArea` field. The reader reports the font asset separately from file paths.
+
+The preset grid was tested left to right. The first row contains `none`, `white_black`, `black_white`, `yellow_black`, `pink` and `blue`. The second contains `green`, `red_white`, `white_blue`, `brown` and `purple`. The tests compared the selected tile and color swatches with the saved foreground and outline. Removal checks the title outline, inspector, clip ID and absence of a video selection before directing Delete to Studio.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
+| Library | Native titles and styles, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, audio extraction and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

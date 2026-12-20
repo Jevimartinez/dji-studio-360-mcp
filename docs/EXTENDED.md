@@ -122,7 +122,7 @@ The timeline accepts absolute local MP4 and MOV paths for straight cuts alongsid
 
 - **Keep the mouse pointer off the DJI Studio window while the agent works**, or background clicks may fail. The window can be covered or minimized.
 - `dji_write_timeline` **replaces the project's main video track**. Use dry_run=true to see the number of clips that would be replaced. A populated track also requires replace_existing=true. The old draft is first backed up to `%LOCALAPPDATA%\dji-avata360-mcp\backups`.
-- The clip field `transition` creates camera moves across a hard cut. Use `dji_transition` in the open editor for a native Studio effect. Use `dji_compose` for music and add titles in Studio.
+- The clip field `transition` creates camera moves across a hard cut. Use `dji_transition` in the open editor for a native Studio effect. Use `dji_compose` for music and `dji_title` to add a native title after editing the video track.
 - Heights in found moments are relative to the takeoff point, not to the ground or water below.
 - Previews and drafts use DJI Studio's own D-Log M LUT, so their color is close to the final video. Their stitching is approximate.
 - DJI Studio remembers the export settings the agent picks and uses them as the new defaults.

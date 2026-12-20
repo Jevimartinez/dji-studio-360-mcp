@@ -1,0 +1,242 @@
+"""DJI Studio's default text tile and selected title inspector."""
+from __future__ import annotations
+
+import time
+from copy import deepcopy
+from typing import Literal, get_args
+
+from . import draft, framing, gui, studio_ui as ui
+from .playback import Player
+
+Action = Literal["add", "edit", "preset", "remove"]
+Preset = Literal["none", "white_black", "black_white", "yellow_black", "pink", "blue", "green",
+                 "red_white", "white_blue", "brown", "purple"]
+COLORS = (((255, 255, 255), (0, 0, 0)), ((255, 255, 255), (0, 0, 0)),
+          ((0, 0, 0), (255, 255, 255)), ((255, 216, 0), (0, 0, 0)),
+          ((249, 204, 232), (253, 76, 135)), ((204, 227, 249), (76, 165, 253)),
+          ((195, 207, 71), (70, 92, 55)), ((255, 59, 48), (255, 255, 255)),
+          ((255, 255, 255), (29, 62, 156)), ((255, 213, 158), (107, 62, 38)),
+          ((255, 255, 255), (176, 38, 255)))
+
+
+def read(pid):
+    return draft.summarize(draft.load(pid)[1])
+
+
+def title(summary):
+    tracks = summary["tracks"]
+    if (len(tracks) != 2 or tracks[0]["type"] != 1 or tracks[1]["type"] != 3
+            or len(tracks[1]["clips"]) != 1 or tracks[1]["clips"][0]["type"] != "TextClip"):
+        raise gui.StudioError("Use one video track and a single native title")
+    return tracks[1]["clips"][0]
+
+
+def validate(action, clip_id, text, preset):
+    if action not in get_args(Action) or not clip_id:
+        raise ValueError("Confirm the video or title clip ID")
+    if (action == "preset") != (preset is not None) or preset is not None and preset not in get_args(Preset):
+        raise ValueError("Use a known preset only with the preset action")
+    if action in ("add", "edit"):
+        if (not text or not text.strip() or len(text) > 200 or any(ord(c) > 65535 for c in text)
+                or not text.replace("\n", " ").isprintable()):
+            raise ValueError("Provide 1 to 200 printable characters. Line breaks are allowed")
+    elif text is not None:
+        raise ValueError("Use text only to add or edit a title")
+
+
+def added(before, after, start):
+    if len(after["tracks"]) != 2:
+        return False
+    remaining = dict(after, tracks=after["tracks"][:1])
+    if remaining != before:
+        return False
+    try:
+        item = title(after)
+    except gui.StudioError:
+        return False
+    return (item["timeline"] == [start, round(start+3, 3)] and bool(item.get("clip_id"))
+            and gui.matches("default text", item.get("text", "")) and bool(item.get("text_style")))
+
+
+def rgb(values):
+    return tuple(round(v*255) for v in values)
+
+
+def styled(before, after, preset):
+    a, b = deepcopy(before), deepcopy(after)
+    old, new = title(a)["text_style"], title(b)["text_style"]
+    color, stroke = COLORS[get_args(Preset).index(preset)]
+    if (rgb(new.get("color", [])) != color or rgb(new.get("stroke_color", [])) != (*stroke, 255 if preset != "none" else 0)
+            or new.get("stroke_width", 0) != (64 if preset != "none" else 0)):
+        return False
+    for style in (old, new):
+        for key in ("color", "stroke_color", "stroke_width"):
+            style.pop(key, None)
+    return a == b
+
+
+def check(player, before):
+    player.check()
+    if player.running() or read(player.pid) != before:
+        raise gui.StudioError(ui.STALE)
+
+
+def wait(player, before, accept, backup):
+    for _ in range(40):
+        time.sleep(.5)
+        try:
+            after = read(player.pid)
+        except (ValueError, OSError):
+            continue
+        if after == before:
+            continue
+        if accept(after):
+            player.check()
+            return after
+        break
+    raise gui.StudioError(f"Unconfirmed title edit. Inspect the text and timeline before retrying. Backup: {backup}")
+
+
+def field(st, item):
+    fields = [(i, c) for i, c in ui.controls(st) if i.get("id") == "textContentArea"
+              and i["role"] == "Edit" and i["enabled"] and i.get("value") == item["text"]]
+    if len(fields) != 1 or fields[0][1].IsPassword or fields[0][1].GetValuePattern().IsReadOnly:
+        raise gui.StudioError("Select the title and scroll its inspector to the top")
+    i, c = fields[0]
+    x, y, r, b = i["box"]
+    if (y, r-x, b-y) != (96, 256, 61) or x != st.rel(st.by_id("playerOverlay"))[2]+21:
+        raise gui.StudioError("Unexpected text inspector layout")
+    return c, x, y
+
+
+def add(st, player, before, clip_id, backup):
+    tracks = before["tracks"]
+    if len(tracks) != 1 or tracks[0]["type"] != 1:
+        raise gui.StudioError("Add the first title on a single OSV video track")
+    clips = tracks[0]["clips"]
+    indices = [i for i, c in enumerate(clips) if c["clip_id"] == clip_id]
+    if len(indices) != 1 or clips[0]["timeline"][0] != 0:
+        raise ValueError("Confirm the video clip at which to start a title on a track starting at zero")
+    idx = indices[0]
+    start = clips[idx]["timeline"][0]
+    if clips[-1]["timeline"][1] - start < 3:
+        raise ValueError("Leave at least three seconds from the title start to the end of the video")
+    ui.panel(st, player.pid, "text")
+    lines = st.ocr((131, 88, 232, 218), 3)
+    caption = "".join(t for t, r in sorted(lines, key=lambda a: a[1][1]) if 124 <= r[1] < 204)
+    if (not gui.matches("default text", caption) or not any(gui.matches("basic transitions", t) for t, r in lines)
+            or not any(i.get("panel") == "text" and i.get("selected") for i, _ in ui.controls(st))):
+        raise gui.StudioError("Expected the Basic default text tile")
+    boxes, _ = framing.selection(st, clips, player.scale)
+    x, y = boxes[idx][:2]
+    if boxes[0][0] != 106 or y < 180:
+        raise gui.StudioError("Fit the entire track and scroll to the start")
+    check(player, before)
+    ui._drag(st, st.hwnd, (181, 163), (x-21, y-25))
+    return wait(player, before, lambda after: added(before, after, start), backup)
+
+
+def edit(st, player, before, text, backup):
+    item = title(before)
+    control, x, y = field(st, item)
+    check(player, before)
+    st.click(x+78, y+14)
+    time.sleep(.4)
+    check(player, before)
+    pattern = control.GetValuePattern()
+    if not control.HasKeyboardFocus or pattern.Value != item["text"]:
+        raise gui.StudioError("Cannot verify the focused title field")
+    expected = deepcopy(before)
+    title(expected)["text"] = text
+    pattern.SetValue(text)
+    return wait(player, before, lambda after: expected == after, backup)
+
+
+def marked(image, x, y, idx):
+    r, g, b = image.getpixel((x+1+44*(idx % 6), y+148+44*(idx // 6)))
+    return r > 165 and g < 95 and b < 125
+
+
+def style(st, player, before, preset, backup):
+    item = title(before)
+    idx = get_args(Preset).index(preset)
+    for _ in range(3):
+        _, x, y = field(st, item)
+        if marked(st.shot(), x, y, idx):
+            break
+        check(player, before)
+        st._send(st.hwnd, x+18+44*(idx % 6), y+148+44*(idx // 6), hover=.1)
+        time.sleep(.85)
+        if marked(st.shot(), x, y, idx):
+            break
+    if not marked(st.shot(), x, y, idx):
+        raise gui.StudioError(f"Unconfirmed style selection. Inspect the title. Backup: {backup}")
+    if styled(before, before, preset) and read(player.pid) == before:
+        return before
+    return wait(player, before, lambda after: styled(before, after, preset), backup)
+
+
+def remove(st, player, before, backup):
+    # The Delete key must reach the selected text clip alone, never an editor field or video shot.
+    item = title(before)
+    field(st, item)
+    if not gui._user32.PostMessageW(st.hwnd, 7, 0, 0):
+        raise gui.StudioError("Cannot focus the Studio timeline")
+    time.sleep(.45)
+    control, _, _ = field(st, item)
+    boxes, active = framing.selection(st, before["tracks"][0]["clips"], player.scale)
+    anchors = [b for b, c in zip(boxes, before["tracks"][0]["clips"])
+               if c["timeline"][0] == item["timeline"][0]]
+    if active or len(anchors) != 1 or control.HasKeyboardFocus:
+        raise gui.StudioError("Select just the title starting at a visible clip boundary")
+    x, y = anchors[0][:2]
+    image = st.shot()
+    if not title_outline(image, x, y):
+        raise gui.StudioError("Cannot verify the selected text clip outline")
+    expected = dict(before, tracks=before["tracks"][:1])
+    check(player, before)
+    if control.HasKeyboardFocus or st.overlay():
+        raise gui.StudioError(ui.STALE)
+    for msg, param in ((256, 0x1530001), (257, 0xC1530001)):
+        if not gui._user32.PostMessageW(st.hwnd, msg, 46, param):
+            raise gui.StudioError(f"Unconfirmed title removal. Inspect the timeline. Backup: {backup}")
+        time.sleep(.12)
+    return wait(player, before, lambda after: expected == after, backup)
+
+
+def title_outline(image, x, y):
+    gray = image.convert("L")
+    for row in (y-35, y-17):
+        if not any(sum(gray.getpixel((u, v)) > 210 for u in range(x-10, x+10)) >= 15
+                   for v in range(row-1, row+2)):
+            return False
+    r, g, b = image.getpixel((x-17, y-31))
+    return r < 65 and g > 100 and b > 90
+
+
+def change(st, pid, action, clip_id, text=None, preset=None):
+    validate(action, clip_id, text, preset)
+    player = Player(st, pid)
+    if player.running() or player.scale != 1:
+        raise gui.StudioError("Pause and use 100% Windows scaling")
+    before = read(pid)
+    if action != "add":
+        item = title(before)
+        if item["clip_id"] != clip_id:
+            raise ValueError("Confirm the exact title clip ID")
+        field(st, item)
+        if action == "edit" and item["text"] == text:
+            return {"status": "unchanged", "title": item}
+    backup = str(draft.backup(pid))
+    if action in ("add", "edit"):
+        current = add(st, player, before, clip_id, backup) if action == "add" else before
+        if title(current)["text"] == text:
+            after = current
+        else:
+            after = edit(st, player, current, text, backup)
+    elif action == "preset":
+        after = style(st, player, before, preset, backup)
+    else:
+        after = remove(st, player, before, backup)
+    return {"status": "unchanged" if before == after else "verified", "backup": backup,
+            "title": title(after) if action != "remove" else None}

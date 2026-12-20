@@ -25,3 +25,25 @@ def test_spanish_composition_menu():
 def test_partial_commands_do_not_open_the_menu(name, value):
     with pytest.raises(ValueError):
         guides.change(None, 1, name, value)
+
+
+@pytest.mark.parametrize("transparent,narrow,click", [(False, False, False), (True, False, True), (True, True, False)])
+def test_menu_dismissal_checks_for_safe_header_space(monkeypatch, transparent, narrow, click):
+    from types import SimpleNamespace
+    from contextlib import nullcontext
+
+    posted, clicks = [], []
+    identity = (55, 66, 77)
+    player = SimpleNamespace(scale=1, button=(1210, 806))
+    st = SimpleNamespace(hwnd=55, overlay=lambda: 77 if transparent and not clicks else None,
+                         _send=lambda h, x, y, hover: clicks.append((h, x, y)))
+    monkeypatch.setattr(guides.ui, "identity", lambda st: identity)
+    monkeypatch.setattr(guides.ui, "_header", lambda st: (1350 if narrow else 1986, 36, 2274, 79))
+    monkeypatch.setattr(guides, "inspect", lambda st, player: (identity, {}, {}))
+    monkeypatch.setattr(guides.time, "sleep", lambda delay: None)
+    monkeypatch.setattr(gui._user32, "PostMessageW", lambda *args: posted.append(args))
+    monkeypatch.setattr(gui._user32, "GetWindowLongW", lambda h, index: 32)
+    with pytest.raises(gui.StudioError) if narrow else nullcontext():
+        guides.dismiss(st, identity, player)
+    assert [event[:3] for event in posted] == [(77, 256, 27), (77, 257, 27)]
+    assert clicks == ([(55, 1826, 57)] if click else [])

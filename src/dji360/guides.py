@@ -41,7 +41,7 @@ def inspect(st, player):
     return identity, items, read(st.shot(), items, player.scale)
 
 
-def dismiss(st, identity):
+def dismiss(st, identity, player):
     if ui.identity(st) != identity:
         raise gui.StudioError(ui.STALE)
     hwnd = identity[2]
@@ -49,6 +49,19 @@ def dismiss(st, identity):
     time.sleep(.06)
     gui._user32.PostMessageW(hwnd, 0x101, 27, 0xc0010001)
     time.sleep(.55)
+    if st.overlay() == hwnd and gui._user32.GetWindowLongW(hwnd, -20) & 0x20:
+        # After the snapshot dialog Studio can leave the Qt menu click-through.
+        # Dismiss via the empty strip between the view switch and the menu.
+        if inspect(st, player)[0] != identity:
+            raise gui.StudioError(ui.STALE)
+        right, _, _, top = ui._header(st)
+        x, y = right-round(160*player.scale), top-round(22*player.scale)
+        if x <= player.button[0]+90*player.scale or ui.identity(st) != identity:
+            raise gui.StudioError("Cannot safely dismiss the composition menu")
+        st._send(st.hwnd, x, y, hover=.04)
+        time.sleep(.6)
+    if st.overlay():
+        raise gui.StudioError("Studio did not dismiss the composition menu")
 
 
 def change(st, pid, guide, enabled):
@@ -79,7 +92,7 @@ def change(st, pid, guide, enabled):
             state = actual
     finally:
         if st.overlay() == identity[2]:
-            dismiss(st, identity)
+            dismiss(st, identity, player)
     player.check()
     if draft.summarize(draft.load(pid)[1]) != old:
         raise gui.StudioError(ui.STALE)

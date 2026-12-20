@@ -861,6 +861,15 @@ def export_name(name: str, folders, pending=()) -> str:
     raise StudioError("Choose a different export name")
 
 
+def check_export_type(video: int, pano: int, panorama: bool, resolution: str) -> None:
+    if (video, pano) != (int(not panorama), int(panorama)):
+        raise StudioError("Expected only the requested video type to be selected")
+    if panorama:
+        dimensions = re.search(r"(\d{3,5})x(\d{3,5})$", norm_text(resolution).lower())
+        if not dimensions or int(dimensions[1]) != 2 * int(dimensions[2]):
+            raise StudioError("Cannot verify a 2:1 panorama in Studio's export form")
+
+
 def _submit_export(st: Studio) -> None:
     target = st._target()
     over, button = _export_surface(st)
@@ -910,6 +919,14 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         final = export_name(name if name is not None else project_name(pid), folders, pending)
         set_name(st, final)
         settings = {k: _row_value(st, k) for k in ("resolution", "frame rate", "bitrate")}
+        checks = [k for k in _form(st)[0].GetChildren() if k.ControlTypeName == "CheckBoxControl"]
+        def checked(label):
+            hits = [k.GetTogglePattern().ToggleState for k in checks if matches(label, k.Name)]
+            if len(hits) != 1:
+                raise StudioError("Cannot verify the export type")
+            return hits[0]
+
+        check_export_type(checked("video"), checked("panorama"), panorama, settings["resolution"])
         if draft.open_project_ids() != [pid]:
             raise StudioError("Project changed during export setup")
         jobs = export_jobs(50)

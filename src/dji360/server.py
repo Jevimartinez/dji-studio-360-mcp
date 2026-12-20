@@ -843,14 +843,16 @@ def dji_close_project(project_id: int) -> str:
 
 
 @tool
-def dji_export_settings(project_id: int, clip_id: str | None = None) -> str:
+def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduction: bool | None = None,
+                        watermark: bool | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
     Pause with just this project open. Omit clip_id for the full timeline, or select an OSV shot
     by ID on one visible track. The latter leaves that clip selected. Estimates are Studio's UI text.
+    Optional noise reduction and watermark changes are previewed, verified and restored before closing.
     """
     with gui.studio(launch=False) as st:
-        return _json(export_controls.inspect(st, project_id, clip_id))
+        return _json(export_controls.inspect(st, project_id, clip_id, noise_reduction, watermark))
 
 
 @tool

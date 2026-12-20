@@ -403,7 +403,11 @@ With one paused project open, `dji_export_settings` reads the native form and ca
 | First shot | 3 | Individual clips | 14.1 M |
 | Second shot | 6 | Individual clips | 28.1 M |
 
-Studio showed 1080p, 30 fps, recommended bitrate, noise reduction on and watermark off. No export job was submitted. Studio can ignore clicks on the export overlay after opening it in the background. The cancellation fallback sends Tab and Escape only to the verified Studio overlay. Never repeat an unconfirmed export before checking the queue.
+Studio showed 1080p, 30 fps, recommended bitrate, noise reduction on and watermark off. The preview also changed noise reduction to off and watermark to on, on both the full timeline and the first shot. It restored the original switches and verified them again on reopening. No export job was submitted. These tests cover the switches in the dialog only.
+
+Checking a panoramic video control through accessibility can leave both video types selected or retain 1920 × 1080. The submission guard requires one selected type and explicit 2:1 dimensions for panorama. The finished file still needs spherical metadata verification.
+
+Studio can ignore clicks on the export overlay after opening it in the background. The cancellation fallback sends Tab and Escape only to the verified Studio overlay. Never repeat an unconfirmed export before checking the queue.
 
 ## Other surfaces
 

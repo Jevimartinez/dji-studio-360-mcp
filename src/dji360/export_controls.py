@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 
 from . import clip_menu, draft, gui, studio_ui as ui, timeline
 from .playback import Player
@@ -16,17 +17,44 @@ def scope(values, selected):
     raise gui.StudioError("Cannot verify the requested export range and method")
 
 
-def read(st, selected):
-    overlay, _ = gui._export_surface(st)
+def switches(st):
+    gui._export_surface(st)
     pane, form = gui._form(st)
     checks = [k for k in pane.GetChildren() if k.ControlTypeName == "CheckBoxControl"]
     if (len(checks) != 5 or not gui.matches("video", checks[0].Name)
             or not gui.matches("panorama", checks[1].Name) or checks[2].Name or checks[3].Name
+            or not all(c.ClassName.startswith("LightBaseSwitch_") for c in checks[2:4])
             or not gui.matches("watermark", checks[4].Name) or "EditControl" not in form):
         raise gui.StudioError("Unrecognized Studio export controls")
     states = [k.GetTogglePattern().ToggleState for k in checks]
     if states[:2] not in ([0, 1], [1, 0]) or any(t not in (0, 1) for t in states):
         raise gui.StudioError("Cannot verify Studio's export switches")
+    return checks, states
+
+
+def configure(st, noise_reduction, watermark):
+    over, _ = gui._export_surface(st)
+    for index, value in ((2, noise_reduction), (4, watermark)):
+        if value is None:
+            continue
+        checks, before = switches(st)
+        if before[index] == value:
+            continue
+        target = checks[index]
+        if not target.IsEnabled or gui._export_surface(st)[0] != over:
+            raise gui.StudioError("The requested export switch is unavailable")
+        expected = before.copy()
+        expected[index] = int(value)
+        target.GetTogglePattern().Toggle()
+        time.sleep(.6)
+        if gui._export_surface(st)[0] != over or switches(st)[1] != expected:
+            raise gui.StudioError("Studio did not confirm the requested export switches")
+
+
+def read(st, selected):
+    overlay, _ = gui._export_surface(st)
+    _, states = switches(st)
+    pane, form = gui._form(st)
     x, y, right, bottom = st.rel(form["EditControl"])
     scale = st.s / .4
     if abs(bottom-y-30*scale) > 3 or y < st.rel(pane)[1]:
@@ -56,7 +84,7 @@ def read(st, selected):
             "noise_reduction": bool(states[2]), "watermark": bool(states[4]), **fields}
 
 
-def inspect(st, pid, clip_id):
+def inspect(st, pid, clip_id, noise_reduction=None, watermark=None):
     player = Player(st, pid)
     if player.running():
         raise gui.StudioError("Pause Studio before inspecting the export settings")
@@ -73,7 +101,18 @@ def inspect(st, pid, clip_id):
     try:
         if ui.identity(st)[3] != (pid,):
             raise gui.StudioError(ui.STALE)
-        settings = read(st, clip_id is not None)
+        state = ui.identity(st)
+        _, initial = switches(st)
+        try:
+            configure(st, noise_reduction, watermark)
+            settings = read(st, clip_id is not None)
+        finally:
+            if ui.identity(st) != state:
+                raise gui.StudioError(ui.STALE)
+            if noise_reduction is not None or watermark is not None:
+                configure(st, bool(initial[2]), bool(initial[4]))
+                if switches(st)[1] != initial:
+                    raise gui.StudioError("Could not restore the initial export switches")
     finally:
         gui.cancel_export_dialog(st)
     if ui.editor(st, pid) != player.state or draft.summarize(draft.load(pid)[1]) != old:

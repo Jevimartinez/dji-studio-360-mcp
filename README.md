@@ -128,6 +128,12 @@ Studio can replace the framing key and disable Beauty. The tool reports the key 
 
 To remove tracking, pause inside the selected shot and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. This uses Studio's delete button and leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
 
+### Preview an export
+
+With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible OSV track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
+
+`dji_export` submits a project export. Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
+
 ## Requirements
 
 - Windows with DJI Studio installed. See the language and version notes below.

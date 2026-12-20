@@ -72,3 +72,33 @@ def test_native_export_scope_ocr():
     assert export_controls.scope(["Cronologíacompleta", "Unúnicoclip"], False) == ("timeline", "single_clip")
     assert export_controls.scope(["Variosclipsindividuales"], True) == ("selected_clip", "individual_clips")
     assert export_controls.scope(["Multiple individual clips"], True)[0] == "selected_clip"
+
+
+@pytest.mark.parametrize("states,resolution", [
+    ((0, 1), "1080P-1920x1080"), ((0, 1), "4K"), ((1, 1), "4K-3840x1920"),
+    ((0, 0), "8K-7680x3840"), ((1, 0), "4K-3840x1920"),
+])
+def test_panorama_guard_refuses_ambiguous_types_or_dimensions(states, resolution):
+    with pytest.raises(gui.StudioError):
+        gui.check_export_type(*states, True, resolution)
+
+
+def test_native_export_ratio_and_type():
+    gui.check_export_type(0, 1, True, "4K - 3840 × 1920")
+    gui.check_export_type(0, 1, True, "8K-7776x3888")
+    gui.check_export_type(1, 0, False, "1080P-1920x1080")
+
+
+def test_switch_guard_rejects_an_unrelated_change(monkeypatch):
+    state = [1, 0, 1, 0, 0]
+
+    def change():
+        state[2] = 0
+        state[3] = 1
+
+    switch = SimpleNamespace(IsEnabled=True, GetTogglePattern=lambda: SimpleNamespace(Toggle=change))
+    monkeypatch.setattr(gui, "_export_surface", lambda s: (55, None))
+    monkeypatch.setattr(export_controls, "switches", lambda s: ([switch]*5, state.copy()))
+    monkeypatch.setattr(gui.time, "sleep", lambda t: None)
+    with pytest.raises(gui.StudioError, match="confirm"):
+        export_controls.configure(None, False, None)

@@ -128,7 +128,7 @@ codex mcp add dji360 -- "$server"
 codex mcp get dji360
 ```
 
-Start a new Codex session and ask it to call `dji_doctor` and `dji_list_projects`. Check the detected version and project list before writing. To disconnect, run `codex mcp remove dji360`. Other stdio clients can launch the same executable directly.
+For long batches, set `tool_timeout_sec = 1200` under `[mcp_servers.dji360]` in the Codex configuration. Start a new Codex session and ask it to call `dji_doctor` and `dji_list_projects`. Check the detected version and project list before writing. To disconnect, run `codex mcp remove dji360`. Other stdio clients can launch the same executable directly.
 
 The server runs locally with your account's permissions. Only connect trusted clients. File paths, project metadata, previews and screenshots returned to the client can enter its conversation. Keep private recordings outside the folders you ask it to scan.
 
@@ -166,7 +166,7 @@ Export a reframed SDR video with Studio first. Call `dji_finish_edit` with that 
 
 Choose `music` (absolute WAV, MP3, FLAC or M4A path) and optional `music_start` in seconds, or explicitly set `silent=true`. The new file replaces the soundtrack and leaves the original export intact. Music must cover the result. `dji_music_beats` reports attacks relative to the selected music start. Expect subdivisions or missing beats on complex music.
 
-Studio 1.2.46 ignored the speed field in a panoramic draft during testing. The connector keeps stitching and tracking in Studio and retimes its export locally with FFmpeg. Use constant-rate, even-sized material up to 4K and one hour. This adds an H.264 encode. Frames are sampled or repeated, so use a high frame rate for slow motion.
+Studio 1.2.46 ignored the speed field in a panoramic draft during testing. The connector keeps stitching and tracking in Studio and retimes its export locally with FFmpeg. Use constant-rate, even-sized material up to 4K and one hour. This adds an H.264 encode. Use an FFmpeg build with the `fd` protocol (tested with 7.1). Frames are sampled or repeated, so use a high frame rate for slow motion.
 
 ## Adding flat footage
 

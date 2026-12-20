@@ -34,12 +34,15 @@ def measure(a, b):
 
 def screen(frames, fps, start=0.0, cuts=()):
     previous = None
-    motion, breaks, gaps = [], [], []
+    motion, breaks, gaps, known = [], [], [], []
+    excluded = {round((cut-start)*fps) for cut in cuts if math.isfinite(cut) and cut >= start}
     for i, current in enumerate(frames):
         if previous is not None:
             t = start + i / fps
-            item = None if any(abs(t - c) <= 0.51 / fps for c in cuts) else measure(previous, current)
-            if item is None:
+            item = None if i in excluded else measure(previous, current)
+            if i in excluded:
+                known.append(round(t, 3))
+            elif item is None:
                 (breaks if cv2.absdiff(previous, current).mean() > 16 else gaps).append(round(t, 3))
             motion.append(item)
         previous = current
@@ -78,7 +81,8 @@ def screen(frames, fps, start=0.0, cuts=()):
             if len(kept) == 30:
                 break
         peaks.extend(kept)
-    return {"frames": len(motion)+1, "fps": fps, "measured_pairs": len(motion)-len(breaks)-len(gaps),
+    return {"frames": len(motion)+1, "fps": fps, "measured_pairs": len(motion)-len(breaks)-len(gaps)-len(known),
+            "excluded_cuts": known,
             "possible_cuts": breaks[:40], "unmeasured_pairs": len(gaps), "first_gaps": gaps[:10],
             "event_counts": {k: sum(e["kind"] == k for e in events) for k in ("jerk", "uneven_scale")},
             "review": sorted(peaks, key=lambda e: e["t"]),

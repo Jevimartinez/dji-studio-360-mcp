@@ -42,10 +42,13 @@ def finish(file, output, speeds, music=None, music_start=0., silent=False):
               "-frames:v", str(count), "-f", "rawvideo", "-"]
     encode = [media.FFMPEG, "-nostdin", "-v", "error", "-f", "rawvideo", "-pixel_format", "yuv420p",
               "-video_size", f"{w}x{h}", "-framerate", stream["r_frame_rate"], "-i", "-",
-              *audio, *render._encoder(), "-movflags", "+faststart"]
+              *audio, *render._encoder(), "-f", "mp4", "-fd", "1", "fd:"]
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         tmp = Path(folder) / "render.mp4"
-        pipe_frames(decode, [*encode, str(tmp)], indices, w*h*3//2, count)
+        # A regular seekable handle lets the MP4 muxer finalize sample tables even when
+        # Windows protects the export folder from direct writes by external codecs.
+        with tmp.open("xb") as target:
+            pipe_frames(decode, encode, indices, w*h*3//2, count, target)
         check = diagnostics.verify(str(tmp), False, seconds)
         if check["issues"] or int(check["stream"].get("nb_frames", 0)) != len(indices):
             raise RuntimeError("Retimed export failed verification")
@@ -54,11 +57,21 @@ def finish(file, output, speeds, music=None, music_start=0., silent=False):
             "audio": "music" if music else "silent", "verification": check}
 
 
-def pipe_frames(decode, encode, indices, size, count):
-    options = dict(creationflags=media.NO_WINDOW, stderr=subprocess.DEVNULL)
+def pipe_frames(decode, encode, indices, size, count, target):
+    with tempfile.TemporaryFile() as log:
+        try:
+            _stream(decode, encode, indices, size, count, log, target)
+        except (BrokenPipeError, RuntimeError) as exc:
+            log.seek(0)
+            details = log.read(900).decode("utf-8", errors="replace").strip()
+            raise RuntimeError(f"FFmpeg failed: {details or exc}") from exc
+
+
+def _stream(decode, encode, indices, size, count, log, target):
+    options = dict(creationflags=media.NO_WINDOW, stderr=log)
     with subprocess.Popen(decode, stdout=subprocess.PIPE, **options) as dec:
         try:
-            with subprocess.Popen(encode, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, **options) as enc:
+            with subprocess.Popen(encode, stdin=subprocess.PIPE, stdout=target, **options) as enc:
                 try:
                     j = 0
                     for i in range(count):

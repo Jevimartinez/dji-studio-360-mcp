@@ -1,7 +1,9 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from dji360 import finish, timing
+from dji360 import finish, media, timing
 from dji360.specs import Keyframe
 from dji360.timing import Clock, Speed
 
@@ -49,3 +51,18 @@ def test_existing_output_is_never_replaced(tmp_path):
     with pytest.raises(FileExistsError):
         finish.finish(str(file), str(file), [], silent=True)
     assert file.read_bytes() == b"untouched"
+
+
+@pytest.mark.skipif(not all(Path(p).is_file() for p in (media.FFMPEG, media.FFPROBE)), reason="needs FFmpeg")
+def test_finish_encodes_and_checks_frames(tmp_path):
+    source = tmp_path / "input.mp4"
+    out = tmp_path / "new file.mp4"
+    # Generate a small local CFR clip. The fd protocol keeps the file seekable on Windows.
+    import subprocess
+    with source.open("xb") as target:
+        subprocess.run([media.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=2",
+                        "-c:v", "libx264", "-f", "mp4", "-fd", "1", "fd:"], stdout=target, check=True)
+    result = finish.finish(str(source), str(out), [Speed(t=0, rate=1), Speed(t=2, rate=2)], silent=True)
+    assert result["frames"] == 45 and result["duration"] == 1.5
+    assert result["verification"]["issues"] == []
+    assert out.exists() and source.exists()

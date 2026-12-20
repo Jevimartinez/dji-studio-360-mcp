@@ -19,7 +19,10 @@ def test_jump_and_cut():
     result = screen(frames(jump=5), 30, 2)
     assert result["review"][0]["kind"] == "jerk"
     assert result["review"][0]["t"] == 2.233
-    assert not screen(frames(jump=5), 30, 2, [2.233])["review"]
+    result = screen(frames(jump=5), 30, 2, [2.233])
+    assert not result["review"]
+    assert result["excluded_cuts"] == [2.233]
+    assert not result["unmeasured_pairs"]
 
 
 def test_stretch_vs_zoom():

@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -222,6 +222,18 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
     """
     with gui.studio(launch=False) as st:
         return _json(framing.select(st, project_id, clip_id))
+
+
+@tool
+def dji_adjust(project_id: int, clip_id: str, action: image_controls.Basic,
+               values: dict[str, int] | None = None) -> str:
+    """Operate Adjust > Basic for one selected OSV. Set one or more integer panel values (-100 to 100).
+    Fields: exposure, brightness, contrast, highlights, shadows, whites, blacks, temperature, tint,
+    saturation, vibrance, sharpness, vignette. Enable/disable preserves values. Reset clears them.
+    Multiple fields are edited sequentially. Check for partial changes after a failure.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(image_controls.adjust(st, project_id, clip_id, action, values))
 
 
 @tool

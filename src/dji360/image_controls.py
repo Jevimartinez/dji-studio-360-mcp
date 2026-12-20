@@ -9,7 +9,7 @@ from . import draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
-def image_panel(st, pid, clip_id):
+def image_panel(st, pid, clip_id, section="image"):
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(old)
@@ -19,7 +19,7 @@ def image_panel(st, pid, clip_id):
     _, active = framing.selection(st, clips, player.scale)
     if len(active) != 1 or clips[active[0]]["clip_id"] != clip_id:
         raise gui.StudioError("First select the specified clip with dji_select_clip")
-    ui.inspector(st, pid, "image")
+    ui.inspector(st, pid, section)
     return player, old, clips, active[0]
 
 
@@ -183,7 +183,7 @@ def same_transform(target, saved):
     return all(k in saved and abs(saved[k]-v) < 1e-5 for k, v in target.items())
 
 
-def enter_number(st, pid, point, number, scale):
+def enter_number(st, pid, point, number, scale, *, compact=False):
     """Studio selects numeric text in a QQuickPopupItem without exposing an Edit control."""
     st.click(*point)
     time.sleep(.35)
@@ -192,8 +192,11 @@ def enter_number(st, pid, point, number, scale):
         raise gui.StudioError("Expected a single Studio numeric popup")
     a, b, r, d = st.rel(dialogs[0])
     x, y = point
-    if (not a <= x < r or not b <= y < d or not 19*scale <= d-b <= 30*scale
-            or not 40*scale <= r-a <= 100*scale or draft.open_project_ids() != [pid]):
+    if compact:
+        fits = 13*scale <= d-b <= 19*scale and 24*scale <= r-a <= 34*scale
+    else:
+        fits = 19*scale <= d-b <= 30*scale and 40*scale <= r-a <= 100*scale
+    if not fits or not a <= x < r or not b <= y < d or draft.open_project_ids() != [pid]:
         raise gui.StudioError("Unexpected numeric field bounds")
     # Require the selection highlight before sending any digits to the Studio window.
     im = st.shot().crop((a, b, r, d)).convert("L")
@@ -275,3 +278,110 @@ def transform(st, pid, clip_id, action, value):
             player.check()
             return {"status": "verified", "clip_id": clip_id, "transform": after, "backup": backup}
     raise gui.StudioError(f"Unconfirmed transform. Check the saved clip. Backup: {backup}")
+
+
+Basic = Literal["set", "enable", "disable", "reset"]
+
+
+def correction(st):
+    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
+    items = [i for i, _ in ui.controls(st) if i["box"][0] > right and top <= i["box"][1] < bottom]
+    checkboxes = [i for i in items if i["role"] == "CheckBox"
+                  and gui.matches("basic correction", i.get("name", ""))]
+    sliders = sorted((i for i in items if i["role"] == "Slider"), key=lambda i: i["box"][1])
+    if len(checkboxes) != 1 or len(sliders) != len(draft.BASIC_FIELDS):
+        raise gui.StudioError("Open Adjust > Basic and show the full correction panel")
+    check = checkboxes[0]
+    if (any(i["box"][0] != sliders[0]["box"][0] or i["box"][1] <= check["box"][3]
+            or i.get("value") is None or i["enabled"] != check.get("checked") for i in sliders)
+            or not check["enabled"]):
+        raise gui.StudioError("Unexpected basic correction slider layout")
+    return check, dict(zip(draft.BASIC_FIELDS, sliders))
+
+
+def basic_target(before, action, values):
+    result = before.copy()
+    if action == "set":
+        if not before["enabled"]:
+            raise ValueError("Enable basic correction first")
+        if not values or set(values)-set(draft.BASIC_FIELDS):
+            raise ValueError("Choose one or more basic correction fields")
+        if any(type(v) is not int or not -100 <= v <= 100 for v in values.values()):
+            raise ValueError("Use integer correction levels from -100 to 100")
+        result.update(values)
+    elif values is not None:
+        raise ValueError("Only set accepts values")
+    elif action in ("enable", "disable"):
+        result["enabled"] = action == "enable"
+    elif action == "reset" and before["enabled"]:
+        result = draft.basic_values({})
+    else:
+        raise ValueError("Enable correction before resetting")
+    return result
+
+
+def read_levels(st):
+    check, sliders = correction(st)
+    return {"enabled": check["checked"], **{k: i["value"] for k, i in sliders.items()}}
+
+
+def adjust(st, pid, clip_id, action, values):
+    player, old, clips, idx = image_panel(st, pid, clip_id, "adjust")
+    before = clips[idx]["basic"]
+    goal = basic_target(before, action, values)
+    if read_levels(st) != before:
+        raise gui.StudioError("The live correction controls differ from the saved clip")
+    if goal == before:
+        return {"status": "unchanged", "clip_id": clip_id, "basic": before}
+    backup = str(draft.backup(pid))
+    scale = player.scale
+    current = before.copy()
+
+    def guard():
+        player.check()
+        if (player.running() or framing.selection(st, clips, scale)[1] != [idx] or read_levels(st) != current):
+            raise gui.StudioError(ui.STALE)
+
+    try:
+        if action == "set":
+            for name in draft.BASIC_FIELDS:
+                if current[name] == goal[name]:
+                    continue
+                guard()
+                _, sliders = correction(st)
+                box = sliders[name]["box"]
+                point = box[2]+round(22*scale), ui.center(box)[1]
+                enter_number(st, pid, point, goal[name], scale, compact=True)
+                time.sleep(.35)
+                current[name] = goal[name]
+                if read_levels(st) != current:
+                    raise gui.StudioError(f"Studio rejected {name}")
+        else:
+            guard()
+            check, sliders = correction(st)
+            x = check["box"][0]+round(7*scale)
+            y = ui.center(check["box"])[1]
+            if action == "reset":
+                x = sliders["exposure"]["box"][2]+round(25*scale)
+                for _ in range(4):
+                    guard()
+                    st._send(st.hwnd, x, y, hover=.03)
+                    time.sleep(.55)
+                    if read_levels(st) != current:
+                        break
+            else:
+                st.click(x, y)
+        clips[idx]["basic"] = goal
+        deadline = time.monotonic()+16
+        while time.monotonic() < deadline:
+            time.sleep(.35)
+            try:
+                new = draft.summarize(draft.load(pid)[1])
+            except (OSError, ValueError):
+                continue
+            if new == old and read_levels(st) == goal:
+                player.check()
+                return {"status": "verified", "clip_id": clip_id, "basic": goal, "backup": backup}
+        raise gui.StudioError("Cannot verify saved correction levels")
+    except Exception as exc:
+        raise gui.StudioError(f"{exc}. Check for partial changes. Backup: {backup}") from exc

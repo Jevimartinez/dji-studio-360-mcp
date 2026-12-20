@@ -9,6 +9,7 @@ LABELS = {
     "reduction off": ("Off", "Disabled", "Desactivado"),
     "reduction default": ("Default", "Predeterminado"),
     "reduction high": ("High", "Alto"),
+    "basic correction": ("Basic correction", "Basic adjustments", "Corrección básica"),
     "apply all": ("Apply to all", "Aplicar a todos", "Aplicar a todo"),
     "free view": ("Free View", "Vista libre", "\u81ea\u7531\u89c6\u89d2"),
     "constant speed": ("Constant speed", "Uniform speed", "Velocidad constante", "\u5e38\u89c4\u53d8\u901f"),

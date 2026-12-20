@@ -184,6 +184,17 @@ def _kf_out(k: dict, in_us: int) -> dict:
             "roll": _deg(v[2]), "fov": round(v[3], 2), "distortion": round(v[4], 3), "ease": k.get("e", 0)}
 
 
+BASIC_FIELDS = ("exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks",
+                "temperature", "tint", "saturation", "vibrance", "sharpness", "vignette")
+
+
+def basic_values(node):
+    # The panel reverses the internal signs of Blacks and Vignette.
+    return {"enabled": not node.get("disable", False),
+            **{name: round(node.get(name, 0)*(-100 if name in ("blacks", "vignette") else 100), 4)
+               for name in BASIC_FIELDS}}
+
+
 def summarize(doc: dict) -> dict:
     nodes = doc["data"]["nodes"]
     by = {n["id"]: n for n in nodes}
@@ -203,6 +214,8 @@ def summarize(doc: dict) -> dict:
             item = {"clip_id": c["id"], "type": node.get("__type__"), "file": asset.get("locator"),
                     "timeline": [round(c.get("s", 0) / 1e6, 3), round(c["e"] / 1e6, 3)],
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
+            if node.get("__type__") in ("PanoramaVideo", "VideoClip"):
+                item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
             if "TransformFilter" in filt:
                 transform = filt["TransformFilter"]
                 item["transform"] = {

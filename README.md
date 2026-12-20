@@ -32,6 +32,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
+| Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
 | Image | `dji_image` | Select a stitching method, set deflicker and toggle chromatic, composition or spherical correction |
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |

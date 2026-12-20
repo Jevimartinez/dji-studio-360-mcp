@@ -134,6 +134,18 @@ Studio requires a TransformFilter for the numeric fields to affect a clip. New t
 
 Use whole numbers. X/Y support is limited to the tested 16:9 canvas. The saved translations use fractions of the half-width and half-height, with the vertical sign reversed from Studio's numeric field. Verified alignment requires zero rotation. Re-enabling proportional scaling can preserve different values for each axis.
 
+## Adjust > Basic
+
+Use `dji_adjust` with `action="set"` and a dictionary of integer values in Studio panel units. Example: `{"exposure": 11, "highlights": -14, "vignette": 23}`. The server compares all 13 live levels with the draft before starting and after saving. Changes are sequential and can partially apply. Inspect before retrying.
+
+| Panel | Fields | First test values, in order |
+|---|---|---|
+| Light | exposure, brightness, contrast, highlights, shadows, whites, blacks | 11, −12, 13, −14, 15, −16, 17 |
+| Color | temperature, tint, saturation, vibrance | −18, 19, −20, 21 |
+| Effects | sharpness, vignette | −22, 23 |
+
+Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` reports the UI sign. Disabling basic correction keeps the values. Re-enabling restores their effect. Reset sets all 13 levels to zero.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

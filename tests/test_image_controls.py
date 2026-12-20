@@ -65,3 +65,22 @@ def test_position_from_native_alignment(button, axis, offset):
     before = dict(neutral(), proportional=False, scale_x=65, scale_y=55)
     result = image.transform_target(before, [16, 9], button, None)
     assert result["translate_"+axis] == pytest.approx(offset)
+
+
+def test_basic_levels_match_panel_units_and_signs():
+    saved = image.draft.basic_values({"blacks": -.17, "vignette": .23, "exposure": .11, "disable": True})
+    assert saved["blacks"] == 17 and saved["vignette"] == -23 and saved["exposure"] == 11
+    with pytest.raises(ValueError):
+        image.basic_target(saved, "set", {"tint": 1})
+    enabled = image.basic_target(saved, "enable", None)
+    assert enabled["blacks"] == 17 and enabled["enabled"]
+    result = image.basic_target(enabled, "set", {"whites": 100, "temperature": -100})
+    assert result["temperature"] == -100 and result["whites"] == 100
+    assert result["exposure"] == 11
+    assert image.basic_target(result, "reset", None) == image.draft.basic_values({})
+
+
+@pytest.mark.parametrize("values", [{}, None, {"unknown": 2}, {"blacks": False}, {"exposure": 101}, {"tint": .1}])
+def test_bad_basic_values(values):
+    with pytest.raises(ValueError):
+        image.basic_target(image.draft.basic_values({}), "set", values)

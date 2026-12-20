@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -222,6 +222,17 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
     """
     with gui.studio(launch=False) as st:
         return _json(framing.select(st, project_id, clip_id))
+
+
+@tool
+def dji_transform(project_id: int, clip_id: str, action: image_controls.Transform,
+                  value: int | None = None) -> str:
+    """Set Image > Transform on a selected OSV. Scale, width and height are integer percentages.
+    Use proportional_off for separate width/height. Rotate in whole degrees. X/Y use the Studio
+    position fields in 16:9. Use no value for alignment, proportional controls or reset.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(image_controls.transform(st, project_id, clip_id, action, value))
 
 
 @tool

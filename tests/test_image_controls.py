@@ -32,3 +32,36 @@ def test_image_controls_match_by_combo_and_switch_layout(monkeypatch):
     items.pop()
     with pytest.raises(gui.StudioError):
         image.group(st, 1)
+
+
+def neutral():
+    return dict(scale_x=100, scale_y=100, proportional=True, translate_x=0, translate_y=0, rotation=0)
+
+
+def test_native_transform_math():
+    before = neutral()
+    target = image.transform_target(before, [16, 9], "scale", 75)
+    assert target["scale_x"] == target["scale_y"] == 75
+    x = image.transform_target(target, [16, 9], "x", 120)
+    assert x["translate_x"] == .0625
+    y = image.transform_target(x, [16, 9], "y", -55)
+    assert y["translate_y"] == pytest.approx(55/1080)
+    rotated = image.transform_target(y, [16, 9], "rotate", 30)
+    assert rotated["rotation"] == 30
+    assert image.transform_target(rotated, [16, 9], "reset", None) == before
+
+
+@pytest.mark.parametrize("action,value", [("height", 120), ("width", 40), ("rotate", 181),
+                                          ("top", 1), ("x", 20), ("scale", 0), ("scale", True)])
+def test_bad_transform_parameters(action, value):
+    with pytest.raises(ValueError):
+        image.transform_target(neutral(), [9, 16], action, value)
+
+
+@pytest.mark.parametrize("button,axis,offset", [
+    ("left", "x", -.35), ("center_x", "x", 0), ("right", "x", .35),
+    ("top", "y", -.45), ("center_y", "y", 0), ("bottom", "y", .45)])
+def test_position_from_native_alignment(button, axis, offset):
+    before = dict(neutral(), proportional=False, scale_x=65, scale_y=55)
+    result = image.transform_target(before, [16, 9], button, None)
+    assert result["translate_"+axis] == pytest.approx(offset)

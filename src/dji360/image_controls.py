@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from PIL import ImageChops
 from typing import Literal
 
 from . import draft, framing, gui, studio_ui as ui, timeline
@@ -131,3 +132,146 @@ def change(st, pid, clip_id, setting, value):
         if matches(*group(st, player.scale), setting, value):
             return {"clip_id": clip_id, "status": "verified", "image": saved, "backup": backup}
     raise gui.StudioError(f"Unconfirmed image setting. Check Studio before retrying. Backup: {backup}")
+
+
+Transform = Literal["scale", "width", "height", "proportional_on", "proportional_off",
+                    "x", "y", "rotate", "left", "center_x", "right", "top", "center_y", "bottom", "reset"]
+ALIGN = ("left", "center_x", "right", "top", "center_y", "bottom")
+LIMITS = {"scale": (1, 500), "width": (1, 500), "height": (1, 500), "x": (-1920, 1920),
+          "y": (-1080, 1080), "rotate": (-180, 180)}
+
+
+def transform_target(before, ratio, action, value):
+    """Studio stores X and Y in canvas fractions of the half-width and half-height of its 16:9 canvas."""
+    if action in LIMITS:
+        low, high = LIMITS[action]
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f"{action} requires a whole number from {low} through {high}")
+    elif value is not None:
+        raise ValueError("Omit value for a button")
+    target = before.copy()
+    if action == "scale":
+        if not before["proportional"]:
+            raise ValueError("Turn on proportional scaling first")
+        target.update(scale_x=value, scale_y=value)
+    elif action in ("width", "height"):
+        if before["proportional"]:
+            raise ValueError("Turn off proportional scaling first")
+        target["scale_x" if action == "width" else "scale_y"] = value
+    elif action == "rotate":
+        target["rotation"] = value
+    elif action in ("proportional_off", "proportional_on"):
+        target["proportional"] = action == "proportional_on"
+    elif action in ("x", "y"):
+        if ratio != [16, 9]:
+            raise ValueError("Pixel positioning has been verified only for 16:9 projects")
+        target["translate_"+action] = value / (1920 if action == "x" else -1080)
+    elif action in ALIGN:
+        if before["rotation"]:
+            raise ValueError("Reset rotation to zero before using verified edge alignment")
+        index = ALIGN.index(action)
+        axis = "x" if index < 3 else "y"
+        target["translate_"+axis] = (index % 3 - 1) * (1-before["scale_"+axis]/100)
+    elif action == "reset":
+        target.update(scale_x=100, scale_y=100, proportional=True, translate_x=0, translate_y=0, rotation=0)
+    else:
+        raise ValueError("Unknown Transform command")
+    return target
+
+
+def same_transform(target, saved):
+    return all(k in saved and abs(saved[k]-v) < 1e-5 for k, v in target.items())
+
+
+def enter_number(st, pid, point, number, scale):
+    """Studio selects numeric text in a QQuickPopupItem without exposing an Edit control."""
+    st.click(*point)
+    time.sleep(.35)
+    dialogs = st.dialogs()
+    if len(dialogs) != 1 or dialogs[0].ClassName != "QQuickPopupItem" or st.overlay():
+        raise gui.StudioError("Expected a single Studio numeric popup")
+    a, b, r, d = st.rel(dialogs[0])
+    x, y = point
+    if (not a <= x < r or not b <= y < d or not 19*scale <= d-b <= 30*scale
+            or not 40*scale <= r-a <= 100*scale or draft.open_project_ids() != [pid]):
+        raise gui.StudioError("Unexpected numeric field bounds")
+    # Require the selection highlight before sending any digits to the Studio window.
+    im = st.shot().crop((a, b, r, d)).convert("L")
+    if sum(im.histogram()[200:]) < 30*scale*scale:
+        raise gui.StudioError("Cannot verify the field text is selected")
+    for ch in str(number):
+        if (st.overlay() or not st.dialogs() or st.rel(dialogs[0]) != (a, b, r, d)
+                or not gui._user32.PostMessageW(st.hwnd, 0x102, ord(ch), 1)):
+            raise gui.StudioError("Studio numeric field changed")
+        time.sleep(.03)
+    if st.overlay() or st.rel(dialogs[0]) != (a, b, r, d) or not st.dialogs():
+        raise gui.StudioError("Studio popup closed while typing")
+    st.press_enter()
+
+
+def transform(st, pid, clip_id, action, value):
+    player, old, clips, idx = image_panel(st, pid, clip_id)
+    before = clips[idx].get("transform")
+    if not before:
+        raise gui.StudioError("This legacy clip lacks a Transform filter. Import a fresh copy in Studio.")
+    target = transform_target(before, old["ratio"], action, value)
+    if same_transform(target, before):
+        return {"status": "unchanged", "clip_id": clip_id, "transform": before}
+    scale = player.scale
+    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
+    items = [i for i, c in ui.controls(st) if i["box"][0] > right and top <= i["box"][1] < bottom
+             and c.ClassName.startswith("LightBaseSlider_") and i["enabled"]]
+    items.sort(key=lambda i: i["box"][1])
+    if len(items) != (1 if before["proportional"] else 2):
+        raise gui.StudioError("Cannot verify the Image scale controls")
+    x, y = items[0]["box"][0], ui.center(items[0]["box"])[1]
+    area = (x-round(76*scale), y-round(51*scale), x+round(70*scale), y-round(15*scale))
+    if not any(t.lower().startswith("transform") for t, _ in st.ocr(area, 3)):
+        raise gui.StudioError("Cannot confirm the Transform section")
+    dy = 0 if before["proportional"] else 36
+    points = {"scale": (152, 0), "width": (152, 0), "height": (152, 36),
+              "x": (29, 64+dy), "y": (125, 64+dy), "rotate": (29, 100+dy),
+              "proportional_on": (177, 32+dy), "proportional_off": (177, 32+dy),
+              "reset": (178, -33)}
+    if action in ALIGN:
+        dx, dy = 15+32*ALIGN.index(action), 136+dy
+    else:
+        dx, dy = points[action]
+    point = x+round(dx*scale), y+round(dy*scale)
+    ui.check_point(point, st.shot().size)
+    backup = str(draft.backup(pid))
+    player.check()
+    if (player.running() or framing.selection(st, clips, scale)[1] != [idx]
+            or draft.summarize(draft.load(pid)[1]) != old):
+        raise gui.StudioError(ui.STALE)
+    if action in LIMITS:
+        enter_number(st, pid, point, value, scale)
+    elif action in ALIGN or action == "reset":
+        # Alignment buttons sometimes ignore the first background click. Stop on any
+        # visible change in the numeric fields, before the next autosave.
+        area = (x, y-round(12*scale), x+round(190*scale), y+round(113*scale)+round(36*scale)*(len(items)-1))
+        initial = st.shot().crop(area)
+        for _ in range(4):
+            player.check()
+            if framing.selection(st, clips, scale)[1] != [idx]:
+                raise gui.StudioError(ui.STALE)
+            st._send(st.hwnd, *point, hover=.03)
+            time.sleep(.5)
+            if ImageChops.difference(initial, st.shot().crop(area)).getbbox():
+                break
+    else:
+        st._send(st.hwnd, *point, hover=.03)
+    deadline = time.monotonic()+16
+    while time.monotonic() < deadline:
+        time.sleep(.35)
+        try:
+            rows = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+        except (OSError, ValueError):
+            continue
+        if len(rows) != 1 or len(rows[0]) != len(clips) or rows[0][idx]["clip_id"] != clip_id:
+            break
+        after = rows[0][idx].get("transform", {})
+        if same_transform(target, after):
+            player.check()
+            return {"status": "verified", "clip_id": clip_id, "transform": after, "backup": backup}
+    raise gui.StudioError(f"Unconfirmed transform. Check the saved clip. Backup: {backup}")

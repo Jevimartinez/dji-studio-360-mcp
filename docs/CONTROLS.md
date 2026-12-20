@@ -116,6 +116,24 @@ Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The 
 
 The spherical correction switch in Image is separate from the spherical correction lens preset in Video.
 
+### Image transforms
+
+Studio requires a TransformFilter for the numeric fields to affect a clip. New timeline writes include this filter. Old OSV drafts without it are left untouched. In a disposable project, a clip from the library saved 186% scale from a slider gesture. A newly generated clip retained 75% scale, X 120, Y −55 and rotation 30° after closing and reopening Studio's project tab.
+
+| dji_transform action | Test |
+|---|---|
+| scale | Both dimensions 75% |
+| x, y | 120, −55 in Studio's 16:9 panel |
+| rotate | 30°, then 0° |
+| proportional_off | Independent width and height fields appeared |
+| width, height | 65% and 55% |
+| left, center_x, right | X offsets −0.35, 0, 0.35 |
+| top, center_y, bottom | Y offsets −0.45, 0, 0.45 |
+| proportional_on | Returned to one scale field |
+| reset | Both dimensions 100%, position and rotation zero, proportional enabled |
+
+Use whole numbers. X/Y support is limited to the tested 16:9 canvas. The saved translations use fractions of the half-width and half-height, with the vertical sign reversed from Studio's numeric field. Verified alignment requires zero rotation. Re-enabling proportional scaling can preserve different values for each axis.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

@@ -107,6 +107,10 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 
 With `light`, `hsl` and `skin` selected, the second clip received exposure 9, contrast 13, green hue -7 and smoothing 8. Saturation, vignette, Gamma, mouth and head stayed unchanged. Repeating the request skipped the paste. A second selection copied saturation 17, vignette -6, Gamma green 0.07, mouth -9 and head 21. The Body checkbox required scrolling inside the Beauty column. A final Makeup-only paste copied lipstick 13 without changing the other sections.
 
+### Show in media album
+
+`dji_reveal_media` selected a timeline shot and returned from the Text tab to the media library. Both shots pointed to the same OSV tile. The connector checks the visible filename and the red selection outline on all four edges. A second visible tile with the same basename makes the result ambiguous. The saved project summary remained unchanged.
+
 ### Delete clip
 
 `dji_delete_clip` requires the exact clip order from `dji_read_project` and a `close_gap` value matching the magnet. With the magnet on, removing the first three seconds moved the surviving shot to 0–6 seconds. With the magnet off, the same shot remained at 3–9 seconds. Both trials ended with Undo, an exact comparison of the saved project summary, and an unchanged source file size and modification time. The command refuses the last clip, tracks with markers and ambiguous selections.

@@ -36,6 +36,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Remove a shot | `dji_delete_clip` | Confirm the complete clip order and current magnet setting before removing one shot from the timeline |
 | Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
+| Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |

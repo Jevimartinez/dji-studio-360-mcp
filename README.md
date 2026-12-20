@@ -124,7 +124,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.10.0 exposes 34 tools in the Studio profile and 48 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL and color grading.
+Version 0.11.0 exposes 36 tools in the Studio profile and 50 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty and variable speed.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

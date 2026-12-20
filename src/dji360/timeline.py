@@ -269,3 +269,63 @@ def mute(st, pid, track_id, muted):
         if st.shot().crop(area).convert("L").tobytes() != icon.tobytes():
             return {**result, "status": "verified", "backup": backup}
     raise gui.StudioError(f"Unconfirmed mute switch. Read the track before retrying. Backup: {backup}")
+
+
+SWITCHES = ("audio_highlight", "magnet", "snapping", "hover_preview")
+Switch = Literal["audio_highlight", "magnet", "snapping", "hover_preview"]
+
+
+def switch_state(image, point, scale):
+    x, y = point
+    d = round(10*scale)
+    region = image.crop((x-d, y-d, x+d, y+d)).convert("RGB")
+    pixels = region.load()
+    lit = red = 0
+    for a in range(2*d):
+        for b in range(2*d):
+            r, g, blue = pixels[a, b]
+            lit += min(r, g, blue) > 160
+            red += r > 165 and g < 95 and blue < 125
+    if red >= 15*scale*scale and not lit:
+        return True
+    if lit >= 15*scale*scale and not red:
+        return False
+    raise gui.StudioError("Cannot verify a timeline toolbar switch")
+
+
+def switches(st, scale):
+    items = ui.controls(st)
+    _, y = button(items, "split")
+    sliders = [i["box"] for i, c in items if i["role"] == "Slider" and i["enabled"]
+               and c.ClassName.startswith("LightSlider_") and abs(ui.center(i["box"])[1]-y) <= 2]
+    if len(sliders) != 1 or abs(sliders[0][2]-sliders[0][0]-76*scale) > 3*scale:
+        raise gui.StudioError("Cannot identify the timeline toolbar next to zoom")
+    points = {k: (sliders[0][0]-round((214-48*i)*scale), y) for i, k in enumerate(SWITCHES)}
+    if points[SWITCHES[0]][0] < 440*scale:
+        raise gui.StudioError("Expand the Studio window to show the full timeline toolbar")
+    im = st.shot()
+    return points, {k: switch_state(im, point, scale) for k, point in points.items()}
+
+
+def options(st, pid, setting, enabled):
+    if (setting is None) != (enabled is None):
+        raise ValueError("Provide both a switch and its desired state, or neither to read the toolbar")
+    player = Player(st, pid)
+    points, current = switches(st, player.scale)
+    if setting is None or current[setting] == enabled:
+        return {"status": "verified" if setting is None else "unchanged", "switches": current}
+    before = draft.summarize(draft.load(pid)[1])
+    backup = str(draft.backup(pid))
+    player.check()
+    if player.running() or switches(st, player.scale) != (points, current):
+        raise gui.StudioError(ui.STALE)
+    st._send(st.hwnd, *points[setting], hover=.04)
+    expected = {**current, setting: enabled}
+    for _ in range(5):
+        time.sleep(.6)
+        player.check()
+        if switches(st, player.scale) == (points, expected):
+            if draft.summarize(draft.load(pid)[1]) == before:
+                return {"status": "verified", "previous": current[setting], "switches": expected, "backup": backup}
+            break
+    raise gui.StudioError(f"Unconfirmed toolbar change. Inspect the timeline before retrying. Backup: {backup}")

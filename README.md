@@ -26,6 +26,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
 | Track audio | `dji_track_audio` | Mute or unmute the entire OSV track and check its saved volume |
+| Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
 | Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |

@@ -52,6 +52,19 @@ The saved state check covers one populated video track for cuts and view keys. A
 
 `dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes the ID of the sole OSV track and a target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio.
 
+### Timeline toolbar switches
+
+`dji_timeline_options` returns the four switch states next to the timeline zoom controls. Provide both `setting` and `enabled` to change one. The tool checks all four icons again and compares the saved project summary. Some preferences persist outside the project. A project backup cannot restore global settings.
+
+| Setting | Live check |
+|---|---|
+| audio_highlight | Off, on, off. Studio's audio highlight preference followed the icon. |
+| snapping | Off, on, off. The auto snapping preference followed the icon. |
+| hover_preview | Off, on, off. The hover preview preference followed the icon. |
+| magnet | A right trim at frame 30 left the second shot at 90 with the magnet off and moved it to 30 with the magnet on. Undo restored the original ranges each time. |
+
+Enable the magnet on a continuous track. Check for gaps first. The live test restored every switch to its starting state.
+
 ### Timeline magnification
 
 With `dji_zoom`, status returned the existing level, set reached 0, 100, 50, 23 and 20, and in/out moved from 0 to 10 and back to 0. The magnifier buttons sometimes missed background clicks. The server falls back to the slider and its focused arrow keys, checking the level afterward. The two clip headers were selectable at 20.
@@ -294,7 +307,7 @@ The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing l
 | Preferences | Open global, project and shortcut pages | Settings within pages, persistence and restoration |
 | Library | Open all eight tabs, local OSV import, MP4 placement | Subcategories, search, presets and insertion per resource type |
 | Player | Commands above, all five ratios and three preview qualities | Preview modes, screenshot and full screen |
-| Timeline | Playback, edits and track speaker above | Remaining toolbar controls, other track headers, context menus and multi-selection |
+| Timeline | Playback, edits, toolbar switches and track speaker above | Other track headers, context menus and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
 | Smart Tracking | Single OSV selection and saved samples | Multiple ranges, correction and removal |

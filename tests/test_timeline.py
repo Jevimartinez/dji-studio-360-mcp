@@ -93,3 +93,26 @@ def test_read_native_mute_and_volume():
              {"id": "t", "__type__": "Track", "type": 1, "is_muted": True, "volume": .75}]
     track = tl.draft.summarize({"data": {"nodes": nodes}})["tracks"][0]
     assert track["muted"] and track["volume"] == .75
+
+
+def test_switches_require_clear_active_or_inactive_colors():
+    from PIL import Image, ImageDraw
+
+    icons = Image.new("RGB", (88, 20), "#2c2d2e")
+    draw = ImageDraw.Draw(icons)
+    draw.rectangle((7, 7, 13, 13), fill="#dd2244")
+    draw.rectangle((27, 7, 33, 13), fill="#dbdbdb")
+    draw.rectangle((47, 7, 53, 13), fill="#dd2244")
+    draw.point((50, 10), fill="white")
+    assert tl.switch_state(icons, (10, 10), 1)
+    assert not tl.switch_state(icons, (30, 10), 1)
+    for x in (50, 70):
+        with pytest.raises(gui.StudioError):
+            tl.switch_state(icons, (x, 10), 1)
+
+
+def test_partial_toolbar_request_is_never_a_click():
+    with pytest.raises(ValueError):
+        tl.options(None, 1, None, False)
+    with pytest.raises(ValueError):
+        tl.options(None, 1, "magnet", None)

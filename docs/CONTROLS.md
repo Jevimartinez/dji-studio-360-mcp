@@ -65,6 +65,10 @@ With one visible OSV track, `dji_select_clip` selected the second and then the f
 | roll | 0° to 15° and back |
 | fov | 78° to 58° |
 | distortion | 0.50 to 0.35 |
+| zoom_plus | FOV 58° to 64.5°, distortion 0.35 to 0.40 |
+| zoom_minus | FOV 64.5° to 58°, distortion 0.40 to 0.35 |
+
+The circular arrow in Manual Framing is `dji_clear_view_keys`. It removed both keys of the selected shot, preserved the second shot and left a static view. Undo restored the keys. The tool requires the saved clip ID and expected count, and rejects tracking groups.
 
 The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. For lens presets the server checks the red selection icon between attempts and requires the saved framing values.
 

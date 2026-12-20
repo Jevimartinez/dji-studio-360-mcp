@@ -9,7 +9,7 @@ from typing import Literal
 from . import draft, gui, studio_ui as ui, timeline
 from .playback import Player
 
-Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "rocksteady", "horizon",
+Setting = Literal["zoom_plus", "zoom_minus", "yaw", "pitch", "roll", "fov", "distortion", "rocksteady", "horizon",
                   "asteroid", "ultra_wide", "wide", "spherical_correction"]
 SWITCHES = {"rocksteady": "stabilize", "horizon": "horizon_correct"}
 # Left, top relative to the RockSteady checkbox, minimum, maximum, units per pixel.
@@ -113,11 +113,17 @@ def active(st, pid, expected_frame):
     return player, old, clips, idx, offset, switches(st)
 
 
+def lens_changed(old, new, sign):
+    return (all(old[k] == new[k] for k in ("t", "yaw", "pitch", "roll", "ease"))
+            and sign*(new["fov"] - old["fov"]) > 0)
+
+
 def change(st, pid, expected_frame, setting, value):
     player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
     clip = clips[idx]
     x, y, _, _ = controls["rocksteady"]["box"]
     scale = player.scale
+    magnifier = setting in ("zoom_plus", "zoom_minus")
     if setting in SWITCHES:
         if type(value) is not bool:
             raise ValueError("Set the switch to true or false")
@@ -127,7 +133,9 @@ def change(st, pid, expected_frame, setting, value):
         point = ui.center(control["box"]) if setting == "horizon" else (x+round(7*scale), ui.center(control["box"])[1])
     else:
         key = key_at(clip, offset, player.fps)
-        if setting in PRESETS and value is None:
+        if magnifier and value is None:
+            dx, dy = (244 if setting == "zoom_plus" else 178), 201
+        elif setting in PRESETS and value is None:
             dx, dy = PRESETS[setting][0], 135
         elif setting in FIELDS:
             dx, dy = FIELDS[setting][:2]
@@ -143,7 +151,7 @@ def change(st, pid, expected_frame, setting, value):
                 raise gui.StudioError("Cannot confirm the manual framing layout")
         point = x+round(dx*scale), y+round(dy*scale)
 
-    if verified(clip, offset, player.fps, setting, value):
+    if not magnifier and verified(clip, offset, player.fps, setting, value):
         return {"status": "unchanged", "clip_id": clip["clip_id"], "setting": setting}
     backup = str(draft.backup(pid))
     player.check()
@@ -170,6 +178,8 @@ def change(st, pid, expected_frame, setting, value):
             colors = icon.convert("RGB").getcolors(maxcolors=icon.width*icon.height)
             if sum(n for n, (r, g, _) in colors if r > 170 and g < 100) > 5:
                 break
+    elif magnifier:
+        st._send(st.hwnd, *point, hover=.03)
     else:
         st.click(*point)
     deadline = time.monotonic()+16
@@ -184,7 +194,11 @@ def change(st, pid, expected_frame, setting, value):
         updated = rows[0][idx]
         if updated["clip_id"] != clip["clip_id"]:
             break
-        if verified(updated, offset, player.fps, setting, value):
+        if magnifier:
+            changed = lens_changed(key, key_at(updated, offset, player.fps), 1 if setting == "zoom_plus" else -1)
+        else:
+            changed = verified(updated, offset, player.fps, setting, value)
+        if changed:
             # A tooltip or the player may be recreated during a save. Only repeat
             # this read-only check, never the gesture that produced the edit.
             try:
@@ -320,3 +334,53 @@ def animation(st, pid, expected_frame, command):
     # Only the outgoing interpolation at the left endpoint may change.
     key_at(clip, key_offset, player.fps)["ease"] = code
     return confirm_animation(st, pid, player.state, old, result, backup)
+
+
+def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
+    """The circular arrow in Manual Framing deletes every key on the selected clip."""
+    player, old, clips, idx, _, controls = active(st, pid, expected_frame)
+    clip = clips[idx]
+    if (clip["clip_id"] != clip_id or expected_keys < 1 or len(clip["keyframes"]) != expected_keys
+            or clip.get("keyframe_groups")):
+        raise gui.StudioError("Confirm the selected, untracked clip ID and current number of keys")
+    x, y, _, _ = controls["rocksteady"]["box"]
+    scale = player.scale
+    area = (x, y+round(74*scale), x+round(150*scale), y+round(113*scale))
+    if not any("manual" in label.lower() for label, _ in st.ocr(area, 3)):
+        raise gui.StudioError("Cannot confirm manual framing")
+    point = x+round(245*scale), y+round(93*scale)
+    backup = str(draft.backup(pid))
+    for _ in range(4):
+        player.check()
+        if (player.running() or player.frame() != expected_frame or switches(st) != controls
+                or selection(st, clips, scale)[1] != [idx]):
+            raise gui.StudioError(ui.STALE)
+        if draft.summarize(draft.load(pid)[1]) != old:
+            break
+        a, b = point
+        d = round(9*scale)
+        if st.shot().crop((a-d, b-d, a+d, b+d)).convert("L").getextrema()[1] < 105:
+            break
+        st._send(st.hwnd, *point, hover=.03)
+        time.sleep(.75)
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline:
+        time.sleep(.35)
+        try:
+            new = draft.summarize(draft.load(pid)[1])
+        except (ValueError, OSError):
+            continue
+        if new == old:
+            continue
+        rows = timeline.tracks(new)
+        if len(rows) != 1 or len(rows[0]) != len(clips):
+            break
+        view = rows[0][idx].get("static_view")
+        clip["keyframes"] = []
+        if view:
+            clip["static_view"] = view
+        if new == old and ui.editor(st, pid) == player.state:
+            return {"status": "verified", "clip_id": clip_id, "removed": expected_keys,
+                    "static_view": view, "backup": backup}
+        break
+    raise gui.StudioError(f"Unconfirmed key removal. Check the saved clip. Backup: {backup}")

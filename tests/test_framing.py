@@ -113,3 +113,21 @@ def test_apply_all_includes_last_key_and_other_clips():
                   {"speed_type": 3}, {"speed": 2}):
         with pytest.raises(gui.StudioError):
             f.all_keys([a, {**b, **extra}])
+
+
+def test_magnifiers_preserve_orientation():
+    key = {"t": 0, "yaw": 59, "pitch": -37, "roll": 0, "ease": 3, "fov": 58, "distortion": .35}
+    larger = {**key, "fov": 64.5, "distortion": .4}
+    assert f.lens_changed(key, larger, 1)
+    assert f.lens_changed(larger, key, -1)
+    assert not f.lens_changed(key, larger, -1)
+    assert not f.lens_changed(key, {**larger, "yaw": 40}, 1)
+
+
+@pytest.mark.parametrize("clip_id,count,groups", [("other", 1, []), ("test", 0, []), ("test", 2, []),
+                                                  ("test", 1, [{"type": "tracking"}])])
+def test_clear_guards_before_click(monkeypatch, clip_id, count, groups):
+    clip = {"clip_id": "test", "keyframes": [{"t": 0}], "keyframe_groups": groups}
+    monkeypatch.setattr(f, "active", lambda *args: (None, {}, [clip], 0, 0, {}))
+    with pytest.raises(gui.StudioError):
+        f.clear_keys(None, 1, 0, clip_id, count)

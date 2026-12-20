@@ -555,7 +555,15 @@ A full 1920 × 1080 export at 30 fps contained 270 video frames. With the WAV at
 
 DJI Studio displayed seven categories with 57 entries and 50 distinct template IDs. Some names occur more than once. The tool reads the installed catalog in order, validates the library heading and the target caption, then drags the preset onto the target shot. The catalog is only used for metadata. Studio creates the actual keyframe group.
 
-On the eight-second, 30 fps OSV fixture the following examples were applied and undone. The restored track matched the complete original summary each time.
+All 50 distinct templates were applied and undone on the eight-second, 30 fps OSV fixture. The restored track matched the complete original summary each time. The saved template IDs and all 111 individual key times matched the installed catalog. This checks saved edits, not rendering quality. The two Wrapped Asteroid entries resolved to different IDs, Camera_360_53 and Camera_360_39.
+
+| Template duration | Unique presets |
+|---|---:|
+| 4 s | 33 |
+| 5 s | 16 |
+| 6 s | 1 |
+
+Forty movements saved two keyframes, nine saved three, and one saved four. The following examples cover all categories.
 
 | Category | Example | Seconds | Saved samples |
 |---|---|---:|---:|

@@ -51,6 +51,8 @@ async def run(pid, categories, presets):
                 check(group["movement"]["preset"] == preset and group["samples"] == item["samples"]
                       and abs(group["source_out"] - group["source_in"] - item["seconds"]) < .002,
                       "Saved movement differs from the selected template")
+                check([k["t"] for k in group["keyframes"]] == item["key_times"],
+                      "Unexpected intermediate keyframe time")
                 saved = await call("dji_read_project", project_id=pid)
                 check(saved["tracks"][0]["clips"][0]["keyframe_groups"] == [group],
                       "Saved motion changed before undo")

@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import curves, diagnostics, framing, image_controls, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
+from . import curves, diagnostics, framing, hsl, image_controls, playback, native, quality, studio_ui, compose, batch, finish, timing, timeline
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_smart_track", "dji_export", "dji_export_status", "dji_import_media", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -222,6 +222,17 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
     """
     with gui.studio(launch=False) as st:
         return _json(framing.select(st, project_id, clip_id))
+
+
+@tool
+def dji_hsl(project_id: int, clip_id: str, action: hsl.Command, color: hsl.Color | None = None,
+            values: dict[str, int] | None = None) -> str:
+    """Adjust a Studio HSL color preset on the selected OSV. Set hue, saturation or lightness (-100..100).
+    Supply a color for select, set or reset. Reset_all clears the HSL group including custom edits.
+    Enable and disable operate on the whole group. Read back the saved levels after changes.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(hsl.change(st, project_id, clip_id, action, color, values))
 
 
 @tool

@@ -164,6 +164,23 @@ Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` rep
 
 Read actual points from `dji_read_project` before using a zero-based index. Use `move` only for interior points, and keep new points separated in the input direction. Curve tangents are computed by Studio. The server uses existing handles to locate the segment when adding a point.
 
+## Adjust > HSL
+
+Use `dji_hsl` with the selected clip ID. Values are integers from -100 to 100. A selection checks the white ring around the swatch and compares all three live slider levels to the saved preset. Studio can reset a preset on a double click. The connector waits through the Windows double click interval before retrying a selection.
+
+| Swatch | Saved preset | Test hue |
+|---|---|---|
+| Red | 4 | 12 |
+| Orange | 5 | 21 |
+| Yellow | 6 | 22 |
+| Green | 7 | 23 |
+| Cyan | 8 | 24 |
+| Blue | 9 | 25 |
+| Purple | 10 | 26 |
+| Magenta | 11 | 27 |
+
+Red also stored saturation -13 and lightness 14. Reset on Orange left all other samples unchanged. Cyan accepted hue -10, saturation 17 and lightness -11. Disabling HSL and enabling it again preserved those levels. Reset All returned all eight colors to zero. The preset values in `dji_read_project` use the units of the inspector. Custom samples and the advanced selection ranges are outside this check.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

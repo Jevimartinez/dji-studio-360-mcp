@@ -195,6 +195,19 @@ def basic_values(node):
                for name in BASIC_FIELDS}}
 
 
+HSL_COLORS = ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta")
+HSL_FIELDS = ("hue", "saturation", "lightness")
+
+
+def hsl_values(node):
+    presets = {item.get("preset"): item for item in node.get("presets", [])}
+    colors = {}
+    for i, name in enumerate(HSL_COLORS, 4):
+        values = presets.get(i, {}).get("hsl", [0, 0, 0])
+        colors[name] = {key: round(v*100, 3) for key, v in zip(HSL_FIELDS, values)}
+    return {"enabled": not node.get("disable", False), "colors": colors}
+
+
 def summarize(doc: dict) -> dict:
     nodes = doc["data"]["nodes"]
     by = {n["id"]: n for n in nodes}
@@ -216,6 +229,7 @@ def summarize(doc: dict) -> dict:
                     "source_in": round(sr[0] / 1e6, 3), "source_out": round(sr[1] / 1e6, 3)}
             if node.get("__type__") in ("PanoramaVideo", "VideoClip"):
                 item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
+                item["hsl"] = hsl_values(filt.get("HslFilter", {}))
                 curve = filt.get("CurveColorFilter", {})
                 item["curves"] = {"enabled": not curve.get("disable", False)}
                 for color in "yrgb":

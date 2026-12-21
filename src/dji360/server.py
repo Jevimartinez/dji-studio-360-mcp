@@ -444,6 +444,7 @@ def dji_apply_color(project_id: int, clip_id: str, clip_ids: list[str], section:
     """Overwrite the specified color or Beauty section on all clips from the selected OSV via Apply to all.
     Confirm every clip ID in timeline order, including the selected source. One OSV track only.
     Transfers the entire section including custom HSL samples or curve tangents.
+    For section='filter', Studio copies the enabled filter and strength. Read back the new IDs afterward.
     """
     with gui.studio(launch=False) as st:
         return _json(apply_color.apply(st, project_id, clip_id, clip_ids, section))

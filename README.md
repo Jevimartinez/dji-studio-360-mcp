@@ -63,7 +63,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
 | Copy properties | `dji_paste_properties` | Choose color and Beauty subgroups to copy from one selected OSV shot to another |
-| Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels, HSL or Beauty) from the selected OSV across a confirmed track |
+| Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels, HSL, Filter or Beauty) from the selected OSV across a confirmed track |
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
@@ -187,6 +187,8 @@ Call `dji_filter_library(project_id=22, category="aerial", preset="A01")` with y
 Pause the timeline at 100% Windows scaling. Fit one OSV track in the window. To add a filter, pass the same category and preset to `dji_apply_filter` with the project and clip IDs. If a download is required, review the tile first and pass `download=true` to allow Studio to fetch that asset. A replacement requires the current enabled filter's `filter_id`. The connector takes a backup before dragging the tile, checks the saved filter link and reads the new caption and strength from the inspector. If verification fails, inspect the clip before retrying.
 
 Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name.
+
+To copy an enabled filter and its strength, select the source with `dji_select_clip` and call `dji_apply_color` with `section="filter"`, its `clip_id`, the `project_id` and every `clip_id` in timeline order as `clip_ids`. This replaces the filters across the entire OSV track. Read the project again before the next change. Studio can assign fresh filter IDs even on the source.
 
 ### Find a video effect
 

@@ -5,11 +5,11 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import beauty, curves, draft, framing, gui, image_controls, studio_ui as ui
+from . import beauty, curves, draft, framing, gui, image_controls, studio_ui as ui, timeline
 
-Section = Literal["curves", "hsl", "wheels", "beauty"]
+Section = Literal["curves", "hsl", "wheels", "beauty", "filter"]
 FILTERS = {"curves": "CurveColorFilter", "hsl": "HslFilter", "wheels": "PrimaryWheelsFilter",
-           "beauty": "BytedEffectsFilter"}
+           "beauty": "BytedEffectsFilter", "filter": "StyleFilter"}
 
 
 def payloads(doc, clips, section):
@@ -23,7 +23,15 @@ def payloads(doc, clips, section):
         if len(ids) > 1:
             raise gui.StudioError("Ambiguous color filters")
         filter_node = by[ids[0]] if ids else {}
-        result.append({k: v for k, v in filter_node.items() if k not in ignore})
+        content = {k: v for k, v in filter_node.items() if k not in ignore}
+        if section == "filter" and filter_node:
+            resource = by.get(filter_node.get("resource_asset"), {})
+            if (not resource.get("locator") or resource.get("type") != 7
+                    or ids[0] not in resource.get("ref_nodes", [])
+                    or filter_node.get("parent_id") != clip["clip_id"]):
+                raise gui.StudioError("Cannot verify the filter link")
+            content["resource"] = resource["locator"]
+        result.append(content)
     return result
 
 
@@ -31,8 +39,12 @@ def plan(clips, ids, idx, section):
     if (len(clips) < 2 or [c["clip_id"] for c in clips] != ids or len(ids) != len(set(ids))
             or any(c["type"] != "PanoramaVideo" for c in clips)):
         raise ValueError("Confirm the entire OSV track by listing every clip ID in timeline order")
-    if section not in FILTERS or not clips[idx][section]["enabled"]:
+    if section not in FILTERS or not clips[idx].get(section, {}).get("enabled"):
         raise ValueError("Select an enabled color section")
+    if section == "filter":
+        for clip in clips:
+            if "filter" in clip and not clip["filter"].get("linked"):
+                raise ValueError("Confirm all existing filter links first")
     return clips[idx][section]
 
 
@@ -50,6 +62,26 @@ def button(st, scale, section):
     if len(labels) != 1:
         raise gui.StudioError("Cannot locate Apply to all in this section")
     return ui.center(labels[0])
+
+
+def verified(old, after, section, idx):
+    expected = deepcopy(old)
+    clips = timeline.tracks(expected)[0]
+    source = clips[idx][section]
+    rows = timeline.tracks(after)
+    if len(rows) != 1 or len(rows[0]) != len(clips):
+        return False
+    seen = set()
+    for i, clip in enumerate(clips):
+        clip[section] = deepcopy(source)
+        if section == "filter":
+            # Studio creates a separate StyleFilter on every shot, including the source.
+            identifier = rows[0][i].get(section, {}).get("id")
+            if not identifier or identifier in seen:
+                return False
+            seen.add(identifier)
+            clip[section]["id"] = identifier
+    return expected == after
 
 
 def apply(st, pid, clip_id, ids, section):
@@ -89,14 +121,12 @@ def apply(st, pid, clip_id, ids, section):
         time.sleep(.65)
         if st.dialogs() or st.overlay():
             break
-    for clip in clips:
-        clip[section] = deepcopy(source)
     end = time.monotonic()+16
     while time.monotonic() < end:
         time.sleep(.4)
         try:
             saved = draft.load(pid)[1]
-            if draft.summarize(saved) == old and payloads(saved, clips, section) == expected:
+            if verified(old, draft.summarize(saved), section, idx) and payloads(saved, clips, section) == expected:
                 # The success notification briefly appears as a modal Qt popup.
                 if not st.dialogs():
                     player.check()

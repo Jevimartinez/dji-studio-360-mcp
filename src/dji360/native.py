@@ -124,7 +124,8 @@ def tracking_joins(clip, fps):
     for left, right in zip(groups, groups[1:]):
         if left["type"] != 2 or right["type"] != 2:
             continue
-        a, b = left.get("last"), right.get("first")
+        a = left.get("active_last", left.get("last"))
+        b = right.get("active_first", right.get("first"))
         if not a or not b or abs(right["source_in"]-left["source_out"])*fps > .5:
             continue
         delta = {}

@@ -397,6 +397,14 @@ def summarize(doc: dict) -> dict:
                                    "source_in": ref.get("ss", 0) / 1e6, "source_out": ref.get("se", 0) / 1e6,
                                    "first": _kf_out(frames[0], sr[0]) if frames else None,
                                    "last": _kf_out(frames[-1], sr[0]) if frames else None})
+                    if group.get("type") == 2:
+                        # Dragging a green handle edits the active range, not the recorded samples.
+                        start, stop = ref.get("ss", 0), ref.get("se", 0)
+                        active = [k for k in frames if start <= k.get("p", 0) < stop]
+                        groups[-1]["active_samples"] = len(active)
+                        if len(active) != len(frames):
+                            groups[-1]["active_first"] = _kf_out(active[0], sr[0]) if active else None
+                            groups[-1]["active_last"] = _kf_out(active[-1], sr[0]) if active else None
                     asset = by.get(group.get("asset_id"), {})
                     if (group.get("type") == 1 and asset.get("__type__") == "Asset"
                             and asset.get("type") == 15 and group["id"] in asset.get("ref_nodes", [])):

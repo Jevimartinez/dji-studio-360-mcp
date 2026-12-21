@@ -393,6 +393,10 @@ On that same shot, the client returned to frame zero, confirmed the existing gro
 
 The native preview at frames 117, 119, 120 and 122 showed a visible framing change at the join. The saved yaw changed by -1.95 degrees and pitch by +1.43 degrees between frames 119 and 120. The connector returns the adjacent pose changes with their timeline frame. It does not smooth the native paths.
 
+### Tracking handles
+
+Selecting a green range expanded its highlight to the full height of the timeline shot. The client confirmed this selection and the shot's white border before dragging. On a 30 fps shot, the later group's start moved from frame 120 to 150 and back. The earlier group's exclusive end moved from frame 120 to 90 and back. Both groups kept all 120 recorded samples. The active count changed to 90 and returned to 120. The connector checks the exact stored edge and every recorded key in both groups. It declines small drags and handles too close to the shot's outer edges to distinguish them from clip trims.
+
 ### Delete Smart Tracking
 
 `dji_remove_tracking` checks the selected clip, frame and ID of the sole tracking group. On the second shot the delete button removed the 180-sample group and left a static camera at yaw 59, pitch -37 and FOV 58. Beauty returned to enabled with zero levels. The first shot's full summary, including its 90-sample group, stayed unchanged. The earlier framing key did not reappear with Delete. Undoing the delete and the two tracking history entries restored the original key on the first test shot.
@@ -648,7 +652,7 @@ The synthetic activity enabled the alignment popup. The live test stepped from z
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
-| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot and selective removal | Tracking correction and range handles |
+| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal and interior range handles | Tracking correction, exterior handles |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

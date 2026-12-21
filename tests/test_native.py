@@ -39,6 +39,8 @@ def test_native_group_survives_summary(monkeypatch):
     group = clip["keyframe_groups"][0]
     assert group["samples"] == 2 and group["last"]["t"] == 1
     assert group["source_in"] == 1 and group["source_out"] == 2
+    assert group["active_samples"] == 1
+    assert group["active_first"]["t"] == group["active_last"]["t"] == 0
     assert "static_view" not in clip
     nodes[-2]["clips"].append({"id": cid, "e": 2000000})
     with pytest.raises(gui.StudioError, match="one Free View"):

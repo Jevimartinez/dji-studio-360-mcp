@@ -609,13 +609,21 @@ The Aerial filter A01 saved a StyleFilter linked to FT_StyleAir08. Strength was 
 
 The Apply to all check used two four-second OSV shots. The first held A01 at 80% and the second held A02 at 40%. Applying from the second replaced the first with A02 at 40%. Both shots received distinct new StyleFilter IDs. Undo restored the previous pair. The check compared the saved resource, factor, links and remaining track properties and repeated the request to verify the unchanged case.
 
+### General dashboard
+
+Studio's Recommended page contained a General template. Studio downloaded it through its own arrow button. Dragging it onto an OSV shot imported the clip's sports data and opened the dashboard inspector. The test read all 16 icon states. Date and altitude started selected. Timer, altimeter, power and torque were also selectable. The other ten icons were unavailable on this recording. The MCP client refused a request to show unavailable speed data.
+
+The live client added General to a clean eight-second shot and undid the edit. The original saved track matched. On a separate copy it hid altitude, showed the timer and altimeter, toggled the entire dashboard off and back on, then reset the display to date and altitude. If the Reset tooltip remains over the first row, the connector checks the tooltip text and dismisses it on the General label.
+
+The saved CustomRenderFilter records the indicator types, while disabling the panel also sets a flag on the parent filter node. The MCP reports indicator names, state and whether a separate data source is present. It omits overlay text, activity paths and raw measurements. Changing an indicator requires a matching dashboard ID, labeled control, visual confirmation and a matching saved selection.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters and dashboard items |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, external sports data, time alignment and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

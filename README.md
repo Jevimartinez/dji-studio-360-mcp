@@ -51,6 +51,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
+| Sports dashboard | `dji_dashboard` | Add Studio's General dashboard and check or change its available indicators |
 | Filter library | `dji_filter_library` | Browse 11 native categories, locate a preset by caption or open the LUT page |
 | Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
 | Custom LUTs | `dji_lut` | List, import and apply a local 3D .cube through the Filters panel |
@@ -181,6 +182,12 @@ Pause a single OSV track, fit the entire track in the window from zero and use 1
 
 Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.
 
+### Show a sports dashboard
+
+On one paused OSV track at 100% scaling, use `dji_dashboard` with `project_id`, `clip_id` and `action="add"`. Studio reads available data from the clip. Set `download=true` only if you intend to fetch the General template through Studio. Review the overlay before exporting. A dashboard can reveal recording times or location information.
+
+For an existing dashboard, omit the action to read its ID and indicator states. Supply `dashboard_id` with `action="show"` or `"hide"` and one `metric` such as `"timer"` or `"altitude"`. Use `enable`, `disable` or `reset` without a metric. Reset uses Studio's own defaults and can change placement. The tool needs the dashboard inspector or a readable General badge on the clip. Leave the inspector open when disabling the dashboard because Studio hides the badge. Data availability varies by shot. This command does not import an external activity log.
+
 ### Use a custom LUT
 
 Pause at 100% Windows scaling. Call `dji_lut` with the open `project_id` to list Studio's local LUT IDs. With `action="import"`, supply an absolute local `file` path to a trusted .cube file. This adds a copy to the shared Studio library, available across projects. An identical copy returns its existing ID. A different file with a conflicting name needs a unique filename. The connector checks a single 3D table, 2–65 samples per axis, up to 16 MiB. Studio may impose further limits.
@@ -288,7 +295,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.21.0 exposes 72 tools in the Studio profile and 86 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 73 tools in the Studio profile and 87 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

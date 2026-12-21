@@ -255,6 +255,28 @@ def hsl_values(node):
     return {"enabled": not node.get("disable", False), "colors": colors}
 
 
+def dashboard_summary(node, clip_id):
+    """Report controls only. Omit external file paths, overlay text and telemetry samples."""
+    result = {"id": node.get("id"), "linked": False}
+    if (node.get("__type__") != "CustomRenderFilter" or node.get("parent_id") != clip_id
+            or not node.get("id") or not isinstance(node.get("custom_data"), str)):
+        return result
+    try:
+        data = json.loads(node["custom_data"])
+        if (data["category"] != "general" or type(data["enabled"]) is not bool
+                or not isinstance(data["stickers"], list)):
+            return result
+        items = [item["type"] for item in data["stickers"]]
+        if (not all(isinstance(t, str) and t.isascii() and t.isalnum() and len(t) <= 32 for t in items)
+                or len(set(items)) != len(items)):
+            return result
+        return dict(result, linked=True, template="general", enabled=data["enabled"] and not node.get("disable"),
+                    metrics=items, external_data=bool(data.get("fitDataPath")),
+                    time_alignment=bool(data.get("offsetTimeEnabled")))
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return result
+
+
 def summarize(doc: dict) -> dict:
     nodes = doc["data"]["nodes"]
     by = {n["id"]: n for n in nodes}
@@ -284,6 +306,8 @@ def summarize(doc: dict) -> dict:
                     "id": node["right_trans"], "resource": resource.get("locator"),
                     "seconds": transition.get("duration", 0) / 1e6, "linked": linked,
                 }
+            if "CustomRenderFilter" in filt:
+                item["dashboard"] = dashboard_summary(filt["CustomRenderFilter"], c["id"])
             if "StyleFilter" in filt:
                 style = filt["StyleFilter"]
                 resource = by.get(style.get("resource_asset"), {})

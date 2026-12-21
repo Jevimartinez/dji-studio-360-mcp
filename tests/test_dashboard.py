@@ -1,0 +1,118 @@
+import json
+from copy import deepcopy
+
+import pytest
+from PIL import Image, ImageDraw
+
+from dji360 import dashboard, draft, gui
+
+
+def sample():
+    data = {"category": "general", "enabled": True, "fitDataPath": "private",
+            "stickers": [{"type": "date", "text": "private"}, {"type": "altitude"}]}
+    return {"__type__": "CustomRenderFilter", "id": "id", "parent_id": "clip",
+            "custom_data": json.dumps(data)}
+
+
+def project(active=True):
+    shot = {"type": "PanoramaVideo", "clip_id": "clip", "timeline": [0, 8]}
+    if active:
+        shot["dashboard"] = draft.dashboard_summary(sample(), "clip")
+    return {"tracks": [{"clips": [shot]}], "markers": []}
+
+
+def test_read_back_without_disclosing_activity_file_or_overlay_content():
+    node = sample()
+    result = draft.dashboard_summary(node, "clip")
+    assert result == {"id": "id", "linked": True, "enabled": True, "template": "general",
+                      "external_data": True, "time_alignment": False, "metrics": ["date", "altitude"]}
+    assert "private" not in str(result)
+    node["disable"] = True
+    assert not draft.dashboard_summary(node, "clip")["enabled"]
+    assert not draft.dashboard_summary(node, "other")["linked"]
+
+
+@pytest.mark.parametrize("data", ["", "[]", "null", "{}", '{"category":"other"}',
+                                  '{"category":"general","enabled":true,"stickers":[{}]}'])
+def test_unrecognized_custom_render_filters_cannot_be_edited(data):
+    node = dict(sample(), custom_data=data)
+    assert not draft.dashboard_summary(node, "clip")["linked"]
+
+
+@pytest.mark.parametrize("action,key,metric,download", [
+    ("add", None, None, False), ("disable", None, None, False), ("enable", "other", None, False),
+    ("show", "id", "wrong", False), ("hide", "id", None, False), ("reset", "id", "timer", False),
+    ("status", None, None, True), ("remove", "id", None, False),
+])
+def test_validate_action_before_ui(action, key, metric, download):
+    with pytest.raises(ValueError):
+        dashboard.target(project(), "clip", action, key, metric, download)
+
+
+def test_confirm_exact_change():
+    old, after = project(), project()
+    entry = after["tracks"][0]["clips"][0]["dashboard"]
+    entry["metrics"].insert(0, "timer")
+    assert dashboard.verified(old, after, 0, "show", "timer")
+    assert not dashboard.verified(old, after, 0, "show", "speed")
+    assert dashboard.verified(after, old, 0, "hide", "timer")
+    assert not dashboard.verified(project(False), after, 0, "add", None)
+    entry["external_data"] = False
+    assert dashboard.verified(project(False), after, 0, "add", None)
+    assert not dashboard.verified(old, after, 0, "show", "timer")
+    old = deepcopy(after)
+    entry["enabled"] = False
+    assert dashboard.verified(old, after, 0, "disable", None)
+    after["markers"].append("different")
+    assert not dashboard.verified(old, after, 0, "disable", None)
+
+
+@pytest.mark.parametrize("color,status", [("#ff093b", "selected"), ("white", "available"),
+                                         ("#5f5f5f", "unavailable")])
+def test_metric_icon_states(color, status):
+    image = Image.new("RGB", (300, 600), "#202123")
+    point = dashboard.metric_point(0, "timer")
+    assert point == (114, 273)
+    with pytest.raises(gui.StudioError):
+        dashboard.icon(image, point)
+    ImageDraw.Draw(image).rectangle((108, 267, 120, 280), fill=color)
+    assert dashboard.icon(image, point) == status
+
+
+def test_download_requires_explicit_permission(monkeypatch):
+    monkeypatch.setattr(dashboard.ui, "panel", lambda *args: None)
+    monkeypatch.setattr(dashboard, "tile", lambda *args: "download")
+    monkeypatch.setattr(dashboard, "cached", lambda: False)
+    with pytest.raises(ValueError, match="permission"):
+        dashboard.add(None, type("Player", (), {"pid": 42})(), {}, 0, False)
+
+
+def test_clear_only_the_verified_dashboard_tooltip(monkeypatch):
+    class View:
+        cleared = False
+        hwnd = 42
+
+        def shot(self):
+            return self.cleared
+
+        def ocr(self, area, scale, image):
+            if area[1] == 122:
+                return [("General", (228, 131, 268, 141))]
+            return [("posicion predeterminada", (5, 270, 275, 285))]
+
+        def dialogs(self):
+            return []
+
+        def overlay(self):
+            return None
+
+        def _send(self, hwnd, x, y, hover):
+            assert (hwnd, x, y) == (42, 248, 136)
+            self.cleared = True
+
+    view = View()
+    monkeypatch.setattr(dashboard, "switch", lambda st: (0, True))
+    monkeypatch.setattr(dashboard.time, "sleep", lambda _: None)
+    monkeypatch.setattr(dashboard, "icon", lambda image, point: "available" if image else "selected")
+    _, items = dashboard.controls(view, {"enabled": True, "metrics": []})
+    assert view.cleared and all(state == "available" for state in items.values())

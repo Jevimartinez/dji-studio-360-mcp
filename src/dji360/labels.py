@@ -4,6 +4,9 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "dashboard": ("Dashboard", "Panel de instrumentos"),
+    "dashboard general": ("Dashboard General", "Panel de instrumentos General"),
+    "dashboard recommended": ("Recommended", "Recomendadas"),
     "filters pro": ("Pro",),
     "filters urban": ("Urban", "Urbano"),
     "filters nature": ("Nature", "Naturaleza"),

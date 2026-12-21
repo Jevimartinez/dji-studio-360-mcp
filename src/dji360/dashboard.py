@@ -1,0 +1,252 @@
+"""Operate the native General dashboard without importing external activity data."""
+from __future__ import annotations
+
+import time
+from copy import deepcopy
+from typing import Literal, get_args
+
+from . import clip_menu, draft, effects, filters, framing, gui, labels, studio_ui as ui, timeline
+from .playback import Player
+
+Action = Literal["status", "add", "enable", "disable", "show", "hide", "reset"]
+Metric = Literal["date", "timer", "altitude", "altimeter", "power", "torque", "speed", "location",
+                 "totalMileage", "slope", "pace", "gForce", "tiltAngle", "waterDepth", "cadence", "heartRate"]
+GRID = get_args(Metric)
+
+
+def target(before, clip_id, action, dashboard_id, metric, download):
+    idx = clip_menu.index_of(before, clip_id)
+    active = timeline.tracks(before)[0][idx].get("dashboard")
+    if action not in get_args(Action) or (action in ("show", "hide")) != (metric is not None):
+        raise ValueError("Supply a metric only for show or hide")
+    if metric is not None and metric not in GRID:
+        raise ValueError("Unknown dashboard metric")
+    if action == "add":
+        if active or dashboard_id is not None:
+            raise ValueError("Only add a dashboard to a shot without one")
+    else:
+        if not active or not active["linked"] or download:
+            raise ValueError("Use an existing General dashboard without requesting a download")
+        if (action != "status" or dashboard_id is not None) and dashboard_id != active["id"]:
+            raise ValueError("Confirm the dashboard ID from dji_read_project")
+        if not active["enabled"] and action in ("show", "hide", "reset"):
+            raise ValueError("Enable the dashboard first")
+    return idx, active
+
+
+def metric_point(right, name):
+    idx = GRID.index(name)
+    return right+48+(idx%4)*66, 273+(idx//4)*70
+
+
+def icon(image, point):
+    x, y = point
+    crop = image.crop((x-13, y-13, x+13, y+13)).convert("RGB")
+    pixels = zip(*[band.tobytes() for band in crop.split()])
+    if sum(r > 155 and g < 100 and b < 130 for r, g, b in pixels) >= 20:
+        return "selected"
+    light = crop.convert("L").getextrema()[1]
+    if light >= 200:
+        return "available"
+    if 70 <= light <= 120:
+        return "unavailable"
+    raise gui.StudioError("Unexpected dashboard icon")
+
+
+def switch(st):
+    right = st.rel(st.by_id("playerOverlay"))[2]
+    items = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox" and i["enabled"]
+             and gui.matches("dashboard", i.get("name", "")) and i["box"][:2] == (right+21, 90)]
+    if len(items) == 1 and type(items[0].get("checked")) is bool:
+        return right, items[0]["checked"]
+    return None
+
+
+def open_panel(st, player, before, idx):
+    if switch(st):
+        return
+    clips = timeline.tracks(before)[0]
+    boxes, selected = framing.selection(st, clips, 1)
+    left, top, end, bottom = boxes[idx]
+    if selected != [idx]:
+        raise gui.StudioError(ui.STALE)
+    tags = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("IconTextButton_")
+            and i["role"] == "Button" and i["enabled"] and i["box"][:2] == (end+3, top)]
+    if len(tags) != 1 or not any(gui.matches("dashboard general", t) for t, _ in st.ocr(tags[0], 3)):
+        raise gui.StudioError("Open the dashboard inspector on the selected shot")
+    filters.guard(st, player, before, idx)
+    st._send(st.hwnd, *ui.center(tags[0]), hover=.15)
+    time.sleep(.8)
+    if not switch(st):
+        raise gui.StudioError("Cannot verify the dashboard inspector")
+
+
+def controls(st, active):
+    state = switch(st)
+    if not state or state[1] != active["enabled"]:
+        raise gui.StudioError("Dashboard switch disagrees with the saved project")
+    right, enabled = state
+    if not enabled:
+        return right, {}
+    image = st.shot()
+    words = st.ocr((right+14, 122, right+289, 246), 3, image=image)
+    names = [b for t, b in words if labels.key(t) == "general" and abs(b[1]-131) <= 5]
+    if len(names) != 1:
+        raise gui.StudioError("Cannot verify the General template")
+    # Qt can leave the Reset tooltip covering the top row after changing tabs.
+    overlays = st.ocr((right+6, 255, right+293, 290), 3, image=image)
+    if any(labels.key(t).endswith(("posicionpredeterminada", "defaultposition")) for t, _ in overlays):
+        if switch(st) != state or st.dialogs() or st.overlay():
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *ui.center(names[0]), hover=.08)
+        time.sleep(.65)
+        image = st.shot()
+    grid = {name: icon(image, metric_point(right, name)) for name in GRID}
+    if set(active["metrics"]) != {name for name in grid if grid[name] == "selected"}:
+        raise gui.StudioError("Dashboard icons differ from the saved indicators")
+    return right, grid
+
+
+def cached():
+    path = draft.DJI_ROOT / "dashboard/resources/v2/general/en/dashboard_template.json"
+    return path.is_file() and path.absolute() == path.resolve() and path.stat().st_size > 0
+
+
+def tile(st, player, before):
+    player.check()
+    if (player.running() or filters.read(player.pid) != before or not any(
+            i.get("panel") == "dashboard" and i.get("selected") and i["box"] == (398, 38, 420, 79)
+            for i, _ in ui.controls(st))):
+        raise gui.StudioError(ui.STALE)
+    image = st.shot()
+    words = st.ocr((133, 91, 319, 226), 3, image=image)
+    if not (any(gui.matches("dashboard recommended", t) and abs(b[1]-99) <= 5 for t, b in words)
+            and any(labels.key(t) == "general" and abs(b[1]-202) <= 5 for t, b in words)):
+        raise gui.StudioError("Cannot verify the General dashboard tile")
+    return effects.icon_status(image, 255, 182)
+
+
+def add(st, player, before, idx, download):
+    ui.panel(st, player.pid, "dashboard")
+    badge = tile(st, player, before)
+    if not cached():
+        if not download:
+            raise ValueError("This template needs a Studio download. Use download=true with permission.")
+        if badge != "download":
+            raise gui.StudioError("Cannot verify the dashboard download icon")
+        player.check()
+        st._send(st.hwnd, 255, 182, hover=.15)
+        for _ in range(25):
+            time.sleep(1)
+            player.check()
+            if cached():
+                time.sleep(.8)
+                break
+    if not cached() or tile(st, player, before) == "download":
+        raise gui.StudioError("Cannot confirm dashboard availability")
+    filters.guard(st, player, before, idx)
+    boxes, selected = framing.selection(st, timeline.tracks(before)[0], 1)
+    if selected != [idx]:
+        raise gui.StudioError(ui.STALE)
+    left, top = boxes[idx][:2]
+    ui._drag(st, st.hwnd, (205, 161), (left+30, top+35))
+
+
+def verified(before, after, idx, action, metric):
+    expected = deepcopy(before)
+    clip = timeline.tracks(expected)[0][idx]
+    rows = timeline.tracks(after)
+    if len(rows) != 1 or len(rows[0]) <= idx:
+        return False
+    current = rows[0][idx].get("dashboard")
+    if not current or not current["linked"]:
+        return False
+    if action == "add":
+        if not current["enabled"] or current["external_data"]:
+            return False
+        clip["dashboard"] = current
+    else:
+        active = clip["dashboard"]
+        if action in ("enable", "disable"):
+            active["enabled"] = action == "enable"
+        else:
+            wanted = set(active["metrics"])
+            if action == "show":
+                wanted.add(metric)
+            elif action == "hide":
+                wanted.discard(metric)
+            if action != "reset" and set(current["metrics"]) != wanted:
+                return False
+            active["metrics"] = current["metrics"]
+    return expected == after
+
+
+def point_for(st, right, grid, action, metric):
+    if action in ("enable", "disable"):
+        return right+28, 104
+    if action == "reset":
+        buttons = [i for i, _ in ui.controls(st) if i["role"] == "Button" and i["enabled"]
+                   and i["box"] == (right+257, 225, right+277, 245)]
+        if len(buttons) != 1:
+            raise gui.StudioError("Cannot verify the dashboard reset button")
+        return right+267, 235
+    if grid[metric] == "unavailable":
+        raise ValueError("This indicator is unavailable for the current data source")
+    x, y = metric_point(right, metric)
+    for scale in (3, 4, 2):
+        words = st.ocr((x-33, y+20, x+33, y+42), scale)
+        if any(labels.key(t) == labels.key(metric) for t, _ in words):
+            return x, y
+    raise gui.StudioError("Cannot verify the indicator label")
+
+
+def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, download=False):
+    before = filters.read(pid)
+    idx, active = target(before, clip_id, action, dashboard_id, metric, download)
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause at 100% Windows scaling")
+    framing.select(st, pid, clip_id)
+    filters.guard(st, player, before, idx)
+    if action == "add":
+        backup = str(draft.backup(pid))
+        add(st, player, before, idx, download)
+    else:
+        open_panel(st, player, before, idx)
+        right, grid = controls(st, active)
+        filters.guard(st, player, before, idx)
+        if (action == "status" or (action in ("enable", "disable") and active["enabled"] == (action == "enable"))
+                or (metric and (metric in active["metrics"]) == (action == "show"))):
+            return {"status": "verified" if action == "status" else "unchanged",
+                    "clip_id": clip_id, "dashboard": active, "indicators": grid}
+        point = point_for(st, right, grid, action, metric)
+        backup = str(draft.backup(pid))
+        for _ in range(3):
+            filters.guard(st, player, before, idx)
+            if controls(st, active) != (right, grid):
+                raise gui.StudioError(ui.STALE)
+            st._send(st.hwnd, *point, hover=.08)
+            time.sleep(.8)
+            if (action == "reset" or ui.identity(st) != player.state or filters.read(pid) != before
+                    or switch(st) != (right, active["enabled"])
+                    or (metric and icon(st.shot(), point) != grid[metric])):
+                break
+    deadline = time.monotonic()+26
+    while time.monotonic() < deadline:
+        time.sleep(.5)
+        after = filters.read(pid)
+        if after == before:
+            continue
+        if not verified(before, after, idx, action, metric):
+            break
+        if ui.identity(st) != player.state:
+            continue
+        current = timeline.tracks(after)[0][idx]["dashboard"]
+        try:
+            _, grid = controls(st, current)
+        except gui.StudioError:
+            continue
+        filters.guard(st, player, after, idx)
+        return {"status": "verified", "clip_id": clip_id, "backup": backup,
+                "dashboard": current, "indicators": grid}
+    raise gui.StudioError(f"Unconfirmed dashboard change. Inspect the shot before retrying. Backup: {backup}")

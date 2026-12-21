@@ -55,6 +55,8 @@ def track(st, shots, name, template):
                 time.sleep(2)
                 result, _ = native.smart_track(st, pid, box)
                 run.update(result)
+                if result["status"] == "partial":
+                    raise gui.StudioError("Studio saved partial tracking. Review coverage before retrying.")
                 if result["status"] != "saved":
                     raise gui.StudioError("Tracking unconfirmed. Inspect Studio before retrying.")
                 gui.close_project(st, pid)

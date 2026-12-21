@@ -276,3 +276,50 @@ def test_removal_rejects_a_gap_even_on_a_single_range():
     with pytest.raises(gui.StudioError, match="under the playhead"):
         native.removal_target(summary, 120, 30, "c", "later")
     assert native.removal_target(summary, 215, 30, "c", "later")[0] == 0
+
+
+def test_preview_only_offers_unoccupied_forward_interval():
+    clip = partial_track()["tracks"][0]["clips"][0]
+    clip["keyframe_groups"].append({"id": "early", "type": 2, "samples": 120,
+                                    "source_in": 16, "source_out": 19})
+    available = native.available_range(clip, 180, 30)
+    assert available == {"start_frame": 180, "end_frame": 210, "frames": 30}
+    native.confirm_range(available, 210)
+    for end in (209, 211, True):
+        with pytest.raises(gui.StudioError, match="expected_end_frame"):
+            native.confirm_range(available, end)
+    for frame in (89, 179, 209, 210, 330):
+        assert native.available_range(clip, frame, 30) is None
+    clip["keyframe_groups"].clear()
+    assert native.available_range(clip, 180, 30)["end_frame"] == 330
+    assert native.available_range(clip, 329, 30) is None
+    clip["speed"] = 2
+    assert native.available_range(clip, 180, 30) is None
+
+
+@pytest.mark.parametrize("timestamps,end,missing", [
+    ([0, 1, 2, 3], 4, 0), ([-1, 0, 1, 2, 3, 4], 4, 0),
+    ([0, 1, 1, 3], 4, 1), ([0, 1], 2, 2), ([0, 1, 2, 3], 2, 2),
+])
+def test_distinct_frame_coverage_ignores_trimmed_samples(timestamps, end, missing):
+    clip = partial_track()["tracks"][0]["clips"][0]
+    group = {"id": "bridge", "source_in": 19, "source_out": 19+end/30}
+    node = {"id": "bridge", "__type__": "PanoramaKeyframeGroup",
+            "keyframes": [{"p": 19000000+round(i*1e6/30)} for i in timestamps]}
+    interval = {"start_frame": 180, "end_frame": 184, "frames": 4}
+    report = native.coverage({"data": {"nodes": [node]}}, clip, group, interval, 30)
+    assert report["complete"] == (missing == 0)
+    assert report["sampled_frames"] == 4-missing
+    assert report["missing_frames"] == missing
+    assert report["saved_end_frame"] == 180+end
+
+
+def test_multi_group_delete_requires_expanded_highlight_and_interior_playhead():
+    initial = (84, 484, 234, 284, 1075, False)
+    active = (*initial[:5], True)
+    limits = (90, 120)
+    native.confirm_selection(initial, active, limits, 105)
+    for rect, frame in [(initial, 105), (active, 90), (active, 120), (active, 92),
+                         ((84, 484, 84, 234, 1075, True), 105)]:
+        with pytest.raises(gui.StudioError, match="highlighted"):
+            native.confirm_selection(initial, rect, limits, frame)

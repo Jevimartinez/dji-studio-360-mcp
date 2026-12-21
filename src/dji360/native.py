@@ -94,6 +94,47 @@ def open_range(clip, position, fps, expected_groups):
     return stop
 
 
+def available_range(clip, position, fps):
+    """The playhead can start a forward pass up to the next active group or the shot end."""
+    left, right = (round(t*fps) for t in clip["timeline"])
+    if (not left <= position < right or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
+            or len(clip["keyframes"]) > 1):
+        return None
+    existing = clip.get("keyframe_groups", [])
+    if existing:
+        if clip["keyframes"]:
+            return None
+        try:
+            right = open_range(clip, position, fps, [g.get("id") for g in existing])
+        except gui.StudioError:
+            return None
+    if right-position < 2:
+        return None
+    return {"start_frame": position, "end_frame": right, "frames": right-position}
+
+
+def confirm_range(available, expected_end_frame):
+    if not available or (expected_end_frame is not None and
+                         (type(expected_end_frame) is not int or expected_end_frame != available["end_frame"])):
+        raise gui.StudioError("No matching forward tracking interval. Preview the clip and check expected_end_frame.")
+
+
+def coverage(doc, clip, group, available, fps):
+    """Count distinct timeline frames, excluding inactive samples outside the saved edges."""
+    start, stop = available["start_frame"], available["end_frame"]
+    offset = round(clip["timeline"][0]*fps)
+    source = clip["source_in"]
+    node = originals(doc, [group])[group["id"]]
+    low, high = (round(group[key]*1e6) for key in ("source_in", "source_out"))
+    first, end = (offset+round((t/1e6-source)*fps) for t in (low, high))
+    frames = {offset+round((k["p"]/1e6-source)*fps) for k in node["keyframes"] if low <= k["p"] < high}
+    active = {frame for frame in frames if start <= frame < stop}
+    missing = stop-start-len(active)
+    return {"requested": available, "saved_start_frame": first, "saved_end_frame": end,
+            "sampled_frames": len(active), "missing_frames": missing,
+            "complete": (first, end) == (start, stop) and not missing and active == frames}
+
+
 def originals(doc, groups):
     ids = {g["id"] for g in groups}
     nodes = [n for n in doc["data"]["nodes"] if n.get("id") in ids]
@@ -202,7 +243,8 @@ def tracked(old, new, idx, interval=None):
     return groups if new == old else None
 
 
-def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_groups=None):
+def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_groups=None,
+                expected_end_frame=None):
     """Preview or track the selected shot, guarding the playhead and neighboring clips."""
     player_state = Player(st, pid)
     position = player_state.frame()
@@ -213,16 +255,16 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     idx, clip = tracking_target(old, position, player_state.fps, clip_id, expected_frame,
                                 box is not None, expected_groups)
     clips = timeline.tracks(old)[0]
+    available = available_range(clip, position, player_state.fps)
+    if box is not None or expected_end_frame is not None:
+        confirm_range(available, expected_end_frame)
     frame, image = st.player()
     if box is None:
         return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size,
-                "joins": tracking_joins(clip, player_state.fps)}, image
+                "available_range": available, "joins": tracking_joins(clip, player_state.fps)}, image
     existing = clip.get("keyframe_groups", [])
     preserved = originals(original, existing)
-    interval = None
-    if existing:
-        end_frame = open_range(clip, position, player_state.fps, expected_groups)
-        interval = (position, end_frame, player_state.fps)
+    interval = (position, available["end_frame"], player_state.fps) if existing else None
     coords = rectangle(box, frame)
     tracking_panel(st, player_state, clips, idx)
     gui._no_dialog(st)
@@ -293,7 +335,9 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         groups = tracked(old, new, idx, interval)
         if groups:
             after = timeline.tracks(new)[0][idx]
-            return {"status": "saved", "clip_id": clip["clip_id"], "frame": position,
+            report = coverage(saved, after, groups[0], available, player_state.fps)
+            return {"status": "saved" if report["complete"] else "partial", "coverage": report,
+                    "clip_id": clip["clip_id"], "frame": position,
                     "backup": backup, "groups": groups, "joins": tracking_joins(after, player_state.fps),
                     "beauty_changes": beauty_changes(old, new),
                     "keys_before": len(clip["keyframes"]), "keys_after": len(after["keyframes"])}, st.player()[1]
@@ -345,6 +389,12 @@ def removed(old, new, idx, group_id=None):
     return expected == new
 
 
+def confirm_selection(initial, current, limits, frame):
+    if (current != (*initial[:5], True) or not limits[0] < frame < limits[1]-1
+            or abs(frame-(limits[0]+limits[1])/2) > 2):
+        raise gui.StudioError("Cannot verify the highlighted tracking range. Zoom in and inspect the playhead")
+
+
 def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     player = Player(st, pid)
     original = draft.load(pid)[1]
@@ -357,16 +407,38 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     keep = [g for g in all_groups if g["id"] != group_id]
     preserved = originals(original, keep)
 
-    def guard():
+    def guard(frame):
         player.check()
         current = draft.load(pid)[1]
-        if (player.running() or player.frame() != expected_frame or draft.summarize(current) != old
-                or originals(current, all_groups) != saved_groups
-                or framing.selection(st, clips, scale)[1] != [idx]):
+        boxes, selected = framing.selection(st, clips, scale)
+        if (player.running() or player.frame() != frame or draft.summarize(current) != old
+                or originals(current, all_groups) != saved_groups or selected != [idx]):
             raise gui.StudioError("Pause on the selected shot and verify the tracking group")
+        return boxes[idx]
 
-    guard()
+    guard(expected_frame)
     ui.inspector(st, pid, "video")
+    selected_frame = expected_frame
+    if keep:
+        from . import tracking_range as ranges
+
+        if scale != 1:
+            raise gui.StudioError("Select multiple tracking ranges at 100% Windows scaling")
+        group = next(g for g in all_groups if g["id"] == group_id)
+        limits = ranges.bounds(clip, group, player.fps)
+
+        def highlight(frame):
+            box = guard(frame)
+            return ranges.geometry(st.shot(), box, clip, limits, player.fps)
+
+        initial = highlight(expected_frame)
+        _, _, a, b, y, _ = initial
+        # The Delete button can act on the preceding group at a shared boundary.
+        # Select the actual green block and verify both the highlight and playhead.
+        st._send(st.hwnd, (a+b)//2, y, hover=.15)
+        time.sleep(.8)
+        selected_frame = player.frame()
+        confirm_selection(initial, highlight(selected_frame), limits, selected_frame)
     x, y, _, _ = framing.switches(st)["rocksteady"]["box"]
     # Crop off the bin icon, which OCR can turn into an extra letter.
     region = x+round(42*scale), y+round(392*scale), x+round(269*scale), y+round(429*scale)
@@ -374,13 +446,20 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     if not button:
         raise gui.StudioError("Cannot identify the Delete Smart Tracking button")
     backup = str(draft.backup(pid))
-    for _ in range(3):
-        guard()
+    for attempt in range(2):
         if _find(st, region, "remove smart") != button:
             break
-        st._send(st.hwnd, *button, hover=.06)
-        time.sleep(.8)
+        if keep:
+            confirm_selection(initial, highlight(selected_frame), limits, selected_frame)
+        else:
+            guard(expected_frame)
+        st._send(st.hwnd, *button, hover=.18)
+        time.sleep(1.5)
         if st.overlay() or st.dialogs() or draft.summarize(draft.load(pid)[1]) != old:
+            break
+        # A first click may be consumed. A second click requires the same highlighted
+        # group, saved paths and playhead. Never repeat a delete after losing selection.
+        if not keep or attempt or not highlight(selected_frame)[-1]:
             break
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
@@ -393,6 +472,7 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
                 and originals(saved, keep) == preserved):
             actual = timeline.tracks(new)[0][idx]
             return {"status": "verified", "clip_id": clip_id, "removed_group": group_id,
+                    "selection_frame": selected_frame,
                     "static_view": actual.get("static_view"), "remaining_groups": [g["id"] for g in keep],
                     "beauty_changed": actual.get("beauty") != clip.get("beauty"),
                     "backup": backup}

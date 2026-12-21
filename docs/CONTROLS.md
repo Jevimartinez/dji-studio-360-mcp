@@ -399,11 +399,15 @@ Selecting a green range expanded its highlight to the full height of the timelin
 
 To repeat all eight drags, use a disposable project named `MotionBench` with one normal-speed eight-second Free View OSV at 30 fps. Track frames 120–239 first, then 0–119. Use a single visible track without markers or separate keys, show the full shot at 50 pixels per second and pause. Open only that project. Run `uv run python tests/live_tracking.py --edit-scratch-project 123` with its ID. The script edits the timeline and compares the complete saved group nodes after each round trip. Check the last backup if a drag fails.
 
+### Retrack an interval
+
+Trimming the earlier group to frame 90 left frames 90–119 open before the next group at 120. The client confirmed the playhead and the two existing group IDs. It rejected an expected end of 119 without editing. With 120 confirmed, a new target box on the same roof produced a third group with 30 distinct samples. Both prior group nodes matched their preflight copies, including the inactive samples in the first group. The first join changed yaw by 0.33 degrees. The second changed it by -2.46 degrees. Player frames 89, 90, 119 and 120 showed a visible jump at the second join. The tool reports the change. It cannot correct that jump automatically.
+
 ### Delete Smart Tracking
 
 `dji_remove_tracking` checks the selected clip, frame and ID of the sole tracking group. On the second shot the delete button removed the 180-sample group and left a static camera at yaw 59, pitch -37 and FOV 58. Beauty returned to enabled with zero levels. The first shot's full summary, including its 90-sample group, stayed unchanged. The earlier framing key did not reappear with Delete. Undoing the delete and the two tracking history entries restored the original key on the first test shot.
 
-The two-range test removed the second group at frame 171 and the first at frame 60 in separate runs. In each run the client compared the entire surviving group, including intermediate samples, then undid the deletion and verified both ranges. The frame at the join belongs to the later group. A frame outside all recorded ranges cannot be used to delete a group.
+The two-range test removed the second group at frame 171 and the first at frame 60 in separate runs. In each run the client compared the entire surviving group, including intermediate samples, then undid the deletion and verified both ranges. The saved ranges assign the join frame to the later group. Studio's delete button can still remove the preceding group there. During a three-range test at frame 90, the connector detected this mismatch and the tester undid the edit. The original nodes matched after undo. The connector now explicitly selects the center of the requested green block and verifies its highlight and playhead before using Delete. In the repeat test starting at frame 90, Studio selected frame 105, deleted the 30-frame block and preserved both neighboring paths. A frame outside all active ranges cannot be used to delete a group.
 
 ### Opening the first project
 
@@ -660,7 +664,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
-| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal and all four range handles | Tracking correction |
+| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

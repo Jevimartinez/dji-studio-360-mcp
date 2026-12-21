@@ -149,6 +149,7 @@ LABELS = {
                "Seleccionar un objetivo a seguir en la vista de cámara", "在画面中框选跟随目标"),
     "start": ("Start", "Start tracking", "Start tr...", "Iniciar se...", "Iniciar seguimiento", "开始跟随", "开始跟踪"),
     "home": ("Recent projects", "Recent drafts", "Proyectos recientes", "最近项目"),
+    "create project": ("Create project", "New project", "Crear proyecto"),
     "duplicate": ("Duplicate", "Duplicate project", "Copy draft", "Copy project", "Copiar borrador", "复制草稿"),
     "rename": ("Rename", "Renombrar", "重命名"),
     "video": ("Video", "Videos", "Vídeos", "视频"),

@@ -607,6 +607,10 @@ The native test downloaded Snow 01 and 2x Horiz through Studio. Dropping an effe
 
 The eight-second 2x Horiz render contained 240 H.264 frames at 1920 × 1080 and 30 fps. A local check sampled two frames per second in grayscale at 640 × 360. The mean absolute difference between corresponding pixels in the left and right halves was 0.16 on a 0–255 scale. The mean difference between the top and bottom halves was 124.31.
 
+### Create Project on Home
+
+In the Spanish build at 100% scaling, Create Project opened one empty editor with a date-based name. The client confirmed a single new project ID and used Project Settings to enter a unique name and change 16:9 to 9:16. On the first save Studio added one empty, unmuted video track at unit volume. One test project stayed listed after closing. A second project received an OSV through the Windows picker. The saved timeline stayed empty after import.
+
 ### Duplicate on Home
 
 The native Duplicate command copied a closed eight-second OSV project and preserved the full draft data. Rename changed the new project's name. Reopening the copy confirmed the expected frame range and linked source. The tool leaves the source closed and does not rewrite either draft.
@@ -657,7 +661,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
-| Projects | Postpone an update, restore and reopen a single recovered tab, duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
+| Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, open, close, project readback | Home card commands, sorting and multi-selection |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |

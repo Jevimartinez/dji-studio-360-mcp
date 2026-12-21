@@ -33,7 +33,7 @@ def doctor() -> dict:
         templates = [p for p in projects if p.format == "nova" and not p.open_in_studio]
         result["closed_nova_projects"] = len(templates)
         if not templates:
-            issues.append("Save and close a template with a short clip before creating a project.")
+            result["template_hint"] = "Use dji_create_project on Home or save a closed template for dji_new_project."
     except Exception as exc:
         issues.append(f"Studio project index unavailable ({type(exc).__name__}). Open Studio and retry.")
     return {**result, "issues": issues}

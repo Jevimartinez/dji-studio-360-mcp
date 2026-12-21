@@ -56,7 +56,7 @@ The finishing tool reads local reframed video and optional audio using explicit 
 ## Remaining risks
 
 - A client with tool access can read local media and Studio projects, capture the Studio window, write drafts and control the editor. There is no per-folder sandbox. Mapped drives and synchronized folders can still access remote data. Explicit overwrite and replacement flags are client inputs, not independent authorization checks.
-- Use a dedicated, non-private StudioSeed template. Studio duplicates project resources and may retain media library entries even after the timeline is cleared. Keep backups private. The server does not prune them automatically.
+- Use `dji_create_project` for a clean library. For template-based workflows use a dedicated, non-private StudioSeed template. Studio duplicates project resources and may retain media library entries even after the timeline is cleared. Keep backups private. The server does not prune them automatically.
 - The draft format and tracking groups are undocumented. CRC detects accidental changes and provides no authentication. Locks serialize calls within one server process. Do not run competing editors or multiple MCP writers. A race with another process is still possible.
 - Some Studio controls require OCR or layout assumptions. Check the selected project, player and export, particularly after a Studio upgrade. A long tracking operation may continue after the client times out. Inspect the saved groups before retrying.
 - Large or damaged media can still stress local decoders, memory and disk. Protect original recordings and keep independent project backups. The exported stream check reads metadata and does not assess image quality.

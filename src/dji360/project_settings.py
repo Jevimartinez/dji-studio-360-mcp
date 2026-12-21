@@ -16,6 +16,10 @@ def validate(names, pid, expected, name):
         return
     if expected is None:
         raise ValueError("Confirm the current project name with expected_name")
+    validate_name(names, name, pid)
+
+
+def validate_name(names, name, pid=None):
     if (not name or name.strip() != name or len(name) > 64 or not name.isprintable()
             or any(ord(c) > 65535 or c in '<>:"/\\|?*' for c in name) or name.endswith(".")):
         raise ValueError("Use a printable project name of 1–64 characters without path separators")
@@ -141,20 +145,99 @@ class Dialog:
         raise gui.StudioError("Project dialog still open. Inspect before retrying")
 
 
+def settings_match(expected, actual):
+    if actual == expected:
+        return True
+    # Studio can materialize its first empty video track when saving project settings.
+    if expected["tracks"] or len(actual["tracks"]) != 1:
+        return False
+    track = actual["tracks"][0]
+    return (bool(track.get("id")) and track == {"id": track["id"], "type": 1, "track": 0,
+            "muted": False, "volume": 1, "clips": []} and dict(actual, tracks=[]) == expected)
+
+
+def create_point(words, width):
+    hits = []
+    for (first, a), (second, b) in zip(words, words[1:]):
+        if (gui.matches("create project", first+second) and 0 <= b[0]-a[2] <= 20
+                and abs(ui.center(a)[1]-ui.center(b)[1]) <= 5):
+            x, y = ui.center((a[0], a[1], b[2], b[3]))
+            if abs(x-(width+218)//2) < 70 and 110 <= y <= 158:
+                hits.append((x, y))
+    if len(hits) != 1:
+        raise gui.StudioError("Cannot verify the Create Project button")
+    return hits[0]
+
+
+def created(before, after, ids):
+    new = after.keys()-before.keys()
+    if (len(new) > 1 or any(after.get(i) != value for i, value in before.items())
+            or len(ids) > 1 or any(pid in before for pid in ids)):
+        raise gui.StudioError("Unexpected project change. Inspect Home before retrying")
+    if len(new) == 1 and len(ids) == 1 and ids[0] in new:
+        return ids[0]
+    return None
+
+
+def create(st, name, ratio):
+    """Press Create Project on Home and use Studio's own name and ratio fields."""
+    original = names()
+    validate_name(original, name)
+    if ratio not in display.RATIOS:
+        raise ValueError("Choose a project name and Studio aspect ratio")
+    state = ui.identity(st)
+    if (state[2] or state[3] or state[-1] or st.s != .4 or st.by_id("appBar_exportRectangle")):
+        raise gui.StudioError("Use Home with all tabs closed at 100% Windows scaling")
+
+    def locate():
+        image = st.shot()
+        mid = (image.width+218)//2
+        area = mid-250, 90, mid+250, 175
+        return create_point(st.ocr(area, 2, words=True, image=image), image.width)
+
+    point = locate()
+    if names() != original or locate() != point or ui.identity(st) != state:
+        raise gui.StudioError(ui.STALE)
+    st._send(st.hwnd, *point, hover=.18)
+    deadline = time.monotonic()+20
+    while time.monotonic() < deadline:
+        time.sleep(.5)
+        current = names()
+        pid = created(original, current, draft.open_project_ids())
+        if pid and len(st.tabs()) == 1 and st.by_id("appBar_exportRectangle"):
+            try:
+                ui.editor(st, pid)
+                summary = read(pid)
+                if summary["markers"] or any(t["clips"] for t in summary["tracks"]):
+                    raise gui.StudioError("The added project is not empty")
+                result = change(st, pid, current[pid], name, ratio)
+                if names() != {**original, pid: name}:
+                    raise gui.StudioError(ui.STALE)
+                return dict(result, status="verified", open_in_studio=True)
+            except Exception as exc:
+                raise gui.StudioError(f"Studio created project {pid}. Inspect it before retrying. {exc}") from exc
+    raise gui.StudioError("Creation not confirmed. Inspect the project list before retrying")
+
+
 def change(st, pid, expected=None, name=None, ratio=None):
     original = names()
     validate(original, pid, expected, name)
-    player = Player(st, pid)
-    if player.running() or player.scale != 1:
-        raise gui.StudioError("Use a paused editor at 100% Windows scaling")
+    state = ui.editor(st, pid)
     before = read(pid)
+    # A newly created project has no timeline slider yet.
+    player = Player(st, pid) if any(t["clips"] for t in before["tracks"]) else None
+    if st.s != .4 or (player and player.running()):
+        raise gui.StudioError("Use a paused editor at 100% Windows scaling")
     current = ":".join(map(str, before["ratio"]))
     if current not in display.RATIOS or ratio is not None and ratio not in display.RATIOS:
         raise ValueError("Choose a Studio aspect ratio")
     name, ratio = name or original[pid], ratio or current
     save = (name, ratio) != (original[pid], current)
     backup = str(draft.backup(pid)) if save else None
-    player.check()
+    if player:
+        player.check()
+    elif ui.editor(st, pid) != state or read(pid) != before:
+        raise gui.StudioError(ui.STALE)
     ui.open_settings(st, "project")
     dialog = Dialog(st, pid, original[pid], current)
     if ratio != current:
@@ -170,7 +253,7 @@ def change(st, pid, expected=None, name=None, ratio=None):
     for _ in range(25):
         time.sleep(.4)
         try:
-            if names() == {**original, pid: name} and read(pid) == after:
+            if names() == {**original, pid: name} and settings_match(after, read(pid)):
                 ui.editor(st, pid)
                 return {"status": "verified" if save else "unchanged", "name": name, "ratio": ratio,
                         "project_id": pid, "backup": backup}

@@ -19,7 +19,9 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Task | Tools | What to check |
 |---|---|---|
 | Installation | `dji_doctor` | Studio version, OCR language, media utilities and template |
-| Projects | `dji_list_projects`, `dji_new_project`, `dji_open_project`, `dji_close_project` | Project ID and active editor tab. Creation duplicates a template through Studio and clears the copy's draft. |
+| Projects | `dji_list_projects`, `dji_open_project`, `dji_close_project` | Project ID and active editor tab |
+| Start an edit | `dji_create_project` | Create an empty project on Home and set its name and aspect ratio in Studio |
+| Start from a template | `dji_new_project` | Duplicate a closed template and clear the copy's draft |
 | Startup | `dji_update_prompt`, `dji_recovery` | Postpone an update or recover a single project in Spanish Studio |
 | Duplicate a project | `dji_duplicate_project` | Keep the complete saved timeline in a new project with shared source files |
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
@@ -84,6 +86,10 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
 | Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
+
+### Start with an empty editor
+
+Close all project tabs. At 100% Windows scaling, call `dji_create_project(name="Coast", ratio="9:16")`. Studio opens its new editor immediately. The connector checks the new ID against the project list, confirms an empty timeline and uses Project Settings to name the project and set the ratio. Use the returned `project_id` with `dji_import_media` before closing. If creation is interrupted, check the project list before retrying.
 
 ### Resume after an interrupted Studio session
 
@@ -298,7 +304,7 @@ Call `dji_export_status` with `limit=100` for more history, or with a specific `
 - Windows with DJI Studio installed. See the language and version notes below.
 - Windows OCR for the interface language. Set DJI360_OCR to es-ES or zh-Hans-CN to override the English preference. Windows profile languages are the fallback.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), [Git](https://git-scm.com/downloads/win) and [ffmpeg](https://www.gyan.dev/ffmpeg/builds/), all available on the command line
-- At least one DJI Studio project that contains a clip, because new projects are copied from it. Keep a closed template named StudioSeed with a short, non-private clip. Close other tabs before exporting.
+- Use `dji_create_project` without a template. For `dji_new_project` and template-based batches, keep a closed template named StudioSeed with a short, non-private clip. Close other tabs before exporting.
 
 ## Connect Codex
 
@@ -321,7 +327,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.23.0 exposes 78 tools in the Studio profile and 92 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.23.0 exposes 79 tools in the Studio profile and 93 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

@@ -11,11 +11,6 @@ def shot(**kwargs):
     return Shot(file="C:/film.OSV", in_=1, out=3, **kwargs)
 
 
-def test_matching_short_clip_label():
-    assert native._clip_label("VistalibreDJI202611211604290001D.os", "C:/DJI_20261121160429_0001_D.OSV")
-    assert not native._clip_label("VistalibreDJI20261121", "C:/DJI_20251015_D.OSV")
-
-
 def test_multi_subject_seam(monkeypatch):
     def samples(pid, clip):
         return np.linspace(1, 3, 5), np.tile([0, np.radians(179*pid), 0, 60, 0.3], (5, 1))

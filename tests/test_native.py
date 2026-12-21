@@ -163,3 +163,21 @@ def test_delete_button_distinct_from_start():
     assert matches("remove smart", "Eliminar seguimiento inteligente")
     assert not matches("remove smart", "Seguimiento inteligente")
     assert not matches("remove smart", "Smart Tracking")
+
+
+def test_single_shot_tracking_opens_video_from_another_panel(monkeypatch):
+    clips = [{"clip_id": "only"}]
+    player = type("Player", (), {"pid": 42, "scale": 1})()
+    calls = []
+    monkeypatch.setattr(native.framing, "select", lambda st, pid, cid: calls.append((pid, cid)))
+    monkeypatch.setattr(native.framing, "selection", lambda *args: ([], [0]))
+    monkeypatch.setattr(native.ui, "inspector", lambda st, pid, tab: calls.append((pid, tab)))
+    native.tracking_panel(None, player, clips, 0)
+    assert calls == [(42, "only"), (42, "video")]
+
+
+def test_multi_shot_tracking_requires_the_selected_shot(monkeypatch):
+    player = type("Player", (), {"pid": 42, "scale": 1})()
+    monkeypatch.setattr(native.framing, "selection", lambda *args: ([], [0]))
+    with pytest.raises(gui.StudioError, match="Select"):
+        native.tracking_panel(None, player, [{"clip_id": "a"}, {"clip_id": "b"}], 1)

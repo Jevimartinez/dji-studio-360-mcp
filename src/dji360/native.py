@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import time
 from copy import deepcopy
-from pathlib import Path
 
 from . import draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
-from .labels import key, matches
+from .labels import matches
 
 
 def single_clip(pid):
@@ -64,10 +63,12 @@ def _drag(st, overlay, coords):
         send(0x0202, 0, c, d)
 
 
-def _clip_label(text, file):
-    # Short clips truncate the extension. Match a substantial source-name prefix.
-    stem = key(Path(file).stem)
-    return text.upper().endswith(".OSV") or (len(stem) >= 10 and stem[:10] in key(text))
+def tracking_panel(st, player, clips, idx):
+    if len(clips) == 1:
+        framing.select(st, player.pid, clips[idx]["clip_id"])
+    if framing.selection(st, clips, player.scale)[1] != [idx]:
+        raise gui.StudioError("Select the target shot with dji_select_clip")
+    ui.inspector(st, player.pid, "video")
 
 
 def tracking_target(summary, position, fps, clip_id, expected_frame, editing):
@@ -135,11 +136,8 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
     frame, image = st.player()
     if box is None:
         return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size}, image
-    if len(clips) > 1:
-        if framing.selection(st, clips, player_state.scale)[1] != [idx]:
-            raise gui.StudioError("Select the target shot with dji_select_clip")
-        ui.inspector(st, pid, "video")
     coords = rectangle(box, frame)
+    tracking_panel(st, player_state, clips, idx)
     gui._no_dialog(st)
     player = st.by_id("playerOverlay")
     if player is None:
@@ -149,27 +147,13 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
     panel = (right + 1, y, r - l, bottom)
     bar = (x, bottom, right, min(b - t, bottom + round(150 * st.s)))
     button = _find(st, panel, "smart")
-    if not button and len(clips) == 1:
-        # There is only one clip. Select near the start of its visible timeline label.
-        for zoom in (2, 3, 1.6):
-            labels = [rect for text, rect in st.ocr((0, bar[3], r - l, b - t), zoom)
-                      if _clip_label(text, clip["file"]) or matches("free view", text)]
-            if labels:
-                break
-        if len(labels) != 1:
-            raise gui.StudioError("Select the panoramic clip and show the Smart Tracking button")
-        a, _, _, b1 = labels[0]
-        _guard(st, pid)
-        st.click(a - round(50 * st.s), b1 + round(50 * st.s))
-        time.sleep(0.8)
-        button = _find(st, panel, "smart")
     if not button:
         raise gui.StudioError("Smart Tracking is not visible on the Video panel")
     _guard(st, pid)
     player_state.check()
     if (st.player()[0] != frame or player_state.running() or player_state.frame() != position
             or draft.summarize(draft.load(pid)[1]) != old
-            or (len(clips) > 1 and framing.selection(st, clips, player_state.scale)[1] != [idx])
+            or framing.selection(st, clips, player_state.scale)[1] != [idx]
             or _find(st, panel, "smart") != button):
         raise gui.StudioError("The player changed. Preview the clip again.")
     backup = str(draft.backup(pid))

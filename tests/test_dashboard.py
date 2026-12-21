@@ -25,7 +25,8 @@ def test_read_back_without_disclosing_activity_file_or_overlay_content():
     node = sample()
     result = draft.dashboard_summary(node, "clip")
     assert result == {"id": "id", "linked": True, "enabled": True, "template": "general",
-                      "external_data": True, "time_alignment": False, "metrics": ["date", "altitude"]}
+                      "external_data": True, "time_alignment": False, "offset_ms": None, "unit_index": None,
+                      "metrics": ["date", "altitude"]}
     assert "private" not in str(result)
     node["disable"] = True
     assert not draft.dashboard_summary(node, "clip")["enabled"]
@@ -113,6 +114,36 @@ def test_clear_only_the_verified_dashboard_tooltip(monkeypatch):
     view = View()
     monkeypatch.setattr(dashboard, "switch", lambda st: (0, True))
     monkeypatch.setattr(dashboard.time, "sleep", lambda _: None)
-    monkeypatch.setattr(dashboard, "icon", lambda image, point: "available" if image else "selected")
+    monkeypatch.setattr(dashboard, "grid_state", lambda st, image, right:
+                        {"timer": "available" if image else "selected"})
     _, items = dashboard.controls(view, {"enabled": True, "metrics": []})
     assert view.cleared and all(state == "available" for state in items.values())
+
+
+def test_video_source_sentinel_and_native_mileage_spelling():
+    node = sample()
+    data = json.loads(node["custom_data"])
+    data.update(fitDataPath="videoSource", stickers=[{"type": "totalmMileage"}])
+    node["custom_data"] = json.dumps(data)
+    saved = draft.dashboard_summary(node, "clip")
+    assert not saved["external_data"]
+    assert saved["metrics"] == ["totalMileage"]
+    assert "offset_ms" not in saved
+    data.update(fitDataPath="private", offsetTime=100, timeType=0, offsetTimeEnabled=True)
+    node["custom_data"] = json.dumps(data)
+    saved = draft.dashboard_summary(node, "clip")
+    assert saved["offset_ms"] == 100 and saved["unit_index"] == 0 and saved["time_alignment"]
+
+
+def test_reordered_activity_grid_uses_current_labels(monkeypatch):
+    order = list(dashboard.GRID)
+    order[2], order[6] = order[6], order[2]
+    names = iter(order)
+    monkeypatch.setattr(dashboard, "metric_name", lambda *args: next(names))
+    monkeypatch.setattr(dashboard, "icon", lambda *args: "available")
+    grid = dashboard.grid_state(None, None, 0)
+    assert dashboard.point_for(None, 0, grid, "show", "speed") == (180, 273)
+    assert dashboard.point_for(None, 0, grid, "show", "altitude") == (180, 343)
+    monkeypatch.setattr(dashboard, "metric_name", lambda *args: "date")
+    with pytest.raises(gui.StudioError, match="Duplicate"):
+        dashboard.grid_state(None, None, 0)

@@ -615,6 +615,8 @@ Studio's Recommended page contained a General template. Studio downloaded it thr
 
 The live client added General to a clean eight-second shot and undid the edit. The original saved track matched. On a separate copy it hid altitude, showed the timer and altimeter, toggled the entire dashboard off and back on, then reset the display to date and altitude. If the Reset tooltip remains over the first row, the connector checks the tooltip text and dismisses it on the General label.
 
+A synthetic cycling FIT with 120 samples made 11 indicators available, including speed, distance, slope, cadence and heart rate. Studio moved the available indicators to the front of the grid. The connector recognizes each label on the current screen and checks their order again before clicking. Returning to the clip uses a videoSource sentinel in the saved filter.
+
 The saved CustomRenderFilter records the indicator types, while disabling the panel also sets a flag on the parent filter node. The MCP reports indicator names, state and whether a separate data source is present. It omits overlay text, activity paths and raw measurements. Changing an indicator requires a matching dashboard ID, labeled control, visual confirmation and a matching saved selection.
 
 ## Other surfaces

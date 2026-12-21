@@ -34,8 +34,8 @@ def target(before, clip_id, action, dashboard_id, metric, download):
     return idx, active
 
 
-def metric_point(right, name):
-    idx = GRID.index(name)
+def metric_point(right, name, order=GRID):
+    idx = order.index(name)
     return right+48+(idx%4)*66, 273+(idx//4)*70
 
 
@@ -81,6 +81,29 @@ def open_panel(st, player, before, idx):
         raise gui.StudioError("Cannot verify the dashboard inspector")
 
 
+def metric_name(st, image, x, y):
+    names = {labels.key(name): name for name in GRID}
+    names.update({"totalm": "totalMileage", "waterde": "waterDepth"})
+    for scale, top, bottom in ((3, 20, 42), (4, 16, 47), (2, 16, 45)):
+        words = st.ocr((x-33, y+top, x+33, y+bottom), scale, image=image)
+        hits = [names[labels.key(t)] for t, _ in words if labels.key(t) in names]
+        if len(hits) == 1:
+            return hits[0]
+    raise gui.StudioError("Cannot verify the indicator label")
+
+
+def grid_state(st, image, right):
+    # Studio sorts available indicators first, so positions change with the data source.
+    grid = {}
+    for slot in GRID:
+        point = metric_point(right, slot)
+        name = metric_name(st, image, *point)
+        if name in grid:
+            raise gui.StudioError("Duplicate dashboard indicator label")
+        grid[name] = icon(image, point)
+    return grid
+
+
 def controls(st, active):
     state = switch(st)
     if not state or state[1] != active["enabled"]:
@@ -101,7 +124,7 @@ def controls(st, active):
         st._send(st.hwnd, *ui.center(names[0]), hover=.08)
         time.sleep(.65)
         image = st.shot()
-    grid = {name: icon(image, metric_point(right, name)) for name in GRID}
+    grid = grid_state(st, image, right)
     if set(active["metrics"]) != {name for name in grid if grid[name] == "selected"}:
         raise gui.StudioError("Dashboard icons differ from the saved indicators")
     return right, grid
@@ -192,12 +215,7 @@ def point_for(st, right, grid, action, metric):
         return right+267, 235
     if grid[metric] == "unavailable":
         raise ValueError("This indicator is unavailable for the current data source")
-    x, y = metric_point(right, metric)
-    for scale in (3, 4, 2):
-        words = st.ocr((x-33, y+20, x+33, y+42), scale)
-        if any(labels.key(t) == labels.key(metric) for t, _ in words):
-            return x, y
-    raise gui.StudioError("Cannot verify the indicator label")
+    return metric_point(right, metric, tuple(grid))
 
 
 def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, download=False):
@@ -223,7 +241,8 @@ def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, do
         backup = str(draft.backup(pid))
         for _ in range(3):
             filters.guard(st, player, before, idx)
-            if controls(st, active) != (right, grid):
+            fresh_x, fresh_grid = controls(st, active)
+            if (fresh_x, list(fresh_grid.items())) != (right, list(grid.items())):
                 raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *point, hover=.08)
             time.sleep(.8)

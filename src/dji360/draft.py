@@ -267,12 +267,17 @@ def dashboard_summary(node, clip_id):
                 or not isinstance(data["stickers"], list)):
             return result
         items = [item["type"] for item in data["stickers"]]
+        items = ["totalMileage" if name == "totalmMileage" else name for name in items]
+        external = data.get("fitDataPath") not in (None, "", "videoSource")
+        timing = {}
+        if external:
+            timing = {"offset_ms": data.get("offsetTime"), "unit_index": data.get("timeType")}
         if (not all(isinstance(t, str) and t.isascii() and t.isalnum() and len(t) <= 32 for t in items)
                 or len(set(items)) != len(items)):
             return result
         return dict(result, linked=True, template="general", enabled=data["enabled"] and not node.get("disable"),
-                    metrics=items, external_data=bool(data.get("fitDataPath")),
-                    time_alignment=bool(data.get("offsetTimeEnabled")))
+                    metrics=items, external_data=external,
+                    time_alignment=bool(data.get("offsetTimeEnabled")), **timing)
     except (KeyError, TypeError, ValueError, RecursionError):
         return result
 

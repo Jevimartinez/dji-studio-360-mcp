@@ -51,6 +51,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
+| Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
 | Sports dashboard | `dji_dashboard` | Add Studio's General dashboard and check or change its available indicators |
 | Filter library | `dji_filter_library` | Browse 11 native categories, locate a preset by caption or open the LUT page |
@@ -191,6 +192,8 @@ For an existing dashboard, omit the action to read its ID and indicator states. 
 
 To change activity data, use `dji_dashboard_source` with the same project, clip and dashboard IDs. Use `action="import"` with an absolute local `.fit` path up to 16 MiB. For an already listed activity, use `action="select"` and the same path. The filename must be visible and unique in the dialog. Use `action="video"` without a file before switching activities. Studio replaces indicators and resets timing on a source change. This does not delete imported activity entries. Check the overlay and alignment again before exporting.
 
+For an active FIT source, read `dashboard.offset_ms` and pass that value as `expected_offset_ms` to `dji_dashboard_alignment` with the project, clip and dashboard IDs. Select `unit` from `100ms`, `1s`, `10s`, `1min`, `10min` or `60min`. Use `step=1` for plus, `step=-1` for minus or omit the step to change only the unit. Read back the saved offset before each change. The unit can save even if the offset step fails.
+
 ### Use a custom LUT
 
 Pause at 100% Windows scaling. Call `dji_lut` with the open `project_id` to list Studio's local LUT IDs. With `action="import"`, supply an absolute local `file` path to a trusted .cube file. This adds a copy to the shared Studio library, available across projects. An identical copy returns its existing ID. A different file with a conflicting name needs a unique filename. The connector checks a single 3D table, 2–65 samples per axis, up to 16 MiB. Studio may impose further limits.
@@ -298,7 +301,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 74 tools in the Studio profile and 88 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 75 tools in the Studio profile and 89 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

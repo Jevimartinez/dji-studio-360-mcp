@@ -51,9 +51,15 @@ def open_button(st, player, before, idx, right, align=False):
     label = "dashboard alignment" if align else "dashboard source"
     if len(items) != 1 or not any(gui.matches(label, t) for t, _ in st.ocr(box, 3)):
         raise gui.StudioError("Cannot verify the dashboard data control")
-    filters.guard(st, player, before, idx)
-    st._send(st.hwnd, *ui.center(box), hover=.15)
-    time.sleep(.8)
+    for _ in range(3):
+        filters.guard(st, player, before, idx)
+        if not any(gui.matches(label, t) for t, _ in st.ocr(box, 3)):
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *ui.center(box), hover=.15)
+        time.sleep(.85)
+        if ui.identity(st) != player.state:
+            return
+    raise gui.StudioError("Studio did not open the dashboard popup")
 
 
 def popup(st, player, before, right):

@@ -623,13 +623,17 @@ The saved CustomRenderFilter records the indicator types, while disabling the pa
 
 Tests used synthetic cycling FIT files with invented measurements. The client switched to video data, selected a previously listed activity and imported another local activity through the Windows picker. It verified the stored path internally, checked the exact dashboard and clip, and read the refreshed indicator states. The test enabled cadence and heart rate and hid distance and speed on the activity grid. Switching back to video restored the original date and altitude choices. Studio kept the imported file in its list.
 
+### Dashboard time alignment
+
+The synthetic activity enabled the alignment popup. The live test stepped from zero to +100 ms and back and from zero to +1 s and back, verifying the signed offset in the saved dashboard. The unit selector offered 100 ms, 1 s, 10 s, 1 min, 10 min and 60 min in that order. The connector checks the unit after selection and the exact offset after one press. Unit selection and offset adjustment are separate Studio saves.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard and FIT sources, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files, time alignment and overlay layout |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

@@ -583,6 +583,10 @@ To repeat on an expendable project named MotionBench, pause at frame zero with o
 
 The Effects panel displayed Basic (42 entries), Split (13), Light (14) and Retro (12). The 81 entries referenced 79 distinct effects. Both Movie effects appeared in two categories. The MCP client opened all four sections, read the download icons and scrolled to Bullet screen at the end of Basic. Catalog names and IDs come from Studio's cached metadata. The visible list checks the grid and on-screen captions. It does not return the resource URLs. The captured pages located 79 of the 81 entries by their captions. The other two, B&W and B&W Film, used both neighboring tiles to infer the position. The result marks these as `row_only` so clients can distinguish them from direct matches.
 
+The native test downloaded Snow 01 and 2x Horiz through Studio. Dropping an effect on an OSV shot added an EffectFilter linked to a Studio resource. The inspector's Effects switch disabled and re-enabled it without changing its ID. Replacing it assigned a different ID. The connector checks the complete timeline summary and waits for Studio's notification to clear. It refuses to apply a tile inferred only from adjacent labels.
+
+The eight-second 2x Horiz render contained 240 H.264 frames at 1920 × 1080 and 30 fps. A local check sampled two frames per second in grayscale at 640 × 360. The mean absolute difference between corresponding pixels in the left and right halves was 0.16 on a 0–255 scale. The mean difference between the top and bottom halves was 124.31.
+
 ### Duplicate on Home
 
 The native Duplicate command copied a closed eight-second OSV project and preserved the full draft data. Rename changed the new project's name. Reopening the copy confirmed the expected frame range and linked source. The tool leaves the source closed and does not rewrite either draft.
@@ -593,7 +597,7 @@ The native Duplicate command copied a closed eight-second OSV project and preser
 |---|---|---|
 | Projects | Duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, effect insertion and dashboard items |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filters, additional effect parameters and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

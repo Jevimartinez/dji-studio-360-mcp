@@ -4,9 +4,10 @@ from __future__ import annotations
 import json
 import re
 import time
+from copy import deepcopy
 from typing import Literal, get_args
 
-from . import draft, gui, labels, studio_ui as ui
+from . import clip_menu, draft, framing, gui, labels, studio_ui as ui, timeline
 from .playback import Player
 
 Category = Literal["basic", "split", "light", "retro"]
@@ -159,3 +160,137 @@ def browse(st, pid, category, preset=None):
                                center=[x+40, y+40]))
     check(st, player, before)
     return {"category": category, "presets": items, "visible": result}, image.crop((8, 80, 434, 818))
+
+
+Action = Literal["apply", "enable", "disable"]
+
+
+def cached(preset):
+    if not re.fullmatch(r"FT_[a-zA-Z0-9_]{1,90}", preset):
+        raise ValueError("Invalid Studio effect ID")
+    config = draft.DJI_ROOT / "effect" / preset / "config.json"
+    return config.is_file() and config.resolve() == config.absolute()
+
+
+def target(before, action, clip_id, effect_id, category, preset, download):
+    idx = clip_menu.index_of(before, clip_id)
+    active = timeline.tracks(before)[0][idx].get("effect")
+    if active and (not active.get("linked") or not effect_id or active["id"] != effect_id):
+        raise ValueError("Confirm the exact current effect ID from dji_read_project")
+    if action == "apply":
+        if not active and effect_id is not None:
+            raise ValueError("The clip has no effect to replace")
+        if category not in CATEGORIES or not preset:
+            raise ValueError("Supply both category and preset for application")
+        if active and (not active["enabled"] or active["preset"] == preset):
+            raise ValueError("Enable the current effect and choose a different replacement")
+    elif action not in ("enable", "disable") or preset is not None or category is not None or download or not active:
+        raise ValueError("Enable or disable an existing effect by ID without a new preset")
+    return idx, active
+
+
+def verified(before, after, idx, action, preset):
+    a, b = deepcopy(before), deepcopy(after)
+    rows = timeline.tracks(b)
+    if len(rows) != 1 or len(rows[0]) <= idx:
+        return False
+    old = timeline.tracks(a)[0][idx].pop("effect", None)
+    new = rows[0][idx].pop("effect", None)
+    if a != b or not new or not new["linked"] or not new["id"]:
+        return False
+    if action == "apply":
+        return new["preset"] == preset and new["enabled"]
+    return old is not None and new == dict(old, enabled=action == "enable")
+
+
+def switch(st, active):
+    right = st.rel(st.by_id("playerOverlay"))[2]
+    switches = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox" and i["enabled"]
+                and gui.matches("effects", i.get("name", "")) and i["box"][:2] == (right+21, 97)]
+    if len(switches) != 1 or switches[0].get("checked") != active["enabled"]:
+        raise gui.StudioError("The Effects switch does not match the saved clip")
+    return right+28, 106
+
+
+def locate(st, player, before, category, preset, download):
+    report, _ = browse(st, player.pid, category, preset)
+    hits = [a for a in report["visible"] if a["preset"] == preset and a["identified_by"] == "caption"]
+    if len(hits) != 1:
+        raise gui.StudioError("Only a directly matched effect caption can be applied")
+    item = hits[0]
+    x, y = item["center"]
+    if not cached(preset):
+        if not download:
+            raise ValueError("This effect requires a Studio download. Use download=true with permission.")
+        if item["badge"] != "download":
+            raise gui.StudioError("Cannot verify a download arrow for this effect")
+        check(st, player, before)
+        st._send(st.hwnd, x+26, y+27, hover=.15)
+        for _ in range(20):
+            time.sleep(1)
+            player.check()
+            if cached(preset):
+                time.sleep(.8)
+                break
+        if not cached(preset):
+            raise gui.StudioError("Studio has not finished downloading the effect")
+    return x, y, report["presets"]
+
+
+def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None, download=False):
+    before = draft.summarize(draft.load(pid)[1])
+    idx, active = target(before, action, clip_id, effect_id, category, preset, download)
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause at 100% Windows scaling")
+    clips = timeline.tracks(before)[0]
+
+    def guard():
+        player.check()
+        if (player.running() or draft.summarize(draft.load(pid)[1]) != before
+                or framing.selection(st, clips, 1)[1] != [idx]):
+            raise gui.StudioError(ui.STALE)
+
+    framing.select(st, pid, clip_id)
+    guard()
+    if action == "apply":
+        x, y, items = locate(st, player, before, category, preset, download)
+        left, top = framing.selection(st, clips, 1)[0][idx][:2]
+        check(st, player, before)
+        _, _, direct = page(st, items)
+        if direct.get(preset) != (x-40, y-40) or not cached(preset):
+            raise gui.StudioError(ui.STALE)
+    else:
+        ui.inspector(st, pid, "effects")
+        point = switch(st, active)
+        guard()
+        if active["enabled"] == (action == "enable"):
+            return {"status": "unchanged", "clip_id": clip_id, "effect": active}
+    backup = str(draft.backup(pid))
+    guard()
+    if action == "apply":
+        if framing.selection(st, clips, 1)[0][idx][:2] != (left, top):
+            raise gui.StudioError(ui.STALE)
+        ui._drag(st, st.hwnd, (x, y), (left+30, top+35))
+    else:
+        if switch(st, active) != point:
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *point, hover=.15)
+    deadline = time.monotonic()+18
+    while time.monotonic() < deadline:
+        time.sleep(.5)
+        after = draft.summarize(draft.load(pid)[1])
+        if after == before:
+            continue
+        if verified(before, after, idx, action, preset):
+            # A replacement can save before its transient notification disappears.
+            live = ui.identity(st)
+            if live[:2] != player.state[:2] or live[3:5] != player.state[3:5]:
+                break
+            if live != player.state:
+                continue
+            player.check()
+            result = timeline.tracks(after)[0][idx]["effect"]
+            return {"status": "verified", "clip_id": clip_id, "effect": result, "backup": backup}
+        break
+    raise gui.StudioError(f"Unconfirmed effect change. Check dji_read_project before retrying. Backup: {backup}")

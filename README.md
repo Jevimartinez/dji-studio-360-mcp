@@ -52,6 +52,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
 | Video effects | `dji_effect_library` | Browse four categories, locate a preset and check its download badge |
+| Apply a video effect | `dji_effect` | Apply or replace a named effect and enable or disable it on one OSV shot |
 | Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Select a shot by saved clip ID on one fully visible OSV track |
@@ -182,6 +183,10 @@ Use `dji_effect_library` with the open project ID and `category="basic"`, `"spli
 
 The tool returns a screenshot and reports `download`, `no_badge` or `unknown` for the icon. It does not download assets. A thumbnail without a visible arrow is insufficient to confirm an installed effect.
 
+To apply an effect, pass the target `clip_id`, `action="apply"`, category and preset ID to `dji_effect`. For example, Snow 01 uses `category="basic"` and `preset="FT_Snow1"`. Use a paused OSV track with all shot headers visible at 100% Windows scaling. Only directly matched captions can be applied. Give explicit permission with `download=true` to let Studio fetch a missing resource.
+
+For an existing effect, pass `effect_id` from the saved clip's `effect.id`. Choose `action="disable"` or `"enable"` without a preset. To replace it, apply a different preset while the current effect is enabled and include its ID. Recheck the returned ID after replacement.
+
 ### Add a native transition
 
 1. Pause the timeline and fit one OSV track in the window at 100% Windows scaling. Call `dji_transition` with the project ID to list Basic presets and their download state.
@@ -263,7 +268,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 67 tools in the Studio profile and 81 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 68 tools in the Studio profile and 82 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

@@ -1086,9 +1086,9 @@ def dji_screenshot() -> list:
 
 @tool
 def dji_remove_tracking(project_id: int, clip_id: str, group_id: str, expected_frame: int) -> str:
-    """Remove the selected shot's only Smart Tracking group using Studio's delete button.
-    Pause inside the shot. Confirm its clip_id and keyframe_groups entry ID from dji_read_project.
-    This leaves a static view and may re-enable Beauty. It does not restore the original framing key.
+    """Remove the Smart Tracking group under the playhead using Studio's delete button.
+    Pause inside the target range. Confirm its clip_id and keyframe_groups entry ID from dji_read_project.
+    Removing the last group leaves a static view and may re-enable Beauty. It does not restore the original framing key.
     """
     with gui.studio(launch=False) as st:
         return _json(native.remove_tracking(st, project_id, clip_id, group_id, expected_frame))

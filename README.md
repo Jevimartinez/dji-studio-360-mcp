@@ -80,7 +80,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
 | Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
-| Tracking | `dji_smart_track`, `dji_remove_tracking` | Track a selected OSV shot and verify samples, or remove a confirmed group |
+| Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
 | Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
 
 ### Duplicate an edit before experimenting
@@ -156,7 +156,7 @@ To track another interval in the same shot, pause on an untracked frame and prev
 
 Studio can replace the framing key and disable Beauty. The tool reports the key counts and any Beauty change. If Beauty is active with nonzero values, explicitly disable it before tracking. Use the backup if you need to recover the exact original framing.
 
-To remove tracking from a shot with one group, pause inside the selected range and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. This uses Studio's delete button and leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
+To remove tracking, pause inside the target range and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. The tool verifies that the frame belongs to the requested group, uses Studio's delete button and checks every remaining group. Removing the last group leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
 
 ### Browse local footage
 

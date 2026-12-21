@@ -305,24 +305,39 @@ def removal_target(summary, frame, fps, clip_id, group_id):
     beauty = clip.get("beauty", {})
     if any(beauty.get(k) for k in draft.BEAUTY):
         raise gui.StudioError("Studio may re-enable Beauty. Check the existing Beauty levels first.")
-    if (len(groups) != 1 or groups[0]["id"] != group_id or groups[0]["type"] != 2
+    if (not groups or not group_id or len({g["id"] for g in groups}) != len(groups)
+            or any(g["type"] != 2 or g["samples"] < 2 for g in groups)
             or clip["keyframes"] or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
-        raise gui.StudioError("Confirm the only Smart Tracking group on a normal-speed shot without other keys")
+        raise gui.StudioError("Use a normal-speed shot with only Smart Tracking groups")
+    offset = frame-round(clip["timeline"][0]*fps)
+    source = clip["source_in"]
+    hits = [g["id"] for g in groups if round((g["source_in"]-source)*fps) <= offset
+            < round((g["source_out"]-source)*fps)]
+    if hits != [group_id]:
+        raise gui.StudioError("Confirm the exact group under the playhead")
     return idx, clip
 
 
-def removed(old, new, idx):
+def removed(old, new, idx, group_id=None):
     before = timeline.tracks(old)[0][idx]
     expected = deepcopy(old)
     after = timeline.tracks(expected)[0][idx]
-    after.pop("keyframe_groups")
+    groups = after.pop("keyframe_groups")
+    if group_id is None and len(groups) == 1:
+        group_id = groups[0]["id"]
+    remaining = [g for g in groups if g["id"] != group_id]
+    if len(remaining) != len(groups)-1:
+        return False
     rows = timeline.tracks(new)
     if len(rows) != 1 or len(rows[0]) <= idx:
         return False
     actual = rows[0][idx]
-    if not actual.get("static_view"):
+    if remaining:
+        after["keyframe_groups"] = remaining
+    elif actual.get("static_view"):
+        after["static_view"] = actual["static_view"]
+    else:
         return False
-    after["static_view"] = actual["static_view"]
     if (before.get("beauty") == draft.beauty_values({"disable": True})
             and actual.get("beauty") == draft.beauty_values({})):
         after["beauty"] = actual["beauty"]
@@ -331,14 +346,21 @@ def removed(old, new, idx):
 
 def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     player = Player(st, pid)
-    old = draft.summarize(draft.load(pid)[1])
+    original = draft.load(pid)[1]
+    old = draft.summarize(original)
     idx, clip = removal_target(old, expected_frame, player.fps, clip_id, group_id)
     clips = timeline.tracks(old)[0]
     scale = player.scale
+    all_groups = clip["keyframe_groups"]
+    saved_groups = originals(original, all_groups)
+    keep = [g for g in all_groups if g["id"] != group_id]
+    preserved = originals(original, keep)
 
     def guard():
         player.check()
-        if (player.running() or player.frame() != expected_frame or draft.summarize(draft.load(pid)[1]) != old
+        current = draft.load(pid)[1]
+        if (player.running() or player.frame() != expected_frame or draft.summarize(current) != old
+                or originals(current, all_groups) != saved_groups
                 or framing.selection(st, clips, scale)[1] != [idx]):
             raise gui.StudioError("Pause on the selected shot and verify the tracking group")
 
@@ -362,13 +384,16 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.4)
-        new = draft.summarize(draft.load(pid)[1])
+        saved = draft.load(pid)[1]
+        new = draft.summarize(saved)
         if new == old:
             continue
-        if ui.editor(st, pid) == player.state and removed(old, new, idx):
+        if (ui.editor(st, pid) == player.state and removed(old, new, idx, group_id)
+                and originals(saved, keep) == preserved):
             actual = timeline.tracks(new)[0][idx]
             return {"status": "verified", "clip_id": clip_id, "removed_group": group_id,
-                    "static_view": actual["static_view"], "beauty_changed": actual.get("beauty") != clip.get("beauty"),
+                    "static_view": actual.get("static_view"), "remaining_groups": [g["id"] for g in keep],
+                    "beauty_changed": actual.get("beauty") != clip.get("beauty"),
                     "backup": backup}
         break
     raise gui.StudioError(f"Unconfirmed tracking removal. Inspect the shot before retrying. Backup: {backup}")

@@ -397,6 +397,8 @@ The native preview at frames 117, 119, 120 and 122 showed a visible framing chan
 
 `dji_remove_tracking` checks the selected clip, frame and ID of the sole tracking group. On the second shot the delete button removed the 180-sample group and left a static camera at yaw 59, pitch -37 and FOV 58. Beauty returned to enabled with zero levels. The first shot's full summary, including its 90-sample group, stayed unchanged. The earlier framing key did not reappear with Delete. Undoing the delete and the two tracking history entries restored the original key on the first test shot.
 
+The two-range test removed the second group at frame 171 and the first at frame 60 in separate runs. In each run the client compared the entire surviving group, including intermediate samples, then undid the deletion and verified both ranges. The frame at the join belongs to the later group. A frame outside all recorded ranges cannot be used to delete a group.
+
 ### Opening the first project
 
 On a fresh launch, Studio 1.2.46 can omit the open tab list until the first project opens. The connector recognizes the observed home state for navigation. Direct draft writes, including template-based creation, require an explicit tab list while Studio is running. Opening and closing a saved project through `dji_open_project` and `dji_close_project` initialized that list in the live test. The next open restored just the requested project.
@@ -646,7 +648,7 @@ The synthetic activity enabled the alignment popup. The live test stepped from z
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
-| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot and removal | Individual range removal and correction |
+| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot and selective removal | Tracking correction and range handles |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

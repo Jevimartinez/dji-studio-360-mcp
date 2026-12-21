@@ -139,14 +139,15 @@ def test_next_tracking_save_can_restore_empty_beauty_filter():
 def test_removal_requires_single_matching_group():
     old, new = two_shots(), two_shots()
     clip = old["tracks"][0]["clips"][1]
-    group = {"id": "test", "type": 2, "samples": 30}
+    clip["source_in"] = 2
+    group = {"id": "test", "type": 2, "samples": 30, "source_in": 2, "source_out": 3}
     clip.update(keyframe_groups=[group], keyframes=[])
     assert native.removal_target(old, 30, 30, "b", "test") == (1, clip)
     for cid, gid in [("a", "test"), ("b", "wrong")]:
         with pytest.raises(gui.StudioError):
             native.removal_target(old, 30, 30, cid, gid)
     assert not native.removed(old, new, 1)
-    new["tracks"][0]["clips"][1].update(static_view={"yaw": 40}, keyframes=[])
+    new["tracks"][0]["clips"][1].update(static_view={"yaw": 40}, keyframes=[], source_in=2)
     assert native.removed(old, new, 1)
     new["tracks"][0]["clips"][0]["keyframes"] = []
     assert not native.removed(old, new, 1)
@@ -243,3 +244,33 @@ def test_tracking_join_wraps_yaw_and_uses_timeline_frame():
     assert join["delta"] == {"yaw": 2, "pitch": -2, "roll": 0, "fov": 0, "distortion": 0}
     b["source_in"] = 20.25
     assert not native.tracking_joins(clip, 30)
+
+
+def test_removal_follows_exact_active_range_at_cut():
+    from copy import deepcopy
+
+    summary = partial_track()
+    clip = summary["tracks"][0]["clips"][0]
+    groups = clip["keyframe_groups"]
+    groups.insert(0, {"type": 2, "id": "early", "source_in": 16, "source_out": 20, "samples": 120})
+    assert native.removal_target(summary, 209, 30, "c", "early")[0] == 0
+    assert native.removal_target(summary, 210, 30, "c", "later")[0] == 0
+    with pytest.raises(gui.StudioError, match="under the playhead"):
+        native.removal_target(summary, 210, 30, "c", "early")
+    after = deepcopy(summary)
+    remaining = after["tracks"][0]["clips"][0]["keyframe_groups"]
+    remaining.pop(0)
+    assert native.removed(summary, after, 0, "early")
+    assert not native.removed(summary, after, 0, "later")
+    remaining[0]["samples"] -= 1
+    assert not native.removed(summary, after, 0, "early")
+    groups[0]["source_out"] = 20.25
+    with pytest.raises(gui.StudioError, match="under the playhead"):
+        native.removal_target(summary, 210, 30, "c", "later")
+
+
+def test_removal_rejects_a_gap_even_on_a_single_range():
+    summary = partial_track()
+    with pytest.raises(gui.StudioError, match="under the playhead"):
+        native.removal_target(summary, 120, 30, "c", "later")
+    assert native.removal_target(summary, 215, 30, "c", "later")[0] == 0

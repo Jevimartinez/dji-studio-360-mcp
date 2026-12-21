@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import re
 import time
+from copy import deepcopy
 from typing import Literal, get_args
 
-from . import effects, filters, gui, labels, studio_ui as ui
+from . import clip_menu, draft, effects, filters, framing, gui, labels, studio_ui as ui, timeline
 from .playback import Player
 
 Category = Literal["pro", "urban", "nature", "portrait", "retro", "food", "film", "night",
@@ -59,12 +60,12 @@ def check(st, player, old):
         raise gui.StudioError("Pause on the unchanged timeline at 100% Windows scaling with Filters open")
 
 
-def grid(st, image, category, start_y, bottom):
+def grid(st, image, category, start_y, bottom, only=None):
     items = ROWS[category]
     result = []
     for idx, code in enumerate(items):
         x, y = 141+92*(idx%3), start_y+112*(idx//3)
-        if code == "-" or y < 82 or y+104 > bottom:
+        if (only and only != code) or code == "-" or y < 82 or y+104 > bottom:
             continue
         for scale, top in ((3, 80), (4, 80), (2, 80), (3, 72), (4, 72)):
             words = st.ocr((x-3, y+top, x+84, y+top+26), scale, image=image)
@@ -167,3 +168,128 @@ def browse(st, pid, category, preset=None):
     check(st, player, old)
     return {"category": category, "presets": [c for c in ROWS[category] if c != "-"],
             "visible": visible}, image.crop((8, 80, 434, bottom))
+
+
+def target(before, clip_id, filter_id):
+    idx = clip_menu.index_of(before, clip_id)
+    active = timeline.tracks(before)[0][idx].get("filter")
+    if active:
+        if not active["linked"] or not active["enabled"] or not filter_id or active["id"] != filter_id:
+            raise ValueError("Confirm the exact enabled filter ID before replacement")
+    elif filter_id is not None:
+        raise ValueError("No current filter to replace")
+    return idx, active
+
+
+def verified(before, after, idx, resources):
+    expected = deepcopy(before)
+    rows = timeline.tracks(after)
+    if len(rows) != 1 or len(rows[0]) <= idx:
+        return False
+    active = rows[0][idx].get("filter")
+    clip = timeline.tracks(expected)[0][idx]
+    if (not active or not active["linked"] or not active["enabled"] or not active["id"]
+            or active["resource"] not in resources or not 0 <= active["strength"] <= 100
+            or active["resource"] == clip.get("filter", {}).get("resource")):
+        return False
+    clip["filter"] = active
+    return expected == after
+
+
+def cache():
+    directory = draft.DJI_ROOT / "filter"
+    if not directory.is_dir():
+        return set()
+    return {f.parent.name for f in directory.glob("FT_*/config.json")
+            if re.fullmatch("FT_[A-Za-z0-9_]{1,90}", f.parent.name)
+            and f.is_file() and f.resolve() == f.absolute()}
+
+
+def tile(st, category, preset, point):
+    x, y = point
+    image = st.shot()
+    start = y-40-112*(ROWS[category].index(preset)//3)
+    bottom = min(st.rel(st.by_id("playerOverlay"))[3]+48, image.height)
+    items = grid(st, image, category, start, bottom, only=preset)
+    if len(items) != 1 or items[0]["center"] != [x, y]:
+        raise gui.StudioError("Filter tile moved. Inspect the library again.")
+    return items[0]["badge"]
+
+
+def locate(st, player, before, category, preset, download):
+    report, _ = browse(st, player.pid, category, preset)
+    hits = [item for item in report["visible"] if item["preset"] == preset]
+    if len(hits) != 1:
+        raise gui.StudioError("Confirm a unique filter tile")
+    item = hits[0]
+    point = tuple(item["center"])
+    assets = cache()
+    if item["badge"] == "download":
+        if not download:
+            raise ValueError("This filter requires a Studio download. Use download=true with permission.")
+        check(st, player, before)
+        if tile(st, category, preset, point) != "download":
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, point[0]+26, point[1]+27, hover=.15)
+        for _ in range(25):
+            time.sleep(1)
+            player.check()
+            added = cache()-assets
+            if added and tile(st, category, preset, point) != "download":
+                if len(added) != 1:
+                    raise gui.StudioError("Cannot identify a unique new filter in the cache")
+                return point, added
+        raise gui.StudioError("Cannot confirm Studio finished downloading the filter")
+    if item["badge"] != "no_badge" or not assets:
+        raise gui.StudioError("Cannot confirm this filter is available locally")
+    return point, assets
+
+
+def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
+    if not preset or preset == "-" or preset not in ROWS.get(category, []):
+        raise ValueError("Choose a listed filter code from this category")
+    before = filters.read(pid)
+    idx, active = target(before, clip_id, filter_id)
+    player = Player(st, pid)
+    if active:
+        current = filters.change(st, pid, clip_id, filter_id=filter_id)
+        if current["filter"] != active:
+            raise gui.StudioError(ui.STALE)
+        if match(preset, current["name_ocr"]):
+            return dict(current, status="unchanged", preset=preset, category=category)
+    else:
+        framing.select(st, pid, clip_id)
+    filters.guard(st, player, before, idx)
+    point, resources = locate(st, player, before, category, preset, download)
+    backup = str(draft.backup(pid))
+    check(st, player, before)
+    if tile(st, category, preset, point) == "download" or not resources.issubset(cache()):
+        raise gui.StudioError(ui.STALE)
+    filters.guard(st, player, before, idx)
+    boxes, selected = framing.selection(st, timeline.tracks(before)[0], 1)
+    if selected != [idx]:
+        raise gui.StudioError(ui.STALE)
+    left, top = boxes[idx][:2]
+    ui._drag(st, st.hwnd, point, (left+30, top+35))
+    error = f"Unconfirmed filter. Check the saved clip before retrying. Backup: {backup}"
+    deadline = time.monotonic()+20
+    while time.monotonic() < deadline:
+        time.sleep(.5)
+        after = filters.read(pid)
+        if after == before:
+            continue
+        if not verified(before, after, idx, resources):
+            break
+        live = ui.identity(st)
+        if live[:2] != player.state[:2] or live[3:5] != player.state[3:5]:
+            break
+        if live != player.state:
+            continue
+        try:
+            current = filters.change(st, pid, clip_id)
+        except (ValueError, gui.StudioError) as exc:
+            raise gui.StudioError(error) from exc
+        if match(preset, current["name_ocr"]) and filters.read(pid) == after:
+            return dict(current, preset=preset, category=category, backup=backup)
+        break
+    raise gui.StudioError(error)

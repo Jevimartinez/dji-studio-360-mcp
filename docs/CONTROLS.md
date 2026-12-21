@@ -595,6 +595,10 @@ The native Duplicate command copied a closed eight-second OSV project and preser
 
 On the Spanish UI, the connector opened the LUT page and visited Pro, Urban, Nature, Portrait, Retro, Food, Film, Night, Texture, Black & White and Aerial. It matched 131 preset captions across the grid, including the last rows of Texture and Aerial after scrolling. The third Retro tile shows only an ellipsis. It has no selectable code. Caption matching alone does not establish that a preset can be applied.
 
+The live MCP check rejected an unapproved download of A02, then let Studio fetch it with explicit permission. A02 saved as FT_StyleAir06. A01 saved as FT_StyleAir08. Both resource names differ from the displayed numbers. The client verified a new filter, replacement in both directions and a no-op on an already selected preset. The other captions have not all been applied.
+
+To repeat a single add and undo, open only a disposable project named EffectBench with one unfiltered eight-second 30 fps Free View OSV shot, pause at frame zero and run `python tests/live_filters.py --edit-scratch-project ID --category aerial --preset A01` in the project environment. Replace ID with the scratch ID. Add `--download` only if you intend to fetch the selected asset through Studio.
+
 ### Filter inspector
 
 The Aerial filter A01 saved a StyleFilter linked to FT_StyleAir08. Strength was 80% by default and was changed to 40%. Disabling and re-enabling it preserved both the filter ID and the 40% value. The MCP client also checked both slider endpoints and reset the strength to 80%. Studio omits the factor at zero. The test read back the checkbox, slider and saved draft after every edit.
@@ -605,7 +609,7 @@ The Aerial filter A01 saved a StyleFilter linked to FT_StyleAir08. Strength was 
 |---|---|---|
 | Projects | Duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library and strength, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, filter application, custom LUTs, additional effect parameters and dashboard items |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement and strength, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUTs, additional effect parameters and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

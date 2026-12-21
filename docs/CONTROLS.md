@@ -395,7 +395,9 @@ The native preview at frames 117, 119, 120 and 122 showed a visible framing chan
 
 ### Tracking handles
 
-Selecting a green range expanded its highlight to the full height of the timeline shot. The client confirmed this selection and the shot's white border before dragging. On a 30 fps shot, the later group's start moved from frame 120 to 150 and back. The earlier group's exclusive end moved from frame 120 to 90 and back. Both groups kept all 120 recorded samples. The active count changed to 90 and returned to 120. The connector checks the exact stored edge and every recorded key in both groups. It declines small drags and handles too close to the shot's outer edges to distinguish them from clip trims.
+Selecting a green range expanded its highlight to the full height of the timeline shot. The client confirmed this selection and the shot's white border before dragging. On a 30 fps shot, the later group's start moved from frame 120 to 150 and back. The earlier group's exclusive end moved from frame 120 to 90 and back. Both groups kept all 120 recorded samples. The active count changed to 90 and returned to 120. The connector checks the exact stored edge and every recorded key in both groups. The first group's start moved from frame 0 to 30 and back. The last group's end moved from 240 to 210 and back. Both outer handles responded five pixels inside the expanded green selection. The video stayed at eight seconds with the same source range. A two-pixel playhead can overlap the last frame. Check for the vertical line above the outline before accepting the partly covered border. Short drags and ambiguous handles just inside a clip boundary are refused.
+
+To repeat all eight drags, use a disposable project named `MotionBench` with one normal-speed eight-second Free View OSV at 30 fps. Track frames 120–239 first, then 0–119. Use a single visible track without markers or separate keys, show the full shot at 50 pixels per second and pause. Open only that project. Run `uv run python tests/live_tracking.py --edit-scratch-project 123` with its ID. The script edits the timeline and compares the complete saved group nodes after each round trip. Check the last backup if a drag fails.
 
 ### Delete Smart Tracking
 
@@ -658,7 +660,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
-| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal and interior range handles | Tracking correction, exterior handles |
+| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal and all four range handles | Tracking correction |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

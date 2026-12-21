@@ -1,4 +1,4 @@
-"""Trim or restore an interior Smart Tracking edge through Studio's green timeline handles."""
+"""Trim or restore a Smart Tracking edge through Studio's green timeline handles."""
 from __future__ import annotations
 
 import time
@@ -31,8 +31,8 @@ def plan(clip, group_id, edge, expected_frame, frame, fps):
     if current != expected_frame:
         raise ValueError("The chosen edge is no longer at expected_frame")
     left, right = [round(t*fps) for t in clip["timeline"]]
-    if not left < current < right or not left < frame < right:
-        raise ValueError("Only adjust interior handles away from the clip trim edges")
+    if not left <= start < stop <= right or not left <= frame <= right:
+        raise ValueError("Keep the full tracking range inside the clip")
     a, b = (frame, stop) if edge == "start" else (start, frame)
     low = left+round(group["first"]["t"]*fps)
     high = left+round(group["last"]["t"]*fps)+1
@@ -62,8 +62,15 @@ def geometry(image, header, clip, limits, fps):
     def border(u):
         return all(min(pixels[u, top+dy][:3]) > 200 for dy in (8, 24, 45, 57))
 
+    def outside(u):
+        # The two-pixel playhead can sit over the right edge after restoring the last frame.
+        value = pixels[u, top+57][:3]
+        return max(value) < 100 or (
+            min(value) >= 120 and max(value) <= 150 and max(value)-min(value) < 5
+            and min(pixels[u, top-12][:3]) >= 120 and max(pixels[u+2, top+57][:3]) < 100)
+
     ends = [u for u in range(x+24, image.width-5) if border(u)
-            and max(pixels[u+2, top+57][:3]) < 100 and min(pixels[u+4, top-3][:3]) < 175]
+            and outside(u+2) and min(pixels[u+4, top-3][:3]) < 175]
     if not ends or not border(left+1):
         raise gui.StudioError("Cannot verify the selected shot outline")
     right = ends[0]+2
@@ -87,6 +94,23 @@ def geometry(image, header, clip, limits, fps):
             if left < u < right and green(pixels[u, top+57]):
                 raise gui.StudioError("Selected tracking range does not match the saved bounds")
     return left, right, a, b, top+32, selected
+
+
+def drag_points(left, right, a, b, first, last, edge, current, frame, desired):
+    scale = (right-left)/(last-first)
+    shift = round((frame-current)*scale)
+    # Start five pixels inside the green highlight when it touches the white shot border.
+    # Moving from an interior handle back to the border uses the usual two-pixel inset.
+    outer = current in (first, last)
+    inset = 5 if outer else 2
+    x = a+inset if edge == "start" else b-inset
+    end = x+shift
+    if (abs(shift) < 8 or (desired[1]-desired[0])*scale < 30
+            or not left+inset <= x <= right-inset or not left+2 <= end <= right-2
+            or not outer and min(x-left, right-x) < 10
+            or frame not in (first, last) and min(end-left, right-end) < 10):
+        raise gui.StudioError("Zoom in or choose a larger move away from the shot edges")
+    return x, end
 
 
 def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nodes):
@@ -142,18 +166,16 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     framing.select(st, pid, clip_id)
     left, right, a, b, y, selected = guard()
     first, last = (round(t*player.fps) for t in clip["timeline"])
-    shift = round((frame-expected_frame)*(right-left)/(last-first))
-    x = a+2 if edge == "start" else b-2
-    if (abs(shift) < 8 or not left+10 <= min(x, x+shift) <= max(x, x+shift) <= right-10
-            or (desired[1]-desired[0])*(right-left)/(last-first) < 30):
-        raise gui.StudioError("Zoom in or choose a larger move away from the shot edges")
+    x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired)
     backup = str(draft.backup(pid))
     if not selected:
         st._send(st.hwnd, (a+b)//2, y, hover=.15)
         time.sleep(.8)
     if guard() != (left, right, a, b, y, True):
         raise gui.StudioError("Select the green tracking range first")
-    ui._drag(st, st.hwnd, (x, y), (x+shift, y))
+    if expected_frame in (first, last) and not green(st.shot().getpixel((x, y+25))):
+        raise gui.StudioError("Cannot verify the selected green handle at the shot boundary")
+    ui._drag(st, st.hwnd, (x, y), (end, y))
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.5)

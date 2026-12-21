@@ -81,7 +81,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
 | Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
-| Tracking handles | `dji_tracking_range` | Trim or restore one interior tracking edge while preserving recorded samples |
+| Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
 | Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
 
@@ -164,7 +164,7 @@ Use the returned `clip.clip_id` and `frame` as `clip_id` and `expected_frame` on
 
 To track another interval in the same shot, pause on an untracked frame and preview again. Pass `clip_id`, `expected_frame` and `expected_groups` containing every existing Smart Tracking ID from `clip.keyframe_groups` in saved order. This requires a normal-speed shot without separate framing keys or camera movement templates. The verified workflow tracks the later interval first and fills the earlier gap second. The server compares all saved samples of existing groups and returns only the new group under `groups`. The `joins` list reports frame numbers and changes in framing between adjacent groups. Review the frames before and after each join, since Studio can leave a visible jump.
 
-To trim an existing group, use `dji_tracking_range` with `project_id`, `clip_id`, `group_id`, `edge="start"` or `"end"`, `expected_frame` and the desired `frame`. Both values refer to timeline frames at the handle. Start is inclusive and end is exclusive. Compute the current frame as `round((clip.timeline[0] + group.source_in - clip.source_in) * fps)` or use `group.source_out` for the end. Work at 100% Windows scaling on a fully visible, normal-speed Free View OSV shot. Keep the handle clear of the shot's outer trim controls. Studio can snap to a nearby frame. Always check the saved range after an unconfirmed drag.
+To trim an existing group, use `dji_tracking_range` with `project_id`, `clip_id`, `group_id`, `edge="start"` or `"end"`, `expected_frame` and the desired `frame`. Both values refer to timeline frames at the handle. Start is inclusive and end is exclusive. Compute the current frame as `round((clip.timeline[0] + group.source_in - clip.source_in) * fps)` or use `group.source_out` for the end. Work at 100% Windows scaling on a fully visible, normal-speed Free View OSV shot. The tool checks the expanded green selection before dragging a handle at the clip boundary. For handles just inside a boundary, zoom in until they are clearly separated from the shot trim controls. Studio can snap to a nearby frame. Always check the saved range after an unconfirmed drag.
 
 The project reader distinguishes `samples` (the full recorded path) from `active_samples` (currently used). For trimmed ranges, `active_first` and `active_last` describe the visible endpoints. Trimming can leave an untracked gap. Check the transition in the player.
 

@@ -1087,7 +1087,7 @@ def dji_screenshot() -> list:
 @tool
 def dji_tracking_range(project_id: int, clip_id: str, group_id: str, edge: tracking_range.Edge,
                        expected_frame: int, frame: int) -> str:
-    """Drag one interior green Smart Tracking handle on a paused, fully visible OSV track at 100%.
+    """Drag one green Smart Tracking handle on a paused, fully visible OSV track at 100%.
     Confirm the current edge in timeline frames, not the playhead. Start is inclusive and end exclusive.
     Trim or restore existing samples without crossing other groups. Zoom in for small changes.
     Inspect the saved range before retrying if Studio snaps to a different frame.

@@ -25,7 +25,7 @@ def test_trim_and_restore_only_existing_samples_in_timeline_frames():
 
 
 @pytest.mark.parametrize("key,edge,prev,frame", [
-    ("early", "start", 90, 120), ("late", "end", 330, 300), ("early", "end", 180, 211),
+    ("early", "start", 90, 89), ("late", "end", 330, 331), ("early", "end", 180, 211),
     ("late", "start", 210, 209), ("late", "start", 210, 329), ("early", "end", 178, 210),
     ("bad", "start", 210, 220), ("early", "middle", 180, 200),
 ])
@@ -64,3 +64,44 @@ def test_check_changed_boundary_and_all_recorded_samples():
     saved["early"]["keyframes"][1] = 2
     saved["late"]["source_start"] = 21000000
     assert not ranges.verified(*args)
+
+
+@pytest.mark.parametrize("key,edge,prev,frame,limits", [
+    ("early", "start", 90, 120, (120, 180)), ("late", "end", 330, 300, (210, 300)),
+])
+def test_exterior_trims_and_restores(key, edge, prev, frame, limits):
+    clip = shot()
+    group, original, new = ranges.plan(clip, key, edge, prev, frame, 30)
+    assert new == limits
+    group["source_in" if edge == "start" else "source_out"] = 16+(frame-90)/30
+    assert ranges.plan(clip, key, edge, frame, prev, 30)[2] == original
+
+
+@pytest.mark.parametrize("a,b,edge,prev,frame,desired,points", [
+    (84, 284, "start", 0, 30, (30, 120), (89, 139)),
+    (134, 284, "start", 30, 0, (0, 120), (136, 86)),
+    (284, 484, "end", 240, 210, (120, 210), (479, 429)),
+    (284, 434, "end", 210, 240, (120, 240), (432, 482)),
+    (84, 284, "end", 120, 90, (0, 90), (282, 232)),
+])
+def test_insets(a, b, edge, prev, frame, desired, points):
+    assert ranges.drag_points(84, 484, a, b, 0, 240, edge, prev, frame, desired) == points
+
+
+def test_small_or_ambiguous_near_edge_drags_are_refused():
+    for x, prev, frame in [(84, 0, 2), (89, 3, 30), (134, 30, 2)]:
+        with pytest.raises(gui.StudioError):
+            ranges.drag_points(84, 484, x, 284, 0, 240, "start", prev, frame, (frame, 120))
+
+
+def test_vertical_playhead_can_cover_right_edge_but_plain_gray_background_cannot():
+    image = Image.new("RGB", (550, 350), "#19191a")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((85, 214, 482, 284), outline="#eeeeee")
+    draw.rectangle((284, 217, 481, 282), fill="#269f83")
+    draw.rectangle((483, 217, 484, 283), fill="#848484")
+    args = image, (106, 217), shot(), (210, 330), 30
+    with pytest.raises(gui.StudioError):
+        ranges.geometry(*args)
+    draw.rectangle((483, 180, 484, 283), fill="#848484")
+    assert ranges.geometry(*args) == (84, 484, 284, 484, 249, True)

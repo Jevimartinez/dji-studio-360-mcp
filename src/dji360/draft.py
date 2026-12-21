@@ -284,6 +284,15 @@ def summarize(doc: dict) -> dict:
                     "id": node["right_trans"], "resource": resource.get("locator"),
                     "seconds": transition.get("duration", 0) / 1e6, "linked": linked,
                 }
+            if "StyleFilter" in filt:
+                style = filt["StyleFilter"]
+                resource = by.get(style.get("resource_asset"), {})
+                linked = (style.get("__type__") == "StyleFilter" and style.get("parent_id") == c["id"]
+                          and resource.get("__type__") == "Asset" and resource.get("type") == 7
+                          and style.get("id") in resource.get("ref_nodes", []) and bool(resource.get("locator")))
+                item["filter"] = {"id": style.get("id"), "resource": resource.get("locator"),
+                                  "enabled": not style.get("disable", False), "linked": linked,
+                                  "strength": round(style.get("factor", 0)*100, 4)}
             if "EffectFilter" in filt:
                 effect = filt["EffectFilter"]
                 resource = by.get(effect.get("resource_asset"), {})

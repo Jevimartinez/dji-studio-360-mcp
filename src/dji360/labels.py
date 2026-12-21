@@ -4,6 +4,8 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "filter": ("Filter", "Filtro"),
+    "filter strength": ("Strength", "Intensity", "Intensidad"),
     "effects": ("Effects", "Efectos"),
     "effect basic": ("Basic", "Básico"),
     "effect split": ("Split", "Dividir"),

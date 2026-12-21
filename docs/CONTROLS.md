@@ -591,6 +591,10 @@ The eight-second 2x Horiz render contained 240 H.264 frames at 1920 × 1080 and 
 
 The native Duplicate command copied a closed eight-second OSV project and preserved the full draft data. Rename changed the new project's name. Reopening the copy confirmed the expected frame range and linked source. The tool leaves the source closed and does not rewrite either draft.
 
+### Filter inspector
+
+The Aerial filter A01 saved a StyleFilter linked to FT_StyleAir08. Strength was 80% by default and was changed to 40%. Disabling and re-enabling it preserved both the filter ID and the 40% value. The MCP client also checked both slider endpoints and reset the strength to 80%. Studio omits the factor at zero. The test read back the checkbox, slider and saved draft after every edit.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |

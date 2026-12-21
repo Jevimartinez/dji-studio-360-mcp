@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import apply_color, beauty, clip_audio, clip_menu, curves, diagnostics, display, effects, export_controls, export_queue, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, transitions, wheels
+from . import apply_color, beauty, clip_audio, clip_menu, curves, diagnostics, display, effects, export_controls, export_queue, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ Read saved projects with dji_read_project. Use Studio for rendering and retiming
 STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_new_project", "dji_duplicate_project", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
-    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
+    "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
@@ -207,6 +207,17 @@ def dji_control(snapshot: str, action: studio_ui.Action) -> list:
         result = studio_ui.act(st, snapshot, action)
         image = studio_ui.surface(st).shot(True)
     return [_json(result), _img(image)]
+
+
+@tool
+def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
+               filter_id: str | None = None, value: int | None = None) -> str:
+    """Inspect or change the current Studio filter on a visible OSV shot at 100% scaling.
+    Pause first. Use the returned filter.id as filter_id for enable, disable, reset or strength.
+    Strength uses an integer value from 0 to 100. Reset uses Studio's own default.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(filters.change(st, project_id, clip_id, action, filter_id, value))
 
 
 @tool

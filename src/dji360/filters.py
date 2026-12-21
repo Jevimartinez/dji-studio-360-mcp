@@ -1,0 +1,118 @@
+"""Operate the Filter subsection of Studio's Adjust inspector."""
+from __future__ import annotations
+
+import time
+from copy import deepcopy
+from typing import Literal
+
+from . import clip_menu, curves, draft, framing, gui, studio_ui as ui, timeline
+from .playback import Player
+
+Action = Literal["status", "strength", "enable", "disable", "reset"]
+
+
+def read(pid):
+    return draft.summarize(draft.load(pid)[1])
+
+
+def target(before, clip_id, action, filter_id, value):
+    idx = clip_menu.index_of(before, clip_id)
+    active = timeline.tracks(before)[0][idx].get("filter")
+    if not active or not active["linked"] or not active.get("id"):
+        raise gui.StudioError("Choose a shot with a linked Studio filter")
+    if (action != "status" or filter_id is not None) and active["id"] != filter_id:
+        raise ValueError("Confirm the filter ID from the selected clip")
+    if action == "strength":
+        if type(value) is not int or not 0 <= value <= 100:
+            raise ValueError("Set strength with an integer from 0 to 100")
+    elif action not in ("status", "enable", "disable", "reset") or value is not None:
+        raise ValueError("Only strength takes a value")
+    if action in ("strength", "reset") and not active["enabled"]:
+        raise ValueError("Enable the filter first")
+    return idx, active
+
+
+def controls(st):
+    right = st.rel(st.by_id("playerOverlay"))[2]
+    items = [i for i, _ in ui.controls(st) if i["box"][0] > right and 130 < i["box"][1] < 272]
+    checks = [i for i in items if i["role"] == "CheckBox" and i["enabled"]
+              and i["box"][:2] == (right+21, 141) and gui.matches("filter", i.get("name", ""))]
+    sliders = [i for i in items if i["role"] == "Slider"
+               and i["box"] == (right+91, 239, right+247, 251)]
+    if len(checks) != 1 or len(sliders) != 1 or not isinstance(checks[0].get("checked"), bool):
+        raise gui.StudioError("Cannot verify the Filter switch and slider")
+    enabled = checks[0]["checked"]
+    if enabled and not sliders[0]["enabled"]:
+        raise gui.StudioError("Studio disabled the filter slider")
+    return right, enabled, sliders[0].get("value")
+
+
+def verify(before, after, idx, action, want):
+    expected = deepcopy(before)
+    item = timeline.tracks(expected)[0][idx]["filter"]
+    item["enabled" if action in ("enable", "disable") else "strength"] = want
+    return expected == after
+
+
+def guard(st, player, before, idx):
+    player.check()
+    if (player.running() or player.scale != 1 or read(player.pid) != before
+            or framing.selection(st, timeline.tracks(before)[0], player.scale)[1] != [idx]):
+        raise gui.StudioError(ui.STALE)
+
+
+def change(st, pid, clip_id, action="status", filter_id=None, value=None):
+    before = read(pid)
+    idx, active = target(before, clip_id, action, filter_id, value)
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause and use 100% Windows scaling")
+    framing.select(st, pid, clip_id)
+    curves.tab(st, pid, "filter")
+    guard(st, player, before, idx)
+    right, enabled, strength = controls(st)
+    if (enabled, strength) != (active["enabled"], active["strength"]):
+        raise gui.StudioError("Filter inspector differs from the saved project")
+    words = st.ocr((right+84, 175, right+275, 205), 3)
+    result = {"clip_id": clip_id, "filter": active, "name_ocr": "".join(t for t, _ in words)}
+    switch = action in ("enable", "disable")
+    if (action == "status" or (switch and enabled == (action == "enable"))
+            or (action == "strength" and value == strength)):
+        return dict(result, status="verified" if action == "status" else "unchanged")
+    if switch:
+        point = right+28, 155
+    else:
+        words = st.ocr((right+14, 228, right+88, 265), 3)
+        if not any(gui.matches("filter strength", t) for t, _ in words):
+            raise gui.StudioError("Cannot verify the filter strength label")
+        if action == "reset":
+            point = right+160, 155
+            icon = st.shot().crop((right+151, 146, right+169, 164)).convert("L")
+            if icon.getextrema()[1] < 110:
+                raise gui.StudioError("Reset is unavailable. Check the current strength.")
+        else:
+            point = right+97+round(144*value/100), 245
+    backup = str(draft.backup(pid))
+    for _ in range(3):
+        guard(st, player, before, idx)
+        if controls(st) != (right, enabled, strength):
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(.8)
+        if controls(st) != (right, enabled, strength):
+            break
+    _, on, level = controls(st)
+    want = (action == "enable") if switch else (level if action == "reset" else value)
+    if (on, level) != ((want, strength) if switch else (enabled, want)) or (on, level) == (enabled, strength):
+        raise gui.StudioError(f"Check the Filter slider and switch before retrying. Backup: {backup}")
+    deadline = time.monotonic()+18
+    while time.monotonic() < deadline:
+        time.sleep(.45)
+        after = read(pid)
+        if after == before:
+            continue
+        if verify(before, after, idx, action, want) and controls(st) == (right, on, level):
+            player.check()
+            return dict(result, status="verified", filter=timeline.tracks(after)[0][idx]["filter"], backup=backup)
+        break
+    raise gui.StudioError(f"Unconfirmed filter edit. Inspect the shot before retrying. Backup: {backup}")

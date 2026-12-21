@@ -1096,17 +1096,19 @@ def dji_remove_tracking(project_id: int, clip_id: str, group_id: str, expected_f
 
 @tool
 def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: str | None = None,
-                    expected_frame: int | None = None) -> list:
+                    expected_frame: int | None = None, expected_groups: list[str] | None = None) -> list:
     """Use native Smart Tracking on the Free View OSV shot under the paused playhead.
 
-    Use one visible OSV track. Select an untracked normal-speed shot with at most one framing key.
+    Use one visible OSV track. Select a normal-speed shot with at most one framing key.
+    To add a range, confirm clip_id, expected_frame and all expected_groups IDs in saved order.
+    Use an untracked frame on a shot without separate framing keys. The response lists the new group.
     Call without box for the clip ID, frame and preview. Confirm clip_id and expected_frame when
     editing a multi-clip track. Pass box [left, top, right, bottom] from 0 to 1 in that
     player image, measured from its top left. This edits the project. Verify saved groups and coverage
     with dji_read_project. Never retry an unconfirmed run without checking the editor first.
     """
     with gui.studio(launch=False) as st:
-        result, image = native.smart_track(st, project_id, box, clip_id, expected_frame)
+        result, image = native.smart_track(st, project_id, box, clip_id, expected_frame, expected_groups)
     return [_json(result), _img(image)]
 
 

@@ -71,7 +71,74 @@ def tracking_panel(st, player, clips, idx):
     ui.inspector(st, player.pid, "video")
 
 
-def tracking_target(summary, position, fps, clip_id, expected_frame, editing):
+def open_range(clip, position, fps, expected_groups):
+    """Confirm existing Smart Tracking IDs and find the next occupied frame."""
+    existing = clip.get("keyframe_groups", [])
+    ids = [g.get("id") for g in existing]
+    if not existing or not expected_groups or not all(ids) or ids != expected_groups or len(ids) != len(set(ids)):
+        raise gui.StudioError("Confirm all existing tracking group IDs in saved order")
+    left = round(clip["timeline"][0]*fps)
+    stop = right = round(clip["timeline"][1]*fps)
+    previous = left
+    for group in sorted(existing, key=lambda g: g["source_in"]):
+        start = left + round((group["source_in"]-clip["source_in"])*fps)
+        end = left + round((group["source_out"]-clip["source_in"])*fps)
+        if (group.get("type") != 2 or group.get("samples", 0) < 2 or not previous <= start < end <= right
+                or start <= position < end):
+            raise gui.StudioError("Use an untracked interval between complete Smart Tracking groups")
+        previous = end
+        if start > position:
+            stop = min(stop, start)
+    if stop-position < 2:
+        raise gui.StudioError("Need at least two untracked frames")
+    return stop
+
+
+def originals(doc, groups):
+    ids = {g["id"] for g in groups}
+    nodes = [n for n in doc["data"]["nodes"] if n.get("id") in ids]
+    if len(nodes) != len(ids) or any(n.get("__type__") != "PanoramaKeyframeGroup" for n in nodes):
+        raise gui.StudioError("Cannot verify every saved tracking group")
+    return {n["id"]: n for n in nodes}
+
+
+def added_group(clip, groups, start, stop, fps):
+    existing = clip["keyframe_groups"]
+    saved = [g for g in groups if g.get("id") in {old["id"] for old in existing}]
+    added = [g for g in groups if g not in saved]
+    if len(added) != 1 or len(saved) != len(existing) or any(g not in saved for g in existing):
+        return None
+    new = added[0]
+    if not new.get("id") or new.get("type") != 2 or new.get("samples", 0) < 2:
+        return None
+    left = round(clip["timeline"][0]*fps)
+    a = left + round((new["source_in"]-clip["source_in"])*fps)
+    b = left + round((new["source_out"]-clip["source_in"])*fps)
+    return added if a == start and a < b <= stop else None
+
+
+def tracking_joins(clip, fps):
+    """Report the pose change at adjacent tracked ranges, including yaw wraparound."""
+    groups = sorted(clip.get("keyframe_groups", []), key=lambda g: g["source_in"])
+    result = []
+    for left, right in zip(groups, groups[1:]):
+        if left["type"] != 2 or right["type"] != 2:
+            continue
+        a, b = left.get("last"), right.get("first")
+        if not a or not b or abs(right["source_in"]-left["source_out"])*fps > .5:
+            continue
+        delta = {}
+        for key in ("yaw", "pitch", "roll", "fov", "distortion"):
+            difference = b[key]-a[key]
+            if key in ("yaw", "roll"):
+                difference = (difference + 180) % 360 - 180
+            delta[key] = round(difference, 3)
+        result.append({"previous_group": left["id"], "next_group": right["id"],
+                       "timeline_frame": round((clip["timeline"][0]+b["t"])*fps), "delta": delta})
+    return result
+
+
+def tracking_target(summary, position, fps, clip_id, expected_frame, editing, expected_groups=None):
     index, clip, _, _ = timeline.clip_at(summary, position, fps)
     if clip.get("view_mode") != "free view" or clip["type"] != "PanoramaVideo":
         raise gui.StudioError("Place the playhead on a Free View OSV shot")
@@ -80,9 +147,13 @@ def tracking_target(summary, position, fps, clip_id, expected_frame, editing):
     if ((clip_id is not None and clip_id != clip["clip_id"])
             or (expected_frame is not None and expected_frame != position)):
         raise gui.StudioError("The clip or frame changed. Preview the target again.")
-    if editing and (clip.get("keyframe_groups") or len(clip["keyframes"]) > 1
+    if editing and (clip.get("keyframe_groups") or expected_groups):
+        if clip_id is None or expected_frame is None or clip["keyframes"]:
+            raise gui.StudioError("Confirm the clip and frame and use a shot without additional framing keys")
+        open_range(clip, position, fps, expected_groups)
+    if editing and (len(clip["keyframes"]) > 1
                     or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
-        raise gui.StudioError("Use an untracked normal-speed shot with at most one framing keyframe")
+        raise gui.StudioError("Use a normal-speed shot with at most one framing keyframe")
     beauty = clip.get("beauty", {})
     if editing and beauty.get("enabled") and any(beauty.get(k) for k in draft.BEAUTY):
         raise gui.StudioError("Studio may disable Beauty during tracking. Disable it explicitly first.")
@@ -95,7 +166,7 @@ def beauty_changes(old, new):
             if a.get("beauty") != b.get("beauty")]
 
 
-def tracked(old, new, idx):
+def tracked(old, new, idx, interval=None):
     new = deepcopy(new)
     rows = timeline.tracks(new)
     before = timeline.tracks(old)[0][idx]
@@ -103,7 +174,13 @@ def tracked(old, new, idx):
         return None
     clip = rows[0][idx]
     groups = clip.get("keyframe_groups", [])
-    if len(groups) != 1 or groups[0]["type"] != 2 or groups[0]["samples"] < 2:
+    if before.get("keyframe_groups"):
+        if not interval or clip["keyframes"] != before["keyframes"]:
+            return None
+        groups = added_group(before, groups, *interval)
+        if not groups:
+            return None
+    elif len(groups) != 1 or groups[0]["type"] != 2 or groups[0]["samples"] < 2:
         return None
     # Studio replaces the initial framing key when a group starts there.
     fields = {"keyframes", "static_view", "keyframe_groups"}
@@ -124,18 +201,27 @@ def tracked(old, new, idx):
     return groups if new == old else None
 
 
-def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
+def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_groups=None):
     """Preview or track the selected shot, guarding the playhead and neighboring clips."""
     player_state = Player(st, pid)
     position = player_state.frame()
     if player_state.running():
         raise gui.StudioError("Pause on the tracking start frame")
-    old = draft.summarize(draft.load(pid)[1])
-    idx, clip = tracking_target(old, position, player_state.fps, clip_id, expected_frame, box is not None)
+    original = draft.load(pid)[1]
+    old = draft.summarize(original)
+    idx, clip = tracking_target(old, position, player_state.fps, clip_id, expected_frame,
+                                box is not None, expected_groups)
     clips = timeline.tracks(old)[0]
     frame, image = st.player()
     if box is None:
-        return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size}, image
+        return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size,
+                "joins": tracking_joins(clip, player_state.fps)}, image
+    existing = clip.get("keyframe_groups", [])
+    preserved = originals(original, existing)
+    interval = None
+    if existing:
+        end_frame = open_range(clip, position, player_state.fps, expected_groups)
+        interval = (position, end_frame, player_state.fps)
     coords = rectangle(box, frame)
     tracking_panel(st, player_state, clips, idx)
     gui._no_dialog(st)
@@ -179,6 +265,8 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
         if (st.overlay() != overlay or gui._user32.GetWindowLongW(overlay, -20) & 0x20
                 or st.player()[0] != frame or not _find(st, bar, "select")):
             raise gui.StudioError("Cannot activate the target selection overlay")
+    if existing and originals(draft.load(pid)[1], existing) != preserved:
+        raise gui.StudioError(ui.STALE)
     _drag(st, overlay, coords)
     time.sleep(0.6)
     start = _find(st, bar, "start", contrast=True)
@@ -188,6 +276,8 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
     if (st.overlay() != overlay or st.player()[0] != frame or player_state.frame() != position
             or draft.summarize(draft.load(pid)[1]) != old):
         raise gui.StudioError(ui.STALE)
+    if existing and originals(draft.load(pid)[1], existing) != preserved:
+        raise gui.StudioError(ui.STALE)
     st.click(*start)
     end = time.monotonic() + max(45, 4 * (clip['source_out'] - clip['source_in']))
     while time.monotonic() < end:
@@ -195,12 +285,16 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None):
         if st.overlay():
             continue
         _guard(st, pid)
-        new = draft.summarize(draft.load(pid)[1])
-        groups = tracked(old, new, idx)
+        saved = draft.load(pid)[1]
+        new = draft.summarize(saved)
+        if existing and new != old and originals(saved, existing) != preserved:
+            raise gui.StudioError(f"Existing tracking data changed. Inspect the shot. Backup: {backup}")
+        groups = tracked(old, new, idx, interval)
         if groups:
             after = timeline.tracks(new)[0][idx]
             return {"status": "saved", "clip_id": clip["clip_id"], "frame": position,
-                    "backup": backup, "groups": groups, "beauty_changes": beauty_changes(old, new),
+                    "backup": backup, "groups": groups, "joins": tracking_joins(after, player_state.fps),
+                    "beauty_changes": beauty_changes(old, new),
                     "keys_before": len(clip["keyframes"]), "keys_after": len(after["keyframes"])}, st.player()[1]
     return {"status": "unconfirmed", "backup": backup, "next": "Check dji_read_project before retrying"}, image
 

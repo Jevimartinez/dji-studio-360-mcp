@@ -181,3 +181,65 @@ def test_multi_shot_tracking_requires_the_selected_shot(monkeypatch):
     monkeypatch.setattr(native.framing, "selection", lambda *args: ([], [0]))
     with pytest.raises(gui.StudioError, match="Select"):
         native.tracking_panel(None, player, [{"clip_id": "a"}, {"clip_id": "b"}], 1)
+
+
+def partial_track():
+    clip = {"clip_id": "c", "type": "PanoramaVideo", "view_mode": "free view", "timeline": [3, 11],
+            "source_in": 16, "source_out": 24, "keyframes": [], "keyframe_groups": [
+                {"id": "later", "type": 2, "samples": 120, "source_in": 20, "source_out": 24}]}
+    return {"tracks": [{"clips": [clip]}]}
+
+
+def test_tracking_prefix_requires_exact_group_ids_and_a_free_frame():
+    summary = partial_track()
+    idx, clip = native.tracking_target(summary, 90, 30, "c", 90, True, ["later"])
+    assert idx == 0 and native.open_range(clip, 90, 30, ["later"]) == 210
+    for ids in (None, [], ["wrong"], ["later", "other"]):
+        with pytest.raises(gui.StudioError):
+            native.tracking_target(summary, 90, 30, "c", 90, True, ids)
+    for position in (209, 210, 240, 329):
+        with pytest.raises(gui.StudioError):
+            native.tracking_target(summary, position, 30, "c", position, True, ["later"])
+    clip["keyframe_groups"][0]["type"] = 1
+    with pytest.raises(gui.StudioError):
+        native.tracking_target(summary, 90, 30, "c", 90, True, ["later"])
+
+
+def test_require_matching_start_and_preserve_every_other_range():
+    before, after = partial_track(), partial_track()
+    groups = after["tracks"][0]["clips"][0]["keyframe_groups"]
+    early = {"id": "new", "type": 2, "samples": 120, "source_in": 16, "source_out": 20}
+    groups.insert(0, early)
+    interval = (90, 210, 30)
+    assert native.tracked(before, after, 0, interval) == [early]
+    assert not native.tracked(before, after, 0, (91, 210, 30))
+    early["source_out"] = 21
+    assert not native.tracked(before, after, 0, interval)
+    early["source_out"] = 20
+    groups[1]["samples"] -= 1
+    assert not native.tracked(before, after, 0, interval)
+
+
+def test_tracking_guard_captures_intermediate_samples():
+    from copy import deepcopy
+
+    group = {"__type__": "PanoramaKeyframeGroup", "id": "later", "keyframes": [{}, {"p": 42}, {}]}
+    doc = {"data": {"nodes": [group]}}
+    groups = [{"id": "later"}]
+    original = native.originals(deepcopy(doc), groups)
+    group["keyframes"][1]["p"] = 43
+    assert original != native.originals(doc, groups)
+    with pytest.raises(gui.StudioError):
+        native.originals(doc, [{"id": "other"}])
+
+
+def test_tracking_join_wraps_yaw_and_uses_timeline_frame():
+    pose = dict(yaw=179, pitch=-10, roll=1, fov=60, distortion=1, t=3.967)
+    a = dict(id="early", type=2, source_in=16, source_out=20, last=pose)
+    b = dict(id="late", type=2, source_in=20, source_out=24, first=dict(pose, t=4, yaw=-179, pitch=-12))
+    clip = {"timeline": [3, 11], "keyframe_groups": [b, a]}
+    join, = native.tracking_joins(clip, 30)
+    assert join["timeline_frame"] == 210
+    assert join["delta"] == {"yaw": 2, "pitch": -2, "roll": 0, "fov": 0, "distortion": 0}
+    b["source_in"] = 20.25
+    assert not native.tracking_joins(clip, 30)

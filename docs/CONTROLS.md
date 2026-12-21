@@ -387,6 +387,12 @@ Undoing a tracking pass took two history entries in this test. The first undo le
 
 A second test started on the Speed tab of a single eight-second OSV shot. The client confirmed the visible clip header, switched to Video and began tracking at frame 120. Studio saved 120 samples on the second half of the shot, source seconds 20 through 24, leaving the first four seconds untracked.
 
+### Two ranges on one OSV shot
+
+On that same shot, the client returned to frame zero, confirmed the existing group ID and tracked the roof a second time. Studio stopped at frame 120, preserving the original group in full. The two ranges held 120 samples each. An attempt to start another pass at frame 122 failed before entering selection mode because that frame was already occupied.
+
+The native preview at frames 117, 119, 120 and 122 showed a visible framing change at the join. The saved yaw changed by -1.95 degrees and pitch by +1.43 degrees between frames 119 and 120. The connector returns the adjacent pose changes with their timeline frame. It does not smooth the native paths.
+
 ### Delete Smart Tracking
 
 `dji_remove_tracking` checks the selected clip, frame and ID of the sole tracking group. On the second shot the delete button removed the 180-sample group and left a static camera at yaw 59, pitch -37 and FOV 58. Beauty returned to enabled with zero levels. The first shot's full summary, including its 90-sample group, stayed unchanged. The earlier framing key did not reappear with Delete. Undoing the delete and the two tracking history entries restored the original key on the first test shot.
@@ -640,7 +646,7 @@ The synthetic activity enabled the alignment popup. The live test stepped from z
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
-| Smart Tracking | Single OSV, consecutive shots and removal | Multiple ranges within one shot and correction |
+| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot and removal | Individual range removal and correction |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

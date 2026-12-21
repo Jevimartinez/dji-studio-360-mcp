@@ -152,9 +152,11 @@ Use one visible OSV track. Pause on an untracked, normal-speed Free View shot wi
 
 Use the returned `clip.clip_id` and `frame` as `clip_id` and `expected_frame` on the next call. Both are required for tracks with multiple shots. Pass a normalized `box=[left,top,right,bottom]` measured in the player image. Check the saved source range and number of samples in `dji_read_project` before retrying.
 
+To track another interval in the same shot, pause on an untracked frame and preview again. Pass `clip_id`, `expected_frame` and `expected_groups` containing every existing Smart Tracking ID from `clip.keyframe_groups` in saved order. This requires a normal-speed shot without separate framing keys or camera movement templates. The verified workflow tracks the later interval first and fills the earlier gap second. The server compares all saved samples of existing groups and returns only the new group under `groups`. The `joins` list reports frame numbers and changes in framing between adjacent groups. Review the frames before and after each join, since Studio can leave a visible jump.
+
 Studio can replace the framing key and disable Beauty. The tool reports the key counts and any Beauty change. If Beauty is active with nonzero values, explicitly disable it before tracking. Use the backup if you need to recover the exact original framing.
 
-To remove tracking, pause inside the selected shot and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. This uses Studio's delete button and leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
+To remove tracking from a shot with one group, pause inside the selected range and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. This uses Studio's delete button and leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
 
 ### Browse local footage
 

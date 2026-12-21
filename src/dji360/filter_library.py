@@ -265,6 +265,15 @@ def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
     check(st, player, before)
     if tile(st, category, preset, point) == "download" or not resources.issubset(cache()):
         raise gui.StudioError(ui.STALE)
+    current = drag(st, player, before, idx, point, resources, backup)
+    if not match(preset, current["name_ocr"]):
+        raise gui.StudioError(f"Check the saved filter caption before retrying. Backup: {backup}")
+    return dict(current, preset=preset, category=category, backup=backup)
+
+
+def drag(st, player, before, idx, point, resources, backup):
+    pid = player.pid
+    clip_id = timeline.tracks(before)[0][idx]["clip_id"]
     filters.guard(st, player, before, idx)
     boxes, selected = framing.selection(st, timeline.tracks(before)[0], 1)
     if selected != [idx]:
@@ -289,7 +298,7 @@ def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
             current = filters.change(st, pid, clip_id)
         except (ValueError, gui.StudioError) as exc:
             raise gui.StudioError(error) from exc
-        if match(preset, current["name_ocr"]) and filters.read(pid) == after:
-            return dict(current, preset=preset, category=category, backup=backup)
+        if filters.read(pid) == after and current["filter"] == timeline.tracks(after)[0][idx]["filter"]:
+            return current
         break
     raise gui.StudioError(error)

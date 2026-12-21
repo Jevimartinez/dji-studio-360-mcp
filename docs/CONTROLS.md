@@ -599,6 +599,10 @@ The live MCP check rejected an unapproved download of A02, then let Studio fetch
 
 To repeat a single add and undo, open only a disposable project named EffectBench with one unfiltered eight-second 30 fps Free View OSV shot, pause at frame zero and run `python tests/live_filters.py --edit-scratch-project ID --category aerial --preset A01` in the project environment. Replace ID with the scratch ID. Add `--download` only if you intend to fetch the selected asset through Studio.
 
+### Local LUTs
+
+The native Windows Open dialog imported two synthetic 17-point 3D tables into the shared Studio catalog. The first import used the empty panel and the second used the smaller Import button above the grid. The saved files matched the input bytes. A repeated import returned the existing ID. The test applied a neutral LUT and a cooler LUT on the second of two shots and checked the saved resource UUID, filter strength and inspector caption. Studio shortened the cooler LUT's caption in the library. Uniqueness is checked against the entire local catalog.
+
 ### Filter inspector
 
 The Aerial filter A01 saved a StyleFilter linked to FT_StyleAir08. Strength was 80% by default and was changed to 40%. Disabling and re-enabling it preserved both the filter ID and the 40% value. The MCP client also checked both slider endpoints and reset the strength to 80%. Studio omits the factor at zero. The test read back the checkbox, slider and saved draft after every edit.
@@ -611,7 +615,7 @@ The Apply to all check used two four-second OSV shots. The first held A01 at 80%
 |---|---|---|
 | Projects | Duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement and strength, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUTs, additional effect parameters and dashboard items |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters and dashboard items |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

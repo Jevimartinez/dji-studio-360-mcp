@@ -53,6 +53,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
 | Filter library | `dji_filter_library` | Browse 11 native categories, locate a preset by caption or open the LUT page |
 | Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
+| Custom LUTs | `dji_lut` | List, import and apply a local 3D .cube through the Filters panel |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
 | Video effects | `dji_effect_library` | Browse four categories, locate a preset and check its download badge |
 | Apply a video effect | `dji_effect` | Apply or replace a named effect and enable or disable it on one OSV shot |
@@ -180,6 +181,12 @@ Pause a single OSV track, fit the entire track in the window from zero and use 1
 
 Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.
 
+### Use a custom LUT
+
+Pause at 100% Windows scaling. Call `dji_lut` with the open `project_id` to list Studio's local LUT IDs. With `action="import"`, supply an absolute local `file` path to a trusted .cube file. This adds a copy to the shared Studio library, available across projects. An identical copy returns its existing ID. A different file with a conflicting name needs a unique filename. The connector checks a single 3D table, 2–65 samples per axis, up to 16 MiB. Studio may impose further limits.
+
+For `action="apply"`, supply the `lut_id`, target `clip_id` and current enabled `filter_id` if replacing a filter. Use short distinct filenames. Studio can shorten long captions and the connector stops on ambiguous matches. Scroll the LUT into view if needed. The tool checks the saved resource ID and the inspector. Use `dji_filter` to adjust the strength. This changes the clip's style filter independently of D-Log M recovery.
+
 ### Adjust a filter
 
 Call `dji_filter_library(project_id=22, category="aerial", preset="A01")` with your own open project ID. The result separates the preset list for this version from the tiles actually recognized on screen and includes a screenshot. Omit the preset to inspect a category or choose `category="lut"` to open the LUT page. Browsing does not download assets. The library lists 131 distinct captions. Studio displays only an ellipsis for one more Retro tile, which the connector skips.
@@ -281,7 +288,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 71 tools in the Studio profile and 85 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 72 tools in the Studio profile and 86 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

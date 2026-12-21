@@ -4,6 +4,18 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "filters pro": ("Pro",),
+    "filters urban": ("Urban", "Urbano"),
+    "filters nature": ("Nature", "Naturaleza"),
+    "filters portrait": ("Portrait", "Retrato"),
+    "filters retro": ("Retro",),
+    "filters food": ("Food", "Comida"),
+    "filters film": ("Film", "Movie", "Película"),
+    "filters night": ("Night", "Noche"),
+    "filters texture": ("Texture", "Textura"),
+    "filters black_white": ("Black and white", "Black & White", "B&W", "Blanco y negro"),
+    "filters aerial": ("Aerial", "Aéreo"),
+    "filters lut": ("LUT",),
     "filter": ("Filter", "Filtro"),
     "filter strength": ("Strength", "Intensity", "Intensidad"),
     "effects": ("Effects", "Efectos"),

@@ -51,6 +51,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
+| Filter library | `dji_filter_library` | Browse 11 native categories, locate a preset by caption or open the LUT page |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
 | Video effects | `dji_effect_library` | Browse four categories, locate a preset and check its download badge |
 | Apply a video effect | `dji_effect` | Apply or replace a named effect and enable or disable it on one OSV shot |
@@ -180,6 +181,8 @@ Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `mov
 
 ### Adjust a filter
 
+Call `dji_filter_library(project_id=22, category="aerial", preset="A01")` with your own open project ID. The result separates the preset list for this version from the tiles actually recognized on screen and includes a screenshot. Omit the preset to inspect a category or choose `category="lut"` to open the LUT page. Browsing does not download assets. The library lists 131 distinct captions. Studio displays only an ellipsis for one more Retro tile, which the connector skips.
+
 Pause the timeline at 100% Windows scaling. Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name.
 
 ### Find a video effect
@@ -273,7 +276,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 69 tools in the Studio profile and 83 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+The current branch exposes 70 tools in the Studio profile and 84 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

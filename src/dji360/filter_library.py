@@ -1,0 +1,169 @@
+"""Identify the Studio filter grid by category and visible short codes."""
+from __future__ import annotations
+
+import re
+import time
+from typing import Literal, get_args
+
+from . import effects, filters, gui, labels, studio_ui as ui
+from .playback import Player
+
+Category = Literal["pro", "urban", "nature", "portrait", "retro", "food", "film", "night",
+                   "texture", "black_white", "aerial", "lut"]
+CATEGORIES = get_args(Category)
+# The third Retro tile shows only an ellipsis in Studio. Keep its slot but do not guess the code.
+ROWS = {
+    "pro": [s+" Pro" for s in "Vista Grace Radiant Retro Cloud Neon Star Moon Master Vivid Beyond Wild Fast Trace Dome".split()],
+    "urban": "U01 U02 U03 U04 U05 U06".split(),
+    "nature": "S01 S02 S03 S04 S05 AUT01 AUT02 AUT03 AUT04 AUT05 AUT06".split(),
+    "portrait": "N01 N02 N03 N04 N05 N06 P06 P07 P08 P09 P10 P11 P12 P13 P01 P02 P04 P05".split(),
+    "retro": "W01 W02 - W04 F12 F13 F14 F15 F01 F03 F06 F07 F08 F09 F10 F11".split(),
+    "food": "D10 D11 D12 D14 D16 D18 D01 D02 D03 D04 D05 D06 D07 D08".split(),
+    "film": "M03 M04 M05 M06 M07".split(),
+    "night": "C01 C02 C03 C04".split(),
+    "texture": "T17 T18 T19 T20 T13 T14 T15 T16 T07 T08 T09 T10 T11 T12 T01 T02 T03 T04 T05 T06".split(),
+    "black_white": "BW01 BW02 BW03".split(),
+    "aerial": "A11 A12 A13 A14 A15 A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 GB01 GB02 GB03 GB04 GB05".split(),
+    "lut": [],
+}
+
+
+def match(code, text):
+    token = labels.key(text).upper()
+    if code == "-":
+        return False
+    if not re.fullmatch("[A-Z]+[0-9]{2}", code):
+        return labels.key(code) == labels.key(text)
+    # Normalize ambiguous characters only in the two numeric positions.
+    prefix = "U" if token[:-2] == "IJ" else token[:-2]
+    suffix = token[-2:].translate(str.maketrans("OILSZ", "01152"))
+    return prefix+suffix == code
+
+
+def sidebar(st, category):
+    target = 110 if category == "lut" else 190+36*CATEGORIES.index(category)
+    for scale in (4, 3, 2):
+        lines = st.ocr((24, 87, 130, 585), scale)
+        hits = [box for text, box in lines if abs(ui.center(box)[1]-target) <= 6
+                and gui.matches("filters "+category, text)]
+        if len(hits) == 1:
+            return ui.center(hits[0])
+    raise gui.StudioError("Cannot verify the filter category in the sidebar")
+
+
+def check(st, player, old):
+    player.check()
+    if (player.scale != 1 or player.running() or filters.read(player.pid) != old
+            or not any(i.get("panel") == "filters" and i.get("selected") and i["box"] == (128, 38, 150, 79)
+                       for i, _ in ui.controls(st))):
+        raise gui.StudioError("Pause on the unchanged timeline at 100% Windows scaling with Filters open")
+
+
+def grid(st, image, category, start_y, bottom):
+    items = ROWS[category]
+    result = []
+    for idx, code in enumerate(items):
+        x, y = 141+92*(idx%3), start_y+112*(idx//3)
+        if code == "-" or y < 82 or y+104 > bottom:
+            continue
+        for scale, top in ((3, 80), (4, 80), (2, 80), (3, 72), (4, 72)):
+            words = st.ocr((x-3, y+top, x+84, y+top+26), scale, image=image)
+            if any(match(code, t) for t, _ in words):
+                result.append({"preset": code, "center": [x+40, y+40],
+                               "badge": effects.icon_status(image, x+66, y+67)})
+                break
+    return result
+
+
+def scroll_origin(st, image, category, bottom):
+    """Use at least two unambiguous rows to measure the offset after a scroll."""
+    codes = ROWS[category]
+    offsets = []
+    for col in range(3):
+        x = 141+92*col
+        for t, box in st.ocr((x-3, 82, x+84, bottom), 3, image=image):
+            if abs(box[0]-x) > 5:
+                continue
+            hits = [i for i in range(col, len(codes), 3) if match(codes[i], t)]
+            if len(hits) == 1:
+                offsets.append((hits[0]//3, box[1]-87-112*(hits[0]//3)))
+    if len({r for r, _ in offsets}) < 2:
+        raise gui.StudioError("Cannot confirm the filter scroll position")
+    ys = sorted(y for _, y in offsets)
+    if max(ys)-min(ys) > 6:
+        raise gui.StudioError("Conflicting filter grid offsets")
+    return ys[len(ys)//2]
+
+
+def highlighted(image, y):
+    rgb = image.crop((32, y-10, 120, y+10)).convert("RGB")
+    return sum(r > 160 and g < 95 and b < 130
+               for r, g, b in zip(*[band.tobytes() for band in rgb.split()])) >= 8
+
+
+def scroll_step(top, bottom):
+    if top < 82:
+        return 2
+    if top + 104 > bottom:
+        return -2
+    return 0
+
+
+def browse(st, pid, category, preset=None):
+    if category not in ROWS or (preset is not None and (preset not in ROWS[category] or preset == "-")):
+        raise ValueError("Choose a listed filter in the requested category")
+    player = Player(st, pid)
+    old = filters.read(pid)
+    ui.panel(st, pid, "filters")
+    check(st, player, old)
+    if category != "lut":
+        side = st.ocr((24, 87, 130, 585), 3)
+        if len(side) <= 3:
+            hits = [b for t, b in side if abs(ui.center(b)[1]-154) <= 5 and t.casefold().startswith(("bibli", "libra"))]
+            if len(hits) != 1:
+                raise gui.StudioError("Expand the Studio filter library")
+            player.check()
+            st._send(st.hwnd, *ui.center(hits[0]), hover=.15)
+            time.sleep(.85)
+    for _ in range(3):
+        point = sidebar(st, category)
+        check(st, player, old)
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(1.05)
+        image = st.shot()
+        bottom = min(st.rel(st.by_id("playerOverlay"))[3]+48, image.height)
+        if highlighted(image, point[1]):
+            break
+    else:
+        raise gui.StudioError("Cannot confirm the selected filter category")
+    visible = []
+    if category != "lut":
+        row = ROWS[category].index(preset)//3 if preset else None
+        for attempt in range(6):
+            if attempt:
+                time.sleep(.85)
+                image = st.shot()
+            # Studio can restore a previous scroll position, even on a fresh page visit.
+            words = st.ocr((133, 91, 285, 123), 3, image=image)
+            if any(gui.matches("filters "+category, t) for t, _ in words):
+                start_y = 123
+            else:
+                try:
+                    start_y = scroll_origin(st, image, category, bottom)
+                except gui.StudioError:
+                    continue
+            if row is not None:
+                delta = scroll_step(start_y+112*row, bottom)
+                if delta:
+                    if attempt < 5:
+                        check(st, player, old)
+                        st.wheel(250, min(450, bottom-80), delta)
+                    continue
+            visible = grid(st, image, category, start_y, bottom)
+            if visible and (preset is None or any(a["preset"] == preset for a in visible)):
+                break
+        else:
+            raise gui.StudioError("Cannot verify the requested filter caption")
+    check(st, player, old)
+    return {"category": category, "presets": [c for c in ROWS[category] if c != "-"],
+            "visible": visible}, image.crop((8, 80, 434, bottom))

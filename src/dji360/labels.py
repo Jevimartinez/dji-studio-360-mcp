@@ -4,6 +4,10 @@ import unicodedata
 COPY_SUFFIX = "-副本"
 
 LABELS = {
+    "dashboard source": ("Data source", "Fuente de datos"),
+    "dashboard alignment": ("Time alignment", "Alineamiento del tiempo"),
+    "dashboard fit": ("Import FIT file", "Importar archivo FIT"),
+    "dashboard video": ("Video data source", "Fuente de datos de vídeo"),
     "dashboard": ("Dashboard", "Panel de instrumentos"),
     "dashboard general": ("Dashboard General", "Panel de instrumentos General"),
     "dashboard recommended": ("Recommended", "Recomendadas"),

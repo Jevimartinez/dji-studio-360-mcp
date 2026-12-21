@@ -37,6 +37,8 @@ Studio may download a missing transition, filter or video effect when `download=
 
 Studio's dashboard can display personal data such as the date or location on the video. Check overlays before sharing an export. The dashboard command excludes the external activity path and raw overlay text from its results. Screenshots may still show this information.
 
+Use only trusted local FIT files. The connector checks the file size, signature and declared length, then verifies Studio's saved source path. It does not validate all activity records. Studio may retain imported activity entries even when the video source is reselected. A FIT file can contain health and location data. Keep test files and backups private.
+
 A LUT import copies a trusted local 3D .cube into Studio's shared filter library. The connector checks the table size, finite values, sample count, domain and local catalog, then compares the imported bytes. Project undo does not remove shared library entries. These checks do not replace trusting the source or the application's parser.
 
 Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.

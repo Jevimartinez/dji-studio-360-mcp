@@ -641,11 +641,17 @@ Tests used synthetic cycling FIT files with invented measurements. The client sw
 
 The synthetic activity enabled the alignment popup. The live test stepped from zero to +100 ms and back and from zero to +1 s and back, verifying the signed offset in the saved dashboard. The unit selector offered 100 ms, 1 s, 10 s, 1 min, 10 min and 60 min in that order. The connector checks the unit after selection and the exact offset after one press. Unit selection and offset adjustment are separate Studio saves.
 
+## Startup dialogs
+
+The Spanish desktop build displayed a native software update over a startup recovery dialog. The stdio client read the offer and invoked Remind me later. The update dialog closed. The recovery popup used reversed accessibility IDs for Cancel and Restore. The connector checks the complete message and both visible button labels before pressing Restore.
+
+The recovered editor showed one tab while Studio's open-project list was missing. Returning to Home and selecting the tab again did not fix the mismatch. The client verified the name and path in Project Information, backed up the draft, closed the tab and opened its card. The registry then identified the correct project. Both 120-sample tracking groups matched their original saved nodes. The recovery flow does not edit Studio's open-project list.
+
 ## Other surfaces
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
-| Projects | Duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
+| Projects | Postpone an update, restore and reopen a single recovered tab, duplicate full project, rename copy, open, close, project readback | Home card commands, sorting, new project form |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |

@@ -604,11 +604,11 @@ def close_project(st: Studio, pid: int) -> None:
     """Close a project's tab. DJI Studio saves it on close."""
     _no_dialog(st)
     ids = draft.open_project_ids()
-    if pid not in ids:
-        return
     tabs = st.tabs()
     if len(tabs) != len(ids):
-        raise StudioError(f"DJI Studio shows {len(tabs)} tabs but lists {len(ids)} open projects; close the tab by hand")
+        raise StudioError(f"Studio shows {len(tabs)} tabs and lists {len(ids)} projects. Check dji_recovery after a restart.")
+    if pid not in ids:
+        return
     _, b, c, d = st.rel(tabs[ids.index(pid)])
     st.until(lambda: st.click(c - int(37 * st.s), (b + d) // 2) if draft.open_project_ids() == ids else None,
              lambda: pid not in draft.open_project_ids(), f"close project {pid}", tries=2, wait=6)

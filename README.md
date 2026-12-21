@@ -20,6 +20,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 |---|---|---|
 | Installation | `dji_doctor` | Studio version, OCR language, media utilities and template |
 | Projects | `dji_list_projects`, `dji_new_project`, `dji_open_project`, `dji_close_project` | Project ID and active editor tab. Creation duplicates a template through Studio and clears the copy's draft. |
+| Startup | `dji_update_prompt`, `dji_recovery` | Postpone an update or recover a single project in Spanish Studio |
 | Duplicate a project | `dji_duplicate_project` | Keep the complete saved timeline in a new project with shared source files |
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
@@ -83,6 +84,14 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Tracking handles | `dji_tracking_range` | Trim or restore one interior tracking edge while preserving recorded samples |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
 | Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
+
+### Resume after an interrupted Studio session
+
+If a software update prompt covers Home, preview it with `dji_update_prompt`. Use `remind_later=true` to postpone it. The tool cannot install an update or skip a release.
+
+When Studio offers recovery on Home, look for a single pending project marked open in `dji_list_projects`. Preview `dji_recovery(project_id=7)` with that ID. Verify the name and pass it as `expected_name` with `action="restore"`. The connector backs up the saved draft and presses Restore once. Check `timeline_matches` and inspect the saved project before editing.
+
+If Studio shows the tab but fails to register it, the tool returns `needs_reopen`. Leave Project Information visible at 100% Windows scaling. Use `action="reopen"` with the same ID and name to back up, save, close and reopen that tab. The connector checks the visible name and project folder. Recovery and update prompts have been tested in Spanish only.
 
 ### Duplicate an edit before experimenting
 
@@ -308,7 +317,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.22.0 exposes 76 tools in the Studio profile and 90 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
+Version 0.22.0 exposes 78 tools in the Studio profile and 92 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, tracking across consecutive shots, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

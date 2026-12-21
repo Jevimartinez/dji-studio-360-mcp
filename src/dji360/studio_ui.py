@@ -78,7 +78,9 @@ def identity(st):
     root = st.root()
     ids = tuple(draft.open_project_ids())
     overlay = st.overlay()
-    if len(ids) > 1 or len(ids) != len(st.tabs()):
+    if len(ids) != len(st.tabs()):
+        raise gui.StudioError("Studio's visible tabs disagree with the project list. Check dji_recovery after a restart.")
+    if len(ids) > 1:
         raise gui.StudioError("Keep at most one project tab open for direct controls")
     if file_dialog(st):
         raise gui.StudioError("Finish the Windows file dialog before operating Studio")

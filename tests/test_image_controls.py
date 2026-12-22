@@ -34,6 +34,30 @@ def test_image_controls_match_by_combo_and_switch_layout(monkeypatch):
         image.group(st, 1)
 
 
+def test_panel_requires_opt_in_and_matching_selection_on_mixed_video(monkeypatch):
+    clips = [{"type": "VideoClip", "clip_id": "a"}, {"type": "PanoramaVideo", "clip_id": "b"}]
+    player = SimpleNamespace(scale=1, running=lambda: False)
+    monkeypatch.setattr(image, "Player", lambda *args: player)
+    monkeypatch.setattr(image.draft, "load", lambda pid: (None, None))
+    monkeypatch.setattr(image.draft, "summarize", lambda doc: {"tracks": [{"clips": clips}]})
+    opened = []
+    monkeypatch.setattr(image.ui, "inspector", lambda st, pid, section: opened.append(section))
+
+    def selection(st, rows, scale, *, allow_flat):
+        if not allow_flat:
+            raise gui.StudioError("OSV only")
+        return [], [0]
+
+    monkeypatch.setattr(image.framing, "selection", selection)
+    with pytest.raises(gui.StudioError, match="OSV only"):
+        image.image_panel(None, 1, "a")
+    with pytest.raises(gui.StudioError, match="select"):
+        image.image_panel(None, 1, "b", "adjust", allow_flat=True)
+    assert not opened
+    assert image.image_panel(None, 1, "a", "adjust", allow_flat=True)[3] == 0
+    assert opened == ["adjust"]
+
+
 def neutral():
     return dict(scale_x=100, scale_y=100, proportional=True, translate_x=0, translate_y=0, rotation=0)
 

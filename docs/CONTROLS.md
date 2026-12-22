@@ -206,6 +206,21 @@ With keys at frames 0 and 60, previous moved from 30 to 0 and next moved from 0 
 
 Use Studio to preview the curves. The extended draft preview does not model every native easing function. The separate `apply_all` button copied the active interval's linear curve to all four keys across two shots, including both final keys. Undo restored the previous codes.
 
+## Shared inspector controls on mixed tracks
+
+In InsertBench the client selected each clip by ID on the same MOV, OSV and MP4 track. It tested each of these edits separately on all three clips. After each edit it checked the saved project summary for changes outside the requested section, issued Undo and compared the full summary against the starting project.
+
+| MCP tool | Native edit |
+|---|---|
+| `dji_transform` | Proportional scale to 82% |
+| `dji_adjust` | Contrast to 11 |
+| `dji_hsl` | Red hue to 17 |
+| `dji_wheels` | Lift red to 0.11 |
+| `dji_curves` | Add a green point at normalized input 0.5 and output 0.6 |
+| `dji_beauty` | Smoothing to 12 |
+
+These tests check saved settings, including smoothing on synthetic test clips. They do not evaluate face detection. Stitching and Apply to all retain their separate OSV requirements. To repeat, start with default settings on the 16:9 mixed track described below and run `python tests/live_mixed.py --edit-scratch-project ID --inspector`.
+
 ## Image inspector
 
 Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The two stitching switches are mutually exclusive. The tool reads the saved filters and checks the controls again after Studio finishes processing.
@@ -324,7 +339,7 @@ Use the disposable EditBench fixture described in the timeline test with default
 
 ## Speed inspector
 
-With one visible OSV track, supply the selected `clip_id` to `dji_speed` and `dji_speed_curve`. Studio adds a speed badge next to the perspective selector. The connector groups the controls by clip and checks that other shots keep their settings and durations. Trimming and retiming can shift later clips.
+With one visible video track, supply the selected `clip_id` to `dji_speed` and `dji_speed_curve`. Studio adds a speed badge next to the perspective selector. The connector groups the controls by clip and checks that other shots keep their settings and durations. Trimming and retiming can shift later clips.
 
 | Shot | Constant rate | Saved timeline in seconds |
 |---|---|---|
@@ -763,7 +778,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
-| Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
+| Inspector | Open video, image, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export and mixed MOV, OSV and MP4 retiming | Zoomed graph edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |

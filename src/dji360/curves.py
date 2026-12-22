@@ -156,7 +156,7 @@ def close_to(actual, target):
 
 
 def change(st, pid, clip_id, action, channel, x, y, index):
-    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
+    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     before = clips[idx]["curves"]
     target = plan(before, action, channel, x, y, index)
     tab(st, pid, "curves")
@@ -172,7 +172,7 @@ def change(st, pid, clip_id, action, channel, x, y, index):
     backup = str(draft.backup(pid))
     player.check()
     doc = draft.load(pid)[1]
-    if (draft.summarize(doc) != old or framing.selection(st, clips, scale)[1] != [idx]
+    if (draft.summarize(doc) != old or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]
             or player.running() or controls(st) != (check, buttons)):
         raise gui.StudioError(ui.STALE)
     a = check["box"][0]

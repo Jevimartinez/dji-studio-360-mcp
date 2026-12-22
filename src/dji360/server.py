@@ -482,7 +482,7 @@ def dji_select_clip(project_id: int, clip_id: str) -> str:
 
 @tool
 def dji_beauty(project_id: int, clip_id: str, action: beauty.Command, values: dict[str, int] | None = None) -> str:
-    """Set native Beauty presets, individual levels or the group switch on one selected OSV.
+    """Set native Beauty presets, individual levels or the group switch on one selected video clip.
     Set accepts smooth, brightness, tan, slim_face, eyes, eye_bags, nose, mouth, teeth, chin,
     lipstick, blush, eyebrows, legs and head. Use integers 0 to 100. Tan, mouth and chin also
     accept negative levels down to -100. Verification checks settings, not face detection.
@@ -494,7 +494,7 @@ def dji_beauty(project_id: int, clip_id: str, action: beauty.Command, values: di
 @tool
 def dji_wheels(project_id: int, clip_id: str, action: wheels.Command, wheel: wheels.Wheel | None = None,
                values: dict[str, float] | None = None) -> str:
-    """Adjust Studio grading on the selected OSV. Select primary or log in the panel.
+    """Adjust Studio grading on the selected video clip. Select primary or log in the panel.
     Set one wheel with r, g or b (-1 to 1, two decimal places). Reset one wheel or reset_all.
     For a relative tint drag pass x/y distances in values, positive right/down, up to 30 pixels.
     For saturation or luminance pass signed "up" distance up to 80. Distances use 100% scale.
@@ -519,7 +519,7 @@ def dji_apply_color(project_id: int, clip_id: str, clip_ids: list[str], section:
 @tool
 def dji_hsl(project_id: int, clip_id: str, action: hsl.Command, color: hsl.Color | None = None,
             values: dict[str, int] | None = None) -> str:
-    """Adjust a Studio HSL color preset on the selected OSV. Set hue, saturation or lightness (-100..100).
+    """Adjust a Studio HSL color preset on the selected video clip. Set hue, saturation or lightness (-100..100).
     Supply a color for select, set or reset. Reset_all clears the HSL group including custom edits.
     Enable and disable operate on the whole group. Read back the saved levels after changes.
     """
@@ -537,7 +537,7 @@ def dji_color_panel(project_id: int, section: curves.Tab) -> str:
 @tool
 def dji_curves(project_id: int, clip_id: str, action: curves.Operation, channel: curves.Channel = "linked",
                x: float | None = None, y: float | None = None, index: int | None = None) -> str:
-    """Control Studio tone curves on the selected OSV. Y is luma. Linked adjusts all four matching curves.
+    """Control Studio tone curves on the selected video clip. Y is luma. Linked adjusts all four matching curves.
     Add or move a point using normalized input x and output y. Move uses a zero-based interior index
     from dji_read_project. Reset one individual channel or use reset_all to clear all four.
     """
@@ -548,7 +548,7 @@ def dji_curves(project_id: int, clip_id: str, action: curves.Operation, channel:
 @tool
 def dji_adjust(project_id: int, clip_id: str, action: image_controls.Basic,
                values: dict[str, int] | None = None) -> str:
-    """Operate Adjust > Basic for one selected OSV. Set one or more integer panel values (-100 to 100).
+    """Operate Adjust > Basic for one selected video clip. Set one or more integer panel values (-100 to 100).
     Fields: exposure, brightness, contrast, highlights, shadows, whites, blacks, temperature, tint,
     saturation, vibrance, sharpness, vignette. Enable/disable preserves values. Reset clears them.
     Multiple fields are edited sequentially. Check for partial changes after a failure.
@@ -560,7 +560,7 @@ def dji_adjust(project_id: int, clip_id: str, action: image_controls.Basic,
 @tool
 def dji_transform(project_id: int, clip_id: str, action: image_controls.Transform,
                   value: int | None = None) -> str:
-    """Set Image > Transform on a selected OSV. Scale, width and height are integer percentages.
+    """Set Image > Transform on a selected video clip. Scale, width and height are integer percentages.
     Use proportional_off for separate width/height. Rotate in whole degrees. X/Y use the Studio
     position fields in 16:9. Use no value for alignment, proportional controls or reset.
     """

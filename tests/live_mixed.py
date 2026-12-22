@@ -1,9 +1,10 @@
-"""Verify native selection and speed on a disposable mixed video track."""
+"""Verify native selection, zoom, inspector settings and speed on a disposable mixed video track."""
 import argparse
 import asyncio
 import json
 import os
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 from mcp import Client, StdioServerParameters
@@ -16,7 +17,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, zoom_only):
+async def run(pid, zoom_only, inspector):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -48,6 +49,31 @@ async def run(pid, zoom_only):
                 check(draft.summarize(draft.load(pid)[1]) == original, "Zoom changed the project")
             print("Verified levels 0 through 100 and restored", previous)
             return
+        if inspector:
+            cases = [
+                ("transform", "transform", {"action": "scale", "value": 82}),
+                ("adjust", "basic", {"action": "set", "values": {"contrast": 11}}),
+                ("hsl", "hsl", {"action": "set", "color": "red", "values": {"hue": 17}}),
+                ("wheels", "wheels", {"action": "set", "wheel": "lift", "values": {"r": .11}}),
+                ("curves", "curves", {"action": "add", "channel": "g", "x": .5, "y": .6}),
+                ("beauty", "beauty", {"action": "set", "values": {"smooth": 12}}),
+            ]
+            for idx, clip in enumerate(clips):
+                for tool, section, params in cases:
+                    check(draft.summarize(draft.load(pid)[1]) == original, "The fixture changed")
+                    key = clip["clip_id"]
+                    await call("select_clip", clip_id=key)
+                    result = await call(tool, clip_id=key, **params)
+                    check(result["status"] == "verified", f"Check the {section} panel")
+                    expected = deepcopy(original)
+                    expected["tracks"][0]["clips"][idx][section] = result[section]
+                    check(expected != original and draft.summarize(draft.load(pid)[1]) == expected,
+                          f"Unexpected changes outside {section}")
+                    player = await call("player")
+                    await call("timeline", command="undo", expected_frame=player["frame"])
+                    check(draft.summarize(draft.load(pid)[1]) == original, "Undo did not restore the fixture")
+                    print("Verified", idx, section, flush=True)
+            return
         for idx, rate in [(1, 2), (0, 2), (2, 1.5)]:
             check(draft.summarize(draft.load(pid)[1]) == original, "The fixture changed")
             key = clips[idx]["clip_id"]
@@ -67,6 +93,8 @@ async def run(pid, zoom_only):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    parser.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
+    group.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.zoom_only))
+    asyncio.run(run(args.edit_scratch_project, args.zoom_only, args.inspector))

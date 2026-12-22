@@ -1,4 +1,4 @@
-"""Native OSV image inspector. Verify the selected shot and the saved PanoramaFilter."""
+"""Native image inspector for video clips and panorama-specific controls."""
 from __future__ import annotations
 
 import time
@@ -9,14 +9,14 @@ from . import draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
-def image_panel(st, pid, clip_id, section="image"):
+def image_panel(st, pid, clip_id, section="image", *, allow_flat=False):
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(old)
     if len(rows) != 1 or player.running():
-        raise gui.StudioError("Pause on a fully visible OSV track")
+        raise gui.StudioError("Pause on a fully visible video track")
     clips = rows[0]
-    _, active = framing.selection(st, clips, player.scale)
+    _, active = framing.selection(st, clips, player.scale, allow_flat=allow_flat)
     if len(active) != 1 or clips[active[0]]["clip_id"] != clip_id:
         raise gui.StudioError("First select the specified clip with dji_select_clip")
     ui.inspector(st, pid, section)
@@ -218,7 +218,7 @@ def enter_number(st, pid, point, number, scale, *, compact=False):
 
 
 def transform(st, pid, clip_id, action, value):
-    player, old, clips, idx = image_panel(st, pid, clip_id)
+    player, old, clips, idx = image_panel(st, pid, clip_id, allow_flat=True)
     before = clips[idx].get("transform")
     if not before:
         raise gui.StudioError("This legacy clip lacks a Transform filter. Import a fresh copy in Studio.")
@@ -249,7 +249,7 @@ def transform(st, pid, clip_id, action, value):
     ui.check_point(point, st.shot().size)
     backup = str(draft.backup(pid))
     player.check()
-    if (player.running() or framing.selection(st, clips, scale)[1] != [idx]
+    if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]
             or draft.summarize(draft.load(pid)[1]) != old):
         raise gui.StudioError(ui.STALE)
     if action in LIMITS:
@@ -261,7 +261,7 @@ def transform(st, pid, clip_id, action, value):
         initial = st.shot().crop(area)
         for _ in range(4):
             player.check()
-            if framing.selection(st, clips, scale)[1] != [idx]:
+            if framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]:
                 raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *point, hover=.03)
             time.sleep(.5)
@@ -273,13 +273,15 @@ def transform(st, pid, clip_id, action, value):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            rows = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+            saved = draft.summarize(draft.load(pid)[1])
         except (OSError, ValueError):
             continue
+        rows = timeline.tracks(saved)
         if len(rows) != 1 or len(rows[0]) != len(clips) or rows[0][idx]["clip_id"] != clip_id:
             break
         after = rows[0][idx].get("transform", {})
-        if same_transform(target, after):
+        clips[idx]["transform"] = after
+        if same_transform(target, after) and saved == old:
             player.check()
             return {"status": "verified", "clip_id": clip_id, "transform": after, "backup": backup}
     raise gui.StudioError(f"Unconfirmed transform. Check the saved clip. Backup: {backup}")
@@ -332,7 +334,7 @@ def read_levels(st):
 
 def adjust(st, pid, clip_id, action, values):
     from .curves import tab
-    player, old, clips, idx = image_panel(st, pid, clip_id, "adjust")
+    player, old, clips, idx = image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     tab(st, pid, "basic")
     before = clips[idx]["basic"]
     goal = basic_target(before, action, values)
@@ -346,7 +348,7 @@ def adjust(st, pid, clip_id, action, values):
 
     def guard():
         player.check()
-        if (player.running() or framing.selection(st, clips, scale)[1] != [idx] or read_levels(st) != current):
+        if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx] or read_levels(st) != current):
             raise gui.StudioError(ui.STALE)
 
     try:

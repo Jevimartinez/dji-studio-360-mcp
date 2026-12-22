@@ -77,7 +77,7 @@ def scroll(st, player, bottom):
 
 
 def change(st, pid, clip_id, action, values):
-    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "beauty")
+    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "beauty", allow_flat=True)
     before = clips[idx]["beauty"]
     goal = target(before, action, values)
     scale = player.scale
@@ -92,7 +92,7 @@ def change(st, pid, clip_id, action, values):
 
     def guard():
         player.check()
-        if (player.running() or framing.selection(st, clips, scale)[1] != [idx] or read(st, scale) != current):
+        if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx] or read(st, scale) != current):
             raise gui.StudioError(ui.STALE)
 
     try:

@@ -70,7 +70,7 @@ def levels(items):
 
 
 def change(st, pid, clip_id, command, color, values):
-    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
+    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     before = clips[idx]["hsl"]
     goal = target(before, command, color, values)
     curves.tab(st, pid, "hsl")
@@ -89,7 +89,7 @@ def change(st, pid, clip_id, command, color, values):
 
     def guard():
         player.check()
-        if (player.running() or framing.selection(st, clips, player.scale)[1] != [idx]
+        if (player.running() or framing.selection(st, clips, player.scale, allow_flat=True)[1] != [idx]
                 or panel(st)[0] != check):
             raise gui.StudioError(ui.STALE)
 

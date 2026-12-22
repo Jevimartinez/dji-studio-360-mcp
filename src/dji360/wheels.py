@@ -68,7 +68,7 @@ def moved(before, after, command, dy):
 
 
 def change(st, pid, clip_id, command, wheel, values):
-    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
+    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     before = clips[idx]["wheels"]
     curves.tab(st, pid, "wheels")
     check, combo = panel(st)
@@ -79,7 +79,7 @@ def change(st, pid, clip_id, command, wheel, values):
             raise ValueError("Select the grading mode with the group enabled and no other fields")
         if not gui.matches("grading "+command, combo.get("name", "")):
             player.check()
-            if (player.running() or framing.selection(st, clips, player.scale)[1] != [idx]
+            if (player.running() or framing.selection(st, clips, player.scale, allow_flat=True)[1] != [idx]
                     or draft.summarize(draft.load(pid)[1]) != old):
                 raise gui.StudioError(ui.STALE)
             draft.backup(pid)
@@ -107,7 +107,7 @@ def change(st, pid, clip_id, command, wheel, values):
 
     def guard():
         player.check()
-        if (player.running() or framing.selection(st, clips, scale)[1] != [idx]
+        if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]
                 or panel(st) != (check, combo) or draft.summarize(draft.load(pid)[1]) != old):
             raise gui.StudioError(ui.STALE)
 

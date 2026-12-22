@@ -11,6 +11,7 @@ from dji360 import gui, home
 def screen(monkeypatch):
     labels = {1: "Lake", 2: "Other"}
     st = Mock(s=.4, names=labels)
+    monkeypatch.setattr(home.ui, "controls", lambda s: [({}, SimpleNamespace(ClassName="IconTextLocalGrayButton"))])
     st.shot.return_value = SimpleNamespace(width=1600, height=900)
     st.ocr.return_value = [("Lake", (562, 419, 632, 429))]
     monkeypatch.setattr(home, "ready", lambda st: "same")
@@ -85,3 +86,55 @@ def test_selected_text_is_padded_to_preserve_the_last_letter():
         gui.selected_name(image)
     with pytest.raises(gui.StudioError):
         gui.selected_name(Image.new("RGB", (120, 16)))
+
+
+@pytest.mark.parametrize("count", [None, 0, 2, 25])
+def test_spanish_selection_buttons_and_count_must_agree(monkeypatch, count):
+    toggle = (2138, 224, 2234, 252)
+    all_button = (2034, 224, 2130, 252)
+    status = (230, 204, 880, 274)
+    regions = {toggle: "Selecci..." if count is None else "Anular...",
+               all_button: "Anularselecci..." if count == 25 else "Seleccionarto...",
+               status: "Proyectosrecientes(25)" + ("" if count is None else f"{count}borradoresseleccionados")}
+    controls = [({"role": "Button", "enabled": True, "box": b}, SimpleNamespace(ClassName="IconTextLocalGrayButton"))
+                for b in ([toggle] if count is None else [toggle, all_button])]
+    monkeypatch.setattr(home.ui, "controls", lambda s: controls)
+    st = Mock()
+    st.ocr.side_effect = lambda box, *a, **k: [(regions[box], box)]
+    image = SimpleNamespace(width=2275)
+    assert home.header(st, image, 25) == (count, toggle, all_button if count is not None else None)
+    with pytest.raises(gui.StudioError):
+        home.header(st, image, 24)
+    regions[toggle] = "Eliminar"
+    with pytest.raises(gui.StudioError):
+        home.header(st, image, 25)
+
+
+@pytest.mark.parametrize("action,ids,total", [
+    ("select", [], None), ("select", [1, 1], None), ("select", [2], None),
+    ("select_all", None, None), ("select_all", None, 1), ("cancel", [1], None),
+    ("clear", None, 2), ("selection", [1], 2)])
+def test_bad_selection_never_clicks(screen, action, ids, total):
+    with pytest.raises(ValueError):
+        home.home(screen, action, project_ids=ids, expected_total=total)
+    screen.click.assert_not_called()
+
+
+def test_selection_check_requires_both_fill_and_tick():
+    image = Image.new("RGB", (24, 24))
+    image.paste((242, 36, 67), (5, 5, 19, 19))
+    assert not home.checked(image, 12, 12)
+    image.paste((250, 250, 250), (10, 10, 13, 14))
+    assert home.checked(image, 12, 12)
+
+
+def test_select_stops_if_the_grid_changes_after_entering_mode(screen, monkeypatch):
+    monkeypatch.setattr(home.ui, "identity", lambda st: "same")
+    monkeypatch.setattr(home.time, "sleep", lambda _: None)
+    monkeypatch.setattr(home, "checked", lambda *a: False)
+    monkeypatch.setattr(home, "visible", Mock(side_effect=[[{"project_id": 1, "point": [598, 358]}], []]))
+    toggle = (2138, 224, 2234, 252)
+    monkeypatch.setattr(home, "header", lambda *a: (0 if screen.click.called else None, toggle, None))
+    with pytest.raises(gui.StudioError):
+        home.home(screen, "select", project_ids=[1])
+    screen.click.assert_called_once_with(2186, 238)

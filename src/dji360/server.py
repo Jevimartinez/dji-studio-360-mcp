@@ -1164,13 +1164,17 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
 
 @tool
 def dji_home(action: home.Action = "list", project_id: int | None = None,
-             expected_name: str | None = None, name: str | None = None) -> str:
-    """List visible project cards with exact labels on Studio Home, or rename a closed project.
+             expected_name: str | None = None, name: str | None = None,
+             project_ids: list[int] | None = None, expected_total: int | None = None) -> str:
+    """List visible cards on Studio Home, rename a closed project or manage selection.
+    On Spanish Home, read selection or select a set of visible project_ids. Select replaces the selection.
+    For select_all confirm expected_total, including off-screen projects. Clear leaves selection mode
+    active with nothing selected. Cancel exits selection mode. No action deletes projects.
     Close all tabs and use 100% Windows scaling. For rename pass project_id, expected_name and name.
     Unreadable or ambiguous labels are omitted. Use dji_list_projects for the full catalog.
     """
     with gui.studio(launch=False) as st:
-        return _json(home.home(st, action, project_id, expected_name, name))
+        return _json(home.home(st, action, project_id, expected_name, name, project_ids, expected_total))
 
 
 @tool

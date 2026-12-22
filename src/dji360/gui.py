@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps
 
 import uiautomation as uia
 
@@ -556,8 +556,24 @@ def duplicate_project(st: Studio, pid: int) -> int:
     raise StudioError(f"DJI Studio did not duplicate project {pid}")
 
 
-def rename_project(st: Studio, pid: int, name: str) -> None:
+def selected_name(image):
+    """Check that the inline name is selected and pad both ends for Windows OCR."""
+    width, height = image.size
+    if (width, height) != (120, 16):
+        raise StudioError("Unexpected Home name editor size")
+    bg = image.getpixel((0, 0))
+    end = next((x for x in range(width) if image.getpixel((x, 0)) != bg), width)
+    if (min(bg) < 225 or not 1 <= end < width or any(
+            image.getpixel((x, y)) != bg if x < end else max(image.getpixel((x, y))) > 60
+            for y in (0, height-1) for x in range(width))):
+        raise StudioError("Cannot verify the selected text in the Home name editor")
+    return ImageOps.expand(image.crop((0, 0, end, height)), border=8, fill=bg)
+
+
+def rename_project(st: Studio, pid: int, name: str, *, expected_names=None) -> None:
     old = {p.id: p.name for p in draft.list_projects()}
+    if expected_names is not None and old != expected_names:
+        raise StudioError("The project list changed before rename")
     x, _ = _card_menu(st, pid, "rename")
     end = time.time() + 4
     while time.time() < end and not st.dialogs():
@@ -569,8 +585,20 @@ def rename_project(st: Studio, pid: int, name: str) -> None:
     left, top, right, bottom = st.rel(edits[0])
     if not left <= x <= right or bottom - top > 100 * st.s:
         raise StudioError("the rename box did not open")
+    if expected_names is not None:
+        box = left, top, right, bottom
+        labels = [t for t, _ in st.ocr(zoom=3, image=selected_name(st.shot().crop(box)))]
+        current = st.dialogs()
+        if (labels != [norm_text(old[pid])] or len(current) != 1 or st.rel(current[0]) != box
+                or current[0].ClassName != "QQuickPopupItem" or not current[0].HasKeyboardFocus
+                or st.tabs() or st.overlay() or {p.id: p.name for p in draft.list_projects()} != old):
+            raise StudioError("Cannot verify the original name and focused Home editor")
     st.type_text(name)
     time.sleep(0.3)
+    if expected_names is not None:
+        current = st.dialogs()
+        if len(current) != 1 or st.rel(current[0]) != box or not current[0].HasKeyboardFocus:
+            raise StudioError("The Home name editor changed. Inspect the project before retrying")
     st.press_enter()
     time.sleep(1.2)
     now = {p.id: p.name for p in draft.list_projects()}

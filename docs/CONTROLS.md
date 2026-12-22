@@ -633,6 +633,10 @@ With a four-second MOV followed by a three-second MP4, the client inserted anoth
 
 In a vertical Camera View project the client appended the same OSV at frame 765 and checked an end frame of 1530. Prepending a different OSV moved the original shot to 31.733–57.233 seconds. In both tests Undo restored the single shot. The tool requires a visible, contiguous video track with the main track magnet enabled and no transitions or markers.
 
+### Home cards and inline rename
+
+On a catalog of 25 projects the connector returned 22 uniquely readable cards. It excluded uncertain labels. The Home rename menu opened an inline text editor with no accessible text value. Padding the selected text before OCR preserved a final letter that touched the dark background. A fresh MCP connection renamed one closed scratch project in both directions and verified a repeated name without typing. The full saved draft data and the other project names were unchanged. The original name was restored.
+
 ### Duplicate on Home
 
 The native Duplicate command copied a closed eight-second OSV project and preserved the full draft data. Rename changed the new project's name. Reopening the copy confirmed the expected frame range and linked source. The tool leaves the source closed and does not rewrite either draft.
@@ -683,7 +687,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
-| Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, open, close, project readback | Home card commands, sorting and multi-selection |
+| Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards and rename a closed project, open, close, project readback | Home card commands, sorting and multi-selection |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |

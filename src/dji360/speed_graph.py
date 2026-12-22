@@ -1,12 +1,33 @@
 """Speed graph controls on a selected OSV shot."""
 from __future__ import annotations
 
+import math
 import time
 from typing import Literal
 
 from . import draft, gui, studio_ui as ui
 
+Preset = Literal["custom", "montage", "hero_moment", "bullet_time", "jump", "fast_in", "fast_out"]
 Command = Literal["status", "zoom_in", "zoom_out", "add", "remove", "move", "reset"]
+
+
+# Studio remembers which preset a Custom curve was derived from in the editor.
+# Reset can restore that preset. Times below are percentages of the source interval.
+DEFAULTS = {
+    "custom": ((0, 25, 50, 75, 100), (1, 1, 1, 1, 1)),
+    "montage": ((0, 20, 40, 60, 80, 100), (1, 1.2, 4, .5, 1, 1)),
+    "hero_moment": ((0, 10, 40, 50, 60, 70, 90, 100), (1, 1.2, 4, .5, .5, 4, 1.2, 1)),
+    "bullet_time": ((0, 40, 50, 60, 70, 100), (4, 4, .5, .5, 4, 4)),
+    "jump": ((0, 20, 50, 80, 100), (.5, .5, 4, .5, .5)),
+    "fast_in": ((0, 40, 60, 100), (4, 4, 1, 1)),
+    "fast_out": ((0, 40, 60, 100), (1, 1, 4, 4)),
+}
+
+
+def default_points(name, points, duration):
+    times, rates = DEFAULTS[name]
+    return len(points) == len(times) and all(
+        abs(p["t"]-duration*t/100) < .00001 and p["rate"] == r for p, t, r in zip(points, times, rates))
 
 
 def graph(st, scale):
@@ -32,7 +53,26 @@ def point(origin, scale, duration, t, rate):
     return (x+round(256*scale*t/duration), y-round((rate-1)*(6 if rate >= 1 else 60)*scale))
 
 
+def preset_for(clip, action, expected):
+    code = clip.get("curve_type")
+    if clip.get("speed_type") != 3 or type(code) is not int or not 1 <= code < len(ui.PRESETS):
+        raise ValueError("Select a native variable-speed curve first")
+    name = ui.PRESETS[code]
+    if expected is not None and name != expected:
+        raise ValueError("The speed preset changed. Read the current points before editing")
+    if action in ("move", "add", "remove") and name != "custom" and expected is None:
+        raise ValueError("Confirm expected_preset. Studio converts an edited preset to Custom")
+    points = clip.get("curve_speeds", [])
+    if (len(points) < 2 or points[0]["t"] != 0
+            or any(not math.isfinite(p["t"]) or not .1 <= p["rate"] <= 10 for p in points)
+            or any(a["t"] >= b["t"] for a, b in zip(points, points[1:]))):
+        raise ValueError("Cannot verify the saved speed points")
+    return name
+
+
 def validate(action, points, index, seconds, rate, scale):
+    if action not in ("add", "move", "remove", "reset", "zoom_in", "zoom_out", "status"):
+        raise ValueError("Unknown speed graph action")
     if (action in ("move", "remove")) != (index is not None):
         raise ValueError("Provide the index of the point to move or remove")
     if action != "move" and rate is not None or action not in ("add", "move") and seconds is not None:
@@ -43,7 +83,7 @@ def validate(action, points, index, seconds, rate, scale):
         raise ValueError("Invalid source duration")
     duration = points[-1]["t"]
     margin = max(12/scale, 12)*duration/256
-    if index is not None and not 0 <= index < len(points):
+    if index is not None and (type(index) is not int or not 0 <= index < len(points)):
         raise ValueError("Use a zero-based point index")
     if action == "remove":
         if index in (0, len(points)-1):
@@ -64,11 +104,12 @@ def validate(action, points, index, seconds, rate, scale):
     return seconds
 
 
-def confirmed(action, old, points, index, seconds, rate, scale):
+def confirmed(action, old, points, index, seconds, rate, scale, saved_preset="custom"):
     duration = old[-1]["t"]
     if action == "reset":
-        return len(points) == 5 and all(abs(p["t"]-duration*i/4) < .001 and p["rate"] == 1
-                                        for i, p in enumerate(points))
+        return default_points(saved_preset, points, duration)
+    if saved_preset != "custom":
+        return False
     if action == "remove":
         return points == old[:index]+old[index+1:]
     if action == "add":
@@ -91,6 +132,20 @@ def cursor(st, origin, scale, at):
                for off in range(-2, 3))
 
 
+def selected_handle(image, at, scale):
+    x, y = at
+    radius = round(4*scale)
+    region = image.crop((x-radius, y-radius, x+radius, y+radius)).convert("RGB")
+    pixels = region.load()
+
+    def red(i, j):
+        r, g, b = pixels[i, j]
+        return r > 200 and g < 95 and b < 120
+
+    return all(sum(red(i, j) for i in side for j in range(2*radius)) >= 10*scale*scale
+               for side in (range(radius), range(radius, 2*radius)))
+
+
 def plus(st, item, scale):
     x, y = ui.center(item["box"])
     im = st.shot().convert("L")
@@ -103,29 +158,36 @@ def plus(st, item, scale):
     raise gui.StudioError("Cannot verify the add/remove icon")
 
 
-def change(st, pid, clip_id, action, index, seconds, rate):
+def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None):
     target = ui.SpeedTarget(st, pid, clip_id)
     before = target.before
     scale = target.player.scale
-    if before.get("speed_type") != 3 or before.get("curve_type") != 1:
-        raise ValueError("Select the custom speed preset on the specified shot first")
+    preset = preset_for(before, action, expected_preset)
     points = before["curve_speeds"]
     seconds = validate(action, points, index, seconds, rate, scale)
     labels = ui._speed_mode(st, pid, True)
-    icon = ui._preset_point(labels, "custom", st.s)
+    icon = ui._preset_point(labels, preset, st.s)
     origin, zoom, buttons = graph(st, scale)
 
-    def guard():
+    def guard(removing=None):
         target.check()
-        if not ui.preset_active(st.shot(), icon, st.s) or graph(st, scale)[:2] != (origin, zoom):
+        image = st.shot()
+        active = ui.preset_active(image, icon, st.s)
+        if not active and removing is not None and action == "remove" and preset != "custom":
+            # Selecting an interior point can highlight Custom before the saved preset changes.
+            active = (ui.preset_active(image, ui._preset_point(labels, "custom", st.s), st.s)
+                      and selected_handle(image, removing, scale))
+        if not active or graph(st, scale)[:2] != (origin, zoom):
             raise gui.StudioError(ui.STALE)
 
-    result = {"clip_id": clip_id, "points": points, "zoom": zoom, "timeline": before["timeline"]}
+    result = {"clip_id": clip_id, "preset": preset, "points": points, "zoom": zoom,
+              "timeline": before["timeline"]}
     if action == "status":
         guard()
         return {**result, "status": "verified"}
     if action in ("zoom_in", "zoom_out"):
         if not buttons[action]["enabled"]:
+            guard()
             return {**result, "status": "unchanged"}
         for _ in range(3):
             guard()
@@ -140,11 +202,16 @@ def change(st, pid, clip_id, action, index, seconds, rate):
         raise gui.StudioError("Could not verify speed graph zoom")
     if zoom:
         raise ValueError("Zoom out to zero before editing speed points")
-    if action == "reset" and confirmed(action, points, points, index, seconds, rate, scale):
+    duration = points[-1]["t"]
+    removing = None
+    if action == "remove":
+        p = points[index]
+        removing = point(origin, scale, duration, p["t"], p["rate"])
+    guard(removing)
+    if action == "reset" and default_points(preset, points, points[-1]["t"]):
         return {**result, "status": "unchanged"}
     backup = str(draft.backup(pid))
-    duration = points[-1]["t"]
-    guard()
+    guard(removing)
     if action == "move":
         p = points[index]
         start = point(origin, scale, duration, p["t"], p["rate"])
@@ -159,18 +226,18 @@ def change(st, pid, clip_id, action, index, seconds, rate):
         st.click(*ui.center(buttons["reset"]["box"]))
     else:
         add = action == "add"
-        p = {"t": seconds, "rate": 1} if add else points[index]
-        at = point(origin, scale, duration, p["t"], p["rate"])
+        at = point(origin, scale, duration, seconds, 1) if add else removing
         for attempt in range(3):
             if attempt:
-                guard()
+                guard(removing)
             if cursor(st, origin, scale, at):
                 break
             st.click(*at)
             time.sleep(.45)
-        guard()
+        guard(removing)
         button = graph(st, scale)[2]["point"]
-        if not (button["enabled"] and cursor(st, origin, scale, at) and plus(st, button, scale) == add):
+        if not (button["enabled"] and cursor(st, origin, scale, at) and plus(st, button, scale) == add
+                and (add or selected_handle(st.shot(), at, scale))):
             raise gui.StudioError("Cannot verify the speed cursor and add/remove button")
         st.click(*ui.center(button["box"]))
     deadline = time.monotonic()+14
@@ -179,10 +246,16 @@ def change(st, pid, clip_id, action, index, seconds, rate):
         saved = target.read()
         if saved == before:
             continue
-        if saved.get("curve_type") == 1 and confirmed(
-                action, points, saved["curve_speeds"], index, seconds, rate, scale):
+        try:
+            active = preset_for(saved, "status", None)
+        except ValueError:
+            break
+        if confirmed(action, points, saved["curve_speeds"], index, seconds, rate, scale, active):
             target.player.check()
-            return {**result, "status": "verified", "points": saved["curve_speeds"],
+            if not ui.preset_active(st.shot(), ui._preset_point(labels, active, st.s), st.s):
+                continue
+            return {**result, "status": "verified", "preset": active, "previous_preset": preset,
+                    "points": saved["curve_speeds"],
                     "timeline": saved["timeline"], "backup": backup}
         break
     raise gui.StudioError(f"Unconfirmed speed graph edit. Inspect the saved points. Backup: {backup}")

@@ -37,3 +37,102 @@ def test_changes_only_the_selected_speed_point():
 def test_bad_speed_point_inputs(cmd, index, seconds, rate):
     with pytest.raises(ValueError):
         graph.validate(cmd, P, index, seconds, rate, 1)
+
+
+@pytest.mark.parametrize("code,name", list(enumerate(("custom", "montage", "hero_moment", "bullet_time",
+                                                "jump", "fast_in", "fast_out"), start=1)))
+def test_preset_is_checked_before_an_edit(code, name):
+    clip = {"speed_type": 3, "curve_type": code, "curve_speeds": P}
+    for action in ("status", "zoom_in", "zoom_out", "reset"):
+        assert graph.preset_for(clip, action, None) == name
+    for action in ("move", "remove", "add"):
+        assert graph.preset_for(clip, action, name) == name
+        if name != "custom":
+            with pytest.raises(ValueError, match="expected_preset"):
+                graph.preset_for(clip, action, None)
+        else:
+            assert graph.preset_for(clip, action, None) == name
+    with pytest.raises(ValueError, match="changed"):
+        graph.preset_for(clip, "move", "montage" if code != 2 else "jump")
+
+
+@pytest.mark.parametrize("props", [
+    {"curve_type": 0}, {"curve_type": 8}, {"curve_type": True}, {"speed_type": 1},
+    {"curve_speeds": []}, {"curve_speeds": [P[0], P[0]]}, {"curve_speeds": P[::-1]},
+    {"curve_speeds": [P[0], {"t": float("inf"), "rate": 1}]},
+    {"curve_speeds": [P[0], {"t": 2, "rate": float("nan")}]}])
+def test_bad_speed_graph_state(props):
+    clip = {"speed_type": 3, "curve_type": 1, "curve_speeds": P, **props}
+    with pytest.raises(ValueError):
+        graph.preset_for(clip, "status", None)
+
+
+@pytest.mark.parametrize("name", list(graph.DEFAULTS))
+def test_reset_verifies_the_full_preset_at_source_duration(name):
+    duration = 31.765067
+    times, rates = graph.DEFAULTS[name]
+    points = [{"t": int(duration*t*10000)/1e6, "rate": rate} for t, rate in zip(times, rates)]
+    old = [{"t": 0, "rate": 1}, {"t": duration, "rate": 7}]
+    args = old, points, None, None, None, 1, name
+    assert graph.confirmed("reset", *args)
+    if name != "custom":
+        assert not graph.confirmed("reset", *args[:-1], "custom")
+        assert not graph.confirmed("move", *args)
+    points[1]["t"] += .001
+    assert not graph.confirmed("reset", *args)
+    points[1]["t"] -= .001
+    points[1]["rate"] += .1
+    assert not graph.confirmed("reset", *args)
+
+
+def test_native_montage_move_preserves_other_rates_and_reports_pixel_rounding():
+    old = [{"t": t, "rate": v} for t, v in zip(
+        (0, 6.353013, 12.706026, 19.05904, 25.412053, 31.765067), (1, 1.2, 4, .5, 1, 1))]
+    moved = [*old[:2], {"t": 12.656394, "rate": 7}, *old[3:]]
+    assert graph.confirmed("move", old, moved, 2, old[2]["t"], 7, 1, "custom")
+    assert not graph.confirmed("move", old, moved, 2, old[2]["t"], 7, 1, "montage")
+    assert graph.confirmed("reset", moved, old, None, None, None, 1, "montage")
+
+
+def test_selected_speed_point_requires_a_red_handle_not_just_a_curve():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (200, 200), "#19191a")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 99, 199, 100), fill="#f22443")
+    assert not graph.selected_handle(image, (50, 100), 1)
+    draw.ellipse((46, 96, 53, 103), fill="#f22443")
+    draw.line((50, 0, 50, 199), fill="white")
+    assert graph.selected_handle(image, (50, 100), 1)
+    assert not graph.selected_handle(image, (57, 100), 1)
+
+
+@pytest.mark.parametrize("red,minus,ok", [(True, True, True), (False, True, False), (True, False, False)])
+def test_selecting_a_preset_point_can_highlight_custom_before_remove(monkeypatch, red, minus, ok):
+    from unittest.mock import Mock, call
+
+    st = Mock(s=.4)
+    st.shot.side_effect = lambda: "custom" if st.click.called else "jump"
+    before = {"clip_id": "c", "speed_type": 3, "curve_type": 5, "timeline": [0, 6], "curve_speeds": P}
+    target = Mock(before=before)
+    target.player.scale = 1
+    target.read.return_value = dict(before, curve_type=1, curve_speeds=P[:2]+P[3:])
+    monkeypatch.setattr(graph.ui, "SpeedTarget", lambda *args: target)
+    monkeypatch.setattr(graph.ui, "_speed_mode", lambda *args: [])
+    monkeypatch.setattr(graph.ui, "_preset_point", lambda labels, preset, scale: preset)
+    monkeypatch.setattr(graph.ui, "preset_active", lambda image, icon, scale: image == icon)
+    buttons = {"point": {"box": (20, 20, 40, 40), "enabled": True}}
+    monkeypatch.setattr(graph, "graph", lambda *args: ((100, 100), 0, buttons))
+    monkeypatch.setattr(graph.draft, "backup", lambda pid: "backup")
+    monkeypatch.setattr(graph.time, "sleep", lambda _: None)
+    monkeypatch.setattr(graph, "cursor", lambda *args: st.click.called)
+    monkeypatch.setattr(graph, "selected_handle", lambda image, pos, scale: red and pos == (228, 100))
+    monkeypatch.setattr(graph, "plus", lambda *args: not minus)
+    args = st, 1, "c", "remove", 2, None, None, "jump"
+    if ok:
+        assert graph.change(*args)["preset"] == "custom"
+        assert st.click.call_args_list == [call(228, 100), call(30, 30)]
+    else:
+        with pytest.raises(graph.gui.StudioError):
+            graph.change(*args)
+        st.click.assert_called_once_with(228, 100)

@@ -85,7 +85,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
 | Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
-| Speed graph | `dji_speed_graph` | Read custom points, zoom, add, move, remove and reset |
+| Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
@@ -188,7 +188,9 @@ To save, provide a new absolute `output` path in an existing local directory, fo
 
 ### Speed and Smart Tracking
 
-Select the clip before calling the speed tools. For multiple OSV shots, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves. For a selected OSV, choose `custom`, then use `dji_speed_graph` with `action="status"` to read the points. With the graph zoomed out, use `action="move"`, `index=2` and `rate=2` to speed up its third point. The returned times count from the source in point. Review the saved values before exporting.
+Select the clip before calling the speed tools. For multiple OSV shots, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves. For a selected OSV, call `dji_speed_graph` with `action="status"` to read the active preset, points, zoom and timeline. Point indices start at zero. Times are source seconds from the clip's in point. Zoom out to zero before editing. To change the third point of Montage to 7×, use `action="move", expected_preset="montage", index=2, rate=7`. Supply `seconds` as well to move it horizontally. For any built-in curve, confirm `expected_preset` when adding, moving or removing a point.
+
+Studio stores an edited preset as `custom`. The response reports `previous_preset`, the new `preset`, and the saved values after pixel rounding. Even a vertical drag can shift the source time slightly. Use `action="reset"` to press Studio's reset button. In the same editing session it can restore the built-in curve you started with. An ordinary Custom curve resets to five 1× points. Check the returned preset and points before continuing.
 
 Use one visible OSV track. Pause on an untracked, normal-speed Free View shot with at most one framing key. Select the shot with `dji_select_clip` and call `dji_smart_track` with the project ID to see the player.
 

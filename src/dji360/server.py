@@ -844,14 +844,17 @@ def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", 
 
 @tool
 def dji_speed_graph(project_id: int, clip_id: str, action: speed_graph.Command,
-                    index: int | None = None, seconds: float | None = None, rate: float | None = None) -> str:
-    """Edit a selected OSV's custom speed curve. Zoom out to zero before editing.
+                    index: int | None = None, seconds: float | None = None, rate: float | None = None,
+                    expected_preset: speed_graph.Preset | None = None) -> str:
+    """Read or edit a selected OSV speed curve. Zoom out to zero before editing.
+    For built-in curves confirm expected_preset when adding, moving or removing a point.
+    Studio turns edited presets into Custom. Select the original preset again to restore it.
     Use status for zero-based point indices. Add at source seconds relative to the in point.
     Move takes an index, rate (0.1 to 10) and optional source seconds. Read back the rounded values.
-    Remove takes an interior index. Reset restores five points at normal speed.
+    Remove takes an interior index. Reset may restore the built-in preset or flat Custom. Check the returned preset.
     """
     with gui.studio(launch=False) as st:
-        return _json(speed_graph.change(st, project_id, clip_id, action, index, seconds, rate))
+        return _json(speed_graph.change(st, project_id, clip_id, action, index, seconds, rate, expected_preset))
 
 
 @tool
@@ -860,7 +863,7 @@ def dji_speed_curve(project_id: int, preset: Literal["none", "custom", "montage"
                     clip_id: str | None = None) -> str:
     """Select a native variable-speed preset on the selected video. For multiple OSV shots give the selected clip_id.
     Times use source seconds relative to the clip start. Studio performs the retiming and export.
-    Custom opens the editable Studio curve. Use dji_speed_graph to edit its points.
+    Use dji_speed_graph to edit the points of Custom or any built-in curve.
     """
     with gui.studio(launch=False) as st:
         return _json(studio_ui.curve(st, project_id, preset, clip_id))

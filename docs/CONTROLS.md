@@ -363,6 +363,27 @@ Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then 
 
 The plus and minus share a button. The connector checks the graph cursor and symbol before pressing it. It rejects removal of an endpoint and edits that would cross neighboring points.
 
+### Editing built-in speed graphs
+
+On a vertical OSV with two Camera View regions and four framing keys, the MCP client moved point index 2 to 7× on each built-in curve. Studio switched to Custom on every edit. Reset restored the name, original points and full saved timeline summary each time. The region nodes matched the original data after each move and reset.
+
+| Starting preset | Original timeline end (s) | Edited end (s) | After Reset (s) |
+|---|---:|---:|---:|
+| montage | 27.833 | 25.900 | 27.833 |
+| hero_moment | 22.733 | 20.933 | 22.733 |
+| bullet_time | 15.633 | 9.333 | 15.633 |
+| jump | 36.733 | 33.133 | 36.733 |
+| fast_in | 18.700 | 8.333 | 18.700 |
+| fast_out | 18.933 | 17.133 | 18.933 |
+
+For Fast Out, adding a point at 6.35 source seconds saved a fifth point at 6.328197 seconds. Removing interior point 1 and point 2 in separate trials left three points and changed the timeline end to 12.300 and 21.833 seconds respectively. Reset after each operation recovered the original preset and points. Selecting a point can highlight Custom while the saved preset is still Fast Out. Before pressing minus, the client verifies a red handle at the target, the graph cursor and the button symbol.
+
+For Montage the vertical drag changed the point time from 12.706026 to 12.656394 source seconds. Point verification allows graph pixel rounding while requiring the other points to match. The client also zoomed in and out on this preset. These checks cover an uninterrupted editing session. After reopening, inspect the returned preset and points when resetting a Custom curve.
+
+After choosing None the shot returned to 31.733 seconds at 1×. Studio retained constant-speed mode (1) instead of the original untouched flag (0). This was the only change in the timeline summary. All four original framing keys matched at full precision.
+
+Use the same NativeCreateBench fixture as the Camera View region test, with enough space on the timeline for the longest curve. Run `python tests/live_speed_graph.py --edit-scratch-project ID` with that project's ID.
+
 ## Beauty inspector
 
 `dji_beauty` operates the selected OSV. It compares all fifteen displayed values with the saved filter. Use a tall editor window. The bottom fields can sit under Studio's fixed footer, so the connector scrolls the panel before entering the final values. Settings can be saved on shots where there is no visible face. These checks cover saved settings and do not assess detection or the visual result.
@@ -722,7 +743,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, zoom and reset, Jump export | Mixed media, edited built-in presets |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export | Mixed media, zoomed graph edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 

@@ -476,7 +476,7 @@ def dji_select_clip(project_id: int, clip_id: str | None = None, clip_ids: list[
     """Read or set the native selection. Pause with one fully visible video track.
     Omit IDs to read, use clip_id for a single shot, or clip_ids for consecutive shots in timeline
     order from dji_read_project. An empty list clears selection. Use 100% scaling for groups,
-    clearing and flat or mixed videos. For adjacent audio segments below the video, use one clip_id
+    clearing and flat or mixed videos. For visible audio segments below the video, use one clip_id
     to select the audio separately. This checks that the playhead stays still.
     """
     if clip_id is not None and clip_ids is not None:
@@ -657,7 +657,7 @@ def dji_audio_range(project_id: int, clip_id: str, action: audio_range.Action, e
     """Move, trim or split independent local audio. Use integer timeline frames.
     Confirm the current start and exclusive end. For move, frame is the new start. For start
     or end, frame is the new edge. Split cuts the selected audio at frame and returns both IDs.
-    Split supports adjacent audio segments without fades. Move and trims require a single clip.
+    Split supports visible audio segments without fades. Move and trims require a single clip.
     Preview computes the interval without a gesture.
     Pause with one local soundtrack and one video track, no markers, 100% Windows scaling.
     Show the entire soundtrack and timeline zero at one pixel per frame or more. The tool
@@ -669,7 +669,7 @@ def dji_audio_range(project_id: int, clip_id: str, action: audio_range.Action, e
 
 @tool
 def dji_remove_audio(project_id: int, track_id: str, clip_id: str, confirm: bool = False) -> str:
-    """Preview removal of the sole independent soundtrack from the timeline. Keep the source in the library.
+    """Preview removing one independent audio clip by ID from the timeline. Keep the source in the library.
     Verify track_id and clip_id with dji_read_project. Use 100% scaling, visible tracks and no markers.
     Only confirm=true selects the audio, backs up the project and applies Studio's Delete clip.
     """

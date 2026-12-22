@@ -335,13 +335,13 @@ Pause and show one local soundtrack below one video track, with no markers and 1
 
 Call `dji_audio_range` with `action="split"`, the audio `clip_id`, both expected bounds and an interior `frame`. For example, split frames [90, 240) at 150 to produce [90, 150) and [150, 240). Use `preview=true` to see the ranges first. Disable fades on the target and remove markers before splitting. Leave at least 40 pixels per segment.
 
-The verified response includes `clip_ids` in timeline order. The left segment keeps its ID. Studio selects the new right segment. Use one ID at a time with `dji_select_clip` or `dji_clip_audio`. Keep all segments adjacent and visible. Use `dji_track_audio` for the whole track. Move and edge trims require a single audio clip, so position it first.
+The verified response includes `clip_ids` in timeline order. The left segment keeps its ID. Studio selects the new right segment. Use one ID at a time with `dji_select_clip` or `dji_clip_audio`. Show the whole audio row. For separated segments, zoom in until every gap spans at least ten pixels. Use `dji_track_audio` for the whole track. Move and edge trims require a single audio clip, so position it first.
 
 ### Separate and mix clip audio
 
 Pause with one visible video track and optionally one independent soundtrack below. Choose a normal-speed shot with embedded sound at 100% Windows scaling. Call `dji_inspector` with `section="audio"` to open the Audio tab of a selected video. Studio can omit this tab for silent clips. Call `dji_clip_audio` with its `clip_id` to read the clip's settings, or add `setting="volume"` and an integer `value` from 0 to 100. Clip volume uses the inspector's percentage scale. Track volume is a separate multiplier.
 
-To remove an independent soundtrack, call `dji_remove_audio` with its `track_id` and `clip_id`. The preview returns the affected timeline interval. Pass `confirm=true` to remove that clip through the audio context menu. This requires one independent audio clip below one video track, no markers and 100% scaling. The command keeps the source in the library and checks the surviving video track.
+To remove one independent audio segment, call `dji_remove_audio` with its `track_id` and `clip_id`. The preview returns the affected timeline interval. Pass `confirm=true` to remove that clip through the audio context menu. Use one independent audio track below one video track, no markers and 100% scaling. Studio leaves a gap after removing a middle segment. The command keeps the source in the library and verifies that the surviving clips retain their timing.
 
 To separate the sound, start with one normal-speed MP4 or MOV at the timeline start and use `dji_extract_audio` with the video ID at default volume. Studio silences that clip and creates an aligned audio track. Pass the new `audio_clip.clip_id` to `dji_clip_audio`. For clips at least four seconds long, use `setting="fade_in"` or `"fade_out"` with `enabled=true` or `false`. Check the saved fade durations in seconds. Use a full timeline export to include the audio track.
 

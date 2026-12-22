@@ -168,6 +168,8 @@ With the video speaker muted, the client exported 255 frames at 1080p and 30 fps
 
 A second Split at frame 195 produced three segments. The client selected the first, last and middle by ID with the playhead fixed at 195. The two video shots remained intact.
 
+The removal preview matched the middle segment at 5.0–6.5 seconds. After confirming, the first and last segments retained their IDs, source times and timeline positions. Both were selectable across the gap. A third Studio export contained silence throughout 5.1–6.4 seconds. Correlation with the original WAV exceeded 0.99999 at 4.6–4.9 and 6.6–7.9 seconds. The source file size and modification time stayed unchanged.
+
 ### Timeline toolbar switches
 
 `dji_timeline_options` returns the four switch states next to the timeline zoom controls. Provide both `setting` and `enabled` to change one. The tool checks all four icons again and compares the saved project summary. Some preferences persist outside the project. A project backup cannot restore global settings.
@@ -925,7 +927,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits and segment mixing, consecutive selection and clearing | Other track headers and nonconsecutive selection |
+| Timeline | Playback, edits, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |

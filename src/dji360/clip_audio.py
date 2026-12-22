@@ -170,11 +170,11 @@ def remove(st, pid, track_id, clip_id, confirm=False):
     from . import timeline
 
     before = read(pid)
-    item = target(before, clip_id)
+    item = target(before, clip_id, segments=True)
     track = timeline.audio_track(before, track_id)
-    if (track["type"] != 2 or track["clips"] != [item] or item["audio"]["extracted"]
+    if (track["type"] != 2 or item not in track["clips"] or item["audio"]["extracted"]
             or before["markers"]):
-        raise ValueError("Confirm one independent soundtrack without markers and its track ID")
+        raise ValueError("Confirm an independent audio segment without markers and its track ID")
     player = Player(st, pid)
     check(player, before)
     result = {"clip_id": clip_id, "track_id": track_id, "timeline": item["timeline"]}
@@ -185,8 +185,10 @@ def remove(st, pid, track_id, clip_id, confirm=False):
     controls(st, item)
     check(player, before)
     boxes, active = framing.selection(st, before["tracks"][0]["clips"], 1, allow_flat=True)
-    point, selected = framing.soundtrack_band(st.shot(), boxes[0][1]+81)
-    if active or not selected or player.frame() != frame:
+    bands = framing.audio_bands(st.shot(), boxes[0][1]+81, track["clips"])
+    index = track["clips"].index(item)
+    point = bands[index][0]
+    if active or [i for i, (_, selected) in enumerate(bands) if selected] != [index] or player.frame() != frame:
         raise gui.StudioError(ui.STALE)
     st.right_click(*point)
     time.sleep(.65)
@@ -205,7 +207,10 @@ def remove(st, pid, track_id, clip_id, confirm=False):
             or read(pid) != before or ui.identity(st) != state or st.rel(st.dialogs()[0]) != area):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, *ui.center(box), hover=.06)
-    expected = dict(before, tracks=before["tracks"][:1])
+    expected = deepcopy(before)
+    expected["tracks"][1]["clips"].pop(index)
+    if not expected["tracks"][1]["clips"]:
+        expected["tracks"].pop()
     wait(player, before, lambda data: data == expected, backup)
     return {**result, "status": "verified", "backup": backup}
 

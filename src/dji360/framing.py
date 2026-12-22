@@ -151,7 +151,7 @@ def marquee(image, boxes, indices):
     raise gui.StudioError("Expose blank timeline space above the clips and move the playhead away from the first icon")
 
 
-def _audio_strip(image, top):
+def _audio_strip(image, top, *, gaps=False):
     if top < 0 or top+56 >= image.height:
         raise gui.StudioError("Show the full audio track")
     strip = image.crop((84, top, image.width, top+56)).convert("RGB")
@@ -163,7 +163,7 @@ def _audio_strip(image, top):
 
     columns = [x for x in range(strip.width) if purple(x, 4) and purple(x, 23)]
     if (len(columns) < 24 or columns[-1] >= strip.width-8
-            or any(b-a > 5 for a, b in zip(columns, columns[1:]))):
+            or not gaps and any(b-a > 5 for a, b in zip(columns, columns[1:]))):
         raise gui.StudioError("Show one visible soundtrack and zoom in on its header")
     return strip, columns
 
@@ -185,24 +185,31 @@ def _outlined(pixels, columns):
 
 
 def audio_bands(image, top, clips):
-    """Match adjacent audio segments to the violet row and its rounded corners."""
+    """Match audio segments, cuts and empty intervals to the visible violet row."""
     if len(clips) == 1:
         return [soundtrack_band(image, top)]
-    strip, columns = _audio_strip(image, top)
+    strip, columns = _audio_strip(image, top, gaps=True)
     pixels = strip.load()
     times = [c["timeline"] for c in clips]
     start, end = times[0][0], times[-1][1]
-    if (any(a >= b for a, b in times) or any(t[1] != u[0] for t, u in zip(times, times[1:]))):
-        raise gui.StudioError("Use adjacent audio clips in timeline order")
+    if any(a >= b for a, b in times) or any(t[1] > u[0] for t, u in zip(times, times[1:])):
+        raise gui.StudioError("Use non-overlapping audio clips in timeline order")
     scale = (columns[-1]+1-columns[0])/(end-start)
-    boundaries = [columns[0]+round((a-start)*scale) for a, _ in times]+[columns[-1]+1]
-    for cut in boundaries[1:-1]:
+    spans = [tuple(columns[0]+round((t-start)*scale) for t in pair) for pair in times]
+    gaps = [(a+1, b) for a, b in zip(columns, columns[1:]) if b-a > 5]
+    expected = [(a[1], b[0]) for a, b in zip(spans, spans[1:]) if a[1] != b[0]]
+    if (len(gaps) != len(expected) or any(b-a < 10 for a, b in expected)
+            or any(abs(u-x) > 4 or abs(v-y) > 4 for (u, v), (x, y) in zip(gaps, expected))):
+        raise gui.StudioError("Zoom in and show every gap between the audio clips")
+    for (_, cut), (following, _) in zip(spans, spans[1:]):
+        if cut != following:
+            continue
         # Each pair of rounded corners leaves a dark notch even under a one-pixel playhead.
         if not 6 <= cut < strip.width-6 or sum(
                 max(pixels[x, 0]) < 70 and max(pixels[x, 55]) < 70 for x in range(cut-5, cut+6)) < 2:
             raise gui.StudioError("Cannot verify the audio cut positions")
     result = []
-    for a, b in zip(boundaries, boundaries[1:]):
+    for a, b in spans:
         if b-a < 36:
             raise gui.StudioError("Zoom in to show each audio segment")
         inside = range(a+7, b-7)

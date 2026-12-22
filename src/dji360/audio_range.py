@@ -170,7 +170,7 @@ def split(st, player, before, clip_id, start, end, frame, preview):
     player.move(frame)
     boxes, _ = framing.selection(st, before["tracks"][0]["clips"], player.scale, allow_flat=True)
     # Check that both resulting segments will be wide enough to identify individually.
-    _, columns = framing._audio_strip(st.shot(), boxes[0][1]+81)
+    _, columns = framing._audio_strip(st.shot(), boxes[0][1]+81, gaps=True)
     ranges = timeline.ranges(expected["tracks"][1]["clips"], fps)
     density = (columns[-1]+1-columns[0])/(ranges[-1][1]-ranges[0][0])
     if any((b-a)*density < 40 for a, b in ranges):

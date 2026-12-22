@@ -193,3 +193,34 @@ def test_audio_segments_require_visible_cuts_and_unique_selection():
     draw.rectangle((240, 125, 260, 180), fill=(46, 39, 109))
     with pytest.raises(gui.StudioError, match="cut"):
         ar.framing.audio_bands(image, 125, parts)
+
+
+def test_audio_gaps_require_saved_positions_on_both_sides():
+    image = Image.new("RGB", (640, 380), (25, 25, 26))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((184, 125, 249, 180), radius=4, fill=(46, 39, 109))
+    draw.rounded_rectangle((301, 125, 349, 180), radius=4, fill=(46, 39, 109), outline="white", width=2)
+    draw.line((275, 0, 275, 379), fill="white")
+    parts = [{"timeline": [3, 5]}, {"timeline": [6.5, 8]}]
+    bands = ar.framing.audio_bands(image, 125, parts)
+    assert [active for _, active in bands] == [False, True]
+    for wrong in [[5, 8], [5.1, 8], [6.1, 8], [6.9, 8]]:
+        with pytest.raises(gui.StudioError, match="gap"):
+            ar.framing.audio_bands(image, 125, [parts[0], {"timeline": wrong}])
+    with pytest.raises(gui.StudioError):
+        ar.framing.soundtrack_band(image, 125)
+
+
+def test_removal_preview_identifies_just_the_requested_segment(monkeypatch):
+    expected, _ = ar.split_plan(fixture(), "music", 90, 240, 150, 30)
+    expected["tracks"][0]["id"] = "main"
+    expected["tracks"][1]["id"] = "audio"
+    expected["tracks"][1]["clips"][1]["clip_id"] = "right"
+    monkeypatch.setattr(ar.clip_audio, "Player", lambda *a: None)
+    monkeypatch.setattr(ar.clip_audio, "check", lambda *a: None)
+    monkeypatch.setattr(ar.clip_audio, "read", lambda pid: deepcopy(expected))
+    for key, times in (("music", [3, 5]), ("right", [5, 8])):
+        preview = ar.clip_audio.remove(None, 1, "audio", key)
+        assert preview["status"] == "preview" and preview["timeline"] == times
+        with pytest.raises(ValueError):
+            ar.clip_audio.remove(None, 1, "main", key, True)

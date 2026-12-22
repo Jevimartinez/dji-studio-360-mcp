@@ -399,6 +399,12 @@ At lower magnification, a drag missed by one frame. At level 37 two consecutive 
 
 To repeat, use a disposable project named NativeCreateBench with one normal-speed 31.733-second Camera View shot at 30 fps. Use regions at frames 0–120 and 210–390 with keys at 30 and 300, 315, 330 respectively. Show the full shot with approximately two pixels per frame. Run `python tests/live_regions.py --edit-scratch-project ID` with the test project's ID.
 
+### Drag framing keys in time
+
+On the Camera View fixture, the MCP client moved the middle key from 315 to 320 and back. The two outer keys moved from 300 to 285 and from 330 to 345, then returned to their original frames. The only key in the first region moved from 30 to 45 and back. All four round trips restored the native groups. The repeatable test above includes these moves.
+
+In Free View the same shot had two temporary keys at frames 180 and 270. Studio used white diamonds and a red selected diamond with a pencil. The client moved the first to 210 and back, then the second to 240 and back. Verification allowed only the timestamp to change in the raw keyframe channels. The connector also compared the complete project summary after substituting that timestamp.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

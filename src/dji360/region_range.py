@@ -7,24 +7,30 @@ from .playback import Player
 from .tracking_range import bounds, drag_points, shot_geometry
 
 
-def plan(clip, group_id, edge, expected_frame, frame, fps):
+def region(clip, group_id, fps):
     groups = clip.get("keyframe_groups", [])
     if (clip.get("view_mode") != "camera view" or clip["keyframes"] or clip.get("speed_type") == 3
             or clip.get("speed", 1) != 1 or any(g["type"] != 3 or not g.get("keyframes") for g in groups)
             or len({g["id"] for g in groups}) != len(groups)):
         raise ValueError("Use a normal-speed Camera View shot with region keys only")
     group = next((g for g in groups if g["id"] == group_id), None)
-    if not group or edge not in ("start", "end") or type(frame) is not int or type(expected_frame) is not int:
+    if not group:
+        raise ValueError("Confirm the region ID")
+    return group, bounds(clip, group, fps)
+
+
+def plan(clip, group_id, edge, expected_frame, frame, fps):
+    group, (start, stop) = region(clip, group_id, fps)
+    if edge not in ("start", "end") or type(frame) is not int or type(expected_frame) is not int:
         raise ValueError("Confirm the region ID, edge and frame numbers")
     first, last = (round(t*fps) for t in clip["timeline"])
-    start, stop = bounds(clip, group, fps)
     if (start if edge == "start" else stop) != expected_frame or not first <= start < stop <= last:
         raise ValueError("Check the current region bounds and expected_frame")
     a, b = (frame, stop) if edge == "start" else (start, frame)
     positions = [first+round(k["t"]*fps) for k in group["keyframes"]]
     if not first <= a <= min(positions) <= max(positions) < b <= last:
         raise ValueError("Keep the full region inside the shot and every region key inside the range")
-    for other in groups:
+    for other in clip["keyframe_groups"]:
         if other is group:
             continue
         x, y = bounds(clip, other, fps)

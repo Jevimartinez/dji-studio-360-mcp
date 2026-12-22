@@ -52,6 +52,16 @@ async def run(pid):
             check(saved["tracks"] == tracks and not saved["markers"]
                   and native.originals(draft.load(pid)[1], groups) == nodes, "Inspect the restored draft")
 
+        for index, start, end in [(1, 315, 320), (1, 300, 285), (1, 330, 345), (0, 30, 45)]:
+            for prev, frame in [(start, end), (end, start)]:
+                result = await call("dji_move_keyframe", project_id=pid, clip_id=clip["clip_id"],
+                                    group_id=groups[index]["id"], expected_frame=prev, frame=frame)
+                check(result["status"] == "verified", "Check the saved key position")
+                print("Verified key", index, prev, frame, flush=True)
+            saved = await call("dji_read_project", project_id=pid)
+            check(saved["tracks"] == tracks and not saved["markers"]
+                  and native.originals(draft.load(pid)[1], groups) == nodes, "Inspect the restored draft")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

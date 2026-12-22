@@ -80,6 +80,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
 | Image | `dji_image` | Select a stitching method, set deflicker and toggle chromatic, composition or spherical correction |
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |
+| Move a framing key | `dji_move_keyframe` | Slide one diamond to a different timeline frame and verify the full saved pose |
 | Camera View | `dji_region_keyframe`, `dji_region_range` | Create a region, add and remove individual keys, or resize the blue region |
 | Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
 | Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
@@ -123,6 +124,8 @@ The copy references the same footage. Keep source files available at their exist
 ### Region keyframes in Camera View
 
 Select the normal-speed OSV shot, pause and call `dji_region_keyframe` with the project ID, clip ID, `expected_frame` and `action="add"`. Outside existing regions, Studio creates a new region around the key. To add or remove a key inside one, supply its `group_id` from the type 3 entry in `clip.keyframe_groups`. Read the group's `keyframes` for all key times in seconds relative to the shot start. Use `action="remove"` at the exact key. Removing the last key deletes that region. A first-use tutorial can cover the toolbar. Advancing the tutorial may change the timeline.
+
+To move a framing key in time, use `dji_move_keyframe` with the project ID, clip ID, the key's current timeline position as `expected_frame` and its destination as `frame`. Include the region's `group_id` in Camera View. Use a normal-speed shot and keep the key between its neighbors. The native drag moves the playhead. Keep both positions clear of range handles and other diamonds. The client checks every saved framing channel, including the full-precision pose and interpolation code.
 
 To adjust a blue region's duration, use `dji_region_range` with the project ID, clip ID, `group_id`, `edge="start"` or `"end"`, the current boundary as `expected_frame` and the desired boundary as `frame`. Both values are timeline frames. The end is exclusive. Keep all keys inside the region and leave neighboring regions untouched. The playhead moves with the handle. Use 100% Windows scaling, a single visible OSV track and enough zoom for about two pixels per frame. A long shot may not fit at this scale. If Studio snaps to a different position, read the project before retrying.
 
@@ -350,7 +353,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.24.0 exposes 83 tools in the Studio profile and 97 in the extended profile. The [live checklist](docs/CONTROLS.md) records native project creation, insertion at cuts, Camera View region controls, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.24.0 exposes 84 tools in the Studio profile and 98 in the extended profile. The [live checklist](docs/CONTROLS.md) records native project creation, insertion at cuts, Camera View region controls, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

@@ -96,3 +96,28 @@ def test_audio_removal_preview_requires_both_ids_and_independent_track(monkeypat
     with pytest.raises(ValueError):
         audio.remove(None, 1, "sound", "audio", True)
     backup.assert_not_called()
+
+
+def test_mix_matches_a_specific_embedded_clip_and_ignores_no_other_changes():
+    _, before = fixture()
+    video = before["tracks"][0]["clips"][0]
+    video["audio"].update(muted=False, separated=False)
+    sound = before["tracks"][1]["clips"][0]
+    sound["audio"]["extracted"] = False
+    second = deepcopy(video)
+    second.update(clip_id="second", timeline=[4.5, 9.0])
+    before["tracks"][0]["clips"].append(second)
+    assert audio.target(before, "second") == second
+    assert audio.target(before, "audio") == sound
+    assert audio.target(before, "video") == video
+    after = deepcopy(before)
+    audio.target(after, "second")["audio"]["volume"] = 40
+    assert audio.confirmed(before, after, "volume", 40, "second")
+    assert not audio.confirmed(before, after, "volume", 40, "video")
+    audio.target(after, "audio")["audio"]["volume"] = 40
+    assert not audio.confirmed(before, after, "volume", 40, "second")
+    with pytest.raises(gui.StudioError):
+        audio.target(before, "second", extract=True)
+    second["speed"] = 2
+    with pytest.raises(gui.StudioError):
+        audio.target(before, "second")

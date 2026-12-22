@@ -1,11 +1,11 @@
-"""Native Studio audio extraction and mixing for a single flat video."""
+"""Native Studio clip audio, extraction and independent soundtrack controls."""
 from __future__ import annotations
 
 import time
 from copy import deepcopy
 from typing import Literal
 
-from . import clip_menu, draft, gui, studio_ui as ui
+from . import clip_menu, draft, framing, gui, studio_ui as ui
 from .playback import Player
 
 Setting = Literal["volume", "fade_in", "fade_out"]
@@ -17,15 +17,22 @@ def read(pid):
 
 def target(summary, clip_id, extract=False):
     tracks = summary["tracks"]
-    if (not extract and [t["type"] for t in tracks] == [1, 2] and tracks[0]["clips"]
+    if (not extract and [t["type"] for t in tracks] in ([1], [1, 2]) and tracks[0]["clips"]
             and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])
-            and len(tracks[1]["clips"]) == 1):
-        soundtrack = tracks[1]["clips"][0]
-        if (soundtrack["type"] == "AudioClip" and soundtrack.get("audio")
-                and not soundtrack["audio"]["extracted"] and soundtrack["speed"] == 1):
-            if not clip_id or soundtrack["clip_id"] != clip_id:
-                raise ValueError("Confirm the selected soundtrack ID from dji_read_project")
-            return soundtrack
+            and (len(tracks) == 1 or len(tracks[1]["clips"]) == 1)):
+        sound = tracks[1]["clips"][0] if len(tracks) == 2 else None
+        if sound is None or (sound["type"] == "AudioClip" and sound.get("audio")
+                             and not sound["audio"]["extracted"]):
+            hits = [c for t in tracks for c in t["clips"] if c.get("clip_id") == clip_id]
+            if not clip_id or len(hits) != 1:
+                raise ValueError("Confirm the exact clip ID from dji_read_project")
+            item = hits[0]
+            if item.get("speed") != 1:
+                raise gui.StudioError("Use a normal-speed clip for mixing")
+            if item is not sound and (not item.get("audio") or item["audio"]["separated"]
+                                      or not item.get("file") or item.get("speed_type") not in (0, 1)):
+                raise gui.StudioError("Use a video with embedded sound at normal speed")
+            return item
     if ([t["type"] for t in tracks] not in ([1], [1, 2])
             or any(len(t["clips"]) != 1 for t in tracks)):
         raise gui.StudioError("Use one flat video with at most its extracted audio track")
@@ -161,7 +168,7 @@ def removal_item(lines):
 
 
 def remove(st, pid, track_id, clip_id, confirm=False):
-    from . import framing, timeline
+    from . import timeline
 
     before = read(pid)
     item = target(before, clip_id)
@@ -231,12 +238,18 @@ def controls(st, item):
     return result
 
 
-def confirmed(before, after, setting, want):
+def confirmed(before, after, setting, want, clip_id=None):
     old, new = deepcopy(before), deepcopy(after)
-    if len(new["tracks"]) != len(old["tracks"]) or len(new["tracks"][-1]["clips"]) != 1:
+    if clip_id is None:
+        clip_id = old["tracks"][-1]["clips"][0]["clip_id"]
+
+    def find(summary):
+        return [c.get("audio") for t in summary["tracks"] for c in t["clips"] if c.get("clip_id") == clip_id]
+
+    left, right = find(old), find(new)
+    if len(left) != 1 or len(right) != 1 or not left[0] or not right[0]:
         return False
-    a = old["tracks"][-1]["clips"][0]["audio"]
-    b = new["tracks"][-1]["clips"][0].get("audio", {})
+    a, b = left[0], right[0]
     previous, actual = a.pop(setting), b.pop(setting, None)
     if actual is None or actual == previous or old != new:
         return False
@@ -266,19 +279,14 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
         try:
             controls(st, item)
         except gui.StudioError:
-            from . import framing
             framing.select_ids(st, pid, [clip_id], soundtrack=True)
             check(player, before)
+    elif separate:
+        select(st, player, before, True)
     else:
-        select(st, player, before, separate)
-    if not separate:
-        tabs = st.ocr(ui._header(st), 3, words=True)
-        hits = [box for t, box in tabs if gui.matches("audio", t)]
-        if len(hits) != 1:
-            raise gui.StudioError("Cannot verify an Audio tab for this video")
+        framing.select_ids(st, pid, [clip_id], soundtrack=True)
         check(player, before)
-        st.click(*ui.center(hits[0]))
-        time.sleep(.7)
+        ui.inspector(st, pid, "audio")
     boxes = controls(st, item)
     current = item["audio"]
     want = value if setting == "volume" else enabled
@@ -289,6 +297,11 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     point = (box[0]+6+round(143*value/100), 135) if value is not None else ui.center(box)
     for _ in range(3):
         check(player, before)
+        if not separate:
+            videos = before["tracks"][0]["clips"]
+            active = framing.selection(st, videos, player.scale, allow_flat=True)[1]
+            if active != framing.selection_indices(videos, [clip_id]):
+                raise gui.StudioError(ui.STALE)
         if controls(st, item) != boxes:
             raise gui.StudioError(ui.STALE)
         st._send(st.hwnd, *point, hover=.15)
@@ -296,7 +309,7 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
         live = [i for i, _ in ui.controls(st) if i["box"] == box]
         if len(live) != 1 or live[0].get("value" if value is not None else "checked") == want:
             break
-    after = wait(player, before, lambda data: confirmed(before, data, setting, want), backup)
+    after = wait(player, before, lambda data: confirmed(before, data, setting, want, clip_id), backup)
     result = target(after, clip_id)
     controls(st, result)
     return {"clip_id": clip_id, "status": "verified", "audio": result["audio"], "backup": backup}

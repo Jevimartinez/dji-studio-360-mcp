@@ -664,7 +664,8 @@ def dji_remove_audio(project_id: int, track_id: str, clip_id: str, confirm: bool
 @tool
 def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | None = None,
                    value: int | None = None, enabled: bool | None = None) -> str:
-    """Mix a single flat video, its extracted audio, or the soundtrack from dji_add_audio.
+    """Mix a normal-speed shot with embedded audio on a visible video track, its extracted audio,
+    or the independent soundtrack from dji_add_audio. The shot must expose Studio's Audio tab.
     Set volume with integer value 0–100. For audio clips at least four seconds long, use enabled
     with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
     """
@@ -868,7 +869,7 @@ def dji_settings(page: Literal["global", "project", "shortcuts"]) -> list:
 
 
 @tool
-def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", "beauty", "speed", "effects"]) -> str:
+def dji_inspector(project_id: int, section: Literal["video", "image", "audio", "adjust", "beauty", "speed", "effects"]) -> str:
     """Open and verify a right-hand Studio tab for the selected timeline clip. Tabs depend on clip type."""
     with gui.studio(launch=False) as st:
         return _json(studio_ui.inspector(st, project_id, section))

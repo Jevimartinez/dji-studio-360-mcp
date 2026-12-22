@@ -43,7 +43,7 @@ A LUT import copies a trusted local 3D .cube into Studio's shared filter library
 
 Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.
 
-A repeat of `uv audit --locked` for the 0.23 dependency set reported no known vulnerabilities in 50 packages. This check covers published advisories for the locked dependencies. It cannot certify the safety of a Studio installation, a file or a connected client.
+A repeat of `uv audit --locked` for the 0.24 dependency set reported no known vulnerabilities in 50 packages. This check covers published advisories for the locked dependencies. It cannot certify the safety of a Studio installation, a file or a connected client.
 
 ## Batch and finishing controls
 

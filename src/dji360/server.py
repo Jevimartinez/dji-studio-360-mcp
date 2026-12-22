@@ -581,26 +581,29 @@ def dji_clear_view_keys(project_id: int, expected_frame: int, clip_id: str, expe
 
 
 @tool
-def dji_animation(project_id: int, expected_frame: int, command: framing.Animation) -> str:
+def dji_animation(project_id: int, expected_frame: int, command: framing.Animation,
+                  group_id: str | None = None) -> str:
     """Navigate previous/next view keys or set Studio's keyframe animation for one interval.
-    Pause on a selected, untracked, normal-speed Free View clip. For a curve, position the playhead
+    Use a normal-speed Free View shot or pass group_id for a Camera View region. Pause
+    on the selected shot. For a curve, position the playhead
     strictly between keys. Changing a curve updates the key at the start of that interval.
-    Use apply_all only when requested. It copies the current interval's curve to ALL clips and keys.
+    Use apply_all only when requested in Free View. It copies the curve to ALL clips and keys.
     """
     with gui.studio(launch=False) as st:
-        return _json(framing.animation(st, project_id, expected_frame, command))
+        return _json(framing.animation(st, project_id, expected_frame, command, group_id))
 
 
 @tool
 def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
-             value: bool | float | None = None) -> str:
-    """Operate the selected OSV's Video > Free View controls at a paused timeline frame.
-    Set rocksteady or horizon with a boolean. At an existing normal-speed keyframe, set yaw,
-    pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments.
+             value: bool | float | None = None, group_id: str | None = None) -> str:
+    """Operate Free View or pass group_id for a Camera View region key on a selected paused shot.
+    In Free View, set rocksteady or horizon with a boolean. At a normal-speed keyframe, set yaw,
+    pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments. Use the displayed
+    angle rounded to one decimal as the starting value in a Camera View region.
     Omit value for a preset or the native zoom_plus and zoom_minus magnifiers. Check the returned values as some controls interact.
     """
     with gui.studio(launch=False) as st:
-        return _json(framing.change(st, project_id, expected_frame, setting, value))
+        return _json(framing.change(st, project_id, expected_frame, setting, value, group_id))
 
 
 @tool

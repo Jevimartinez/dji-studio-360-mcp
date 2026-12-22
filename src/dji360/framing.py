@@ -1,4 +1,4 @@
-"""Native Free View inspector and selection on a visible OSV track."""
+"""Native Free View and Camera View region inspector and selection on a visible OSV track."""
 from __future__ import annotations
 
 import math
@@ -120,16 +120,51 @@ def switches(st):
     return {"rocksteady": rock[0], "horizon": horizon[0]}
 
 
-def active(st, pid, expected_frame):
+def region_view(clip, group_id, offset, fps):
+    """Expose just the keys of the confirmed Camera View region to the framing controls."""
+    if group_id is None:
+        return clip
+    groups = clip.get("keyframe_groups", [])
+    source = clip["source_in"]
+    hits = [g for g in groups if round((g["source_in"]-source)*fps) <= offset
+            < round((g["source_out"]-source)*fps)]
+    if (clip.get("view_mode") != "camera view" or clip["keyframes"] or len(hits) != 1
+            or not group_id or hits[0]["id"] != group_id or not hits[0].get("keyframes")
+            or any(g["type"] != 3 for g in groups) or len({g["id"] for g in groups}) != len(groups)):
+        raise gui.StudioError("Confirm the Camera View region under the playhead")
+    return dict(clip, keyframes=hits[0]["keyframes"], keyframe_groups=[])
+
+
+def sync_endpoints(clip, group_id):
+    group = next(g for g in clip["keyframe_groups"] if g["id"] == group_id)
+    group.update(first=group["keyframes"][0], last=group["keyframes"][-1])
+
+
+def region_change(before, after, idx, group_id, offset, fps, view):
+    from copy import deepcopy
+
+    expected = deepcopy(before)
+    clip = timeline.tracks(expected)[0][idx]
+    key = key_at(region_view(clip, group_id, offset, fps), offset, fps)
+    if any(key[k] != view[k] for k in ("t", "ease")):
+        return False
+    key.update(view)
+    sync_endpoints(clip, group_id)
+    return expected == after
+
+
+def active(st, pid, expected_frame, group_id=None):
     player = Player(st, pid)
     if player.running() or player.frame() != expected_frame:
         raise gui.StudioError("Pause at the expected frame first")
     old = draft.summarize(draft.load(pid)[1])
     idx, clip, start, _ = timeline.clip_at(old, expected_frame, player.fps)
     clips = timeline.tracks(old)[0]
-    if clip.get("view_mode") != "free view" or selection(st, clips, player.scale)[1] != [idx]:
-        raise gui.StudioError("Select the Free View shot under the playhead with dji_select_clip")
+    mode = "free view" if group_id is None else "camera view"
+    if clip.get("view_mode") != mode or selection(st, clips, player.scale)[1] != [idx]:
+        raise gui.StudioError(f"Select the {mode} shot under the playhead with dji_select_clip")
     offset = expected_frame-start
+    region_view(clip, group_id, offset, player.fps)
     ui.inspector(st, pid, "video")
     return player, old, clips, idx, offset, switches(st)
 
@@ -139,9 +174,11 @@ def lens_changed(old, new, sign):
             and sign*(new["fov"] - old["fov"]) > 0)
 
 
-def change(st, pid, expected_frame, setting, value):
-    player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
-    clip = clips[idx]
+def change(st, pid, expected_frame, setting, value, group_id=None):
+    if group_id is not None and setting in SWITCHES:
+        raise ValueError("Camera View region keys do not control stabilization")
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id)
+    clip = region_view(clips[idx], group_id, offset, player.fps)
     x, y, _, _ = controls["rocksteady"]["box"]
     scale = player.scale
     magnifier = setting in ("zoom_plus", "zoom_minus")
@@ -160,7 +197,13 @@ def change(st, pid, expected_frame, setting, value):
             dx, dy = PRESETS[setting][0], 135
         elif setting in FIELDS:
             dx, dy = FIELDS[setting][:2]
-            steps = delta(setting, value, key[setting])
+            current = key[setting]
+            if group_id is not None and value != current:
+                # The Camera View fields scrub relative to their displayed precision.
+                current = round(current, 2 if setting == "distortion" else 1)
+            steps = delta(setting, value, current)
+            if group_id is not None and not steps and value != key[setting]:
+                raise ValueError("The region key already displays this value. No drag is possible")
         else:
             raise ValueError("Choose a supported setting. Omit value for a preset.")
         # Require the visible Zoom section at the expected height before using the field grid.
@@ -207,12 +250,13 @@ def change(st, pid, expected_frame, setting, value):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            rows = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+            saved = draft.summarize(draft.load(pid)[1])
+            rows = timeline.tracks(saved)
         except (ValueError, OSError):
             continue
         if len(rows) != 1 or len(rows[0]) != len(clips):
             break
-        updated = rows[0][idx]
+        updated = region_view(rows[0][idx], group_id, offset, player.fps)
         if updated["clip_id"] != clip["clip_id"]:
             break
         if magnifier:
@@ -220,6 +264,9 @@ def change(st, pid, expected_frame, setting, value):
         else:
             changed = verified(updated, offset, player.fps, setting, value)
         if changed:
+            if group_id is not None and not region_change(old, saved, idx, group_id, offset, player.fps,
+                                                         key_at(updated, offset, player.fps)):
+                break
             # A tooltip or the player may be recreated during a save. Only repeat
             # this read-only check, never the gesture that produced the edit.
             try:
@@ -272,9 +319,11 @@ def confirm_animation(st, pid, state, expected, result, backup):
     raise gui.StudioError(f"Unconfirmed animation. Check the saved interval. Backup: {backup}")
 
 
-def animation(st, pid, expected_frame, command):
-    player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
-    clip, scale = clips[idx], player.scale
+def animation(st, pid, expected_frame, command, group_id=None):
+    if group_id is not None and command == "apply_all":
+        raise ValueError("Choose a single Camera View region interval")
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id)
+    clip, scale = region_view(clips[idx], group_id, offset, player.fps), player.scale
     prev, following, on_key = neighbors(clip, expected_frame, player.fps)
     x, y, _, _ = controls["rocksteady"]["box"]
 
@@ -354,6 +403,8 @@ def animation(st, pid, expected_frame, command):
             break
     # Only the outgoing interpolation at the left endpoint may change.
     key_at(clip, key_offset, player.fps)["ease"] = code
+    if group_id is not None:
+        sync_endpoints(clips[idx], group_id)
     return confirm_animation(st, pid, player.state, old, result, backup)
 
 

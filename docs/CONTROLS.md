@@ -376,6 +376,10 @@ The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing l
 
 On a vertical 30 fps OSV shot, the Spanish first-use tutorial added a type 3 region at frame 90. The toolbar diamond removed it. A fresh client added a region at frame 300, added another key at 330 and inserted a third at 315. Studio kept the region at seconds 7–13. A separate key at frame 30 created a region clipped to seconds 0–4. The connector distinguishes the region symbol, plus and minus at 100% scaling. It compares all other raw group nodes and retained keys after a change. Removing a key from a pair preserved the first key. Removing the final key of each region restored the original shot summary.
 
+In the same region the client used `dji_view` at frame 315 to change yaw, pitch, roll, FOV and distortion, test both zoom buttons and select Wide, Spherical Correction, Ultra Wide and Asteroid. Undo restored the complete shot summary after each test. The initial yaw was 116.09°. A ten-pixel drag saved 126.1°, matching the field's one-decimal display. The tool now checks the requested increment against that display. Zoom also changed distortion.
+
+The previous and next arrows navigated from frame 315 to 300 and back. At frame 307 all seven animation choices saved the expected outgoing code on the key at 300. Returning to Smooth restored the original shot summary. The connector refuses Apply All for regions.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

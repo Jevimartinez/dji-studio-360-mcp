@@ -110,6 +110,8 @@ The copy references the same footage. Keep source files available at their exist
 
 Select the normal-speed OSV shot, pause and call `dji_region_keyframe` with the project ID, clip ID, `expected_frame` and `action="add"`. Outside existing regions, Studio creates a new region around the key. To add or remove a key inside one, supply its `group_id` from the type 3 entry in `clip.keyframe_groups`. Read the group's `keyframes` for all key times in seconds relative to the shot start. Use `action="remove"` at the exact key. Removing the last key deletes that region. A first-use tutorial can cover the toolbar. Advancing the tutorial may change the timeline.
 
+Pass the same `group_id` to `dji_view` to edit a Camera View key. Studio displays angles to one decimal place and distortion to two. Use whole-degree increments from the displayed angle. For example, if the saved yaw is 116.09° and the field displays 116.1°, request 126.1° for a ten-degree change. Supply `group_id` to `dji_animation` to navigate keys or change the outgoing curve within that region. Stabilization switches and animation `apply_all` are unavailable in this mode.
+
 ### Editing at an exact frame
 
 Call `dji_player` with `command="pause"`, then `command="seek"` and either `seconds` or `frame`. Pass the reported frame as `expected_frame` to `dji_timeline`. Verify the result in `dji_read_project`. For example, split the only populated track one second into a 30 fps timeline with `{"project_id": 7, "command": "split", "expected_frame": 30}`.

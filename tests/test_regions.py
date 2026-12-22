@@ -67,3 +67,35 @@ def test_native_diamond_variants():
     assert regions.icon(im, point) == "add"
     draw.rectangle((5, 9, 14, 10), fill=55)
     assert regions.icon(im, point) == "create"
+
+
+def test_region_framing_keeps_neighbor_keys_and_summary_endpoints():
+    from dji360 import framing
+
+    before, _ = fixture([10, 11])
+    clip = before["tracks"][0]["clips"][0]
+    for key in clip["keyframe_groups"][0]["keyframes"]:
+        key.update(yaw=70, ease=3)
+    framing.sync_endpoints(clip, "test")
+    view = framing.region_view(clip, "test", 300, 30)
+    assert framing.key_at(view, 300, 30)["yaw"] == 70
+    assert framing.neighbors(view, 405, 30) == (390, 420, False)
+    after = deepcopy(before)
+    group = after["tracks"][0]["clips"][0]["keyframe_groups"][0]
+    key = group["keyframes"][0]
+    key["yaw"] = 80
+    assert framing.region_change(before, after, 0, "test", 300, 30, key)
+    group["keyframes"][1]["yaw"] = 81
+    assert not framing.region_change(before, after, 0, "test", 300, 30, key)
+    for group_id, offset in [("test", 390), ("other", 300), ("test", 209)]:
+        with pytest.raises(gui.StudioError):
+            framing.region_view(clip, group_id, offset, 30)
+
+
+def test_refuse_global_edits_from_a_region():
+    from dji360 import framing
+
+    with pytest.raises(ValueError):
+        framing.change(None, 1, 120, "rocksteady", True, "region")
+    with pytest.raises(ValueError):
+        framing.animation(None, 1, 120, "apply_all", "region")

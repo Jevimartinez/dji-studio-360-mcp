@@ -4,7 +4,7 @@ import time
 
 from . import clip_menu, draft, framing, gui, native, studio_ui as ui, timeline
 from .playback import Player
-from .tracking_range import bounds, drag_points, shot_geometry
+from .tracking_range import bounds, drag_points, refine, shot_geometry
 
 
 def region(clip, group_id, fps):
@@ -92,30 +92,6 @@ def select_point(group, left, right, first, last, a, b, fps):
     if not points:
         raise gui.StudioError("Zoom in to separate the region from its keyframes")
     return min(points, key=lambda x: abs(x-(a+b)//2))
-
-
-def refine(player, frame, left, right, x):
-    """Aim for the last pixel of the live frame. Release can round the first pixel down."""
-    origin = x
-    visited = set()
-    matched = None
-    for _ in range(7):
-        time.sleep(.16)
-        player.check()
-        current = player.frame()
-        if abs(current-frame) > 3 or player.running():
-            return
-        if current == frame:
-            matched = x
-        elif matched is not None:
-            yield matched
-            time.sleep(.16)
-            return
-        visited.add(x)
-        x += 1 if current <= frame else -1
-        if not left+2 <= x <= right-2 or x in visited or abs(x-origin) > 5:
-            return
-        yield x
 
 
 def change(st, pid, clip_id, group_id, edge, expected_frame, frame):

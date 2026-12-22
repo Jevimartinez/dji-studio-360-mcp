@@ -580,6 +580,16 @@ Undoing a tracking pass took two history entries in this test. The first undo le
 
 A second test started on the Speed tab of a single eight-second OSV shot. The client confirmed the visible clip header, switched to Video and began tracking at frame 120. Studio saved 120 samples on the second half of the shot, source seconds 20 through 24, leaving the first four seconds untracked.
 
+### Smart Tracking on an OSV between flat shots with music
+
+The test used a MOV, OSV and MP4 at 30 fps with a separate five-second WAV. The client changed the OSV from Camera View to Direction Lock and Free View. The visible perspective label and complete saved summary were checked after each change. The two flat clips and the audio track retained their original IDs, timing and settings.
+
+A native Smart Tracking preview at frame 960 identified 112 available frames before the cut to MP4. Selecting a treetop in the player produced 112 distinct samples at [960, 1072), with no missing frames. Coverage measures the recorded sample positions. Review the player separately for framing quality.
+
+At timeline level 35, the OSV occupied 1,453 pixels over 952 frames. A direct initial drag aimed at frame 990 landed at 988. The verifier caught the mismatch. After undoing that edit the client used the live frame indicator to refine the final few pixels before release. It moved the start from 960 to 990 and back, then the end from 1072 to 1042 and back. The two trims each left 82 active samples. After each restoration, all 112 original samples and the full tracking node matched the original.
+
+At frame 1000 a first Delete Smart Tracking click did not change the saved project. The tool reported an unconfirmed action. After checking that the group and selection remained intact, a second call removed just the requested group. Undo restored the complete group and project summary. A client should always read the project and confirm the selected range after an unconfirmed command.
+
 ### Two ranges on one OSV shot
 
 On that same shot, the client returned to frame zero, confirmed the existing group ID and tracked the roof a second time. Studio stopped at frame 120, preserving the original group in full. The two ranges held 120 samples each. An attempt to start another pass at frame 122 failed before entering selection mode because that frame was already occupied.
@@ -944,7 +954,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
-| Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
+| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

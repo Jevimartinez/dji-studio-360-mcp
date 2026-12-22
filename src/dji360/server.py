@@ -589,7 +589,8 @@ def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, va
 @tool
 def dji_perspective(project_id: int, clip_id: str, mode: framing.Perspective, apply_all: bool = False) -> str:
     """Set the selected OSV shot to Camera View, Direction Lock or Free View through Studio.
-    Requires a paused, fully visible single OSV track. Each perspective owns separate keys.
+    Pause on one visible video track. A single OSV can sit between flat shots above a soundtrack.
+    Each perspective owns separate keys. Apply all requires OSV shots throughout.
     Only use apply_all on explicit request to propagate the already selected mode to all clips.
     """
     with gui.studio(launch=False) as st:
@@ -866,7 +867,7 @@ def dji_global_settings(project_id: int, section: preferences.Section, setting: 
     Use keep_open=true with dji_inspect for paths and environment. No cache deletion or path changes.
     In the Spanish environment section, environment_check="preview" checks the restart warning and cancels.
     Only with permission use "restart" to save the project and restart Studio for its compatibility test.
-    Check check_result, timeline_matches and recovery_pending. Use dji_recovery for a pending tab.
+    Verify check_result, timeline_matches and recovery_pending. Use dji_recovery for a pending tab.
     Without environment_check, last_result is historical and does not start a check.
     """
     if environment_check is not None:
@@ -1220,7 +1221,7 @@ def dji_region_range(project_id: int, clip_id: str, group_id: str, edge: trackin
 @tool
 def dji_tracking_range(project_id: int, clip_id: str, group_id: str, edge: tracking_range.Edge,
                        expected_frame: int, frame: int) -> str:
-    """Drag one green Smart Tracking handle on a paused, fully visible OSV track at 100%.
+    """Drag one green Smart Tracking handle on a paused, fully visible OSV shot at 100%.
     Confirm the current edge in timeline frames, not the playhead. Start is inclusive and end exclusive.
     Trim or restore existing samples without crossing other groups. Zoom in for small changes.
     Inspect the saved range before retrying if Studio snaps to a different frame.
@@ -1246,13 +1247,14 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
                     expected_end_frame: int | None = None) -> list:
     """Use native Smart Tracking on the Free View OSV shot under the paused playhead.
 
-    Use one visible OSV track. Select a normal-speed shot with at most one framing key.
+    Use one visible video track, optionally with independent audio. Select a normal-speed OSV
+    shot with at most one framing key. Mixed MOV, MP4 and OSV sequences require 100% scaling.
     To add a range, confirm clip_id, expected_frame and all expected_groups IDs in saved order.
     Use an untracked frame on a shot without separate framing keys. Pass available_range.end_frame
     as expected_end_frame to confirm the exclusive limit before starting. This cannot set an arbitrary stop.
     A partial result is already saved. Check coverage and joins before making another edit.
     Call without box for the clip ID, frame and preview. Confirm clip_id and expected_frame when
-    editing a multi-clip track. Pass box [left, top, right, bottom] from 0 to 1 in that
+    editing a multi-clip track or working over a soundtrack. Pass box [left, top, right, bottom] from 0 to 1 in that
     player image, measured from its top left. This edits the project. Verify saved groups and coverage
     with dji_read_project. Never retry an unconfirmed run without checking the editor first.
     """

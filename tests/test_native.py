@@ -169,21 +169,21 @@ def test_delete_button_distinct_from_start():
 
 
 def test_single_shot_tracking_opens_video_from_another_panel(monkeypatch):
-    clips = [{"clip_id": "only"}]
+    clips = [{"clip_id": "only", "type": "PanoramaVideo"}]
     player = type("Player", (), {"pid": 42, "scale": 1})()
     calls = []
-    monkeypatch.setattr(native.framing, "select", lambda st, pid, cid: calls.append((pid, cid)))
-    monkeypatch.setattr(native.framing, "selection", lambda *args: ([], [0]))
+    monkeypatch.setattr(native.framing, "select_ids", lambda st, pid, ids, **kw: calls.append((pid, ids[0])))
+    monkeypatch.setattr(native.framing, "video_selection", lambda *args: ([], [0]))
     monkeypatch.setattr(native.ui, "inspector", lambda st, pid, tab: calls.append((pid, tab)))
-    native.tracking_panel(None, player, clips, 0)
+    native.tracking_panel(None, player, {"tracks": [{"clips": clips}]}, 0)
     assert calls == [(42, "only"), (42, "video")]
 
 
 def test_multi_shot_tracking_requires_the_selected_shot(monkeypatch):
     player = type("Player", (), {"pid": 42, "scale": 1})()
-    monkeypatch.setattr(native.framing, "selection", lambda *args: ([], [0]))
+    monkeypatch.setattr(native.framing, "video_selection", lambda *args: ([], [0]))
     with pytest.raises(gui.StudioError, match="Select"):
-        native.tracking_panel(None, player, [{"clip_id": "a"}, {"clip_id": "b"}], 1)
+        native.tracking_panel(None, player, two_shots(), 1)
 
 
 def partial_track():
@@ -323,3 +323,60 @@ def test_multi_group_delete_requires_expanded_highlight_and_interior_playhead():
                          ((84, 484, 84, 234, 1075, True), 105)]:
         with pytest.raises(gui.StudioError, match="highlighted"):
             native.confirm_selection(initial, rect, limits, frame)
+
+
+def scored_mixed_shots():
+    project = two_shots()
+    visual = project["tracks"][0]
+    visual.update(id="main", type=1, muted=False)
+    visual["clips"][0] = {"type": "VideoClip", "timeline": [0, 1], "clip_id": "flat"}
+    project["tracks"].append({"id": "music", "type": 2, "muted": False, "clips": [
+        {"type": "AudioClip", "timeline": [0, 2], "clip_id": "audio", "audio": {"extracted": False}}]})
+    return project
+
+
+def test_tracking_in_a_mixed_project_preserves_the_whole_soundtrack():
+    old, new = scored_mixed_shots(), scored_mixed_shots()
+    assert native.tracking_target(old, 30, 30, "b", 30, True)[0] == 1
+    with pytest.raises(gui.StudioError):
+        native.tracking_target(old, 15, 30, "flat", 15, True)
+    groups = [{"id": "sample", "type": 2, "samples": 30}]
+    new["tracks"][0]["clips"][1].update(keyframe_groups=groups, keyframes=[])
+    assert native.tracked(old, new, 1) == groups
+    restored = scored_mixed_shots()
+    restored["tracks"][0]["clips"][1].update(keyframes=[], static_view={"yaw": 20})
+    assert native.removed(new, restored, 1, "sample")
+    new["tracks"][1]["muted"] = True
+    assert native.tracked(old, new, 1) is None
+    assert not native.removed(new, restored, 1, "sample")
+    old["tracks"][1]["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError):
+        native.tracking_target(old, 30, 30, "b", 30, True)
+
+
+def test_perspective_change_allows_only_the_target_view_channel():
+    from dji360 import framing
+
+    old, new = scored_mixed_shots(), scored_mixed_shots()
+    shot = new["tracks"][0]["clips"][1]
+    shot.update(view_mode="camera view", keyframes=[])
+    assert framing.perspective_changed(old, new, ["b"], "camera view")
+    for ids in (["flat"], ["flat", "b"], ["other"]):
+        assert not framing.perspective_changed(old, new, ids, "camera view")
+    shot["source_in"] = 2
+    assert not framing.perspective_changed(old, new, ["b"], "camera view")
+    shot.pop("source_in")
+    new["tracks"][1]["clips"][0]["timeline"][1] = 1
+    assert not framing.perspective_changed(old, new, ["b"], "camera view")
+    assert framing.osv_header((92, 40, 104, 54), old["tracks"][0]["clips"]) == (106, 40, 118, 54)
+
+
+def test_video_selection_rejects_highlighted_audio(monkeypatch):
+    from types import SimpleNamespace
+    from dji360 import framing
+
+    monkeypatch.setattr(framing, "selection", lambda *a, **k: ([(92, 40, 104, 54)], [0]))
+    monkeypatch.setattr(framing.timeline, "check_pair", lambda *a: None)
+    monkeypatch.setattr(framing, "audio_bands", lambda *a: [((150, 150), False), ((300, 150), True)])
+    with pytest.raises(gui.StudioError, match="without music"):
+        framing.video_selection(SimpleNamespace(shot=lambda: None), scored_mixed_shots(), 1)

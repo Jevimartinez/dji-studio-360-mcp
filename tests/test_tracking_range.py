@@ -105,3 +105,30 @@ def test_vertical_playhead_can_cover_right_edge_but_plain_gray_background_cannot
         ranges.geometry(*args)
     draw.rectangle((483, 180, 484, 283), fill="#848484")
     assert ranges.geometry(*args) == (84, 484, 284, 484, 249, True)
+
+
+def test_handle_readback_preserves_the_independent_audio_row():
+    old = {"tracks": [{"clips": [shot()]}, {"type": 2, "clips": [{"timeline": [3, 8]}]}]}
+    after = deepcopy(old)
+    after["tracks"][0]["clips"][0]["keyframe_groups"][0].update(source_out=20, active_samples=120)
+    original = {"early": {"source_end": 19000000, "keyframes": [1, 2, 3]}, "late": {}}
+    saved = deepcopy(original)
+    saved["early"]["source_end"] = 20000000
+    args = old, after, 0, "early", "end", (90, 210), 30, original, saved
+    assert ranges.verified(*args)
+    after["tracks"][1]["clips"][0]["timeline"][1] = 9
+    assert not ranges.verified(*args)
+
+
+@pytest.mark.parametrize("positions,goal,x,expected", [
+    ([989, 990, 991], 990, 1597, [1598, 1599, 1598]),
+    ([1042, 1042, 1043], 1042, 1669, [1670, 1671, 1670]),
+])
+def test_green_handle_corrects_the_live_frame_before_release(monkeypatch, positions, goal, x, expected):
+    from unittest.mock import Mock
+
+    player = Mock()
+    player.frame.side_effect = positions
+    player.running.return_value = False
+    monkeypatch.setattr(ranges.time, "sleep", lambda _: None)
+    assert list(ranges.refine(player, goal, 267, 1720, x)) == expected

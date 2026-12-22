@@ -123,7 +123,7 @@ def drag_points(left, right, a, b, first, last, edge, current, frame, desired):
 def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nodes):
     expected = deepcopy(before)
     rows = timeline.tracks(after)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if not rows or len(rows) != len(timeline.tracks(before)) or len(rows[0]) <= idx:
         return False
     clip = timeline.tracks(expected)[0][idx]
     matches = [g for g in rows[0][idx].get("keyframe_groups", []) if g["id"] == group_id]
@@ -145,14 +145,38 @@ def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nod
     return nodes == new_nodes
 
 
+def refine(player, frame, left, right, x):
+    """Aim for the last pixel of the live frame. Release can round the first pixel down."""
+    origin = x
+    visited = set()
+    matched = None
+    for _ in range(7):
+        time.sleep(.16)
+        player.check()
+        current = player.frame()
+        if abs(current-frame) > 3 or player.running():
+            return
+        if current == frame:
+            matched = x
+        elif matched is not None:
+            yield matched
+            time.sleep(.16)
+            return
+        visited.add(x)
+        x += 1 if current <= frame else -1
+        if not left+2 <= x <= right-2 or x in visited or abs(x-origin) > 5:
+            return
+        yield x
+
+
 def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    idx = clip_menu.index_of(before, clip_id)
-    clips = timeline.tracks(before)[0]
+    clips = framing.video_layer(before)
+    idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
     clip = clips[idx]
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
     groups = clip["keyframe_groups"]
@@ -164,13 +188,13 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     def guard():
         player.check()
         current = draft.load(pid)[1]
-        boxes, selected = framing.selection(st, clips, 1)
+        boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [idx] or player.running() or draft.summarize(current) != before
                 or native.originals(current, groups) != old_nodes):
             raise gui.StudioError(ui.STALE)
-        return geometry(st.shot(), boxes[idx], clip, limits, player.fps)
+        return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, limits, player.fps)
 
-    framing.select(st, pid, clip_id)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     left, right, a, b, y, selected = guard()
     first, last = (round(t*player.fps) for t in clip["timeline"])
     x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired)
@@ -182,7 +206,11 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         raise gui.StudioError("Select the green tracking range first")
     if expected_frame in (first, last) and not green(st.shot().getpixel((x, y+25))):
         raise gui.StudioError("Cannot verify the selected green handle at the shot boundary")
-    ui._drag(st, st.hwnd, (x, y), (end, y))
+    try:
+        ui._drag(st, st.hwnd, (x, y), (end, y),
+                 refine_x=lambda u: refine(player, frame, left, right, u))
+    except Exception as exc:
+        raise gui.StudioError(f"Check the tracking range before retrying. Backup: {backup}. {exc}") from exc
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.5)

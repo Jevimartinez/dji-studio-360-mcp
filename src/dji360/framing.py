@@ -665,26 +665,83 @@ def mode_label(lines, name):
     return hits[0]
 
 
+def video_layer(summary):
+    """Resolve the picture row without treating a soundtrack as a second video layer."""
+    rows = timeline.tracks(summary)
+    if len(rows) == 1 and rows[0] and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in rows[0]):
+        return rows[0]
+    tracks = summary["tracks"]
+    if len(tracks) == 2 and [t["type"] for t in tracks] == [1, 2]:
+        video = timeline.audio_track(summary, tracks[0]["id"])
+        if all(c.get("audio") and not c["audio"]["extracted"] for c in tracks[1]["clips"]):
+            return video["clips"]
+    raise gui.StudioError("Use one video track with at most one independent soundtrack")
+
+
+def video_selection(st, summary, scale):
+    clips = video_layer(summary)
+    boxes, selected = selection(st, clips, scale, allow_flat=True)
+    if len(timeline.tracks(summary)) == 2:
+        image = st.shot()
+        timeline.check_pair(image, boxes[0][1], scale, summary["tracks"])
+        if any(active for _, active in audio_bands(image, boxes[0][1]+81, summary["tracks"][1]["clips"])):
+            raise gui.StudioError("Select just the OSV clip without music")
+    return boxes, selected
+
+
+def osv_header(box, clips):
+    """Mixed-track selection uses the leading icon, 14 px before the OSV mode label."""
+    if any(c["type"] == "VideoClip" for c in clips):
+        return box[0]+14, box[1], box[2]+14, box[3]
+    return box
+
+
+def perspective_changed(before, after, ids, target):
+    """A mode switch can expose a different key channel. Keep all other saved fields."""
+    from copy import deepcopy
+
+    actual = deepcopy(after)
+    rows, old = timeline.tracks(actual), timeline.tracks(before)
+    if not rows or len(rows[0]) != len(old[0]):
+        return False
+    seen = []
+    for a, b in zip(old[0], rows[0]):
+        if a["clip_id"] not in ids:
+            continue
+        if a["type"] != "PanoramaVideo" or b.get("view_mode") != target:
+            return False
+        seen.append(a["clip_id"])
+        if a["view_mode"] != target:
+            for field in ("view_mode", "static_view", "keyframes", "keyframe_groups"):
+                if field in a:
+                    b[field] = a[field]
+                else:
+                    b.pop(field, None)
+    return seen == ids and actual == before
+
+
 def perspective(st, pid, clip_id, mode, apply_all):
     """Select a native perspective. A separate button propagates the active mode across clips."""
     player = Player(st, pid)
     target = mode.replace("_", " ")
     old = draft.summarize(draft.load(pid)[1])
-    rows = timeline.tracks(old)
-    if target not in MODES or len(rows) != 1 or player.running():
+    clips = video_layer(old)
+    if target not in MODES or player.running():
         raise gui.StudioError("Pause and select a visible OSV shot on one track")
-    clips = rows[0]
-    boxes, selected = selection(st, clips, player.scale)
-    if len(selected) != 1 or clips[selected[0]]["clip_id"] != clip_id:
+    if apply_all and any(c["type"] != "PanoramaVideo" for c in clips):
+        raise ValueError("Apply all requires an OSV-only video track")
+    boxes, selected = video_selection(st, old, player.scale)
+    if (len(selected) != 1 or clips[selected[0]]["clip_id"] != clip_id
+            or clips[selected[0]]["type"] != "PanoramaVideo"):
         raise gui.StudioError("Select the specified clip with dji_select_clip")
     idx = selected[0]
     current = clips[idx]["view_mode"]
     if current not in MODES or (apply_all and current != target):
         raise gui.StudioError("Apply all requires the selected shot to already have the requested mode")
     ids = [c["clip_id"] for c in clips]
-    desired = [target if apply_all or j == idx else c["view_mode"] for j, c in enumerate(clips)]
+    desired = [target if apply_all or j == idx else c.get("view_mode") for j, c in enumerate(clips)]
     result = {"mode": target, "clip_ids": ids if apply_all else [clip_id]}
-    if desired == [c["view_mode"] for c in clips]:
+    if desired == [c.get("view_mode") for c in clips]:
         return {**result, "status": "unchanged"}
 
     ui.inspector(st, pid, "video")
@@ -697,14 +754,14 @@ def perspective(st, pid, clip_id, mode, apply_all):
     label = mode_label(st.ocr(area, 3), current)
     backup = str(draft.backup(pid))
     player.check()
-    if (player.running() or selection(st, clips, scale) != (boxes, selected)
+    if (player.running() or video_selection(st, old, scale) != (boxes, selected)
             or draft.summarize(draft.load(pid)[1]) != old):
         raise gui.StudioError(ui.STALE)
     if apply_all:
         point = ui.center(mode_label(st.ocr(region(8, 44), 3), "apply all"))
         for _ in range(3):
             player.check()
-            if selection(st, clips, scale)[1] != selected:
+            if video_selection(st, old, scale)[1] != selected:
                 raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *point, hover=.03)
             # A toast appears in the main window on some versions and an overlay on others.
@@ -741,12 +798,11 @@ def perspective(st, pid, clip_id, mode, apply_all):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            new = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+            new = draft.summarize(draft.load(pid)[1])
             # The success notification can briefly remain as a Qt dialog after its overlay disappears.
             if st.dialogs():
                 continue
-            if (len(new) == 1 and [c["clip_id"] for c in new[0]] == ids
-                    and [c["view_mode"] for c in new[0]] == desired and not st.overlay()
+            if (perspective_changed(old, new, result["clip_ids"], target) and not st.overlay()
                     and ui.editor(st, pid) == player.state):
                 mode_label(st.ocr(area, 3), target)
                 return {**result, "status": "verified", "backup": backup}

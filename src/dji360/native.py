@@ -63,10 +63,12 @@ def _drag(st, overlay, coords):
         send(0x0202, 0, c, d)
 
 
-def tracking_panel(st, player, clips, idx):
+def tracking_panel(st, player, summary, idx):
+    clips = framing.video_layer(summary)
     if len(clips) == 1:
-        framing.select(st, player.pid, clips[idx]["clip_id"])
-    if framing.selection(st, clips, player.scale)[1] != [idx]:
+        framing.select_ids(st, player.pid, [clips[idx]["clip_id"]], soundtrack=True)
+    _, selected = framing.video_selection(st, summary, player.scale)
+    if selected != [idx]:
         raise gui.StudioError("Select the target shot with dji_select_clip")
     ui.inspector(st, player.pid, "video")
 
@@ -181,10 +183,11 @@ def tracking_joins(clip, fps):
 
 
 def tracking_target(summary, position, fps, clip_id, expected_frame, editing, expected_groups=None):
-    index, clip, _, _ = timeline.clip_at(summary, position, fps)
+    clips = framing.video_layer(summary)
+    index, clip, _, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, position, fps)
     if clip.get("view_mode") != "free view" or clip["type"] != "PanoramaVideo":
         raise gui.StudioError("Place the playhead on a Free View OSV shot")
-    if editing and len(timeline.tracks(summary)[0]) > 1 and (clip_id is None or expected_frame is None):
+    if editing and (len(clips) > 1 or len(timeline.tracks(summary)) > 1) and (clip_id is None or expected_frame is None):
         raise ValueError("Confirm the clip_id and expected_frame from the tracking preview")
     if ((clip_id is not None and clip_id != clip["clip_id"])
             or (expected_frame is not None and expected_frame != position)):
@@ -212,7 +215,7 @@ def tracked(old, new, idx, interval=None):
     new = deepcopy(new)
     rows = timeline.tracks(new)
     before = timeline.tracks(old)[0][idx]
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if not rows or len(rows) != len(timeline.tracks(old)) or len(rows[0]) <= idx:
         return None
     clip = rows[0][idx]
     groups = clip.get("keyframe_groups", [])
@@ -254,7 +257,6 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     old = draft.summarize(original)
     idx, clip = tracking_target(old, position, player_state.fps, clip_id, expected_frame,
                                 box is not None, expected_groups)
-    clips = timeline.tracks(old)[0]
     available = available_range(clip, position, player_state.fps)
     if box is not None or expected_end_frame is not None:
         confirm_range(available, expected_end_frame)
@@ -266,7 +268,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     preserved = originals(original, existing)
     interval = (position, available["end_frame"], player_state.fps) if existing else None
     coords = rectangle(box, frame)
-    tracking_panel(st, player_state, clips, idx)
+    tracking_panel(st, player_state, old, idx)
     gui._no_dialog(st)
     player = st.by_id("playerOverlay")
     if player is None:
@@ -282,7 +284,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     player_state.check()
     if (st.player()[0] != frame or player_state.running() or player_state.frame() != position
             or draft.summarize(draft.load(pid)[1]) != old
-            or framing.selection(st, clips, player_state.scale)[1] != [idx]
+            or framing.video_selection(st, old, player_state.scale)[1] != [idx]
             or _find(st, panel, "smart") != button):
         raise gui.StudioError("The player changed. Preview the clip again.")
     backup = str(draft.backup(pid))
@@ -374,7 +376,7 @@ def removed(old, new, idx, group_id=None):
     if len(remaining) != len(groups)-1:
         return False
     rows = timeline.tracks(new)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if not rows or len(rows) != len(timeline.tracks(old)) or len(rows[0]) <= idx:
         return False
     actual = rows[0][idx]
     if remaining:
@@ -410,11 +412,11 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     def guard(frame):
         player.check()
         current = draft.load(pid)[1]
-        boxes, selected = framing.selection(st, clips, scale)
+        boxes, selected = framing.video_selection(st, old, scale)
         if (player.running() or player.frame() != frame or draft.summarize(current) != old
                 or originals(current, all_groups) != saved_groups or selected != [idx]):
             raise gui.StudioError("Pause on the selected shot and verify the tracking group")
-        return boxes[idx]
+        return framing.osv_header(boxes[idx], clips)
 
     guard(expected_frame)
     ui.inspector(st, pid, "video")

@@ -192,6 +192,51 @@ def video_verified(expected, after, fps):
     return actual == expected
 
 
+def key_plan(before, command, clip_id, frame, fps):
+    """Plan a Free View diamond on one selected OSV, even above an audio track."""
+    from . import framing
+
+    clips = framing.video_layer(before)
+    picture = {"tracks": [{"clips": clips}]}
+    if command not in ("add_keyframe", "remove_keyframe") or type(frame) is not int:
+        raise ValueError("Choose a keyframe command and an integer frame")
+    validate(command, picture, frame, fps)
+    i, clip, start, _ = clip_at(picture, frame, fps)
+    if (clip["type"] != "PanoramaVideo" or not clip_id or clip["clip_id"] != clip_id
+            or sum(c["clip_id"] == clip_id for c in clips) != 1):
+        raise ValueError("Confirm the Free View OSV clip under the playhead")
+    positions = [start+f for f in key_positions(clip, fps)]
+    if len(set(positions)) != len(positions):
+        raise gui.StudioError("Ambiguous framing keys at the same frame")
+    if command == "add_keyframe":
+        positions.append(frame)
+    else:
+        positions.remove(frame)
+    return i, sorted(positions)
+
+
+def keys_verified(before, after, index, positions, fps):
+    """Preserve existing poses, the soundtrack and all neighboring clips."""
+    rows = tracks(after)
+    if not rows or len(rows[0]) <= index:
+        return False
+    expected = deepcopy(before)
+    clip = tracks(expected)[0][index]
+    actual = rows[0][index]
+    start = round(clip["timeline"][0]*fps)
+    if "keyframes" not in actual or [start+f for f in key_positions(actual, fps)] != positions:
+        return False
+    keep = [k for k in clip["keyframes"] if start+round(k["t"]*fps) in positions]
+    if any(k not in actual["keyframes"] for k in keep):
+        return False
+    clip["keyframes"] = actual["keyframes"]
+    if positions:
+        clip.pop("static_view", None)
+    elif actual.get("static_view"):
+        clip["static_view"] = actual["static_view"]
+    return expected == after
+
+
 def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected_magnet=None):
     player = Player(st, pid)
     frame, fps = player.frame(), player.fps
@@ -203,7 +248,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         raise ValueError("Use expected_magnet with a targeted trim")
     if clip_id is None:
         if preview:
-            raise ValueError("Provide clip_id to preview a video split or trim")
+            raise ValueError("Provide clip_id to preview a video edit")
         validate(command, old, frame, fps)
     else:
         from . import framing
@@ -212,8 +257,13 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         magnet = options_before["magnet"]
         if expected_magnet is not None and magnet != expected_magnet:
             raise gui.StudioError("The main track magnet changed. Check dji_timeline_options before trimming")
-        expected, index = video_plan(old, command, clip_id, frame, fps, magnet)
         details = {"clip_id": clip_id, "magnet": magnet}
+        if command in ("add_keyframe", "remove_keyframe"):
+            index, positions = key_plan(old, command, clip_id, frame, fps)
+            details["key_frames"] = positions
+            expected = old
+        else:
+            expected, index = video_plan(old, command, clip_id, frame, fps, magnet)
         if preview:
             return {**details, "command": command, "status": "preview", "at_frame": frame,
                     "tracks": [ranges(row, fps) for row in tracks(expected)]}
@@ -252,7 +302,10 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if ui.editor(st, pid) != player.state:
             break
         if clip_id is not None:
-            if not video_verified(expected, new, fps):
+            if "key_frames" in details:
+                if not keys_verified(old, new, index, details["key_frames"], fps):
+                    break
+            elif not video_verified(expected, new, fps):
                 break
             if command == "split":
                 details["clip_ids"] = [c["clip_id"] for c in new["tracks"][0]["clips"][index:index+2]]

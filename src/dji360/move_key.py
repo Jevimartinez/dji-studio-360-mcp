@@ -86,8 +86,8 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
         raise gui.StudioError("Pause at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    index = clip_menu.index_of(before, clip_id)
-    clips = timeline.tracks(before)[0]
+    clips = framing.video_layer(before)
+    index = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
     clip = clips[index]
     group, limits, idx, frames = plan(clip, group_id, expected_frame, frame, fps)
     channel_id = channel(doc, clip_id, group_id)
@@ -102,23 +102,25 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
     def guard():
         player.check()
         current = draft.load(pid)[1]
-        boxes, selected = framing.selection(st, clips, 1)
+        boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [index] or player.running() or draft.summarize(current) != before
                 or nodes(current) != nodes(doc)):
             raise gui.StudioError(ui.STALE)
         image = st.shot()
-        header = boxes[index]
+        header = framing.osv_header(boxes[index], clips)
         if group:
             return region_range.geometry(image, header, clip, limits, fps)
         return (*shot_geometry(image, header, clip, limits, fps), header[1]+32, True)
 
-    framing.select(st, pid, clip_id)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     left, right, a, b, row, selected = guard()
     scale = (right-left)/(last-first)
     x = left+round((expected_frame-first)*scale)
     end = left+round((frame-first)*scale)
     y = row+2
-    if (scale < 1.95 or abs(end-x) < 8 or min(x-a, b-x, end-a, b-end) < 13
+    # A mixed timeline can clip its last header at the next zoom step.
+    # A Free View diamond has its own shape check and live frame correction.
+    if (scale < (1.95 if group else 1.85) or abs(end-x) < 8 or min(x-a, b-x, end-a, b-end) < 13
             or any(min(abs(expected_frame-k), abs(frame-k))*scale < 19 for k in frames if k != expected_frame)):
         raise gui.StudioError("Zoom in and leave space around both key positions and the handles")
     if not selected:
@@ -128,7 +130,16 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
     backup = str(draft.backup(pid))
     if guard() != (left, right, a, b, row, True):
         raise gui.StudioError(ui.STALE)
-    diamond(st.shot(), x, y, free=group is None)
+    image = st.shot()
+    try:
+        diamond(image, x, y, free=group is None)
+    except gui.StudioError:
+        # A bright thumbnail can touch the bottom sampling row. Keep the same
+        # horizontal frame and require the complete icon one pixel lower.
+        if group is not None:
+            raise
+        y += 1
+        diamond(image, x, y, free=True)
     try:
         ui._drag(st, st.hwnd, (x, y), (end, y),
                  refine_x=lambda u: region_range.refine(player, frame, a, b, u))

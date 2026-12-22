@@ -336,3 +336,32 @@ def test_scoped_preview_and_stale_magnet_do_not_select_or_edit(monkeypatch):
         tl.edit(None, 1, "undo", 120, preview=True)
     select.assert_not_called()
     backup.assert_not_called()
+
+
+def test_keyframes_over_music_require_the_exact_pose_and_unchanged_sound():
+    before = scored_project()
+    old = tl.tracks(before)[0][1]
+    old["static_view"] = {"yaw": 22}
+    index, positions = tl.key_plan(before, "add_keyframe", "1", 150, 30)
+    assert (index, positions) == (1, [150])
+    first = deepcopy(before)
+    pose = tl.tracks(first)[0][1]
+    pose.pop("static_view")
+    pose["keyframes"] = [{"t": .5, "yaw": 22}]
+    assert tl.keys_verified(before, first, 1, [150], 30)
+    assert tl.key_plan(first, "remove_keyframe", "1", 150, 30) == (1, [])
+    assert tl.keys_verified(first, before, 1, [], 30)
+    second = deepcopy(first)
+    next_pose = tl.tracks(second)[0][1]
+    next_pose["keyframes"].append({"t": 1.5, "yaw": 20})
+    assert tl.keys_verified(first, second, 1, [150, 180], 30)
+    assert not tl.keys_verified(first, second, 1, [150, 181], 30)
+    next_pose["keyframes"][0]["yaw"] += 1
+    assert not tl.keys_verified(first, second, 1, [150, 180], 30)
+    next_pose["keyframes"][0]["yaw"] -= 1
+    second["tracks"][1]["muted"] = True
+    assert not tl.keys_verified(first, second, 1, [150, 180], 30)
+    with pytest.raises(ValueError):
+        tl.key_plan(first, "add_keyframe", "0", 180, 30)
+    with pytest.raises(ValueError):
+        tl.key_plan(first, "remove_keyframe", "1", 180, 30)

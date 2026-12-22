@@ -95,7 +95,7 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 | trim_right | Ranges [0,30], [30,210] |
 | trim_left | Ranges [0,60], [60,240] |
 
-Untargeted cuts and view keys require a single populated video track. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
+Without a clip ID, cuts and view keys require a single populated video track. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
 
 ### Cutting video over music
 
@@ -104,6 +104,10 @@ With a five-second WAV at [90, 240), a client selected the audio first and reque
 The 1080p export had 255 frames at 30 fps. At 64 × 36 grayscale, only frames 135–149 had mean brightness below 10 out of 255. The neighboring frames averaged 76 and 95. The decoded 48 kHz mono signal correlated above 0.99999 with the WAV during the gap (4.52–4.98 s) and after it (5.02–7.98 s). The client undid each edit and restored the magnet.
 
 A second project used MOV, OSV and MP4 clips and a local WAV at [224, 374). The connector split the OSV at 300, trimmed its left side at 240 and trimmed its right side at 300 in separate trials with the magnet enabled. The final MP4 moved to [952, 1042) for the left trim and [300, 390) for the right trim. The WAV stayed at [224, 374) throughout. The split preserved the original OSV source end even though its duration extended slightly past the last full frame.
+
+### Free View over a soundtrack
+
+The mixed MOV, OSV and MP4 project kept its WAV at [224, 374). A preview planned one key at 240 without changing selection. The client added keys at 240 and 360, set the second yaw to 15 degrees and used the interval at 300 to change the outgoing interpolation from smooth to linear and back. Previous and Next reached 240 and 360. With 1,796 timeline pixels for the 952-frame OSV, the second diamond moved from 360 to 330 and back. Its pose and the other key stayed intact. The verifier compared the full saved key channels after substituting just the requested time. A targeted removal at 360 left only the first pose. Clearing the remaining key restored the starting static view. Switching back to Camera View reproduced the initial project summary.
 
 ### Copy and Paste Properties
 

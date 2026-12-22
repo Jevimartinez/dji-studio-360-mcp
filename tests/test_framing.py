@@ -72,7 +72,7 @@ def test_save_retries_readback_without_toggling_twice(monkeypatch):
     controls = {name: {"checked": True, "enabled": True, "box": (20, 20, 40, 40)}
                 for name in ("rocksteady", "horizon")}
     monkeypatch.setattr(f, "Player", lambda *args: player)
-    monkeypatch.setattr(f, "selection", lambda *args: ([], [0]))
+    monkeypatch.setattr(f, "selection", lambda *args, **kwargs: ([], [0]))
     monkeypatch.setattr(f, "switches", lambda st: controls)
     monkeypatch.setattr(f.ui, "inspector", lambda *args: None)
     monkeypatch.setattr(f.ui, "editor", Mock(side_effect=[f.COMError(-2147220991, "stale", None), player.state]))
@@ -199,3 +199,21 @@ def test_one_ambiguous_audio_edge_is_not_a_selection():
     draw.line((180, 90, 243, 90), fill="white")
     with pytest.raises(gui.StudioError, match="outline"):
         f.soundtrack_band(image, 90)
+
+
+def test_verify_manual_pose_in_a_mixed_sequence_above_music():
+    from copy import deepcopy
+
+    shot = {"type": "PanoramaVideo", "timeline": [4, 9], "keyframes": [
+        {"t": 0, "yaw": 0, "ease": 3}, {"t": 1, "yaw": 0, "ease": 0}]}
+    old = {"tracks": [{"clips": [{"type": "VideoClip"}, shot]},
+                      {"clips": [{"type": "AudioClip", "timeline": [1, 6]}]}]}
+    after = deepcopy(old)
+    changed = after["tracks"][0]["clips"][1]
+    changed["keyframes"][1]["yaw"] = 15
+    assert f.view_change(old, after, 1, "yaw", 30, 30)
+    changed["keyframes"][1]["ease"] = 3
+    assert not f.view_change(old, after, 1, "yaw", 30, 30)
+    changed["keyframes"][1]["ease"] = 0
+    after["tracks"][1]["clips"][0]["timeline"] = [2, 7]
+    assert not f.view_change(old, after, 1, "yaw", 30, 30)

@@ -349,15 +349,34 @@ def region_change(before, after, idx, group_id, offset, fps, view):
     return expected == after
 
 
+def view_change(before, after, idx, setting, offset, fps):
+    """Allow just the active pose or stabilization switches to change."""
+    from copy import deepcopy
+
+    expected = deepcopy(before)
+    previous = timeline.tracks(expected)[0][idx]
+    current = timeline.tracks(after)[0][idx]
+    if setting in SWITCHES:
+        for field in SWITCHES.values():
+            previous[field] = current[field]
+    else:
+        key = key_at(previous, offset, fps)
+        pose = key_at(current, offset, fps)
+        if key["t"] != pose["t"] or key["ease"] != pose["ease"]:
+            return False
+        key.update(pose)
+    return expected == after
+
+
 def active(st, pid, expected_frame, group_id=None):
     player = Player(st, pid)
     if player.running() or player.frame() != expected_frame:
         raise gui.StudioError("Pause at the expected frame first")
     old = draft.summarize(draft.load(pid)[1])
-    idx, clip, start, _ = timeline.clip_at(old, expected_frame, player.fps)
-    clips = timeline.tracks(old)[0]
+    clips = video_layer(old)
+    idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, expected_frame, player.fps)
     mode = "free view" if group_id is None else "camera view"
-    if clip.get("view_mode") != mode or selection(st, clips, player.scale)[1] != [idx]:
+    if clip.get("view_mode") != mode or video_selection(st, old, player.scale)[1] != [idx]:
         raise gui.StudioError(f"Select the {mode} shot under the playhead with dji_select_clip")
     offset = expected_frame-start
     region_view(clip, group_id, offset, player.fps)
@@ -416,7 +435,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
     backup = str(draft.backup(pid))
     player.check()
     if (player.running() or player.frame() != expected_frame or switches(st) != controls
-            or selection(st, clips, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
+            or video_selection(st, old, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
         raise gui.StudioError(ui.STALE)
     if setting in FIELDS:
         # Studio's popup can silently parse fractional text as a different number.
@@ -430,7 +449,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         a, b = point
         for _ in range(4):
             player.check()
-            if player.frame() != expected_frame or player.running() or selection(st, clips, scale)[1] != [idx]:
+            if player.frame() != expected_frame or player.running() or video_selection(st, old, scale)[1] != [idx]:
                 raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *point, hover=.03)
             time.sleep(.65)
@@ -450,7 +469,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             rows = timeline.tracks(saved)
         except (ValueError, OSError):
             continue
-        if len(rows) != 1 or len(rows[0]) != len(clips):
+        if len(rows) != len(timeline.tracks(old)) or len(rows[0]) != len(clips):
             break
         updated = region_view(rows[0][idx], group_id, offset, player.fps)
         if updated["clip_id"] != clip["clip_id"]:
@@ -462,6 +481,8 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         if changed:
             if group_id is not None and not region_change(old, saved, idx, group_id, offset, player.fps,
                                                          key_at(updated, offset, player.fps)):
+                break
+            if group_id is None and not view_change(old, saved, idx, setting, offset, player.fps):
                 break
             # A tooltip or the player may be recreated during a save. Only repeat
             # this read-only check, never the gesture that produced the edit.
@@ -529,7 +550,7 @@ def animation(st, pid, expected_frame, command, group_id=None):
     def guard():
         player.check()
         if (player.running() or player.frame() != expected_frame or switches(st) != controls
-                or selection(st, clips, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
+                or video_selection(st, old, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
             raise gui.StudioError(ui.STALE)
 
     if command in ("previous", "next"):
@@ -621,7 +642,7 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
     for _ in range(4):
         player.check()
         if (player.running() or player.frame() != expected_frame or switches(st) != controls
-                or selection(st, clips, scale)[1] != [idx]):
+                or video_selection(st, old, scale)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
         if draft.summarize(draft.load(pid)[1]) != old:
             break
@@ -641,7 +662,7 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
         if new == old:
             continue
         rows = timeline.tracks(new)
-        if len(rows) != 1 or len(rows[0]) != len(clips):
+        if len(rows) != len(timeline.tracks(old)) or len(rows[0]) != len(clips):
             break
         view = rows[0][idx].get("static_view")
         clip["keyframes"] = []

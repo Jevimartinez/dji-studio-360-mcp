@@ -33,3 +33,36 @@ def test_button_identification():
     assert playback.playing(im, (12, 12), 1)
     draw.polygon([(5, 3), (20, 12), (5, 21)], fill=240)
     assert not playback.playing(im, (12, 12), 1)
+
+
+@pytest.mark.parametrize("enabled,box,count", [
+    (True, (80, 874, 89, 1259), 1), (False, (80, 874, 89, 1259), 2),
+    (False, (80, 874, 89, 1259), 0), (False, (80, 874, 89, 1259), 1),
+    (False, (80, 874, 98, 1259), 1), (False, (81, 80, 90, 500), 1),
+    (False, (2, 874, 11, 1259), 1)])
+def test_source_preview_requires_one_disabled_visible_playhead(enabled, box, count):
+    from types import SimpleNamespace
+    control = SimpleNamespace(ClassName="FrameIndicator_QML")
+    items = [({"role": "Button", "enabled": enabled, "box": box}, control)]*count
+    if not enabled and count == 1 and box == (80, 874, 89, 1259):
+        assert playback.ruler_point(items, (2275, 1280)) == (84, 879)
+    else:
+        with pytest.raises(gui.StudioError):
+            playback.ruler_point(items, (2275, 1280))
+
+
+def test_return_to_timeline_requires_unchanged_source_and_editor(monkeypatch):
+    from unittest.mock import Mock
+    st = Mock(s=.4)
+    monkeypatch.setattr(playback.ui, "editor", Mock(return_value="unchanged"))
+    monkeypatch.setattr(playback, "visible_players", Mock(side_effect=[["mediaPreview_render"], ["editor_render"]]))
+    monkeypatch.setattr(playback.draft, "load", Mock(return_value=(None, None)))
+    monkeypatch.setattr(playback.draft, "summarize", Mock(return_value={}))
+    monkeypatch.setattr(playback, "timing", Mock())
+    monkeypatch.setattr(playback.ui, "controls", Mock())
+    monkeypatch.setattr(playback, "ruler_point", Mock(return_value=(84, 879)))
+    with pytest.raises(gui.StudioError):
+        playback.return_to_timeline(st, 7)
+    with pytest.raises(ValueError):
+        playback.playback(st, 7, "timeline", frame=0)
+    st.click.assert_not_called()

@@ -7,7 +7,7 @@ from typing import Literal
 
 from . import draft, gui, studio_ui as ui
 
-Command = Literal["status", "play", "pause", "seek", "step", "start", "end", "previous_cut", "next_cut"]
+Command = Literal["timeline", "status", "play", "pause", "seek", "step", "start", "end", "previous_cut", "next_cut"]
 
 
 def timing(summary):
@@ -43,7 +43,7 @@ def target(command, frame, seconds, current, fps, edges):
         frame = max((x for x in edges if x < current), default=0)
     elif command == "next_cut":
         frame = next((x for x in edges if x > current), edges[-1])
-    elif command not in ("status", "play", "pause"):
+    elif command not in ("timeline", "status", "play", "pause"):
         raise ValueError("Unknown player command")
     if frame is not None and not 0 <= frame <= edges[-1]:
         raise ValueError(f"Outside the timeline (0 to {edges[-1]})")
@@ -75,6 +75,50 @@ def arrow(st, slider, right):
             raise gui.StudioError("Cannot step the Studio slider")
 
 
+def visible_players(st):
+    return [c.Name for c in st.children() if c.Name in ("editor_render", "mediaPreview_render")
+            and c.NativeWindowHandle and gui._user32.IsWindowVisible(c.NativeWindowHandle)]
+
+
+def ruler_point(controls, size):
+    indicators = [i for i, c in controls if c.ClassName.startswith("FrameIndicator_")]
+    if len(indicators) != 1 or indicators[0]["role"] != "Button" or indicators[0]["enabled"]:
+        raise gui.StudioError("Cannot verify the inactive timeline playhead")
+    left, top, right, bottom = indicators[0]["box"]
+    width, height = size
+    x = (left+right)//2
+    if not (right-left == 9 and 82 <= x < width-10 and height-600 <= top <= height-150
+            and 0 <= height-bottom <= 40):
+        raise gui.StudioError("Show the timeline playhead at 100% Windows scaling")
+    return x, top+5
+
+
+def return_to_timeline(st, pid):
+    state = ui.editor(st, pid)
+    players = visible_players(st)
+    if players == ["editor_render"]:
+        return
+    if players != ["mediaPreview_render"] or st.s != .4:
+        raise gui.StudioError("Use a single source preview at 100% Windows scaling")
+    before = draft.summarize(draft.load(pid)[1])
+    timing(before)
+    size = st.shot().size
+    point = ruler_point(ui.controls(st), size)
+    if (ruler_point(ui.controls(st), size) != point or visible_players(st) != players
+            or ui.editor(st, pid) != state):
+        raise gui.StudioError(ui.STALE)
+    st.click(*point)
+    for _ in range(20):
+        time.sleep(.1)
+        if ui.editor(st, pid) != state:
+            raise gui.StudioError(ui.STALE)
+        if visible_players(st) == ["editor_render"]:
+            if draft.summarize(draft.load(pid)[1]) != before:
+                raise gui.StudioError(ui.STALE)
+            return
+    raise gui.StudioError("Studio did not return to the timeline player")
+
+
 class Player:
     def __init__(self, st, pid):
         self.st, self.pid = st, pid
@@ -96,10 +140,8 @@ class Player:
         if (ui.editor(self.st, self.pid) != self.state or self.st.rel(self.slider) != self.box
                 or not self.slider.IsEnabled or self.slider.IsOffscreen):
             raise gui.StudioError(ui.STALE)
-        players = [c.Name for c in self.st.children() if c.Name in ("editor_render", "mediaPreview_render")
-                   and c.NativeWindowHandle and gui._user32.IsWindowVisible(c.NativeWindowHandle)]
-        if players != ["editor_render"]:
-            raise gui.StudioError("Switch from source preview to the timeline player")
+        if visible_players(self.st) != ["editor_render"]:
+            raise gui.StudioError("Use dji_player with command=timeline to leave source preview")
 
     def frame(self):
         return round(self.range.Value)
@@ -147,6 +189,10 @@ class Player:
 
 
 def playback(st, pid, command, frame=None, seconds=None):
+    if command == "timeline":
+        if frame is not None or seconds is not None:
+            raise ValueError("Returning to the timeline takes no position")
+        return_to_timeline(st, pid)
     player = Player(st, pid)
     before = player.frame()
     goal = target(command, frame, seconds, before, player.fps, player.edges)

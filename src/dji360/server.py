@@ -434,7 +434,7 @@ def dji_insert_clip(project_id: int, file: str, expected_clip_ids: list[str] | N
 
     On a populated track, pause with all clips visible and the magnet on. Confirm expected_clip_ids
     in timeline order. Use index=0 before the first shot or the number of clips to append.
-    The playhead moves to the cut. Insertion shifts later clips.
+    Leaves source preview and moves to the cut. Insertion shifts later clips.
 
     Use 100% Windows scaling and the full local path from dji_import_media. Checks the source path,
     size and duration in Studio's project library and confirms the saved shot. Check overlay_visible
@@ -783,6 +783,7 @@ def dji_display(project_id: int, quality: display.Quality | None = None, ratio: 
 def dji_player(project_id: int, command: playback.Command = "status", frame: int | None = None,
                seconds: float | None = None) -> str:
     """Control Studio timeline playback. Pause before moving. Seek by zero-based frame or seconds.
+    Use timeline to exit a source preview at 100% Windows scaling. Check the returned frame.
     Step takes a signed frame count. Cut navigation uses saved boundaries across all tracks.
     End is the exclusive endpoint. Use step -1 there to see the last frame.
     """

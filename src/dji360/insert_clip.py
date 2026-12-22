@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from . import display, draft, gui, media, project_settings, studio_ui as ui, timeline
-from .playback import Player
+from .playback import Player, return_to_timeline
 
 
 def asset(pid, source):
@@ -149,6 +149,7 @@ def insert(st, pid, file, expected_clip_ids=None, index=None):
     duration = asset(pid, source)
     ui.panel(st, pid, "media")
     if idx is not None:
+        return_to_timeline(st, pid)
         player = Player(st, pid)
         clips = before["tracks"][0]["clips"]
         if player.running():

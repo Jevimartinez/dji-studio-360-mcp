@@ -22,6 +22,10 @@ Test fixture: two adjacent Free View shots of the same OSV, 3 and 6 seconds at 3
 
 Navigation reads all saved clip edges including audio. Pause before seeking. For very long edits, a slider pixel may span many frames. The server limits fine corrections to 48 steps and reports a mismatch instead of accepting an approximate result. Start, end and cut commands use the native player slider. The adjacent transport icons were separately observed to jump to the beginning and end on this fixture.
 
+### Return from source preview
+
+Importing another OSV opened the source player. Clicking the inactive playhead on the ruler returned to the 765-frame timeline at the end. With the playhead at the start, the MCP command `dji_player(command="timeline")` returned frame zero after clicking a source tile. A second call returned the same state. The connector checks which Studio render window is visible before allowing timeline navigation.
+
 ### Player settings
 
 Call `dji_display` on a paused timeline without optional arguments to read both menu selections. Each read opens the menus and checks the selection marks. Supply one of `quality` and `ratio` to change it.
@@ -681,7 +685,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 |---|---|---|
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, open, close, project readback | Home card commands, sorting and multi-selection |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

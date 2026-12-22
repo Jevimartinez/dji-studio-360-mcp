@@ -95,7 +95,9 @@ Close all project tabs. At 100% Windows scaling, call `dji_create_project(name="
 
 With the imported video visible in the standard media grid, pass its absolute path and `project_id` to `dji_insert_clip`. The connector checks Studio's media index for an unambiguous filename, full path, size and duration. It drags the tile to the empty timeline and verifies a single shot starting at zero. Inspect `overlay_visible` for first-use guides. Studio may apply the video's aspect ratio when filling a reopened project. The tool uses Project Settings to restore the original ratio and reports `ratio_restored=true`. In that case the ratio adjustment and insertion are separate history entries.
 
-For a populated track, pause with all clips visible, the main track magnet on and no transitions, gaps or markers. Supply `expected_clip_ids` in timeline order and the destination `index`. For two clips, 0 prepends, 1 inserts at the cut and 2 appends. Studio moves the playhead to the boundary. The tool checks the inserted source and length, the shift of later shots and the other clip summaries. Check the timeline before retrying an unconfirmed drag.
+After importing, Studio may switch the player to the selected source. At 100% Windows scaling, use `dji_player(project_id=7, command="timeline")` to return to the timeline and read its current frame. The command also works if you are already on the timeline.
+
+For a populated track, pause with all clips visible, the main track magnet on and no transitions, gaps or markers. Supply `expected_clip_ids` in timeline order and the destination `index`. For two clips, 0 prepends, 1 inserts at the cut and 2 appends. The connector leaves source preview automatically and moves the playhead to the boundary. The tool checks the inserted source and length, the shift of later shots and the other clip summaries. Check the timeline before retrying an unconfirmed drag.
 
 ### Resume after an interrupted Studio session
 

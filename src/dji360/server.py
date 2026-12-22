@@ -872,11 +872,18 @@ def dji_speed_curve(project_id: int, preset: Literal["none", "custom", "montage"
 
 
 @tool
-def dji_speed(project_id: int, rate: float, clip_id: str | None = None) -> str:
-    """Set native constant speed. Select the shot first. For multiple videos give the selected clip_id.
-    Uses Studio's numeric input and verifies the saved source range, multiplier and timeline duration.
+def dji_speed(project_id: int, rate: float | None = None, clip_id: str | None = None,
+              slider_percent: int | None = None) -> str:
+    """Control native constant speed. Select the shot first. For multiple videos give the selected clip_id.
+    Use rate (0.1 to 64) for the numeric field. Alternatively use slider_percent (0..100)
+    for the nonlinear slider. Omit both to read the slider and rate. Slider operations require clip_id,
+    a constant-speed clip and 100% Windows scaling. Studio may snap the position. Read the actual rate.
     """
+    if rate is not None and slider_percent is not None:
+        raise ValueError("Choose rate or slider_percent")
     with gui.studio(launch=False) as st:
+        if rate is None:
+            return _json(studio_ui.speed_slider(st, project_id, clip_id, slider_percent))
         return _json(studio_ui.speed(st, project_id, rate, clip_id))
 
 

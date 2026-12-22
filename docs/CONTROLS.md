@@ -373,6 +373,22 @@ The following presets were tested through stdio on the second shot, with six sec
 | custom | 1, 1, 1, 1, 1 | 9.000 |
 | none | No variable-speed points | 9.000 |
 
+### Constant speed slider
+
+Use `dji_speed` with the selected clip ID to read its rate and slider position. Use `slider_percent` to click the nonlinear slider. The connector checks the adjacent multiplier field, actual position, saved source interval, resulting duration and changes to other clips. At 100% Windows scaling the following tests ran on the same mixed track, with Undo after each change.
+
+| Clip | Requested slider % | Actual % | Saved rate | Duration (s) |
+|---|---|---|---|---|
+| OSV | 0 | 0 | 0.1× | 317.633 |
+| OSV | 10 | 11.1111 | 0.6× | 52.933 |
+| OSV | 20 | 20 | 1× unchanged | 31.733 |
+| OSV | 40 | 40 | 2× | 15.867 |
+| OSV | 100 | 100 | 64× | 0.467 |
+| MOV | 50 | 50 | 3.5× | 1.133 |
+| MP4 | 30 | 30 | 1.5× | 2 |
+
+The numeric field saved 0.15× with a duration of 211.767 seconds. It also accepted 64× but clamped a request of 100× to 64×. The connector now rejects rates above 64 before editing. A fast clip can become too short to select. Increase timeline zoom with `dji_zoom` or use Undo. To repeat the slider tests on the disposable project described below, run `python tests/live_mixed.py --edit-scratch-project ID --slider`.
+
 ### Flat and mixed video tracks
 
 At timeline zoom 17, the three-second MP4 occupied 38 pixels. Its source label extended beyond the end of the clip in the accessibility tree. On flat and mixed tracks the connector uses the leading icon area for both the click and the selection outline. It cross-checks the header spacing against saved clip times and rejects clips narrower than 22 pixels on multi-clip tracks. If necessary, increase the zoom and scroll to the first clip. On this fixture all three selections were verified in sequence without moving the playhead from frame zero.
@@ -817,7 +833,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan and zoomed point edits | Long source intervals and constant speed slider gestures |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 

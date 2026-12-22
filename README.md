@@ -188,7 +188,7 @@ To save, provide a new absolute `output` path in an existing local directory, fo
 
 ### Speed and Smart Tracking
 
-Select the clip before calling the speed tools. For multiple videos, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Use 100% Windows scaling for flat or mixed tracks. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` uses Studio's constant-speed field. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves.
+Select the clip before calling the speed tools. For multiple videos, pause playback, fit the entire track in the window, use `dji_select_clip` and pass the same `clip_id` to the speed tool. Use 100% Windows scaling for flat or mixed tracks. Omitting the ID requires a single video clip. Check whether Studio shifted later shots. `dji_speed` accepts a precise `rate` from 0.1 to 64 through Studio's numeric field or a `slider_percent` from 0 to 100. Omit both to read the slider and rate on the selected clip. Reading or moving the slider requires `clip_id`, a constant-speed clip and 100% Windows scaling. The slider is nonlinear. For instance, 20% gives 1× and 40% gives 2×. Studio can snap to a nearby position. Check the returned rate, position and duration. `dji_speed_curve` accepts `none`, `custom`, `montage`, `hero_moment`, `bullet_time`, `jump`, `fast_in` and `fast_out`. Studio supplies the curves.
 
 For a selected video, call `dji_speed_graph` with `action="status"` to read the active preset, points, zoom and timeline. Point indices start at zero. Times are source seconds from the clip's in point.
 

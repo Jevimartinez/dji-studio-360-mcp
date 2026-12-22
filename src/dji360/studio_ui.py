@@ -438,10 +438,90 @@ def check_retime(before, after, index):
     return after[index]
 
 
+def constant_controls(items, area):
+    """Match the constant-speed slider to the multiplier field on the same row."""
+    left, top, right, bottom = area
+    panel = [(i, c) for i, c in items if i["enabled"] and i["box"][0] > left and i["box"][2] <= right
+             and top <= i["box"][1] < bottom]
+    fields = [i for i, c in panel if i["role"] == "Edit" and c.ClassName.startswith("TextField_")
+              and str(i.get("value", "")).lower().endswith(("x", "×"))]
+    sliders = [i for i, c in panel if i["role"] == "Slider" and c.ClassName.startswith("Slider_")]
+    if len(fields) != 1 or len(sliders) != 1:
+        raise gui.StudioError("Cannot identify the constant speed controls")
+    field, slider = fields[0], sliders[0]
+    box = slider["box"]
+    x, y = center(box)
+    if (box != (x-92, y-6, x+92, y+6) or field["box"] != (x+108, y-12, x+164, y+12)):
+        raise gui.StudioError("Unexpected constant speed slider layout")
+    position = slider.get("value")
+    try:
+        rate = float(field["value"][:-1].strip().replace(",", "."))
+    except ValueError as exc:
+        raise gui.StudioError("Unreadable constant speed") from exc
+    if not isinstance(position, (float, int)) or not 0 <= position <= 1 or not .1 <= rate <= 64:
+        raise gui.StudioError("Unexpected constant speed or slider position")
+    return box, round(position*100, 4), rate
+
+
+def speed_slider(st, pid, clip_id, percent):
+    """Get or set Studio's nonlinear constant speed slider on one selected clip."""
+    if not clip_id:
+        raise ValueError("Select the clip and supply clip_id to use the constant speed slider")
+    if percent is not None and (type(percent) is not int or not 0 <= percent <= 100):
+        raise ValueError("Use an integer slider_percent from 0 to 100")
+    target = SpeedTarget(st, pid, clip_id)
+    old = target.before
+    if target.player.scale != 1 or old.get("speed_type") == 3:
+        raise gui.StudioError("Use 100% Windows scaling and a constant-speed clip")
+    _speed_mode(st, pid, False)
+    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
+    area = (right, top, st.shot().width, bottom)
+    box, position, rate = constant_controls(controls(st), area)
+    target.check()
+    if abs(old.get("speed", 1)-rate) > .0001:
+        raise gui.StudioError("The speed field differs from the saved clip")
+    result = {"clip_id": clip_id, "slider_percent": position, "rate": rate,
+              "seconds": round(old["timeline"][1]-old["timeline"][0], 3)}
+    if percent is None or percent == position:
+        return {**result, "status": "verified" if percent is None else "unchanged"}
+    backup = str(draft.backup(pid))
+    target.check()
+    if constant_controls(controls(st), area) != (box, position, rate):
+        raise gui.StudioError(STALE)
+    x = box[0]+6+round(172*percent/100)
+    st.click(x, center(box)[1])
+    time.sleep(.6)
+    target.player.check()
+    updated = constant_controls(controls(st), area)
+    current, actual, multiplier = updated
+    # Studio snaps the low end to tenths of a multiplier. Return the actual value.
+    if current != box or abs(actual-percent) > 1.2:
+        raise gui.StudioError(f"Unconfirmed slider position. Check the clip. Backup: {backup}")
+    if updated == (box, position, rate):
+        target.check()
+        return {**result, "status": "unchanged", "requested_percent": percent}
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline:
+        time.sleep(.4)
+        shot = target.read()
+        if shot == old:
+            continue
+        duration = shot["timeline"][1]-shot["timeline"][0]
+        expected = (old["source_out"]-old["source_in"])/multiplier
+        if (shot.get("speed_type") == 1 and abs(shot.get("speed", 1)-multiplier) < .0001
+                and abs(duration-expected) < 1/target.player.fps + .002 + .001/multiplier):
+            target.player.check()
+            if constant_controls(controls(st), area) == updated:
+                return {"status": "verified", "clip_id": clip_id, "rate": multiplier, "seconds": round(duration, 3),
+                        "slider_percent": actual, "requested_percent": percent, "backup": backup}
+        break
+    raise gui.StudioError(f"Unconfirmed slider speed. Check Studio before retrying. Backup: {backup}")
+
+
 def speed(st, pid, rate, clip_id=None):
     """Set constant speed via the numeric field in the visible speed panel."""
-    if not 0.1 <= rate <= 100 or round(rate, 2) != rate:
-        raise ValueError("Provide a speed from 0.1 to 100 with at most two decimal places")
+    if not 0.1 <= rate <= 64 or round(rate, 2) != rate:
+        raise ValueError("Provide a speed from 0.1 to 64 with at most two decimal places")
     state = editor(st, pid)
     target = SpeedTarget(st, pid, clip_id)
     old = target.before

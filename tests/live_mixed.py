@@ -17,7 +17,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, zoom_only, inspector, menu, speed_graph):
+async def run(pid, options):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -38,7 +38,7 @@ async def run(pid, zoom_only, inspector, menu, speed_graph):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
-        if zoom_only:
+        if options.zoom_only:
             frame = (await call("player"))["frame"]
             previous = (await call("zoom"))["level"]
             check(previous == int(previous), "Start from an integer zoom level")
@@ -49,7 +49,25 @@ async def run(pid, zoom_only, inspector, menu, speed_graph):
                 check(draft.summarize(draft.load(pid)[1]) == original, "Zoom changed the project")
             print("Verified levels 0 through 100 and restored", previous)
             return
-        if speed_graph:
+        if options.slider:
+            for idx, percent, rate in [(1, 40, 2), (1, 10, .6), (1, 100, 64), (1, 0, .1),
+                                       (0, 50, 3.5), (2, 30, 1.5)]:
+                check(draft.summarize(draft.load(pid)[1]) == original, "The fixture changed")
+                key = clips[idx]["clip_id"]
+                await call("select_clip", clip_id=key)
+                current = await call("speed", clip_id=key)
+                check(current["rate"] == 1 and current["slider_percent"] == 20, "Check the initial rate")
+                result = await call("speed", clip_id=key, slider_percent=percent)
+                saved = draft.summarize(draft.load(pid)[1])
+                shot = ui.check_retime(clips, saved["tracks"][0]["clips"], idx)
+                check(result["status"] == "verified" and shot["speed"] == result["rate"] == rate,
+                      "Check the saved slider rate")
+                player = await call("player")
+                await call("timeline", command="undo", expected_frame=player["frame"])
+                check(draft.summarize(draft.load(pid)[1]) == original, "Undo did not restore the fixture")
+                print("Verified", idx, percent, result["slider_percent"], rate, flush=True)
+            return
+        if options.speed_graph:
             key = clips[0]["clip_id"]
             await call("select_clip", clip_id=key)
             curve = await call("speed_curve", clip_id=key, preset="montage")
@@ -78,7 +96,7 @@ async def run(pid, zoom_only, inspector, menu, speed_graph):
                 print("Verified at 10x", action, flush=True)
             await graph("zoom", zoom_level=0)
             return
-        if menu:
+        if options.clip_menu:
             keys = [c["clip_id"] for c in clips]
             paths = [Path(c["file"]) for c in clips]
 
@@ -103,7 +121,7 @@ async def run(pid, zoom_only, inspector, menu, speed_graph):
                 check(draft.summarize(draft.load(pid)[1]) == original, "Undo did not restore the fixture")
                 print("Verified reveal, removal and undo", idx, flush=True)
             return
-        if inspector:
+        if options.inspector:
             cases = [
                 ("transform", "transform", {"action": "scale", "value": 82}),
                 ("adjust", "basic", {"action": "set", "values": {"contrast": 11}}),
@@ -148,9 +166,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
     group.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.zoom_only, args.inspector, args.clip_menu, args.speed_graph))
+    asyncio.run(run(args.edit_scratch_project, args))

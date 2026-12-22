@@ -107,3 +107,66 @@ def test_mixed_video_headers_require_one_source_per_clip_in_saved_order():
     assert video_headers([badge, button(189, 79), mp4], [dict(flat, speed=2), flat], 1) == [
         badge["box"], mp4["box"]]
     assert video_headers([mov, view, source, mp4], [flat, osv, {"type": "TextClip"}], 1) == []
+
+
+def test_constant_speed_pair_requires_matching_field_and_slider():
+    from types import SimpleNamespace
+
+    field = ({"role": "Edit", "enabled": True, "box": (2199, 163, 2255, 187), "value": "1,5×"},
+             SimpleNamespace(ClassName="TextField_QMLTYPE_184"))
+    slider = ({"role": "Slider", "enabled": True, "box": (1999, 169, 2183, 181), "value": .30000000000000004},
+              SimpleNamespace(ClassName="Slider_QMLTYPE_160"))
+    area = (1978, 80, 2275, 774)
+    assert ui.constant_controls([slider, field], area) == (slider[0]["box"], 30, 1.5)
+    for items in ([field], [slider], [slider, field, field], [slider, slider, field]):
+        with pytest.raises(gui.StudioError):
+            ui.constant_controls(items, area)
+    for bad in ({"box": (2199, 199, 2255, 223)}, {"value": "0x"}, {"value": "nanx"}, {"enabled": False}):
+        with pytest.raises(gui.StudioError):
+            ui.constant_controls([slider, (dict(field[0], **bad), field[1])], area)
+    for bad in ({"box": (2003, 169, 2183, 181)}, {"value": 1.1}, {"value": None}):
+        with pytest.raises(gui.StudioError):
+            ui.constant_controls([(dict(slider[0], **bad), slider[1]), field], area)
+
+
+@pytest.mark.parametrize("clip,percent", [(None, 50), ("a", True), ("a", -1), ("a", 101), ("a", 40.1)])
+def test_bad_speed_slider_arguments(clip, percent):
+    with pytest.raises(ValueError):
+        ui.speed_slider(None, 1, clip, percent)
+
+
+@pytest.mark.parametrize("rate,duration,ok", [(.6, 52.933, True), (.5, 52.933, False), (.6, 47, False)])
+def test_slider_checks_actual_snapped_rate_and_duration(monkeypatch, rate, duration, ok):
+    from unittest.mock import Mock
+
+    clip = dict(shot("a", 4, 35.733), speed_type=1, source_out=31.765)
+    target = Mock(before=clip)
+    target.player.scale = 1
+    target.player.fps = 30
+    target.read.return_value = dict(clip, speed=rate, timeline=[4, 4+duration])
+    st = Mock()
+    st.rel.return_value = (435, 80, 1978, 774)
+    st.shot.return_value.width = 2275
+    monkeypatch.setattr(ui, "SpeedTarget", lambda *args: target)
+    monkeypatch.setattr(ui, "_speed_mode", lambda *args: None)
+    monkeypatch.setattr(ui, "controls", lambda st: [])
+    monkeypatch.setattr(ui.draft, "backup", lambda pid: "backup")
+    monkeypatch.setattr(ui.time, "sleep", lambda t: None)
+    box = (1999, 169, 2183, 181)
+    monkeypatch.setattr(ui, "constant_controls", lambda *args: (box, 11.1111, .6) if st.click.called else (box, 20, 1))
+    assert ui.speed_slider(st, 1, "a", None)["rate"] == 1
+    assert ui.speed_slider(st, 1, "a", 20)["status"] == "unchanged"
+    assert not st.click.called
+    if ok:
+        result = ui.speed_slider(st, 1, "a", 10)
+        assert result["rate"] == .6 and result["slider_percent"] == 11.1111 and result["requested_percent"] == 10
+    else:
+        with pytest.raises(gui.StudioError, match="Unconfirmed"):
+            ui.speed_slider(st, 1, "a", 10)
+    st.click.assert_called_once_with(2022, 175)
+
+
+@pytest.mark.parametrize("rate", [64.01, 100, .09, 1.234])
+def test_numeric_speed_rejects_clamped_values_before_contacting_studio(rate):
+    with pytest.raises(ValueError):
+        ui.speed(None, 1, rate)

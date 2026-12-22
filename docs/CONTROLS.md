@@ -559,7 +559,7 @@ On a fresh launch, Studio 1.2.46 can omit the open tab list until the first proj
 
 ### Export settings preview
 
-With one paused project open, `dji_export_settings` reads the native form and cancels it. Pass a clip ID to open **Export selected clips** on a single visible OSV track. The selected shot remains highlighted. The timeline duration comes from the saved edit and the size estimate comes from Studio.
+With one paused project open, `dji_export_settings` reads the native form and cancels it. Pass a clip ID to open **Export selected clips** on a single visible video track. The selected shot remains highlighted. The timeline duration comes from the saved edit and the size estimate comes from Studio.
 
 | Selection | Timeline seconds | Method | Estimated size shown |
 |---|---:|---|---|
@@ -583,6 +583,17 @@ The selected-clip command produced one folder per job, with one H.264 MP4 inside
 |---|---|---|---|
 | First shot | 13–16 s | 3.000 s | 90 frames at 1920 × 1080, 30 fps |
 | Second shot | 16–22 s | 6.000 s | 180 frames at 1920 × 1080, 30 fps |
+
+On the mixed track the client previewed all three shots and the full timeline without submitting any jobs. Four local renders produced the following 1080p, 30 fps files. The connector verified duration, projection and pixel format from the video streams.
+
+| Scope | Seconds | Frames |
+|---|---|---|
+| MOV | 4.000 | 120 |
+| OSV | 31.733 | 952 |
+| MP4 | 3.000 | 90 |
+| Timeline | 38.733 | 1162 |
+
+Studio can briefly show a completion notification before the next export. The connector waits up to six seconds for dialogs to disappear without interacting with them, then checks the project again. If a dialog remains open it stops before submission.
 
 ### Output switches and method
 

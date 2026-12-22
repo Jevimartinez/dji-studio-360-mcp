@@ -1015,6 +1015,20 @@ def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
     return out
 
 
+def _wait_export_ready(st, pid):
+    """Let a transient completion notification expire. Never interact with an open dialog."""
+    ids = draft.open_project_ids()
+    if set(ids) - {pid}:
+        raise StudioError("Close other project tabs before export so the active project can be verified.")
+    for _ in range(24):
+        if not st.dialogs():
+            break
+        time.sleep(.25)
+    if draft.open_project_ids() != ids:
+        raise StudioError("Project changed while waiting for the export window")
+    _no_dialog(st)
+
+
 def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolution: str | None, fps: int | None,
                  bitrate: str | None, *, clip_id: str | None = None, noise_reduction: bool | None = None,
                  ten_bit: bool | None = None, watermark: bool | None = None,
@@ -1028,8 +1042,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         raise ValueError("Panoramic output does not offer a watermark")
     if clip_id is not None and panorama:
         raise ValueError("Selected clip export requires regular video")
-    if set(draft.open_project_ids()) - {pid}:
-        raise StudioError("Close other project tabs before export so the active project can be verified.")
+    _wait_export_ready(st, pid)
     open_project(st, pid)
     if draft.open_project_ids() != [pid]:
         raise StudioError("The active project could not be verified")
@@ -1038,7 +1051,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         open_export_dialog(st)
     else:
         old = draft.summarize(draft.load(pid)[1])
-        index = clip_menu.index_of(old, clip_id)
+        index = clip_menu.index_of(old, clip_id, allow_flat=True)
         start, end = timeline.tracks(old)[0][index]["timeline"]
         selected = {"clip_id": clip_id, "expected_seconds": round(end-start, 3)}
         clip_menu.invoke(st, pid, old, clip_id, "export selected clips")

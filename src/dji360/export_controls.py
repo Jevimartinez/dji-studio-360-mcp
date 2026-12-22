@@ -262,7 +262,7 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
         seconds = player.edges[-1] / player.fps
         gui.open_export_dialog(st)
     else:
-        index = clip_menu.index_of(old, clip_id)
+        index = clip_menu.index_of(old, clip_id, allow_flat=True)
         clip = timeline.tracks(old)[0][index]
         start, end = clip["timeline"]
         seconds = end - start

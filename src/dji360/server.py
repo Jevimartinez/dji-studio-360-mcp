@@ -1291,7 +1291,7 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
                         watermark_position: export_controls.Position | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
-    Pause with just this project open. Omit clip_id for the full timeline, or select an OSV shot
+    Pause with just this project open. Omit clip_id for the full timeline, or select a video clip
     by ID on one visible track. The latter leaves that clip selected. Estimates are Studio's UI text.
     Preview panorama, noise reduction, ten-bit color and watermark settings. Restore them before closing.
     """
@@ -1312,7 +1312,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended.
     panorama=True: full 360° video (keyframes and effects are not applied). resolution 4K/6K/8K, same fps and
     bitrate.
-    Pass clip_id for a single reframed OSV shot on one visible track. Studio creates a folder
+    Pass clip_id for one video clip on a visible OSV, MOV, MP4 or mixed track. Studio creates a folder
     and includes only video and filters in this mode. Omit clip_id for the project.
     Set noise_reduction, ten_bit or watermark to change native switches. A visible watermark requires a full regular timeline export.
     Set noise_priority with noise_reduction=true and watermark_position with watermark=true.

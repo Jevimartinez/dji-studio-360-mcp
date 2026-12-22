@@ -243,3 +243,45 @@ def test_preview_restores_both_submenus(monkeypatch):
     assert export_controls.advanced(None, "quality", "top_left", preview=True) == {
         "noise_priority": "quality", "watermark_position": "top_left"}
     assert state == before
+
+
+def test_export_waits_for_a_transient_dialog_without_dismissing_it(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(gui.draft, "open_project_ids", lambda: [9])
+    monkeypatch.setattr(gui.time, "sleep", lambda _: None)
+    dialogs = Mock(side_effect=[[object()], [object()], [], []])
+    gui._wait_export_ready(SimpleNamespace(dialogs=dialogs), 9)
+    assert dialogs.call_count == 4
+    with pytest.raises(gui.StudioError, match="dialog"):
+        gui._wait_export_ready(SimpleNamespace(dialogs=lambda: [object()]), 9)
+    with pytest.raises(gui.StudioError, match="other project"):
+        gui._wait_export_ready(None, 12)
+    monkeypatch.setattr(gui.draft, "open_project_ids", Mock(side_effect=[[9], [10]]))
+    with pytest.raises(gui.StudioError, match="changed"):
+        gui._wait_export_ready(SimpleNamespace(dialogs=lambda: []), 9)
+
+
+@pytest.mark.parametrize("index,seconds", [(0, 4), (1, 31.733), (2, 3)])
+def test_preview_preserves_mixed_track_and_identifies_one_clip(monkeypatch, index, seconds):
+    from unittest.mock import Mock
+
+    clips = [{"type": kind, "clip_id": str(i), "timeline": span} for i, (kind, span) in enumerate([
+        ("VideoClip", [0, 4]), ("PanoramaVideo", [4, 35.733]), ("VideoClip", [35.733, 38.733])])]
+    old = {"tracks": [{"clips": clips}]}
+    state = (1, 2, None, (9,))
+    monkeypatch.setattr(export_controls, "Player", lambda *args: SimpleNamespace(running=lambda: False, state=state))
+    monkeypatch.setattr(gui.draft, "load", lambda pid: (None, old))
+    monkeypatch.setattr(gui.draft, "summarize", lambda doc: doc)
+    invoke, cancel = Mock(), Mock()
+    monkeypatch.setattr(export_controls.clip_menu, "invoke", invoke)
+    monkeypatch.setattr(export_controls.ui, "identity", lambda st: state)
+    monkeypatch.setattr(export_controls.ui, "editor", lambda *args: state)
+    monkeypatch.setattr(export_controls, "switches", lambda st: ([], [1, 0, 1, 0, 0]))
+    monkeypatch.setattr(export_controls, "configure", lambda *args: None)
+    monkeypatch.setattr(export_controls, "read", lambda st, selected, **kw: {"selected": selected})
+    monkeypatch.setattr(gui, "cancel_export_dialog", cancel)
+    result = export_controls.inspect(None, 9, str(index))
+    assert result["selected"] and result["timeline_seconds"] == seconds
+    invoke.assert_called_once_with(None, 9, old, str(index), "export selected clips")
+    cancel.assert_called_once_with(None)

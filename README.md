@@ -319,9 +319,9 @@ To separate the sound, use `dji_extract_audio` with the video ID at default volu
 
 ### Preview an export
 
-With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible OSV track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
+With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible MOV, OSV, MP4 or mixed video track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
 
-`dji_export` submits a project export. To render a single reframed OSV shot instead, pass its `clip_id`. Keep one OSV track visible and pause playback. Studio's **Export selected clips** mode includes video and filters only. It creates a new folder for the shot. The tool returns the MP4 inside that folder and checks its duration against the selected timeline interval when the job finishes within the wait period.
+`dji_export` submits a project export. To render a single shot, pass its `clip_id`. Keep one video track visible and pause playback. Use 100% Windows scaling for flat and mixed tracks. Studio's **Export selected clips** mode includes video and filters only. It creates a new folder for the shot. The tool returns the MP4 inside that folder and checks its duration against the selected timeline interval when the job finishes within the wait period.
 
 Use `panorama=true` to preview or export a full 360° project. For native output switches, pass `ten_bit`, `noise_reduction` or `watermark`. Set the watermark explicitly on each regular export. Studio can show it enabled again when the dialog reopens. A visible watermark requires a full regular timeline export. In the selected-clip test Studio showed the enabled switch but omitted the watermark in the file. The connector rejects that request.
 

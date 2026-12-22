@@ -135,7 +135,7 @@ def test_zoom_uses_checked_button_steps_and_detects_missed_clicks(monkeypatch):
     assert calls == [(116, 20)]
 
 
-def test_mute_requires_confirming_the_entire_osv_track():
+def test_mute_requires_confirming_the_entire_video_track():
     project = timeline((0, 3), (3, 9))
     track = project["tracks"][0]
     track.update(id="main", type=1, muted=True, volume=.8)
@@ -145,6 +145,10 @@ def test_mute_requires_confirming_the_entire_osv_track():
     with pytest.raises(gui.StudioError):
         tl.audio_track({"tracks": [track, track]}, "main")
     track["clips"][1]["type"] = "VideoClip"
+    assert tl.audio_track(project, "main") == track
+    track["clips"][0]["type"] = "VideoClip"
+    assert tl.audio_track(project, "main") == track
+    track["clips"][1]["type"] = "AudioClip"
     with pytest.raises(gui.StudioError):
         tl.audio_track(project, "main")
 

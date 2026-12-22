@@ -656,7 +656,7 @@ def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | 
 
 @tool
 def dji_track_audio(project_id: int, track_id: str, muted: bool) -> str:
-    """Mute or unmute the sole visible OSV track through its speaker button. Pause first.
+    """Mute or unmute the sole video track (OSV, MOV or MP4) through its speaker button. Pause first.
     Use the track's id from dji_read_project. This changes every clip on that track.
     """
     with gui.studio(launch=False) as st:

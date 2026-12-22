@@ -127,7 +127,7 @@ On the second timeline shot the replacement used seconds 0–6 of another OSV an
 
 ### Track speaker
 
-`dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes the ID of the sole OSV track and a target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio.
+`dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes the ID of the sole video track and a target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.
 
 ### Timeline toolbar switches
 

@@ -38,7 +38,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Drag mode | `dji_player_drag` | Choose the globe state, rotate the view on an existing key or move the whole image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
-| Track audio | `dji_track_audio` | Mute or unmute the entire OSV track and check its saved volume |
+| Track audio | `dji_track_audio` | Mute or unmute a single video track (including mixed OSV, MOV and MP4) and check its saved volume |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
 | Remove a shot | `dji_delete_clip` | Confirm the complete clip order and current magnet setting before removing one shot from the timeline |

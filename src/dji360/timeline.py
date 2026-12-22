@@ -249,8 +249,9 @@ def zoom(st, pid, command, level):
 def audio_track(summary, track_id):
     tracks = summary["tracks"]
     if (len(tracks) != 1 or tracks[0]["id"] != track_id or tracks[0]["type"] != 1
-            or not tracks[0]["clips"] or any(c["type"] != "PanoramaVideo" for c in tracks[0]["clips"])):
-        raise gui.StudioError("Confirm the ID of the sole OSV track from dji_read_project")
+            or not tracks[0]["clips"]
+            or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])):
+        raise gui.StudioError("Confirm the ID of the sole video track from dji_read_project")
     return tracks[0]
 
 
@@ -263,10 +264,11 @@ def mute(st, pid, track_id, muted):
     result = {"track_id": track_id, "muted": muted, "volume": track["volume"]}
     if muted == track["muted"]:
         return {**result, "status": "unchanged"}
-    headers, _ = framing.selection(st, track["clips"], player.scale)
+    headers, _ = framing.selection(st, track["clips"], player.scale, allow_flat=True)
     box = headers[0]
     scale = player.scale
-    if abs(box[0]-106*scale) > 5*scale:
+    first = 92 if any(c["type"] == "VideoClip" for c in track["clips"]) else 106
+    if abs(box[0]-first*scale) > 5*scale:
         raise gui.StudioError("Scroll to the first clip in the timeline")
     x, y = round(56*scale), box[1]+round(32*scale)
     d = round(8*scale)
@@ -277,7 +279,7 @@ def mute(st, pid, track_id, muted):
     backup = str(draft.backup(pid))
     player.check()
     if (player.running() or draft.summarize(draft.load(pid)[1]) != old
-            or framing.selection(st, track["clips"], scale)[0] != headers):
+            or framing.selection(st, track["clips"], scale, allow_flat=True)[0] != headers):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, x, y, hover=.04)
     track["muted"] = muted

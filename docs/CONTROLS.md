@@ -137,7 +137,11 @@ Undo restored the full summary after each removal. All three source sizes and mo
 
 ### Track speaker
 
-`dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes the ID of the sole video track and a target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.
+`dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes a track ID and an optional target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.
+
+A five-second local WAV was inserted at frame 224 on the mixed track. The client muted the soundtrack, repeated the request, muted the video, enabled the soundtrack and then enabled the video. Only the requested flag changed at each step. The two speaker buttons were 76 pixels apart at 100% scaling. The connector checks the two cones and the note icon. It compares the shape of the waves or cross with the saved state independently of the hover highlight.
+
+Two 1080p Studio exports contained 1,162 video frames each. Decoding the muted pair at 48 kHz mono yielded 1,859,584 silent samples. With the soundtrack enabled and video muted, the first and last samples above 0.0005 were at 7.46667 and 12.46638 seconds. The five-second signal had a correlation of 0.999997 with the WAV and an RMS ratio of 0.9996. The windows ending 100 ms before the signal and starting 100 ms after it were silent. This check measured exported audio locally.
 
 ### Timeline toolbar switches
 
@@ -894,7 +898,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume, fades, consecutive selection and clearing | Other track headers and nonconsecutive selection |
+| Timeline | Playback, edits, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, consecutive selection and clearing | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |

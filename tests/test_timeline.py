@@ -181,3 +181,72 @@ def test_partial_toolbar_request_is_never_a_click():
         tl.options(None, 1, None, False)
     with pytest.raises(ValueError):
         tl.options(None, 1, "magnet", None)
+
+
+def test_audio_track_with_independent_soundtrack():
+    project = timeline((0, 3), (3, 9))
+    video = project["tracks"][0]
+    video.update(id="main", type=1, muted=False, volume=1)
+    audio = {"id": "music", "type": 2, "clips": [{"type": "AudioClip"}], "muted": True, "volume": .75}
+    project["tracks"].append(audio)
+    assert tl.audio_track(project, "main") is video
+    assert tl.audio_track(project, "music") is audio
+    for other in (dict(audio, clips=[]), dict(audio, id="main"), dict(audio, type=3),
+                  dict(audio, clips=[{"type": "VideoClip"}])):
+        with pytest.raises(gui.StudioError):
+            tl.audio_track({"tracks": [video, other]}, "main")
+    with pytest.raises(gui.StudioError):
+        tl.audio_track({"tracks": [video, audio, audio]}, "music")
+
+
+def test_paired_speakers_require_both_icons_and_the_note():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("L", (240, 280), 25)
+    draw = ImageDraw.Draw(image)
+    for y in (133, 209):
+        draw.line((56, y-4, 56, y+3), fill=130)
+        draw.line((50, y-3, 50, y+1), fill=130)
+    with pytest.raises(gui.StudioError, match="header"):
+        tl.paired_speakers(image, 100, 1)
+    for x, y in ((26, 207), (33, 207), (23, 211), (29, 211)):
+        draw.point((x, y), fill=60)
+    assert tl.paired_speakers(image, 100, 1) == {1: (56, 133), 2: (56, 209)}
+    for top, scale in ((100, 1.25), (104, 1), (270, 1)):
+        with pytest.raises(gui.StudioError):
+            tl.paired_speakers(image, top, scale)
+    draw.line((50, 206, 50, 210), fill=25)
+    with pytest.raises(gui.StudioError, match="speaker"):
+        tl.paired_speakers(image, 100, 1)
+
+
+@pytest.mark.parametrize("muted", [True, False])
+@pytest.mark.parametrize("brightness", [153, 238])
+def test_speaker_state_ignores_hover_brightness(muted, brightness):
+    from PIL import Image
+
+    image = Image.new("L", (32, 32), 25)
+    with pytest.raises(gui.StudioError, match="distinguish"):
+        tl.speaker_muted(image, (12, 12))
+    image.putpixel((12, 12), brightness)
+    if muted:
+        image.putpixel((16, 11), brightness-5)
+    else:
+        for y in (9, 14):
+            image.putpixel((16, y), brightness-27)
+        image.putpixel((16, 11), brightness//2)
+    assert tl.speaker_muted(image, (12, 12)) is muted
+    image.putpixel((16, 9), (brightness+25)//2)
+    with pytest.raises(gui.StudioError, match="distinguish"):
+        tl.speaker_muted(image, (12, 12))
+
+
+def test_paired_speakers_reject_a_stale_sibling(monkeypatch):
+    points = {1: (56, 100), 2: (56, 176)}
+    monkeypatch.setattr(tl, "paired_speakers", lambda *args: points)
+    monkeypatch.setattr(tl, "speaker_muted", lambda image, pt: pt == points[2])
+    rows = [{"type": 1, "muted": False}, {"type": 2, "muted": True}]
+    assert tl.check_pair(None, 67, 1, rows) == points
+    rows[1]["muted"] = False
+    with pytest.raises(gui.StudioError, match="saved"):
+        tl.check_pair(None, 67, 1, rows)

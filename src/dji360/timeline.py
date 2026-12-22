@@ -247,12 +247,56 @@ def zoom(st, pid, command, level):
 
 
 def audio_track(summary, track_id):
-    tracks = summary["tracks"]
-    if (len(tracks) != 1 or tracks[0]["id"] != track_id or tracks[0]["type"] != 1
-            or not tracks[0]["clips"]
-            or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])):
-        raise gui.StudioError("Confirm the ID of the sole video track from dji_read_project")
-    return tracks[0]
+    rows = summary["tracks"]
+    if (len(rows) not in (1, 2) or rows[0]["type"] != 1 or not rows[0]["clips"]
+            or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in rows[0]["clips"])
+            or len(rows) == 2 and (rows[1]["type"] != 2 or not rows[1]["clips"]
+                                   or any(c["type"] != "AudioClip" for c in rows[1]["clips"]))):
+        raise gui.StudioError("Use one video track with at most one populated soundtrack")
+    matches = [t for t in rows if t["id"] == track_id]
+    if not track_id or len(matches) != 1:
+        raise gui.StudioError("Confirm the track ID from dji_read_project")
+    return matches[0]
+
+
+def paired_speakers(image, top, scale):
+    """Match both speaker cones and the note below the video track at 100% scaling."""
+    y = top+33
+    if scale != 1 or y < 16 or y+84 >= image.height:
+        raise gui.StudioError("Show both tracks at 100% Windows scaling")
+    strip = image.crop((0, y-8, 70, y+84)).convert("L")
+    for center in (8, 84):
+        if (sum(strip.getpixel((56, center+i)) > 110 for i in range(-4, 4)) < 7
+                or sum(strip.getpixel((50, center+i)) > 110 for i in range(-3, 2)) < 4):
+            raise gui.StudioError("Cannot verify both Studio speaker icons")
+    # Two stems and a pair of note heads distinguish this row from the video icon.
+    if (any(strip.getpixel(pt) < 44 for pt in ((26, 82), (33, 82), (23, 86), (29, 86)))
+            or strip.getpixel((28, 83)) > 40):
+        raise gui.StudioError("Cannot identify the audio track header")
+    return {1: (56, y), 2: (56, y+76)}
+
+
+def speaker_muted(image, point):
+    """Distinguish the cross from sound waves independently of hover brightness."""
+    x, y = point
+    gray = image.crop((x, y-3, x+6, y+3)).convert("L")
+    base = gray.getpixel((1, 3))
+    strength = gray.getpixel((0, 3))-base
+    if strength > 80:
+        outer = [(gray.getpixel((4, v))-base)/strength for v in (0, 5)]
+        cross = (gray.getpixel((4, 2))-base)/strength
+        if min(outer) > .6 and cross < .6:
+            return False
+        if max(outer) < .25 and cross > .75:
+            return True
+    raise gui.StudioError("Cannot distinguish the mute icon from the speaker waves")
+
+
+def check_pair(image, top, scale, rows):
+    points = paired_speakers(image, top, scale)
+    if any(speaker_muted(image, points[t["type"]]) != t["muted"] for t in rows):
+        raise gui.StudioError("Studio's speaker icons differ from the saved tracks")
+    return points
 
 
 def mute(st, pid, track_id, muted):
@@ -261,25 +305,37 @@ def mute(st, pid, track_id, muted):
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
     track = audio_track(old, track_id)
-    result = {"track_id": track_id, "muted": muted, "volume": track["volume"]}
-    if muted == track["muted"]:
+    result = {"track_id": track_id, "muted": track["muted"] if muted is None else muted, "volume": track["volume"]}
+    paired = len(old["tracks"]) == 2
+    if not paired and muted == track["muted"]:
         return {**result, "status": "unchanged"}
-    headers, _ = framing.selection(st, track["clips"], player.scale, allow_flat=True)
+    video = old["tracks"][0]["clips"]
+    headers, _ = framing.selection(st, video, player.scale, allow_flat=True)
     box = headers[0]
     scale = player.scale
-    first = 92 if any(c["type"] == "VideoClip" for c in track["clips"]) else 106
+    first = 92 if any(c["type"] == "VideoClip" for c in video) else 106
     if abs(box[0]-first*scale) > 5*scale:
         raise gui.StudioError("Scroll to the first clip in the timeline")
-    x, y = round(56*scale), box[1]+round(32*scale)
+    image = st.shot()
+    if paired:
+        x, y = check_pair(image, box[1], scale, old["tracks"])[track["type"]]
+    else:
+        x, y = round(56*scale), box[1]+round(32*scale)
     d = round(8*scale)
     area = x-d, y-d, x+d, y+d
-    icon = st.shot().crop(area).convert("L")
+    icon = image.crop(area).convert("L")
     if icon.getextrema()[1] < 110:
         raise gui.StudioError("Cannot verify a visible track speaker")
+    if muted is None or muted == track["muted"]:
+        player.check()
+        if draft.summarize(draft.load(pid)[1]) != old:
+            raise gui.StudioError(ui.STALE)
+        return {**result, "status": "verified" if muted is None else "unchanged"}
     backup = str(draft.backup(pid))
     player.check()
     if (player.running() or draft.summarize(draft.load(pid)[1]) != old
-            or framing.selection(st, track["clips"], scale, allow_flat=True)[0] != headers):
+            or framing.selection(st, video, scale, allow_flat=True)[0] != headers
+            or paired and check_pair(st.shot(), box[1], scale, old["tracks"])[track["type"]] != (x, y)):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, x, y, hover=.04)
     track["muted"] = muted
@@ -294,7 +350,10 @@ def mute(st, pid, track_id, muted):
         except (ValueError, OSError):
             continue
         player.check()
-        if st.shot().crop(area).convert("L").tobytes() != icon.tobytes():
+        after = st.shot()
+        if paired:
+            check_pair(after, box[1], scale, old["tracks"])
+        if after.crop(area).convert("L").tobytes() != icon.tobytes():
             return {**result, "status": "verified", "backup": backup}
     raise gui.StudioError(f"Unconfirmed mute switch. Read the track before retrying. Backup: {backup}")
 

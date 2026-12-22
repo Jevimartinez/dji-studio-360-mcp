@@ -38,7 +38,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Drag mode | `dji_player_drag` | Choose the globe state, rotate the view on an existing key or move the whole image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
-| Track audio | `dji_track_audio` | Mute or unmute a single video track (including mixed OSV, MOV and MP4) and check its saved volume |
+| Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
 | Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove a consecutive group while keeping at least one shot |
@@ -134,6 +134,8 @@ Pass the same `group_id` to `dji_view` to edit a Camera View key. Studio display
 ### Editing at an exact frame
 
 Call `dji_player` with `command="pause"`, then `command="seek"` and either `seconds` or `frame`. Pass the reported frame as `expected_frame` to `dji_timeline`. Verify the result in `dji_read_project`. For example, split the only populated track one second into a 30 fps timeline with `{"project_id": 7, "command": "split", "expected_frame": 30}`.
+
+Use `dji_track_audio` with `project_id` and the track's `id` from `dji_read_project` as `track_id`. Omit `muted` to read the saved state and volume. Set it to `true` or `false` to change the track speaker. Show the start of the video track with all headers visible. With one soundtrack below the video, use 100% Windows scaling. The tool checks both speaker icons against the draft and verifies that the other track stays intact.
 
 Trimming may move later clips. The marker button acts on the selected clip or the timeline. Clip markers include source seconds and their calculated timeline position, which is unknown on speed curves. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
 

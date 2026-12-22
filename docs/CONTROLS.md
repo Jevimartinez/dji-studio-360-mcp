@@ -418,6 +418,8 @@ On the MOV, the client opened Montage at 10× horizontal magnification. Selectin
 
 The inserted point and the next point were less than 50 ms apart. At slider level 33 (3.97×), a separate horizontal and vertical move took point 3 from 2.4 s at 0.5× to 2.549492 s at 0.75× for a request of 2.55 s. Moving the first and last points independently to 2× kept their source times at 0 and 4 seconds. The MOV ended at 3.2 and 3.3 seconds respectively. After each edit, Reset restored the original Montage points, source ranges and timeline, including the two following clips. To repeat the 10× edits on the disposable InsertBench fixture, run `python tests/live_mixed.py --edit-scratch-project ID --speed-graph`. The test leaves Montage on the MOV.
 
+The same 4× to 7× edit at 10× horizontal magnification on the middle OSV moved the point from 12.706026 to 12.705833 source seconds. The absolute time shift was 0.193 ms. The earlier unzoomed test on the same source interval shifted it by 49.632 ms. These are measurements from two specific edits. Studio shortened the middle shot from 27.833 to 25.9 seconds. Reset restored the full Montage summary.
+
 ### Custom speed graph
 
 Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then call `status`. Controls use zero-based indices and seconds from the source in point. For zoomed edits use 100% Windows scaling. Studio rounds dragged positions to its graph pixels. Inspect the returned values before another edit.

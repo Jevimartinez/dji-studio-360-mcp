@@ -20,6 +20,19 @@ def test_require_full_selection_outline():
     assert not library.outlined(image, box, 1)
 
 
+def test_white_preview_cursor_over_selected_right_edge():
+    image = Image.new("RGB", (148, 104))
+    box = (0, 0, 140, 102)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((6, 0, 133, 71), outline=RED, width=2)
+    draw.line((133, 8, 133, 63), fill="white")
+    assert not library.outlined(image, box, 1)
+    draw.line((134, 8, 134, 35), fill=RED)
+    assert library.outlined(image, box, 1)
+    draw.line((132, 8, 132, 63), fill="white")
+    assert not library.outlined(image, box, 1)
+
+
 def test_duplicate_basenames_rejected_before_receiving_pixels(monkeypatch):
     header = {"role": "TabItem", "selected": True, "panel": "media"}
     items = [{"role": "Button", "id": f"delegateItem{i}", "name": name}

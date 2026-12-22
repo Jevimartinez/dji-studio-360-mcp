@@ -18,9 +18,16 @@ def outlined(image, box, scale):
 
     xs = range(x+round(14*scale), right-round(14*scale))
     ys = range(y+round(8*scale), y+height-round(8*scale))
+    def side(i):
+        if sum(red(i, j) for j in ys) > .85*len(ys):
+            return True
+        # The source preview cursor can cover one vertical border with a white line.
+        inside = 1 if i < (x+right)//2 else -1
+        return (scale == 1 and all(red(i+inside, j) and min(image.getpixel((i, j))[:3]) > 245 for j in ys)
+                and sum(red(i-inside, j) for j in ys) >= .45*len(ys))
+
     return (all(sum(red(i, j) for i in xs) > .85*len(xs) for j in (y, y+height-1))
-            and all(sum(red(i, j) for j in ys) > .85*len(ys)
-                    for i in (x+round(6*scale), right-round(6*scale)-1))
+            and all(side(i) for i in (x+round(6*scale), right-round(6*scale)-1))
             and sum(red(i, y+height//2) for i in xs) < .85*len(xs))
 
 

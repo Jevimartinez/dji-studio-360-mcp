@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recovery, regions, region_range, move_key, insert_clip, apply_color, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_range, transitions, wheels
+from . import home, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_range, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -67,7 +67,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_home", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_tracking_range", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
+    "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_audio_range", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -360,7 +360,7 @@ def dji_import_audio(project_id: int, file: str) -> str:
 def dji_add_audio(project_id: int, audio_id: str, expected_frame: int) -> str:
     """Place a full local soundtrack with Studio's + button. Pause at expected_frame at 100% scaling.
     Use an audio_id from dji_music_library.visible_local and a single video track with room for the audio.
-    Studio selects the new clip. Keep it selected to set volume and fades with dji_clip_audio.
+    Use dji_audio_range to place or trim it. Set volume and fades with dji_clip_audio.
     """
     with gui.studio(launch=False) as st:
         return _json(local_audio.insert(st, project_id, audio_id, expected_frame))
@@ -649,6 +649,20 @@ def dji_extract_audio(project_id: int, clip_id: str) -> str:
     """
     with gui.studio(launch=False) as st:
         return _json(clip_audio.extract(st, project_id, clip_id))
+
+
+@tool
+def dji_audio_range(project_id: int, clip_id: str, action: audio_range.Action, expected_start: int,
+                    expected_end: int, frame: int, preview: bool = False) -> str:
+    """Move an independent soundtrack or drag its start or end. Use integer timeline frames.
+    Confirm the current start and exclusive end. For move, frame is the new start. For start
+    or end, frame is the new edge. Preview computes the interval without a gesture.
+    Pause with one local soundtrack and one video track, no markers, 100% Windows scaling.
+    Show the entire soundtrack and timeline zero at one pixel per frame or more. The tool
+    seeks to frame, temporarily enables snapping, and checks both saved and visible edges.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(audio_range.edit(st, project_id, clip_id, action, expected_start, expected_end, frame, preview))
 
 
 @tool

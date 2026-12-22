@@ -51,7 +51,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
-| Local soundtrack | `dji_import_audio`, `dji_add_audio` | Import WAV or extract sound from a video and insert a verified local asset at the playhead |
+| Local soundtrack | `dji_import_audio`, `dji_add_audio`, `dji_audio_range` | Import a WAV or extract sound from a video, insert it, move it and trim either end |
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
@@ -316,6 +316,20 @@ The response includes the panel and an approximate list of visible titles and du
 2. Check `visible_local` in `dji_music_library`. This list includes only visible rows that match Studio's local audio catalog and have an enabled add button.
 3. Position the playhead with `dji_player`. Call `dji_add_audio` with the chosen `audio_id` and `expected_frame`. The entire track must fit before the end of the video.
 4. Pass the new `audio_clip.clip_id` to `dji_clip_audio` for volume and fades. The tool can reselect one visible local soundtrack below the video at 100% scaling. You can also use its ID with `dji_select_clip` to select it separately or omit IDs to inspect the current selection. Some tools require a single populated track, so finish the picture edits first.
+
+### Move or trim a local soundtrack
+
+Use `dji_audio_range` with the project and audio clip IDs. Read the current interval from `dji_read_project`, multiply each time by the project frame rate and round to the nearest frame. Pass these as `expected_start` and `expected_end`. The end is exclusive. Use `preview=true` to check the planned timeline and source times without moving the playhead.
+
+For example, a five-second WAV at 30 fps starts at frame 90 and ends at 240. Reuse the same IDs and pass the updated bounds on every call.
+
+| Action | Expected start | Expected end | Target frame | Result | Source in seconds |
+|---|---:|---:|---:|---|---|
+| `move` | 90 | 240 | 60 | 60–210 | 0–5 |
+| `start` | 60 | 210 | 90 | 90–210 | 1–5 |
+| `end` | 90 | 210 | 180 | 90–180 | 1–4 |
+
+Pause and show one local soundtrack below one video track, with no markers and 100% Windows scaling. Show timeline zero, both handles and the destination. Use at least one pixel per frame, a move of at least eight pixels and at least 40 pixels of clip width before and after the edit. The tool seeks to the requested frame and uses Studio's snapping switch to align the edge, then restores the switch. It checks the waveform outline and saved times. If Studio takes too long to save, inspect both tracks before retrying.
 
 ### Separate and mix clip audio
 

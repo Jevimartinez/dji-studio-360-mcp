@@ -1,0 +1,142 @@
+from copy import deepcopy
+
+import pytest
+from PIL import Image, ImageDraw
+
+from dji360 import audio_range as ar, gui
+
+
+def fixture():
+    video = {"type": "VideoClip", "clip_id": "video", "timeline": [0, 8.5]}
+    sound = {"type": "AudioClip", "clip_id": "music", "timeline": [3, 8], "speed": 1,
+             "source_in": 0, "source_out": 5, "file": "test.wav",
+             "audio": {"extracted": False, "volume": 80, "fade_in": 0, "fade_out": 0}}
+    return {"tracks": [{"type": 1, "clips": [video]}, {"type": 2, "clips": [sound]}], "markers": []}
+
+
+def plan(action, frame, before=None, start=90, end=240):
+    return ar.plan(before or fixture(), "music", action, start, end, frame, 30, 5)
+
+
+@pytest.mark.parametrize("op,frame,want,source", [
+    ("move", 0, (0, 150), (0, 5)), ("move", 105, (105, 255), (0, 5)),
+    ("start", 120, (120, 240), (1, 5)), ("end", 210, (90, 210), (0, 4)),
+])
+def test_audio_edit_changes_only_one_interval(op, frame, want, source):
+    before = fixture()
+    after, limits = plan(op, frame, before)
+    assert limits == want and before == fixture()
+    c = after["tracks"][1]["clips"][0]
+    assert (c["source_in"], c["source_out"]) == source
+    assert tuple(round(t*30) for t in c["timeline"]) == want
+    assert ar.verified(after, after, 30)
+    assert not ar.verified(after, before, 30)
+    original, _ = plan(op, 240 if op == "end" else 90, after, *want)
+    assert original == before
+
+
+@pytest.mark.parametrize("op,frame", [
+    ("move", -1), ("move", 106), ("start", 89), ("start", 240), ("end", 90), ("end", 241),
+    ("start", 150.0), ("end", True), ("stretch", 180),
+])
+def test_out_of_bounds_or_unsupported_range(op, frame):
+    with pytest.raises(ValueError):
+        plan(op, frame)
+
+
+def test_audio_bounds_and_affected_fades():
+    with pytest.raises(ValueError, match="current"):
+        plan("move", 60, start=91)
+    before = fixture()
+    before["tracks"][1]["clips"][0]["audio"].update(fade_in=2, fade_out=2)
+    with pytest.raises(ValueError, match="fades"):
+        plan("end", 180, before)
+    before["markers"].append({"seconds": 2})
+    with pytest.raises(ValueError, match="markers"):
+        plan("move", 0, before)
+
+
+def test_saved_comparison_rejects_an_extra_frame_or_an_unrelated_change():
+    expected, _ = plan("start", 121)
+    saved = deepcopy(expected)
+    c = saved["tracks"][1]["clips"][0]
+    c["source_in"] += .001
+    assert ar.verified(expected, saved, 30)
+    c["timeline"][0] += 1/30
+    assert not ar.verified(expected, saved, 30)
+    saved = deepcopy(expected)
+    saved["tracks"][0]["muted"] = True
+    assert not ar.verified(expected, saved, 30)
+
+
+def test_audio_gestures_require_both_visible_borders_and_a_consistent_ruler():
+    image = Image.new("RGB", (640, 380), (25, 25, 26))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((184, 125, 349, 180), fill=(46, 39, 109), outline="white", width=2)
+    bounds = ar.geometry(image, 125, 90, 240, 120, 217)
+    assert bounds[:2] == (184, 351)
+    for action in ("move", "start", "end"):
+        a, b = ar.drag_points(bounds, action, 251, 640)
+        assert b[0]-a[0] == 251-(351 if action == "end" else 184)
+    for frame, x in [(60, 150), (120, 217), (249, 360)]:
+        overlay = image.copy()
+        ImageDraw.Draw(overlay).line((x, 0, x, 379), fill="white")
+        assert ar.geometry(overlay, 125, 90, 240, frame, x) == bounds
+    for frame, x in [(120, 115), (3, 184)]:
+        with pytest.raises(gui.StudioError):
+            ar.geometry(image, 125, 90, 240, frame, x)
+    with pytest.raises(gui.StudioError):
+        ar.drag_points(bounds, "move", 185, 640)
+    draw.line((349, 130, 349, 176), fill="black", width=5)
+    with pytest.raises(gui.StudioError):
+        ar.geometry(image, 125, 90, 240, 120, 217)
+
+
+@pytest.mark.parametrize("initial", [False, True])
+@pytest.mark.parametrize("failure", [False, True])
+def test_one_gesture_and_restore_snapping(monkeypatch, initial, failure):
+    from types import SimpleNamespace
+
+    before = fixture()
+    after, _ = plan("move", 60)
+    values = {"snapping": initial, "magnet": True}
+    changes, gestures = [], []
+    player = SimpleNamespace(fps=30, move=lambda f: None, frame=lambda: 60, check=lambda: None)
+
+    def toggle(st, pid, option, value):
+        assert option == "snapping"
+        changes.append(value)
+        values[option] = value
+
+    def gesture(*args):
+        assert values["snapping"]
+        gestures.append(args)
+
+    def wait(p, old, verify, backup):
+        assert p is player and old == before and verify(after) and backup == "backup"
+        if failure:
+            raise gui.StudioError("pending save")
+        return after
+
+    monkeypatch.setattr(ar.playback, "Player", lambda *a: player)
+    monkeypatch.setattr(ar.clip_audio, "read", lambda pid: after if gestures else before)
+    monkeypatch.setattr(ar.clip_audio, "check", lambda *a: None)
+    monkeypatch.setattr(ar.clip_audio, "wait", wait)
+    monkeypatch.setattr(ar.local_audio, "catalog", lambda: [SimpleNamespace(path="test.wav", ticks=150000)])
+    monkeypatch.setattr(ar.framing, "select_ids", lambda *a, **k: None)
+    monkeypatch.setattr(ar.draft, "backup", lambda pid: "backup")
+    monkeypatch.setattr(ar.timeline, "switches", lambda *a: (None, values.copy()))
+    monkeypatch.setattr(ar.timeline, "options", toggle)
+    monkeypatch.setattr(ar.ui, "_drag", gesture)
+    monkeypatch.setattr(ar, "locate", lambda *a: (
+        (150, 317, (233, 600)) if gestures else (184, 351, (267, 600)), 150, 640))
+    args = (SimpleNamespace(hwnd=2), 1, "music", "move", 90, 240, 60)
+    assert ar.edit(*args, preview=True)["status"] == "preview"
+    assert not gestures and not changes
+    if failure:
+        with pytest.raises(gui.StudioError, match="pending"):
+            ar.edit(*args)
+    else:
+        assert ar.edit(*args)["status"] == "verified"
+    assert len(gestures) == 1 and values["snapping"] == initial
+    assert changes == ([] if initial else [True, False])

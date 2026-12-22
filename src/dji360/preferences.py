@@ -1,7 +1,9 @@
 """Studio's global preferences. Mutations use only the native checkboxes."""
 from __future__ import annotations
 
+import re
 import time
+from collections import Counter
 from typing import Literal, get_args
 
 from . import draft, gui, studio_ui as ui
@@ -65,6 +67,94 @@ def checkboxes(section, items):
         if item["box"] != (137, y, 169, y+28) or type(item.get("checked")) is not bool:
             raise gui.StudioError("Unrecognized Studio checkbox")
         result[name] = {"enabled": item["checked"], "writable": item["enabled"] and name in KEYS}
+    return result
+
+
+def usage(view, image, y):
+    """Treat the OCR estimate as unavailable when repeated reads disagree."""
+    votes = Counter()
+    for zoom in (3, 4, 5):
+        labels = view.ocr((209, y-13, 263, y+13), zoom, image=image)
+        if len(labels) != 1:
+            continue
+        label = labels[0][0].upper().replace(",", ".")
+        if re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,2})?[KMGT]?B", label):
+            votes[label] += 1
+    return next((text for text, count in votes.items() if count >= 2), None)
+
+
+def cache_controls(items):
+    controls = sorted((i for i in items if i["role"] == "ComboBox"), key=lambda i: i["box"][1])
+    if (len(controls) != 2 or any(i["box"] != (215, y, 439, y+28) or not i["enabled"] or not i.get("name")
+                                  for y, i in zip((93, 236), controls))):
+        raise gui.StudioError("Expected the two cache management menus")
+    return controls
+
+
+def cache_choices(items, lines, image, y, current):
+    options = sorted((i for i in items if i["role"] == "ListItem"), key=lambda i: i["box"][1])
+    if len(options) != 3 or len(lines) != 3:
+        raise gui.StudioError("Cannot verify all cache management options")
+    lines = sorted(lines, key=lambda entry: entry[1][1])
+    choices, selected = [], []
+    for index, (option, (text, box)) in enumerate(zip(options, lines)):
+        top = y+36+32*index
+        if (option["box"] != (219, top, 435, top+28) or not option["enabled"]
+                or not top <= box[1] < box[3] <= top+28 or not text):
+            raise gui.StudioError("Unexpected cache management row")
+        choices.append(text)
+        if image.crop((227, top+8, 243, top+20)).convert("L").getextrema()[1] > 170:
+            selected.append(index)
+    if (len(selected) != 1 or len(set(choices)) != 3
+            or gui.norm_text(current).casefold() != gui.norm_text(choices[selected[0]]).casefold()):
+        raise gui.StudioError("The checked cache option differs from the selector")
+    choices[selected[0]] = current
+    return choices
+
+
+def cache_report(dialog):
+    """Read both native dropdowns. Never select a cleanup policy or a trash icon."""
+    view = dialog.view
+    dialog.check()
+    items = [i for i, _ in ui.controls(view)]
+    controls = cache_controls(items)
+    image = view.shot()
+    result = {}
+    for key, control in zip(("resource", "system"), controls):
+        y = control["box"][1]
+        fields = [i for i in items if i["role"] == "Edit" and i["box"] == (366, y+36, 414, y+60)]
+        threshold = fields[0].get("value", "") if len(fields) == 1 else ""
+        entry = {"mode": control["name"], "usage_ocr": usage(view, image, y+(56 if not fields else 88))}
+        if re.fullmatch(r"[0-9]{1,5}", threshold):
+            units = view.ocr((415, y+35, 448, y+61), 2, image=image)
+            if len(units) == 1 and units[0][0].upper() == "GB":
+                entry["limit_gb"] = int(threshold)
+        dialog.check()
+        if not dialog.active("cache") or cache_controls([i for i, _ in ui.controls(view)]) != controls:
+            raise gui.StudioError(ui.STALE)
+        view._send(view.hwnd, 423, y+14, hover=.15)
+        time.sleep(.6)
+        area = (215, y+32, 439, y+132)
+
+        def menu_open():
+            windows = view.dialogs()
+            return (ui.identity(dialog.st) == dialog.state and not view.overlay() and len(windows) == 1
+                    and view.rel(windows[0]) == area and ui.surface(dialog.st).hwnd == view.hwnd)
+
+        if not menu_open():
+            raise gui.StudioError("Cannot verify the open cache menu")
+        try:
+            menu = view.shot()
+            lines = view.ocr((243, area[1], 439, area[3]), 3, image=menu)
+            entry["options_ocr"] = cache_choices([i for i, _ in ui.controls(view)], lines, menu, y, control["name"])
+        finally:
+            if menu_open():
+                view._send(view.hwnd, 423, y+14, hover=.15)
+                time.sleep(.6)
+        dialog.check()
+        if cache_controls([i for i, _ in ui.controls(view)]) != controls:
+            raise gui.StudioError("Cache management changed while inspecting the menu")
+        result[key] = entry
     return result
 
 
@@ -132,6 +222,7 @@ def change(st, pid, section, setting=None, enabled=None, keep_open=False):
     previous = dialog.read(section)
     status = "verified"
     current = previous
+    details = {"cache": cache_report(dialog)} if section == "cache" else {}
     if setting:
         ini = draft.DJI_ROOT / "setting.ini"
         old = previous[setting]["enabled"]
@@ -161,5 +252,5 @@ def change(st, pid, section, setting=None, enabled=None, keep_open=False):
         ui.editor(st, pid)
     if draft.summarize(draft.load(pid)[1]) != before:
         raise gui.StudioError("The project changed while checking preferences")
-    return {"section": section, "status": status, "switches": current, "dialog_open": keep_open,
+    return {**details, "section": section, "status": status, "switches": current, "dialog_open": keep_open,
             "previous": previous[setting]["enabled"] if setting else None}

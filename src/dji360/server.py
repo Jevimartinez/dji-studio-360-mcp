@@ -858,7 +858,8 @@ def dji_global_settings(project_id: int, section: preferences.Section, setting: 
     """Open one Global settings section at 100% scaling in a paused editor. Read the available switches.
     Changes persist across projects. Set only with permission. Media offers log_preview, log_add_to_track
     and hide_loop_merge_prompt. Codecs offers hardware_decode and hardware_encode.
-    Use keep_open=true with dji_inspect for paths, cache and environment. No cache deletion or path changes.
+    Cache reads both management modes, visible size limits in GB and OCR estimates of usage and menu options.
+    Use keep_open=true with dji_inspect for paths and environment. No cache deletion or path changes.
     """
     with gui.studio(launch=False) as st:
         return _json(preferences.change(st, project_id, section, setting, enabled, keep_open))

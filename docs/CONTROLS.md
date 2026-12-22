@@ -625,6 +625,12 @@ The Spanish build showed a trash icon during both kinds of export. Hovering over
 
 On the 16:9 mixed track the connector read all four native menu items and applied 2.7K (2688 × 1512), 720P (1280 × 720) and 4K (3840 × 2160), then restored 1080P (1920 × 1080). A narrow 4× OCR pass at 100% Windows scaling preserved 720P and distinguished 2.7K from a misread letter. The check used the form without submitting jobs.
 
+### Frame rate and combined preview
+
+The Studio frame rate menu showed five items at a time. The connector scrolled it and selected 24, 25, 48, 50 and 60 fps, then returned to 30 fps. A fresh MCP connection previewed 2.7K at 50 fps with High bitrate. The estimate changed to 301.5 MB. Reopening showed the initial 1080P, 30 fps and custom 18 Mbps again.
+
+A separate selected-shot export using those 2.7K settings yielded 150 frames in 3.000 seconds at 2688 × 1512. The connector checks form values again before submitting and compares each completed stream with readable dimensions and frame rate when the job finishes within the requested wait.
+
 ### Bitrate
 
 At 1080p and 30 fps the custom slider reached 1 and 50 Mbps. Its accessibility bounds were both zero, so the connector reads the current value after each click and stops if the exact target is unreachable. The Spanish form needed a separate OCR pass to read **Alta**.
@@ -878,6 +884,6 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Inspector | Open video, image, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

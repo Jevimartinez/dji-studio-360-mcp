@@ -402,3 +402,36 @@ def test_slider_confirms_exact_value_or_stops(monkeypatch, target):
         export_controls.set_bitrate(st, None, target)
         assert value[0] == target
     assert len(set(points)) == len(points) <= 8
+
+
+@pytest.mark.parametrize("size,fps", [
+    ("27K", 30), ("Export", None), ("1080P", 29), (None, 0), (None, True), ("8K", 60.0),
+])
+def test_export_format_rejects_ambiguous_values_before_opening_studio(size, fps):
+    with pytest.raises(ValueError):
+        gui.start_export(None, 1, None, False, size, fps, None)
+    with pytest.raises(ValueError):
+        export_controls.inspect(None, 1, None, resolution=size, fps=fps)
+
+
+def test_combined_settings_must_match_after_other_selections():
+    fields = {"resolution": "2.7K-2688x1512", "frame rate": "50fps"}
+    export_controls.check_format(fields, "2.7k", 50)
+    with pytest.raises(gui.StudioError, match="resolution"):
+        export_controls.check_format(fields, "4K", 50)
+    with pytest.raises(gui.StudioError, match="frame rate"):
+        export_controls.check_format(fields, "2.7K", 60)
+
+
+@pytest.mark.parametrize("batch", [True, False])
+def test_finished_export_compares_stream_against_dialog(monkeypatch, batch):
+    stream = {"width": 1920, "height": 1080, "r_frame_rate": "30/1"}
+    monkeypatch.setattr(diagnostics, "verify", lambda *args: {"stream": stream, "issues": []})
+    job = {"output": "test", "settings": {"resolution": "2.7K-2688x1512", "frame rate": "50fps"}}
+    if batch:
+        job.update(output_folder="test", fragment_count=2, outputs=["one", "two"])
+    report = diagnostics.verify_job(job)
+    assert len(report["issues"]) == (4 if batch else 2)
+    assert "Dimensions" in report["issues"][0] and "Frame rate" in report["issues"][1]
+    job["settings"] = {"resolution": "1080P-1920x1080", "frame rate": "30fps"}
+    assert not diagnostics.verify_job(job)["issues"]

@@ -826,6 +826,10 @@ def _options(st: Studio, label_y: int, box) -> list[tuple[str, int, int]]:
         if ([t.upper() for t, _ in rows] == ["720P", "1080P", "2.7K", "4K"]
                 or len(rows) == 4 and all(matches(key, t) for key, (t, _) in zip(rates, rows))):
             return [(t, (a+c)//2, (b+d)//2) for t, (a, b, c, d) in rows]
+        rates = st.ocr((crop[0], crop[1], crop[2], min(area[3], area[1]+162)), 3)
+        if [t.lower() for t, _ in rates] in (["24fps", "25fps", "30fps", "48fps", "50fps"],
+                                             ["25fps", "30fps", "48fps", "50fps", "60fps"]):
+            return [(t, (a+c)//2, (b+d)//2) for t, (a, b, c, d) in rates]
     # Short 4K/6K/8K labels are often skipped at desktop scale.
     if st.s < 0.6:
         crop = (left + round(68 * st.s), area[1], left + round(260 * st.s),
@@ -1063,6 +1067,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  individual_clips: bool = False, bitrate_mbps: int | None = None) -> dict:
     from . import clip_menu, export_controls, timeline
 
+    export_controls.validate_format(resolution, fps)
     export_controls.validate_bitrate(bitrate, bitrate_mbps)
     export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark)
     export_controls.validate_options(noise_reduction, watermark, noise_priority, watermark_position)
@@ -1092,10 +1097,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         _activate_export(st)
         set_kind(st, panorama)
         export_controls.method(st, clip_id is not None, prepare=True, individual=individual_clips)
-        if resolution:
-            choose(st, "resolution", resolution)
-        if fps:
-            choose(st, "frame rate", f"{fps}fps")
+        export_controls.set_format(st, resolution, fps)
         if bitrate is not None or bitrate_mbps is not None:
             export_controls.set_bitrate(st, bitrate, bitrate_mbps)
         options = {"noise_reduction": noise_reduction, "ten_bit": ten_bit, "watermark": watermark}
@@ -1109,6 +1111,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         final = export_name(name if name is not None else project_name(pid), folders, pending)
         set_name(st, final)
         settings = {k: _row_value(st, k) for k in ("resolution", "frame rate", "bitrate")}
+        export_controls.check_format(settings, resolution, fps)
         if bitrate is not None and export_controls.bitrate_mode(settings["bitrate"]) != export_controls.bitrate_mode(bitrate):
             raise StudioError("The bitrate changed during setup")
         if bitrate_mbps is not None:

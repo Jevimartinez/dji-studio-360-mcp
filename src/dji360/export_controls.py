@@ -217,6 +217,39 @@ def advanced(st, noise_priority, watermark_position, *, preview=False):
         _scroll(st, 12)
 
 
+RESOLUTIONS = ("720P", "1080P", "2.7K", "4K", "6K", "8K")
+FRAME_RATES = (24, 25, 30, 48, 50, 60)
+
+
+def validate_format(resolution, fps):
+    if resolution is not None and resolution.upper() not in RESOLUTIONS:
+        raise ValueError(f"Choose a Studio resolution from {RESOLUTIONS}")
+    if fps is not None and (type(fps) is not int or fps not in FRAME_RATES):
+        raise ValueError(f"Choose a Studio frame rate from {FRAME_RATES}")
+
+
+def check_format(settings, resolution, fps):
+    if resolution and settings["resolution"].split("-")[0].upper() != resolution.upper():
+        raise gui.StudioError("The export resolution changed")
+    if fps and settings["frame rate"].lower() != f"{fps}fps":
+        raise gui.StudioError("The export frame rate changed")
+
+
+def current_format(st):
+    size = gui._row_value(st, "resolution").split("-")[0].upper()
+    rate = gui._row_value(st, "frame rate").lower()
+    if size not in RESOLUTIONS or rate not in {f"{v}fps" for v in FRAME_RATES}:
+        raise gui.StudioError("Cannot identify Studio's original resolution and frame rate")
+    return size, int(rate[:-3])
+
+
+def set_format(st, resolution, fps):
+    if resolution:
+        gui.choose(st, "resolution", resolution)
+    if fps:
+        gui.choose(st, "frame rate", f"{fps}fps")
+
+
 BITRATES = ("low", "recommended", "high", "custom")
 
 
@@ -345,9 +378,11 @@ def batch_plan(summary):
 
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
             noise_priority=None, watermark_position=None, individual_clips=None,
-            bitrate=None, bitrate_mbps=None):
+            bitrate=None, bitrate_mbps=None, resolution=None, fps=None):
+    validate_format(resolution, fps)
+    change_format = resolution is not None or fps is not None
     validate_bitrate(bitrate, bitrate_mbps)
-    change_rate = bitrate is not None or bitrate_mbps is not None
+    change_rate = change_format or bitrate is not None or bitrate_mbps is not None
     validate_method(individual_clips, clip_id, panorama, watermark)
     if individual_clips:
         panorama = False
@@ -380,18 +415,23 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
         state = ui.identity(st)
         _, initial = switches(st)
         original = method(st, False, preview=True) if individual_clips is not None else None
-        restore_rate = None
+        restore_rate = restore_format = None
         try:
             if original:
                 method(st, False, prepare=True, individual=individual_clips)
             if change_rate:
                 mode = bitrate_mode(gui._row_value(st, "bitrate"))
                 restore_rate = (None, bitrate_slider(st)[0]) if mode == "custom" else (mode, None)
-                set_bitrate(st, bitrate, bitrate_mbps)
+                if change_format:
+                    restore_format = current_format(st)
+                    set_format(st, resolution, fps)
+                if bitrate is not None or bitrate_mbps is not None:
+                    set_bitrate(st, bitrate, bitrate_mbps)
             configure(st, noise_reduction, watermark, ten_bit)
             choices = advanced(st, noise_priority, watermark_position, preview=True)
             settings = {**read(st, clip_id is not None, preview=original is None, individual=bool(individual_clips)),
                         **choices}
+            check_format(settings, resolution, fps)
             if ((bitrate_mbps is not None and settings.get("bitrate_mbps") != bitrate_mbps)
                     or (bitrate is not None and bitrate_mode(settings["bitrate"]) != bitrate_mode(bitrate))):
                 raise gui.StudioError("The bitrate changed during preview")
@@ -404,8 +444,12 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
                 configure(st, bool(initial[2]), bool(initial[4]) if len(initial) == 5 else None, bool(initial[3]))
                 if switches(st)[1] != initial:
                     raise gui.StudioError("Could not restore the initial export switches")
+            if restore_format:
+                set_format(st, *restore_format)
             if restore_rate:
                 set_bitrate(st, *restore_rate)
+            if restore_format and current_format(st) != restore_format:
+                raise gui.StudioError("Could not restore the initial export format")
             if original:
                 method(st, False, prepare=True, individual=original[1] == "individual_clips")
             if change_kind:

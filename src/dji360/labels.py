@@ -159,6 +159,8 @@ LABELS = {
     "resolution": ("Resolution", "Resolución", "分辨率"),
     "frame rate": ("Frame rate", "Tasa de fotog...", "Tasa de fotogramas", "帧率"),
     "bitrate": ("Bitrate", "Bit rate", "Tasa de bits", "码率"),
+    "high": ("High", "Higher", "Alta", "Más alta"),
+    "custom": ("Custom", "Personalizada", "Personalizado"),
     "low": ("Low", "Lower", "Baja", "Más baja", "较低"),
     "recommended": ("Recommended", "Recomendada", "推荐"),
 }

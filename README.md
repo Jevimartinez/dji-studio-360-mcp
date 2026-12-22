@@ -327,6 +327,8 @@ To render a single shot, pass its `clip_id`. Keep one video track visible and pa
 
 Use `panorama=true` to preview or export a full 360° project. For native output switches, pass `ten_bit`, `noise_reduction` or `watermark`. Set the watermark explicitly on each regular export. Studio can show it enabled again when the dialog reopens. A visible watermark requires a full regular timeline export. In the selected-clip test Studio showed the enabled switch but omitted the watermark in the file. The connector rejects that request.
 
+Preview or render with `bitrate="low"`, `"recommended"` or `"high"`. For a custom target, omit `bitrate` and set `bitrate_mbps` to an integer, for example `18`. The custom slider requires 100% Windows scaling. Its available values depend on Studio's settings. The connector checks the exact target in the dialog before submission. A completed file's average can differ from the target. Look for `bit_rate` in the verified video stream for the measured bits per second.
+
 Use `noise_priority="speed"` or `"quality"` with `noise_reduction=true`. With `watermark=true`, choose `watermark_position` from `top_left`, `top_right`, `bottom_left`, `bottom_right`, `top` or `bottom`. The placement uses the watermark design already selected in Studio.
 
 Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.

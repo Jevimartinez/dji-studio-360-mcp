@@ -217,6 +217,70 @@ def advanced(st, noise_priority, watermark_position, *, preview=False):
         _scroll(st, 12)
 
 
+BITRATES = ("low", "recommended", "high", "custom")
+
+
+def bitrate_mode(text):
+    modes = [key for key in BITRATES if gui.matches(key, text)]
+    if len(modes) != 1:
+        raise ValueError("Choose low, recommended or high, or supply bitrate_mbps")
+    return modes[0]
+
+
+def validate_bitrate(bitrate, mbps):
+    if mbps is not None:
+        if bitrate is not None or type(mbps) is not int or mbps < 1:
+            raise ValueError("Set bitrate_mbps to a positive integer without bitrate")
+    elif bitrate is not None and bitrate_mode(bitrate) == "custom":
+        raise ValueError("Pass bitrate_mbps for a custom bitrate")
+
+
+def bitrate_slider(st):
+    gui._export_surface(st)
+    pane, _ = gui._form(st)
+    sliders = [k for k in pane.GetChildren() if k.ControlTypeName == "SliderControl" and k.IsEnabled
+               and k.ClassName.startswith("LightBaseSlider_")]
+    if len(sliders) != 1 or st.s != .4:
+        raise gui.StudioError("Expected one custom bitrate slider at 100% scaling")
+    a, b, c, d = st.rel(pane)
+    x, y, r, bottom = st.rel(sliders[0])
+    if not (a <= x < r <= c and b <= y < bottom <= d and abs(x-a-63) <= 2
+            and abs(r-x-138) <= 2 and abs(bottom-y-12) <= 2):
+        raise gui.StudioError("Unexpected custom bitrate slider layout")
+    units = st.ocr((r+65, y-10, r+107, bottom+10), 3)
+    value = sliders[0].GetRangeValuePattern().Value
+    if (len(units) != 1 or units[0][0].lower() != "mbps" or not 1 <= value <= 10000
+            or int(value) != value):
+        raise gui.StudioError("Cannot verify Studio's custom Mbps value")
+    return int(value), (x, y, r, bottom)
+
+
+def set_bitrate(st, bitrate, mbps):
+    over, _ = gui._export_surface(st)
+    gui.choose(st, "bitrate", "custom" if mbps is not None else bitrate_mode(bitrate))
+    if mbps is None:
+        return
+    value, box = bitrate_slider(st)
+    left, top, right, bottom = box
+    # Qt reports both bounds as zero. Search the visible slider and confirm every step.
+    low, high = left+1, right-1
+    while low <= high and value != mbps:
+        point = (low+high)//2
+        if gui._export_surface(st)[0] != over:
+            raise gui.StudioError(ui.STALE)
+        st._send(over, point, (top+bottom)//2)
+        time.sleep(.35)
+        value, current = bitrate_slider(st)
+        if current != box:
+            raise gui.StudioError(ui.STALE)
+        if value < mbps:
+            low = point+1
+        else:
+            high = point-1
+    if value != mbps:
+        raise gui.StudioError(f"Studio could not select {mbps} Mbps on the current slider")
+
+
 def read(st, selected, *, preview=False, individual=False):
     overlay, _ = gui._export_surface(st)
     _, states = switches(st)
@@ -237,6 +301,8 @@ def read(st, selected, *, preview=False, individual=False):
     size = lines((x-round(317*scale), top+round(503*scale), x-round(79*scale), top+round(556*scale)))
     estimate = [s for s in size if re.fullmatch(r"\d+(?:[.,]\d+)?[KMG]B?", s, re.I)]
     fields = {key: gui._row_value(st, key) for key in ("resolution", "frame rate", "bitrate")}
+    if gui.matches("custom", fields["bitrate"]) and st.s == .4:
+        fields["bitrate_mbps"] = bitrate_slider(st)[0]
     if not all(fields.values()) or gui._export_surface(st)[0] != overlay:
         raise gui.StudioError("Studio changed while reading export settings")
     gui.check_export_type(states[0], states[1], bool(states[1]), fields["resolution"])
@@ -278,7 +344,10 @@ def batch_plan(summary):
 
 
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
-            noise_priority=None, watermark_position=None, individual_clips=None):
+            noise_priority=None, watermark_position=None, individual_clips=None,
+            bitrate=None, bitrate_mbps=None):
+    validate_bitrate(bitrate, bitrate_mbps)
+    change_rate = bitrate is not None or bitrate_mbps is not None
     validate_method(individual_clips, clip_id, panorama, watermark)
     if individual_clips:
         panorama = False
@@ -304,20 +373,28 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
             raise gui.StudioError(ui.STALE)
         original_kind = bool(switches(st)[1][1])
         change_kind = panorama is not None and panorama != original_kind
-        if change_kind or noise_priority or watermark_position or individual_clips is not None:
+        if change_kind or noise_priority or watermark_position or individual_clips is not None or change_rate:
             gui._activate_export(st)
         if change_kind:
             gui.set_kind(st, panorama)
         state = ui.identity(st)
         _, initial = switches(st)
         original = method(st, False, preview=True) if individual_clips is not None else None
+        restore_rate = None
         try:
             if original:
                 method(st, False, prepare=True, individual=individual_clips)
+            if change_rate:
+                mode = bitrate_mode(gui._row_value(st, "bitrate"))
+                restore_rate = (None, bitrate_slider(st)[0]) if mode == "custom" else (mode, None)
+                set_bitrate(st, bitrate, bitrate_mbps)
             configure(st, noise_reduction, watermark, ten_bit)
             choices = advanced(st, noise_priority, watermark_position, preview=True)
             settings = {**read(st, clip_id is not None, preview=original is None, individual=bool(individual_clips)),
                         **choices}
+            if ((bitrate_mbps is not None and settings.get("bitrate_mbps") != bitrate_mbps)
+                    or (bitrate is not None and bitrate_mode(settings["bitrate"]) != bitrate_mode(bitrate))):
+                raise gui.StudioError("The bitrate changed during preview")
             if plan:
                 settings["clips"] = plan
         finally:
@@ -327,6 +404,8 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
                 configure(st, bool(initial[2]), bool(initial[4]) if len(initial) == 5 else None, bool(initial[3]))
                 if switches(st)[1] != initial:
                     raise gui.StudioError("Could not restore the initial export switches")
+            if restore_rate:
+                set_bitrate(st, *restore_rate)
             if original:
                 method(st, False, prepare=True, individual=original[1] == "individual_clips")
             if change_kind:

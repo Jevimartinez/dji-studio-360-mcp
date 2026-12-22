@@ -621,6 +621,16 @@ At 100% scaling the connector checked the percentage against both rows of the pr
 
 The Spanish build showed a trash icon during both kinds of export. Hovering over the thumbnail, progress bar and action area exposed no pause or resume buttons. The trash icon opened a removal confirmation. The job finished while the confirmation was visible.
 
+### Regular video resolutions
+
+On the 16:9 mixed track the connector read all four native menu items and applied 2.7K (2688 × 1512), 720P (1280 × 720) and 4K (3840 × 2160), then restored 1080P (1920 × 1080). A narrow 4× OCR pass at 100% Windows scaling preserved 720P and distinguished 2.7K from a misread letter. The check used the form without submitting jobs.
+
+### Bitrate
+
+At 1080p and 30 fps the custom slider reached 1 and 50 Mbps. Its accessibility bounds were both zero, so the connector reads the current value after each click and stops if the exact target is unreachable. The Spanish form needed a separate OCR pass to read **Alta**.
+
+The MCP preview selected 18 Mbps, High and Low in turn. Studio showed estimated sizes of 87.1, 217.9 and 145.2 MB. Reopening confirmed Recommended at 181.6 MB. Each preview preserved the three-shot timeline and queue. A three-second H.264 shot rendered at the 18 Mbps setting had 90 frames and an average of 21.24 Mbps. With Recommended, the same shot averaged 31.28 Mbps. The file probe reports the stream average in bits per second.
+
 ### Multiple individual clips
 
 On the mixed track, `individual_clips=true` switched **Entire timeline** from **Single clip** to **Multiple individual clips**. The preview restored the original method and created no job. The submission created one folder and one job with three files. The active panel identified the batch at 19%. All three 1920 × 1080 MP4s at 30 fps passed stream and duration checks in timeline order.

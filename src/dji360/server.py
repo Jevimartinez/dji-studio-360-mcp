@@ -1289,17 +1289,20 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
                         watermark: bool | None = None, ten_bit: bool | None = None,
                         panorama: bool | None = None, noise_priority: export_controls.Priority | None = None,
                         watermark_position: export_controls.Position | None = None,
-                        individual_clips: bool | None = None) -> str:
+                        individual_clips: bool | None = None, bitrate: str | None = None,
+                        bitrate_mbps: int | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
     Pause with just this project open. Omit clip_id for the full timeline, or select a video clip
     by ID on one visible track. The latter leaves that clip selected. Estimates are Studio's UI text.
     Set individual_clips=true for one MP4 per shot, false for a single file or omit to read the current method.
+    Try bitrate low, recommended or high, or bitrate_mbps for the native custom slider at 100% scaling.
     Preview panorama, noise reduction, ten-bit color and watermark settings. Restore them before closing.
     """
     with gui.studio(launch=False) as st:
         return _json(export_controls.inspect(st, project_id, clip_id, noise_reduction, watermark, ten_bit,
-                                             panorama, noise_priority, watermark_position, individual_clips))
+                                             panorama, noise_priority, watermark_position, individual_clips,
+                                             bitrate, bitrate_mbps))
 
 
 @tool
@@ -1308,12 +1311,13 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
                clip_id: str | None = None, noise_reduction: bool | None = None,
                ten_bit: bool | None = None, watermark: bool | None = None,
                noise_priority: export_controls.Priority | None = None,
-               watermark_position: export_controls.Position | None = None, individual_clips: bool = False) -> str:
+               watermark_position: export_controls.Position | None = None, individual_clips: bool = False,
+               bitrate_mbps: int | None = None) -> str:
     """Export a project with DJI Studio, to the export folder set in DJI Studio.
 
-    panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended.
+    panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended/high.
     panorama=True: full 360° video (keyframes and effects are not applied). resolution 4K/6K/8K, same fps and
-    bitrate.
+    bitrate. Use bitrate_mbps alone for an exact custom slider value at 100% Windows scaling.
     Pass clip_id for one video clip on a visible OSV, MOV, MP4 or mixed track. Studio creates a folder
     and includes only video and filters in this mode. Omit clip_id for the project.
     Set individual_clips=true for one MP4 per shot on one video track (up to 100 clips).
@@ -1330,7 +1334,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
         job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate, clip_id=clip_id,
                                noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
                                noise_priority=noise_priority, watermark_position=watermark_position,
-                               individual_clips=individual_clips)
+                               individual_clips=individual_clips, bitrate_mbps=bitrate_mbps)
     done = gui.wait_export(job["job"], wait_seconds)
     if done.get("status") == "done":
         try:

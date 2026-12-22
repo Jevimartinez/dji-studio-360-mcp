@@ -794,6 +794,13 @@ def _row(st: Studio, label: str) -> tuple[int, tuple[int, int, int, int]]:
 def _row_value(st: Studio, label: str) -> str:
     y, box = _row(st, label)
     vals = [t for t, (x0, y0, _, y1) in st.ocr(box, 1.6) if abs((y0 + y1) // 2 - y) < 32 * st.s and x0 > box[0] + 140 * st.s]
+    if label == "bitrate" and st.s == .4 and not any(
+            matches(name, v) for name in ("high", "recommended", "low", "custom") for v in vals):
+        # Short Spanish values such as Alta can disappear in a full-pane OCR pass.
+        area = (box[0]+63, y-21, box[0]+228, y+23)
+        lines = st.ocr(area, 3.5, True)
+        if len(lines) == 1 and matches("high", lines[0][0]):
+            return lines[0][0]
     return vals[0] if vals else ""
 
 
@@ -811,6 +818,14 @@ def _options(st: Studio, label_y: int, box) -> list[tuple[str, int, int]]:
         text = re.sub(r"^[✓✔√vV~\-]+", "", text) if indent < 90 else text
         if 35 <= indent <= 150:
             items.append((text, (x0 + x1) // 2, (y0 + y1) // 2))
+    if st.s == .4:
+        # Keep the checkmark out of the crop. A full pane can lose 720P or misread 2.7K.
+        crop = (left+26, area[1], left+159, min(area[3], area[1]+133))
+        rows = st.ocr(crop, 4)
+        rates = ("low", "recommended", "high", "custom")
+        if ([t.upper() for t, _ in rows] == ["720P", "1080P", "2.7K", "4K"]
+                or len(rows) == 4 and all(matches(key, t) for key, (t, _) in zip(rates, rows))):
+            return [(t, (a+c)//2, (b+d)//2) for t, (a, b, c, d) in rows]
     # Short 4K/6K/8K labels are often skipped at desktop scale.
     if st.s < 0.6:
         crop = (left + round(68 * st.s), area[1], left + round(260 * st.s),
@@ -1045,9 +1060,10 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  bitrate: str | None, *, clip_id: str | None = None, noise_reduction: bool | None = None,
                  ten_bit: bool | None = None, watermark: bool | None = None,
                  noise_priority: str | None = None, watermark_position: str | None = None,
-                 individual_clips: bool = False) -> dict:
+                 individual_clips: bool = False, bitrate_mbps: int | None = None) -> dict:
     from . import clip_menu, export_controls, timeline
 
+    export_controls.validate_bitrate(bitrate, bitrate_mbps)
     export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark)
     export_controls.validate_options(noise_reduction, watermark, noise_priority, watermark_position)
     if clip_id is not None and watermark:
@@ -1080,8 +1096,8 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
             choose(st, "resolution", resolution)
         if fps:
             choose(st, "frame rate", f"{fps}fps")
-        if bitrate:
-            choose(st, "bitrate", bitrate)
+        if bitrate is not None or bitrate_mbps is not None:
+            export_controls.set_bitrate(st, bitrate, bitrate_mbps)
         options = {"noise_reduction": noise_reduction, "ten_bit": ten_bit, "watermark": watermark}
         requested = {key: value for key, value in options.items() if value is not None}
         if requested:
@@ -1093,6 +1109,12 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         final = export_name(name if name is not None else project_name(pid), folders, pending)
         set_name(st, final)
         settings = {k: _row_value(st, k) for k in ("resolution", "frame rate", "bitrate")}
+        if bitrate is not None and export_controls.bitrate_mode(settings["bitrate"]) != export_controls.bitrate_mode(bitrate):
+            raise StudioError("The bitrate changed during setup")
+        if bitrate_mbps is not None:
+            if not matches("custom", settings["bitrate"]) or export_controls.bitrate_slider(st)[0] != bitrate_mbps:
+                raise StudioError("Cannot confirm the requested custom bitrate")
+            settings["bitrate_mbps"] = bitrate_mbps
         checks = [k for k in _form(st)[0].GetChildren() if k.ControlTypeName == "CheckBoxControl"]
         def checked(label):
             hits = [k.GetTogglePattern().ToggleState for k in checks if matches(label, k.Name)]

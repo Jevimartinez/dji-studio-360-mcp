@@ -362,3 +362,43 @@ def test_batch_verification_reports_each_issue_and_continues(monkeypatch):
     assert result["clips"][2]["clip_id"] == "3" and not result["clips"][2]["issues"]
     with pytest.raises(ValueError, match="count"):
         diagnostics.verify_job(dict(job, outputs=["file1"]))
+
+
+@pytest.mark.parametrize("rate,mbps", [
+    ("custom", None), ("high", 12), (None, 0), (None, -1), (None, True), (None, 2.5), ("Export", None),
+])
+def test_bitrate_validation_precedes_ui(rate, mbps):
+    with pytest.raises(ValueError):
+        gui.start_export(None, 1, None, False, None, None, rate, bitrate_mbps=mbps)
+    with pytest.raises(ValueError):
+        export_controls.inspect(None, 1, None, bitrate=rate, bitrate_mbps=mbps)
+
+
+@pytest.mark.parametrize("text,mode", [
+    ("Alta", "high"), ("High", "high"), ("Recomendada", "recommended"),
+    ("Baja", "low"), ("Custom", "custom"),
+])
+def test_bitrate_names(text, mode):
+    assert export_controls.bitrate_mode(text) == mode
+
+
+@pytest.mark.parametrize("target", [1, 18, 30, 50, 51])
+def test_slider_confirms_exact_value_or_stops(monkeypatch, target):
+    value, points = [30], []
+    def send(over, x, y):
+        assert over == 81 and 100 < x < 238 and y == 46
+        points.append(x)
+        value[0] = 1 + round(max(0, min(1, (x-105)/128))*49)
+
+    monkeypatch.setattr(gui, "choose", lambda *args: "Custom")
+    monkeypatch.setattr(gui, "_export_surface", lambda st: (81, None))
+    monkeypatch.setattr(gui.time, "sleep", lambda _: None)
+    monkeypatch.setattr(export_controls, "bitrate_slider", lambda st: (value[0], (100, 40, 238, 52)))
+    st = SimpleNamespace(_send=send)
+    if target > 50:
+        with pytest.raises(gui.StudioError, match="could not select"):
+            export_controls.set_bitrate(st, None, target)
+    else:
+        export_controls.set_bitrate(st, None, target)
+        assert value[0] == target
+    assert len(set(points)) == len(points) <= 8

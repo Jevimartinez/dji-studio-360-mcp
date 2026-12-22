@@ -43,7 +43,7 @@ def verify(file: str, panorama: bool | None = None, expected_seconds: float | No
            ten_bit: bool | None = None) -> dict:
     path = media.source(file, (".mp4", ".mov"))
     r = media.run([media.FFPROBE, "-v", "error", *media.LOCAL_MOV, "-select_streams", "v:0",
-                   "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_frames,duration,r_frame_rate,"
+                   "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_frames,duration,r_frame_rate,bit_rate,"
                    "sample_aspect_ratio:stream_side_data=side_data_type,projection", "-of", "json", path], 60)
     if r.returncode:
         raise ValueError(f"Cannot read export: {r.stderr[:300]}")

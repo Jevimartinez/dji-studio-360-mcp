@@ -160,6 +160,14 @@ A 1080p export with the video track muted contained 255 frames at 30 fps. In the
 
 The `dji_remove_audio` preview reported the soundtrack interval of 7.467–12.467 seconds without changing the saved timeline. A confirmation checked the audio-only menu with Copy properties, Paste properties and Delete clip before selecting Delete. The resulting saved summary matched the project before the WAV was inserted. The original WAV and Studio's cached copy retained their sizes and modification times, and the same catalog entry remained available.
 
+### Split and mix adjacent audio segments
+
+The MCP client previewed a split of a local WAV at frame 150 inside [90, 240). The native Split button preserved both video shots and the soundtrack's original ID on the left. Studio selected the new segment on the right. Source times were 0–2 and 2–5 seconds. The client checked both selection outlines with the playhead at the cut and on the left edge. With the same name and volume on both segments, selecting either by ID changed only that segment's volume.
+
+With the video speaker muted, the client exported 255 frames at 1080p and 30 fps. A 48 kHz mono decode gave gains of 0.39932 over 3.1–4.9 seconds and 0.69907 over 5.1–7.9 seconds against the original WAV. Studio's volume settings were 40% and 70%. Correlation exceeded 0.99999 in both intervals.
+
+A second Split at frame 195 produced three segments. The client selected the first, last and middle by ID with the playhead fixed at 195. The two video shots remained intact.
+
 ### Timeline toolbar switches
 
 `dji_timeline_options` returns the four switch states next to the timeline zoom controls. Provide both `setting` and `enabled` to change one. The tool checks all four icons again and compares the saved project summary. Some preferences persist outside the project. A project backup cannot restore global settings.
@@ -917,7 +925,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement and edge trims, consecutive selection and clearing | Other track headers and nonconsecutive selection |
+| Timeline | Playback, edits, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits and segment mixing, consecutive selection and clearing | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |

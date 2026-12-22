@@ -151,8 +151,7 @@ def marquee(image, boxes, indices):
     raise gui.StudioError("Expose blank timeline space above the clips and move the playhead away from the first icon")
 
 
-def soundtrack_band(image, top):
-    """The single local soundtrack has a violet body and white borders when selected."""
+def _audio_strip(image, top):
     if top < 0 or top+56 >= image.height:
         raise gui.StudioError("Show the full audio track")
     strip = image.crop((84, top, image.width, top+56)).convert("RGB")
@@ -166,21 +165,60 @@ def soundtrack_band(image, top):
     if (len(columns) < 24 or columns[-1] >= strip.width-8
             or any(b-a > 5 for a, b in zip(columns, columns[1:]))):
         raise gui.StudioError("Show one visible soundtrack and zoom in on its header")
+    return strip, columns
+
+
+def soundtrack_band(image, top):
+    """The single local soundtrack has a violet body and white borders when selected."""
+    strip, columns = _audio_strip(image, top)
+    pixels = strip.load()
     first, last = columns[0], columns[-1]
+    return (84+(first+last)//2, top+28), _outlined(pixels, columns)
+
+
+def _outlined(pixels, columns):
     edges = [max(sum(min(pixels[x, y]) > 200 for x in columns) for y in pair) / len(columns)
              for pair in ((0, 1), (54, 55))]
     if min(edges) <= .75 and max(edges) >= .15:
         raise gui.StudioError("Cannot verify the audio selection outline")
-    return (84+(first+last)//2, top+28), min(edges) > .75
+    return min(edges) > .75
+
+
+def audio_bands(image, top, clips):
+    """Match adjacent audio segments to the violet row and its rounded corners."""
+    if len(clips) == 1:
+        return [soundtrack_band(image, top)]
+    strip, columns = _audio_strip(image, top)
+    pixels = strip.load()
+    times = [c["timeline"] for c in clips]
+    start, end = times[0][0], times[-1][1]
+    if (any(a >= b for a, b in times) or any(t[1] != u[0] for t, u in zip(times, times[1:]))):
+        raise gui.StudioError("Use adjacent audio clips in timeline order")
+    scale = (columns[-1]+1-columns[0])/(end-start)
+    boundaries = [columns[0]+round((a-start)*scale) for a, _ in times]+[columns[-1]+1]
+    for cut in boundaries[1:-1]:
+        # Each pair of rounded corners leaves a dark notch even under a one-pixel playhead.
+        if not 6 <= cut < strip.width-6 or sum(
+                max(pixels[x, 0]) < 70 and max(pixels[x, 55]) < 70 for x in range(cut-5, cut+6)) < 2:
+            raise gui.StudioError("Cannot verify the audio cut positions")
+    result = []
+    for a, b in zip(boundaries, boundaries[1:]):
+        if b-a < 36:
+            raise gui.StudioError("Zoom in to show each audio segment")
+        inside = range(a+7, b-7)
+        if any(max(pixels[x, 0]) < 70 and max(pixels[x, 55]) < 70 for x in inside):
+            raise gui.StudioError("Unexpected audio cut")
+        result.append(((84+(a+b)//2, top+28), _outlined(pixels, inside)))
+    return result
 
 
 def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
     player = Player(st, pid)
     original = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(original)
-    paired = (soundtrack and len(rows) == 2 and len(rows[1]) == 1
+    paired = (soundtrack and len(rows) == 2
               and [t["type"] for t in original["tracks"]] == [1, 2]
-              and rows[1][0]["type"] == "AudioClip")
+              and all(c["type"] == "AudioClip" for c in rows[1]))
     if player.running() or (len(rows) != 1 and not paired):
         raise gui.StudioError("Pause and use one populated video track")
     clips = rows[0]
@@ -189,28 +227,29 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
 
     def state():
         boxes, active = selection(st, clips, player.scale, allow_flat=allow_flat)
-        point = None
+        points = []
         if paired:
             image = st.shot()
             timeline.check_pair(image, boxes[0][1], player.scale, original["tracks"])
-            point, selected = soundtrack_band(image, boxes[0][1]+81)
-            if selected:
-                active.append(len(clips))
-        return boxes, active, point
+            for i, (point, selected) in enumerate(audio_bands(image, boxes[0][1]+81, rows[1])):
+                points.append(point)
+                if selected:
+                    active.append(len(clips)+i)
+        return boxes, active, points
 
-    boxes, active, point = state()
+    boxes, active, points = state()
     desired = active if ids is None else selection_indices(all_clips, ids)
-    if ids and len(desired) > 1 and len(clips) in desired:
+    if ids and len(desired) > 1 and desired[-1] >= len(clips):
         raise ValueError("Select the soundtrack separately from the video clips")
     if active != desired:
-        if (state() != (boxes, active, point)
+        if (state() != (boxes, active, points)
                 or draft.summarize(draft.load(pid)[1]) != original):
             raise gui.StudioError(ui.STALE)
         player.check()
         if player.running() or player.frame() != frame:
             raise gui.StudioError(ui.STALE)
-        if paired and desired == [len(clips)]:
-            st.click(*point)
+        if paired and desired and desired[0] >= len(clips):
+            st.click(*points[desired[0]-len(clips)])
         elif len(desired) == 1 and desired[0] not in active:
             x, _, right, bottom = boxes[desired[0]]
             st.click((x+right)//2, bottom+round(21*player.scale))

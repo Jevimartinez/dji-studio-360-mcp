@@ -15,21 +15,20 @@ def read(pid):
     return draft.summarize(draft.load(pid)[1])
 
 
-def target(summary, clip_id, extract=False):
+def target(summary, clip_id, extract=False, *, segments=False):
     tracks = summary["tracks"]
     if (not extract and [t["type"] for t in tracks] in ([1], [1, 2]) and tracks[0]["clips"]
             and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])
-            and (len(tracks) == 1 or len(tracks[1]["clips"]) == 1)):
-        sound = tracks[1]["clips"][0] if len(tracks) == 2 else None
-        if sound is None or (sound["type"] == "AudioClip" and sound.get("audio")
-                             and not sound["audio"]["extracted"]):
+            and (len(tracks) == 1 or len(tracks[1]["clips"]) == 1 or segments and tracks[1]["clips"])):
+        sounds = tracks[1]["clips"] if len(tracks) == 2 else []
+        if all(c["type"] == "AudioClip" and c.get("audio") and not c["audio"]["extracted"] for c in sounds):
             hits = [c for t in tracks for c in t["clips"] if c.get("clip_id") == clip_id]
             if not clip_id or len(hits) != 1:
                 raise ValueError("Confirm the exact clip ID from dji_read_project")
             item = hits[0]
             if item.get("speed") != 1:
                 raise gui.StudioError("Use a normal-speed clip for mixing")
-            if item is not sound and (not item.get("audio") or item["audio"]["separated"]
+            if item not in sounds and (not item.get("audio") or item["audio"]["separated"]
                                       or not item.get("file") or item.get("speed_type") not in (0, 1)):
                 raise gui.StudioError("Use a video with embedded sound at normal speed")
             return item
@@ -266,14 +265,18 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     if value is not None and (type(value) is not int or not 0 <= value <= 100):
         raise ValueError("Use an integer volume from 0 to 100")
     before = read(pid)
-    item = target(before, clip_id)
+    item = target(before, clip_id, segments=True)
     separate = item["type"] == "AudioClip"
     if enabled is not None and not separate:
         raise ValueError("Extract audio first to use the fade switches")
     if enabled and item["timeline"][1] - item["timeline"][0] < 4:
         raise ValueError("Leave four seconds for Studio's two fade switches")
     player = Player(st, pid)
-    if separate and not item["audio"]["extracted"]:
+    segmented = separate and len(before["tracks"][1]["clips"]) > 1
+    if segmented:
+        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        check(player, before)
+    elif separate and not item["audio"]["extracted"]:
         # Keep supporting an already selected soundtrack when its row is scrolled out.
         check(player, before)
         try:
@@ -297,7 +300,12 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     point = (box[0]+6+round(143*value/100), 135) if value is not None else ui.center(box)
     for _ in range(3):
         check(player, before)
-        if not separate:
+        if segmented:
+            selection = framing.select_ids(st, pid, None, soundtrack=True)
+            if selection["clip_ids"] != [clip_id]:
+                raise gui.StudioError(ui.STALE)
+            check(player, before)
+        elif not separate:
             videos = before["tracks"][0]["clips"]
             active = framing.selection(st, videos, player.scale, allow_flat=True)[1]
             if active != framing.selection_indices(videos, [clip_id]):
@@ -310,6 +318,6 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
         if len(live) != 1 or live[0].get("value" if value is not None else "checked") == want:
             break
     after = wait(player, before, lambda data: confirmed(before, data, setting, want, clip_id), backup)
-    result = target(after, clip_id)
+    result = target(after, clip_id, segments=True)
     controls(st, result)
     return {"clip_id": clip_id, "status": "verified", "audio": result["audio"], "backup": backup}

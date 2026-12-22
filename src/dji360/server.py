@@ -476,7 +476,7 @@ def dji_select_clip(project_id: int, clip_id: str | None = None, clip_ids: list[
     """Read or set the native selection. Pause with one fully visible video track.
     Omit IDs to read, use clip_id for a single shot, or clip_ids for consecutive shots in timeline
     order from dji_read_project. An empty list clears selection. Use 100% scaling for groups,
-    clearing and flat or mixed videos. With one soundtrack below the video, use its clip_id
+    clearing and flat or mixed videos. For adjacent audio segments below the video, use one clip_id
     to select the audio separately. This checks that the playhead stays still.
     """
     if clip_id is not None and clip_ids is not None:
@@ -654,12 +654,14 @@ def dji_extract_audio(project_id: int, clip_id: str) -> str:
 @tool
 def dji_audio_range(project_id: int, clip_id: str, action: audio_range.Action, expected_start: int,
                     expected_end: int, frame: int, preview: bool = False) -> str:
-    """Move an independent soundtrack or drag its start or end. Use integer timeline frames.
+    """Move, trim or split independent local audio. Use integer timeline frames.
     Confirm the current start and exclusive end. For move, frame is the new start. For start
-    or end, frame is the new edge. Preview computes the interval without a gesture.
+    or end, frame is the new edge. Split cuts the selected audio at frame and returns both IDs.
+    Split supports adjacent audio segments without fades. Move and trims require a single clip.
+    Preview computes the interval without a gesture.
     Pause with one local soundtrack and one video track, no markers, 100% Windows scaling.
     Show the entire soundtrack and timeline zero at one pixel per frame or more. The tool
-    seeks to frame, temporarily enables snapping, and checks both saved and visible edges.
+    seeks to frame and checks the saved edits. Drags temporarily enable snapping.
     """
     with gui.studio(launch=False) as st:
         return _json(audio_range.edit(st, project_id, clip_id, action, expected_start, expected_end, frame, preview))
@@ -679,7 +681,7 @@ def dji_remove_audio(project_id: int, track_id: str, clip_id: str, confirm: bool
 def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | None = None,
                    value: int | None = None, enabled: bool | None = None) -> str:
     """Mix a normal-speed shot with embedded audio on a visible video track, its extracted audio,
-    or the independent soundtrack from dji_add_audio. The shot must expose Studio's Audio tab.
+    or one independent segment of a local soundtrack. The shot must expose Studio's Audio tab.
     Set volume with integer value 0–100. For audio clips at least four seconds long, use enabled
     with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
     """

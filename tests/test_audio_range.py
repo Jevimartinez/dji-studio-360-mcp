@@ -140,3 +140,56 @@ def test_one_gesture_and_restore_snapping(monkeypatch, initial, failure):
         assert ar.edit(*args)["status"] == "verified"
     assert len(gestures) == 1 and values["snapping"] == initial
     assert changes == ([] if initial else [True, False])
+
+
+def test_split_preserves_timing_and_only_assigns_a_new_right_id():
+    before, _ = plan("start", 120)
+    expected, index = ar.split_plan(before, "music", 120, 240, 180, 30)
+    assert index == 0
+    actual = deepcopy(expected)
+    left, right = actual["tracks"][1]["clips"]
+    assert left["timeline"] == [4, 6] and right["timeline"] == [6, 8]
+    assert (left["source_in"], left["source_out"], right["source_in"], right["source_out"]) == (1, 3, 3, 5)
+    assert not ar.split_verified(expected, actual, index, 30)
+    right["clip_id"] = "video"
+    assert not ar.split_verified(expected, actual, index, 30)
+    right["clip_id"] = "new"
+    assert ar.split_verified(expected, actual, index, 30)
+    more, pos = ar.split_plan(actual, "new", 180, 240, 210, 30)
+    assert pos == 1 and more["tracks"][1]["clips"][2]["source_in"] == 4
+    with pytest.raises(gui.StudioError):
+        ar.plan(actual, "music", "move", 120, 180, 90, 30, 5)
+    saved = deepcopy(actual)
+    right["audio"]["volume"] = 40
+    assert ar.clip_audio.confirmed(saved, actual, "volume", 40, "new")
+    assert not ar.split_verified(expected, actual, index, 30)
+    right["audio"]["volume"] = 80
+    right["source_in"] += 1/30
+    assert not ar.split_verified(expected, actual, index, 30)
+
+
+def test_refuse_split_at_boundary_or_with_unverified_fades():
+    before = fixture()
+    for start, frame in [(90, 90), (89, 150), (90, 240), (90, 120.5)]:
+        with pytest.raises(ValueError):
+            ar.split_plan(before, "music", start, 240, frame, 30)
+    before["tracks"][1]["clips"][0]["audio"]["fade_in"] = 2
+    with pytest.raises(ValueError):
+        ar.split_plan(before, "music", 90, 240, 150, 30)
+
+
+def test_audio_segments_require_visible_cuts_and_unique_selection():
+    image = Image.new("RGB", (640, 380), (25, 25, 26))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((184, 125, 249, 180), radius=4, fill=(46, 39, 109))
+    draw.rounded_rectangle((251, 125, 349, 180), radius=4, fill=(46, 39, 109), outline="white", width=2)
+    draw.line((250, 0, 250, 379), fill="white")
+    parts = [{"timeline": [3, 5]}, {"timeline": [5, 8]}]
+    bands = ar.framing.audio_bands(image, 125, parts)
+    assert [active for _, active in bands] == [False, True]
+    for wrong in [[5.1, 8], [4, 8], [5, 6]]:
+        with pytest.raises(gui.StudioError):
+            ar.framing.audio_bands(image, 125, [parts[0], {"timeline": wrong}])
+    draw.rectangle((240, 125, 260, 180), fill=(46, 39, 109))
+    with pytest.raises(gui.StudioError, match="cut"):
+        ar.framing.audio_bands(image, 125, parts)

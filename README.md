@@ -51,7 +51,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
-| Local soundtrack | `dji_import_audio`, `dji_add_audio`, `dji_audio_range` | Import a WAV or extract sound from a video, insert it, move it and trim either end |
+| Local soundtrack | `dji_import_audio`, `dji_add_audio`, `dji_audio_range` | Import a WAV or extract sound from a video, insert it, move it, trim either end and split it |
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
@@ -330,6 +330,12 @@ For example, a five-second WAV at 30 fps starts at frame 90 and ends at 240. Reu
 | `end` | 90 | 210 | 180 | 90–180 | 1–4 |
 
 Pause and show one local soundtrack below one video track, with no markers and 100% Windows scaling. Show timeline zero, both handles and the destination. Use at least one pixel per frame, a move of at least eight pixels and at least 40 pixels of clip width before and after the edit. The tool seeks to the requested frame and uses Studio's snapping switch to align the edge, then restores the switch. It checks the waveform outline and saved times. If Studio takes too long to save, inspect both tracks before retrying.
+
+### Split the music without cutting the video
+
+Call `dji_audio_range` with `action="split"`, the audio `clip_id`, both expected bounds and an interior `frame`. For example, split frames [90, 240) at 150 to produce [90, 150) and [150, 240). Use `preview=true` to see the ranges first. Disable fades on the target and remove markers before splitting. Leave at least 40 pixels per segment.
+
+The verified response includes `clip_ids` in timeline order. The left segment keeps its ID. Studio selects the new right segment. Use one ID at a time with `dji_select_clip` or `dji_clip_audio`. Keep all segments adjacent and visible. Use `dji_track_audio` for the whole track. Move and edge trims require a single audio clip, so position it first.
 
 ### Separate and mix clip audio
 

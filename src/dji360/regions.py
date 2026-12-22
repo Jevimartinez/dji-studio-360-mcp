@@ -13,7 +13,8 @@ Action = Literal["add", "remove"]
 
 
 def target(summary, clip_id, fps, frame, action, group_id):
-    idx, clip, left, _ = timeline.clip_at(summary, frame, fps)
+    clips = framing.video_layer(summary)
+    idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)
     if (clip["clip_id"] != clip_id or clip.get("view_mode") != "camera view"
             or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1 or clip["keyframes"]):
         raise gui.StudioError("Use a normal-speed Camera View shot without separate keys")
@@ -53,7 +54,7 @@ def icon(image, point):
 def verified(before, after, idx, old, new, group_id, mode, frame, fps):
     expected = deepcopy(before)
     rows = timeline.tracks(after)
-    if len(rows) != 1 or idx >= len(rows[0]):
+    if not rows or len(rows) != len(timeline.tracks(before)) or idx >= len(rows[0]):
         return False
     clip = timeline.tracks(expected)[0][idx]
     groups = rows[0][idx].get("keyframe_groups", [])
@@ -99,14 +100,13 @@ def change(st, pid, clip_id, action, frame, group_id=None):
     idx, clip, mode = target(before, clip_id, player.fps, frame, action, group_id)
     groups = clip.get("keyframe_groups", [])
     old = native.originals(doc, groups)
-    clips = timeline.tracks(before)[0]
 
     def guard():
         player.check()
         point = timeline.button(ui.controls(st), "add_keyframe")
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != frame or draft.summarize(saved) != before
-                or native.originals(saved, groups) != old or framing.selection(st, clips, 1)[1] != [idx]
+                or native.originals(saved, groups) != old or framing.video_selection(st, before, 1)[1] != [idx]
                 or icon(st.shot(), point) != mode):
             raise gui.StudioError("Check the selected Camera View clip, playhead and region button")
         return point
@@ -124,7 +124,7 @@ def change(st, pid, clip_id, action, frame, group_id=None):
         if after == before:
             continue
         rows = timeline.tracks(after)
-        if len(rows) != 1 or idx >= len(rows[0]):
+        if not rows or len(rows) != len(timeline.tracks(before)) or idx >= len(rows[0]):
             break
         current = rows[0][idx].get("keyframe_groups", [])
         new = native.originals(saved, current)

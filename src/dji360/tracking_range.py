@@ -71,6 +71,11 @@ def shot_geometry(image, header, clip, limits, fps):
 
     ends = [u for u in range(x+24, image.width-5) if border(u)
             and outside(u+2) and min(pixels[u+4, top-3][:3]) < 175]
+    # A fractional zoom can place the full-height white line one pixel
+    # farther inside the shot. Verify the adjacent dim edge before adjusting.
+    if (not border(left+1) and border(left+2)
+            and all(100 <= min(pixels[left+1, top+dy][:3]) <= 200 for dy in (8, 24, 45, 57))):
+        left += 1
     if not ends or not border(left+1):
         raise gui.StudioError("Cannot verify the selected shot outline")
     right = ends[0]+2
@@ -146,10 +151,10 @@ def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nod
 
 
 def refine(player, frame, left, right, x):
-    """Aim for the last pixel of the live frame. Release can round the first pixel down."""
+    """Prefer the second matching pixel. Either outer pixel can round to a neighbor."""
     origin = x
     visited = set()
-    matched = None
+    matches = []
     for _ in range(7):
         time.sleep(.16)
         player.check()
@@ -157,10 +162,10 @@ def refine(player, frame, left, right, x):
         if abs(current-frame) > 3 or player.running():
             return
         if current == frame:
-            matched = x
-        elif matched is not None:
-            yield matched
-            time.sleep(.16)
+            matches.append(x)
+        if len(matches) == 3 or (matches and current != frame):
+            yield matches[len(matches)//2]
+            time.sleep(.25)
             return
         visited.add(x)
         x += 1 if current <= frame else -1

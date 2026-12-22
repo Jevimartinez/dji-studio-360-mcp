@@ -569,6 +569,14 @@ On the Camera View fixture, the MCP client moved the middle key from 315 to 320 
 
 In Free View the same shot had two temporary keys at frames 180 and 270. Studio used white diamonds and a red selected diamond with a pencil. The client moved the first to 210 and back, then the second to 240 and back. Verification allowed only the timestamp to change in the raw keyframe channels. The connector also compared the complete project summary after substituting that timestamp.
 
+### Camera View over a soundtrack
+
+The test used a MOV, a 22-second OSV and an MP4 with an independent WAV at frames [224, 374). At 30 fps and zoom level 39 the OSV occupied about 2.4 pixels per frame. Adding a key at 300 created a blue region at [210, 390). The client moved the diamond to 330 and back, the left handle to 240 and back, and the right handle to 360 and back. Each round trip restored the saved project summary.
+
+At this zoom three neighboring pixels could display frame 210. Releasing at the last one saved 211. The connector rejected that result and now prefers the middle pixel when it finds three matches. A fresh stdio session reproduced all four handle positions exactly.
+
+The client then added a key at 340, changed its pitch from the displayed −26.8° to −20.8° and removed it. Removing the last key at 300 cleared the region. The saved project matched the state before creating the first key, including both flat shots and the soundtrack.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

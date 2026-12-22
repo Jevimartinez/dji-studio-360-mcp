@@ -132,3 +132,17 @@ def test_green_handle_corrects_the_live_frame_before_release(monkeypatch, positi
     player.running.return_value = False
     monkeypatch.setattr(ranges.time, "sleep", lambda _: None)
     assert list(ranges.refine(player, goal, 267, 1720, x)) == expected
+
+
+def test_fractional_zoom_requires_an_antialiased_left_border():
+    image = Image.new("RGB", (550, 350), "#19191a")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((86, 214, 482, 284), outline="#eeeeee")
+    args = image, (106, 217), shot(), (90, 180), 30
+    with pytest.raises(gui.StudioError, match="outline"):
+        ranges.shot_geometry(*args)
+    draw.line((85, 216, 85, 281), fill=(165, 170, 177))
+    assert ranges.shot_geometry(*args)[:2] == (85, 484)
+    draw.line((85, 216, 85, 281), fill=(30, 180, 90))
+    with pytest.raises(gui.StudioError, match="outline"):
+        ranges.shot_geometry(*args)

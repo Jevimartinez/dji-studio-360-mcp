@@ -99,3 +99,18 @@ def test_refuse_global_edits_from_a_region():
         framing.change(None, 1, 120, "rocksteady", True, "region")
     with pytest.raises(ValueError):
         framing.animation(None, 1, 120, "apply_all", "region")
+
+
+def test_camera_keys_preserve_music_and_neighboring_flat_shots():
+    before, original = fixture([10])
+    after, saved = fixture([10, 11])
+    for project in (before, after):
+        main = project["tracks"][0]
+        main.update(id="main", type=1)
+        main["clips"].insert(0, {"type": "VideoClip", "clip_id": "intro", "timeline": [0, 3]})
+        project["tracks"].append({"id": "music", "type": 2, "clips": [
+            {"type": "AudioClip", "clip_id": "song", "timeline": [3, 10], "audio": {"extracted": False}}]})
+    assert regions.target(before, "shot", 30, 420, "add", "test")[0] == 1
+    assert regions.verified(before, after, 1, original, saved, "test", "add", 420, 30)
+    after["tracks"][1]["clips"][0]["timeline"] = [3, 9]
+    assert not regions.verified(before, after, 1, original, saved, "test", "add", 420, 30)

@@ -76,6 +76,7 @@ def test_verify_blue_region_and_choose_clear_selection_point():
     ([389, 389, 390, 391], 390, 859, [860, 861, 862, 861]),
     ([361, 360], 360, 799, [798]),
     ([360, 360, 361], 360, 799, [800, 801, 800]),
+    ([210, 210, 210], 210, 594, [595, 596, 595]),
     ([370], 360, 799, []),
     ([359, 361], 360, 799, [800]),
     ([359]*6, 360, 799, [800, 801, 802, 803, 804]),
@@ -106,3 +107,17 @@ def test_drag_releases_at_last_live_point_on_error(monkeypatch):
     with pytest.raises(gui.StudioError):
         regions.ui._drag(SimpleNamespace(hwnd=55), 55, (200, 125), (240, 125), refine_x=interrupted)
     assert windows.PostMessageW.call_args.args == (55, 0x202, 0, (125 << 16) | 241)
+
+
+def test_region_edge_verification_protects_the_soundtrack():
+    before = {"tracks": [{"clips": [{"type": "VideoClip"}, shot()]},
+                         {"clips": [{"type": "AudioClip", "timeline": [3, 10]}]}]}
+    after = deepcopy(before)
+    after["tracks"][0]["clips"][1]["keyframe_groups"][1]["source_in"] = 24
+    original = {"early": {}, "late": {"source_start": 23000000, "keyframes": [1, 2, 3]}}
+    saved = deepcopy(original)
+    saved["late"]["source_start"] = 24000000
+    args = before, after, 1, "late", "start", (330, 480), 30, original, saved
+    assert regions.verified(*args)
+    after["tracks"][1]["clips"][0]["timeline"] = [4, 11]
+    assert not regions.verified(*args)

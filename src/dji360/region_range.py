@@ -42,7 +42,7 @@ def plan(clip, group_id, edge, expected_frame, frame, fps):
 def verified(before, after, idx, group_id, edge, desired, fps, old_nodes, new_nodes):
     expected = deepcopy(before)
     rows = timeline.tracks(after)
-    if len(rows) != 1 or idx >= len(rows[0]) or set(old_nodes) != set(new_nodes):
+    if not rows or len(rows) != len(timeline.tracks(before)) or idx >= len(rows[0]) or set(old_nodes) != set(new_nodes):
         return False
     clip = timeline.tracks(expected)[0][idx]
     matches = [g for g in rows[0][idx].get("keyframe_groups", []) if g["id"] == group_id]
@@ -100,8 +100,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         raise gui.StudioError("Pause at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    idx = clip_menu.index_of(before, clip_id)
-    clips = timeline.tracks(before)[0]
+    clips = framing.video_layer(before)
+    idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
     clip = clips[idx]
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
     groups = clip["keyframe_groups"]
@@ -113,13 +113,13 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     def guard():
         player.check()
         current = draft.load(pid)[1]
-        boxes, selected = framing.selection(st, clips, 1)
+        boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [idx] or player.running() or draft.summarize(current) != before
                 or native.originals(current, groups) != old_nodes):
             raise gui.StudioError(ui.STALE)
-        return geometry(st.shot(), boxes[idx], clip, limits, player.fps)
+        return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, limits, player.fps)
 
-    framing.select(st, pid, clip_id)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     left, right, a, b, y, selected = guard()
     first, last = (round(t*player.fps) for t in clip["timeline"])
     x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired)

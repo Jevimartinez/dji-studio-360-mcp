@@ -169,3 +169,33 @@ def test_marquee_requires_blank_space_and_skips_playhead():
     with pytest.raises(gui.StudioError):
         f.marquee(image, boxes, [0, 1])
     assert f.marquee(image, boxes, [])[0] == (557, 223)
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_one_soundtrack_uses_both_edges_and_handles_the_playhead(active):
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (410, 180), (25, 25, 26))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((180, 90, 243, 145), fill=(46, 39, 109))
+    if active:
+        draw.line((180, 90, 243, 90), fill="white")
+        draw.line((180, 144, 243, 144), fill="white")
+    draw.line((207, 32, 207, 161), fill="gray", width=2)
+    assert f.soundtrack_band(image, 90) == ((211, 118), active)
+    draw.rectangle((286, 90, 372, 145), fill=(46, 39, 109))
+    with pytest.raises(gui.StudioError, match="visible"):
+        f.soundtrack_band(image, 90)
+
+
+def test_one_ambiguous_audio_edge_is_not_a_selection():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (400, 180), (25, 25, 26))
+    draw = ImageDraw.Draw(image)
+    with pytest.raises(gui.StudioError):
+        f.soundtrack_band(image, 90)
+    draw.rectangle((180, 90, 243, 145), fill=(46, 39, 109))
+    draw.line((180, 90, 243, 90), fill="white")
+    with pytest.raises(gui.StudioError, match="outline"):
+        f.soundtrack_band(image, 90)

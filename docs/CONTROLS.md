@@ -172,6 +172,8 @@ With `dji_delete_clips`, each preview returned the surviving IDs and ranges whil
 
 With the mixed MOV, OSV and MP4 track paused at frame 224, `dji_select_clip` selected shots 1–2, isolated shot 2, selected shots 2–3 twice, cleared selection, selected all three and isolated shot 1. Each call was followed by an independent selection read. The seven calls kept the playhead at frame 224 and the saved project unchanged.
 
+With one local WAV below the three video clips, a second test read the selected audio ID, switched to the MOV and back to the WAV, cleared selection and selected the OSV and MP4 together. Calling `dji_clip_audio` for the WAV brought back its audio inspector at 100% volume. An independent selection read returned only that ID. The playhead stayed at frame 224. The check uses both audio borders and refuses ambiguous or split bands.
+
 A click above the track moved the playhead. A drag across empty space cleared selection without seeking. Clicking a member of an existing group could leave the entire group selected, so the connector draws a selection rectangle around that member alone. The Studio window did not add a separate shot on a simulated Ctrl-click. Only consecutive ranges are accepted for group selection.
 
 ## Perspective selection

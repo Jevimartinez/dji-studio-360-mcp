@@ -151,24 +151,67 @@ def marquee(image, boxes, indices):
     raise gui.StudioError("Expose blank timeline space above the clips and move the playhead away from the first icon")
 
 
-def select_ids(st, pid, ids, *, allow_flat=True):
+def soundtrack_band(image, top):
+    """The single local soundtrack has a violet body and white borders when selected."""
+    if top < 0 or top+56 >= image.height:
+        raise gui.StudioError("Show the full audio track")
+    strip = image.crop((84, top, image.width, top+56)).convert("RGB")
+    pixels = strip.load()
+
+    def purple(x, y):
+        r, g, b = pixels[x, y]
+        return b > 80 and b-max(r, g) > 40 and abs(r-g) < 35
+
+    columns = [x for x in range(strip.width) if purple(x, 4) and purple(x, 23)]
+    if (len(columns) < 24 or columns[-1] >= strip.width-8
+            or any(b-a > 5 for a, b in zip(columns, columns[1:]))):
+        raise gui.StudioError("Show one visible soundtrack and zoom in on its header")
+    first, last = columns[0], columns[-1]
+    edges = [max(sum(min(pixels[x, y]) > 200 for x in columns) for y in pair) / len(columns)
+             for pair in ((0, 1), (54, 55))]
+    if min(edges) <= .75 and max(edges) >= .15:
+        raise gui.StudioError("Cannot verify the audio selection outline")
+    return (84+(first+last)//2, top+28), min(edges) > .75
+
+
+def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
     player = Player(st, pid)
     original = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(original)
-    if player.running() or len(rows) != 1:
+    paired = (soundtrack and len(rows) == 2 and len(rows[1]) == 1
+              and [t["type"] for t in original["tracks"]] == [1, 2]
+              and rows[1][0]["type"] == "AudioClip")
+    if player.running() or (len(rows) != 1 and not paired):
         raise gui.StudioError("Pause and use one populated video track")
     clips = rows[0]
+    all_clips = clips+rows[1] if paired else clips
     frame = player.frame()
-    boxes, active = selection(st, clips, player.scale, allow_flat=allow_flat)
-    desired = active if ids is None else selection_indices(clips, ids)
+
+    def state():
+        boxes, active = selection(st, clips, player.scale, allow_flat=allow_flat)
+        point = None
+        if paired:
+            image = st.shot()
+            timeline.check_pair(image, boxes[0][1], player.scale, original["tracks"])
+            point, selected = soundtrack_band(image, boxes[0][1]+81)
+            if selected:
+                active.append(len(clips))
+        return boxes, active, point
+
+    boxes, active, point = state()
+    desired = active if ids is None else selection_indices(all_clips, ids)
+    if ids and len(desired) > 1 and len(clips) in desired:
+        raise ValueError("Select the soundtrack separately from the video clips")
     if active != desired:
-        if (selection(st, clips, player.scale, allow_flat=allow_flat) != (boxes, active)
+        if (state() != (boxes, active, point)
                 or draft.summarize(draft.load(pid)[1]) != original):
             raise gui.StudioError(ui.STALE)
         player.check()
         if player.running() or player.frame() != frame:
             raise gui.StudioError(ui.STALE)
-        if len(desired) == 1 and desired[0] not in active:
+        if paired and desired == [len(clips)]:
+            st.click(*point)
+        elif len(desired) == 1 and desired[0] not in active:
             x, _, right, bottom = boxes[desired[0]]
             st.click((x+right)//2, bottom+round(21*player.scale))
         else:
@@ -179,10 +222,10 @@ def select_ids(st, pid, ids, *, allow_flat=True):
             ui._drag(st, st.hwnd, *points)
         time.sleep(.65)
     player.check()
-    if (selection(st, clips, player.scale, allow_flat=allow_flat)[1] != desired
+    if (state()[1] != desired
             or draft.summarize(draft.load(pid)[1]) != original or player.frame() != frame or player.running()):
         raise gui.StudioError("Cannot verify clip selection and playhead position")
-    return {"clip_ids": [clips[i]["clip_id"] for i in desired], "frame": frame, "status": "verified"}
+    return {"clip_ids": [all_clips[i]["clip_id"] for i in desired], "frame": frame, "status": "verified"}
 
 
 def select(st, pid, clip_id, *, allow_flat=False):

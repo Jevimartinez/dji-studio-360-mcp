@@ -476,14 +476,16 @@ def dji_select_clip(project_id: int, clip_id: str | None = None, clip_ids: list[
     """Read or set the native selection. Pause with one fully visible video track.
     Omit IDs to read, use clip_id for a single shot, or clip_ids for consecutive shots in timeline
     order from dji_read_project. An empty list clears selection. Use 100% scaling for groups,
-    clearing and flat or mixed videos. This checks that the playhead stays still.
+    clearing and flat or mixed videos. With one soundtrack below the video, use its clip_id
+    to select the audio separately. This checks that the playhead stays still.
     """
     if clip_id is not None and clip_ids is not None:
         raise ValueError("Choose clip_id or clip_ids, not both")
     with gui.studio(launch=False) as st:
-        if clip_id is None:
-            return _json(framing.select_ids(st, project_id, clip_ids))
-        return _json(framing.select(st, project_id, clip_id, allow_flat=True))
+        result = framing.select_ids(st, project_id, [clip_id] if clip_id is not None else clip_ids, soundtrack=True)
+        if clip_id is not None:
+            result["clip_id"] = result.pop("clip_ids")[0]
+        return _json(result)
 
 
 @tool
@@ -652,7 +654,7 @@ def dji_extract_audio(project_id: int, clip_id: str) -> str:
 @tool
 def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | None = None,
                    value: int | None = None, enabled: bool | None = None) -> str:
-    """Mix a single flat video, its extracted audio, or the selected soundtrack from dji_add_audio.
+    """Mix a single flat video, its extracted audio, or the soundtrack from dji_add_audio.
     Set volume with integer value 0–100. For audio clips at least four seconds long, use enabled
     with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
     """

@@ -315,7 +315,7 @@ The response includes the panel and an approximate list of visible titles and du
 1. Open a single video track, pause and use 100% Windows scaling. Call `dji_import_audio` with the project ID and the absolute path of a WAV or a video with sound (MP4 or MOV). The tool checks the audio stream with ffprobe. Studio adds a persistent entry to the local collection. A path already listed returns the existing entry.
 2. Check `visible_local` in `dji_music_library`. This list includes only visible rows that match Studio's local audio catalog and have an enabled add button.
 3. Position the playhead with `dji_player`. Call `dji_add_audio` with the chosen `audio_id` and `expected_frame`. The entire track must fit before the end of the video.
-4. Keep the new soundtrack selected. Pass its `audio_clip.clip_id` to `dji_clip_audio` for volume and fades. Some tools require a single populated track, so finish the picture edits first.
+4. Pass the new `audio_clip.clip_id` to `dji_clip_audio` for volume and fades. The tool can reselect one visible local soundtrack below the video at 100% scaling. You can also use its ID with `dji_select_clip` to select it separately or omit IDs to inspect the current selection. Some tools require a single populated track, so finish the picture edits first.
 
 ### Separate and mix clip audio
 

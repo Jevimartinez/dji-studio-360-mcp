@@ -207,9 +207,14 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
         raise ValueError("Leave four seconds for Studio's two fade switches")
     player = Player(st, pid)
     if separate and not item["audio"]["extracted"]:
-        # The sole soundtrack must already be selected. Its two fade controls
-        # distinguish it from the source video's volume-only inspector.
+        # Keep supporting an already selected soundtrack when its row is scrolled out.
         check(player, before)
+        try:
+            controls(st, item)
+        except gui.StudioError:
+            from . import framing
+            framing.select_ids(st, pid, [clip_id], soundtrack=True)
+            check(player, before)
     else:
         select(st, player, before, separate)
     if not separate:

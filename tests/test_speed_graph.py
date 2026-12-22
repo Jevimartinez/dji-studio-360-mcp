@@ -136,3 +136,49 @@ def test_selecting_a_preset_point_can_highlight_custom_before_remove(monkeypatch
         with pytest.raises(graph.gui.StudioError):
             graph.change(*args)
         st.click.assert_called_once_with(228, 100)
+
+
+@pytest.mark.parametrize("level,x,actual", [
+    (0, 2161, 0), (10, 2166, 10), (22, 2172, 21), (33, 2178, 33),
+    (50, 2187, 50), (67, 2196, 67), (100, 2213, 100)])
+def test_graph_slider_uses_physical_pixels(level, x, actual):
+    assert graph.slider_target((2155, 490, 2219, 500), level) == ((x, 495), actual)
+    assert graph.magnification(actual) == pytest.approx(1+.09*actual)
+
+
+@pytest.mark.parametrize("action,seconds,level", [
+    ("zoom", None, None), ("zoom", 1, 40), ("zoom", None, True), ("zoom", None, 100.1),
+    ("zoom", None, -1), ("pan", None, None), ("pan", 1, 50), ("pan", -1, None),
+    ("pan", 6.1, None), ("pan", float("nan"), None), ("zoom_in", None, 100)])
+def test_graph_navigation_arguments(action, seconds, level):
+    with pytest.raises(ValueError):
+        graph.validate(action, P, None, seconds, None, 1, level)
+
+
+@pytest.mark.parametrize("zoom,left,width", [
+    (100/9, 4, 124), (100/9, 128, 124), (33, 4, 62), (67, 4, 35), (100, 227, 25)])
+def test_read_native_graph_scrollbar(zoom, left, width):
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (300, 240), "#19191a")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((left+17, 167, left+16+width, 170), fill=(47, 48, 50))
+    assert graph.thumb(image, (17, 102), zoom) == (left, left+width)
+    with pytest.raises(graph.gui.StudioError):
+        graph.thumb(image, (17, 102), 0)
+    draw.point((left+17+width//2, 169), fill="#19191a")
+    with pytest.raises(graph.gui.StudioError):
+        graph.thumb(image, (17, 102), zoom)
+
+
+@pytest.mark.parametrize("level", [1, 10, 100/9, 33, 50, 67, 90, 100])
+def test_scroll_into_view_at_both_stops_and_interior(level):
+    width = graph.magnification(level)*256
+    for tick in range(101):
+        t = tick/100*4
+        delta, offset = graph.pan_plan(level, 4, t, t)
+        assert 0 <= delta <= 248
+        assert 0 <= offset <= width-256
+        assert 0 <= t*width/4-offset <= 256
+    with pytest.raises(ValueError):
+        graph.pan_plan(level, 4, 0, 4)

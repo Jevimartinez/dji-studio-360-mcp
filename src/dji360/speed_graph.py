@@ -1,4 +1,4 @@
-"""Speed graph controls on a selected OSV shot."""
+"""Speed graph controls on a selected Studio video clip."""
 from __future__ import annotations
 
 import math
@@ -8,7 +8,7 @@ from typing import Literal
 from . import draft, gui, studio_ui as ui
 
 Preset = Literal["custom", "montage", "hero_moment", "bullet_time", "jump", "fast_in", "fast_out"]
-Command = Literal["status", "zoom_in", "zoom_out", "add", "remove", "move", "reset"]
+Command = Literal["status", "zoom_in", "zoom_out", "zoom", "pan", "add", "remove", "move", "reset"]
 
 
 # Studio remembers which preset a Custom curve was derived from in the editor.
@@ -45,7 +45,83 @@ def graph(st, scale):
         if len(hits) != 1:
             raise gui.StudioError("Unexpected speed graph toolbar")
         found[key] = hits[0]
+    found["slider"] = sliders[0]
     return (x-round(188*scale), y-round(81*scale)), sliders[0]["value"], found
+
+
+def magnification(zoom):
+    if not isinstance(zoom, (int, float)) or not 0 <= zoom <= 100:
+        raise gui.StudioError("Cannot verify graph magnification")
+    return 1 + .09*zoom
+
+
+def slider_target(box, level):
+    """The graph's 64-pixel slider reserves six pixels at each end."""
+    left, top, right, bottom = box
+    if (right-left, bottom-top) != (64, 10):
+        raise gui.StudioError("Set speed graph zoom at 100% Windows scaling")
+    offset = round(52*level/100)
+    return (left+6+offset, (top+bottom)//2), round(100*offset/52)
+
+
+def thumb(image, origin, zoom):
+    """Read the grey thumb on the 248-pixel rail beneath the speed curve."""
+    x, y = origin
+    row = image.crop((x, y+67, x+256, y+68)).convert("RGB")
+    pixels = []
+    for i in range(256):
+        r, g, b = row.getpixel((i, 0))
+        if 38 <= r <= 65 and r <= g <= b <= r+5:
+            pixels.append(i)
+    if (not pixels or pixels[0] < 3 or pixels[-1] > 252 or pixels[-1]-pixels[0]+1 != len(pixels)
+            or abs(len(pixels)-248/magnification(zoom)) > 1.5):
+        raise gui.StudioError("Cannot confirm speed graph scrollbar")
+    return pixels[0], pixels[-1]+1
+
+
+def pan_plan(zoom, duration, first, last):
+    """Plan a drag from the left stop so fractional scroll positions are reproducible."""
+    width = 256*magnification(zoom)
+    a, b = sorted((first*width/duration, last*width/duration))
+    if b-a > 232:
+        raise ValueError("Zoom out to fit both the original and requested point")
+    delta = round(((a+b)/2-128)*248/width)
+    limit = 248*(width-256)/width
+    if delta <= 0:
+        return 0, 0
+    if delta >= limit:
+        return 248, width-256
+    return delta, delta*width/248
+
+
+def pan(st, origin, zoom, duration, first, last, guard):
+    delta, offset = pan_plan(zoom, duration, first, last)
+    x, y = origin
+    guard()
+    left, right = thumb(st.shot(), origin, zoom)
+
+    def drag(start, end):
+        ui._drag(st, st.hwnd, (x+start, y+67), (x+end, y+67))
+        time.sleep(.35)
+        guard()
+        return thumb(st.shot(), origin, zoom)
+
+    # Move to a known stop even when a rounded thumb looks flush with the edge.
+    center = (left+right)//2
+    if delta == 248:
+        _, right = drag(center, 255)
+        if abs(right-252) > 1:
+            raise gui.StudioError("Cannot confirm the right edge of the speed graph")
+    else:
+        left, right = drag(center, 1)
+        if abs(left-4) > 1:
+            raise gui.StudioError("Cannot confirm the left edge of the speed graph")
+        if delta:
+            center = (left+right)//2
+            left, right = drag(center, center+delta)
+            if abs(left-4-delta) > 1:
+                raise gui.StudioError("Cannot confirm speed graph scroll position")
+    return offset
 
 
 def point(origin, scale, duration, t, rate):
@@ -70,13 +146,22 @@ def preset_for(clip, action, expected):
     return name
 
 
-def validate(action, points, index, seconds, rate, scale):
-    if action not in ("add", "move", "remove", "reset", "zoom_in", "zoom_out", "status"):
+def validate(action, points, index, seconds, rate, scale, zoom_level=None):
+    if action not in ("add", "move", "remove", "reset", "zoom_in", "zoom_out", "zoom", "pan", "status"):
         raise ValueError("Unknown speed graph action")
+    if action == "zoom":
+        if type(zoom_level) is not int or not 0 <= zoom_level <= 100:
+            raise ValueError("Zoom requires an integer zoom_level from 0 to 100")
+    elif zoom_level is not None:
+        raise ValueError("Only zoom accepts zoom_level")
     if (action in ("move", "remove")) != (index is not None):
         raise ValueError("Provide the index of the point to move or remove")
-    if action != "move" and rate is not None or action not in ("add", "move") and seconds is not None:
-        raise ValueError("Only move takes a rate, and only add or move take source seconds")
+    if action != "move" and rate is not None or action not in ("add", "move", "pan") and seconds is not None:
+        raise ValueError("Only move takes a rate. Add, move and pan accept source seconds")
+    if action == "pan":
+        if seconds is None or not 0 <= seconds <= points[-1]["t"]:
+            raise ValueError("Pan requires source seconds within the clip")
+        return seconds
     if action not in ("add", "move", "remove"):
         return
     if len(points) < 2 or points[0]["t"] != 0 or points[-1]["t"] <= 0:
@@ -158,13 +243,13 @@ def plus(st, item, scale):
     raise gui.StudioError("Cannot verify the add/remove icon")
 
 
-def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None):
+def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None, zoom_level=None):
     target = ui.SpeedTarget(st, pid, clip_id)
     before = target.before
     scale = target.player.scale
     preset = preset_for(before, action, expected_preset)
     points = before["curve_speeds"]
-    seconds = validate(action, points, index, seconds, rate, scale)
+    seconds = validate(action, points, index, seconds, rate, scale, zoom_level)
     labels = ui._speed_mode(st, pid, True)
     icon = ui._preset_point(labels, preset, st.s)
     origin, zoom, buttons = graph(st, scale)
@@ -181,28 +266,45 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None)
             raise gui.StudioError(ui.STALE)
 
     result = {"clip_id": clip_id, "preset": preset, "points": points, "zoom": zoom,
-              "timeline": before["timeline"]}
+              "timeline": before["timeline"], "magnification": magnification(zoom)}
     if action == "status":
         guard()
         return {**result, "status": "verified"}
-    if action in ("zoom_in", "zoom_out"):
-        if not buttons[action]["enabled"]:
+    duration = points[-1]["t"]
+    if action == "pan":
+        if not zoom:
+            guard()
+            return {**result, "status": "unchanged", "visible_source": [0, duration]}
+        if scale != 1:
+            raise gui.StudioError("Pan at 100% Windows scaling")
+        offset = pan(st, origin, zoom, duration, seconds, seconds, guard)
+        unit = duration/(256*magnification(zoom))
+        return {**result, "status": "verified",
+                "visible_source": [round(p*unit, 6) for p in (offset, offset+256)]}
+    if action in ("zoom_in", "zoom_out", "zoom"):
+        if action == "zoom":
+            at, expected = slider_target(buttons["slider"]["box"], zoom_level)
+            if zoom == expected:
+                guard()
+                return {**result, "status": "unchanged"}
+        elif not buttons[action]["enabled"]:
             guard()
             return {**result, "status": "unchanged"}
         for _ in range(3):
             guard()
-            st.click(*ui.center(buttons[action]["box"]))
+            st.click(*(at if action == "zoom" else ui.center(buttons[action]["box"])))
             time.sleep(.6)
-            new = graph(st, scale)[1]
+            new_origin, new, _ = graph(st, scale)
             if new != zoom:
                 target.check()
-                if (new > zoom) == (action == "zoom_in"):
-                    return {**result, "status": "verified", "zoom": new}
+                if new_origin != origin or not ui.preset_active(st.shot(), icon, st.s):
+                    raise gui.StudioError(ui.STALE)
+                if (new == expected if action == "zoom" else (new > zoom) == (action == "zoom_in")):
+                    return {**result, "status": "verified", "zoom": new, "magnification": magnification(new)}
                 break
         raise gui.StudioError("Could not verify speed graph zoom")
     if zoom:
         raise ValueError("Zoom out to zero before editing speed points")
-    duration = points[-1]["t"]
     removing = None
     if action == "remove":
         p = points[index]

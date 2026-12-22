@@ -392,6 +392,20 @@ On the MOV, Montage changed the clip end from 4 to 3.5 seconds. Moving the third
 
 To repeat, use a disposable InsertBench project containing these three source lengths in order at 30 fps. Use one contiguous track with no markers or transitions, enable the magnet and show all three clip headers at 100% Windows scaling. Run `python tests/live_mixed.py --edit-scratch-project ID` with its project ID.
 
+### Speed graph navigation
+
+On the four-second MOV with Montage selected, the client operated the zoom buttons and the separate graph slider. Each plus step from zero added 1× to horizontal magnification. The slider also produced intermediate values. The native scrollbar spans 248 pixels at 100% Windows scaling. The connector checks its width against the current zoom, drags it to a known end, then positions it for the requested source time.
+
+| Zoom | Magnification | Requested source time | Estimated visible source seconds |
+|---|---|---|---|
+| 33 | 3.97× | 2.4 | 1.903–2.911 |
+| 67 | 7.03× | 3.2 | 2.919–3.488 |
+| 100 | 10× | 0 | 0–0.4 |
+| 100 | 10× | 1.6 | 1.403–1.803 |
+| 100 | 10× | 4 | 3.6–4 |
+
+Each navigation operation preserved the saved project summary. The returned range is a pixel-based estimate. The two endpoints constrain centering near the beginning and end of the source.
+
 ### Custom speed graph
 
 Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then call `status`. Controls use zero-based indices and seconds from the source in point. Zoom out to 0 for point edits. Studio rounds dragged positions to its graph pixels. Inspect the returned values before another edit.

@@ -619,6 +619,10 @@ The eight-second 2x Horiz render contained 240 H.264 frames at 1920 × 1080 and 
 
 In the Spanish build at 100% scaling, Create Project opened one empty editor with a date-based name. The client confirmed a single new project ID and used Project Settings to enter a unique name and change 16:9 to 9:16. On the first save Studio added one empty, unmuted video track at unit volume. One test project stayed listed after closing. A second project received an OSV through the Windows picker. The saved timeline stayed empty after import.
 
+### Insert the first video
+
+The first OSV entered an empty vertical project as Camera View. A white preview cursor obscured one side of the red source outline. Studio then opened the region-key tutorial. On a second OSV the client checked the complete path, file size and duration against the read-only project catalog and verified the drag. The 25.526 s source produced a 25.5 s timeline at 30 fps. Inserting into the reopened empty project changed 9:16 to 16:9. The client restored 9:16 with Project Settings, checked the full saved shot again and reported the separate ratio change. Undo required two steps. On a separate horizontal project the same tool placed a three-second MP4, undid the insertion and placed a four-second MOV.
+
 ### Duplicate on Home
 
 The native Duplicate command copied a closed eight-second OSV project and preserved the full draft data. Rename changed the new project's name. Reopening the copy confirmed the expected frame range and linked source. The tool leaves the source closed and does not rewrite either draft.
@@ -671,7 +675,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 |---|---|---|
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, open, close, project readback | Home card commands, sorting and multi-selection |
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
-| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, MP4 placement, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
+| Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |

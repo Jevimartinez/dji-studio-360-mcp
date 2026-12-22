@@ -45,7 +45,8 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
 | Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
-| Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio. Drag the tile to the timeline separately. |
+| Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio |
+| First video | `dji_insert_clip` | Drag a verified local video from Media onto an empty timeline and check the saved range |
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
@@ -91,6 +92,8 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 ### Start with an empty editor
 
 Close all project tabs. At 100% Windows scaling, call `dji_create_project(name="Coast", ratio="9:16")`. Studio opens its new editor immediately. The connector checks the new ID against the project list, confirms an empty timeline and uses Project Settings to name the project and set the ratio. Use the returned `project_id` with `dji_import_media` before closing. If creation is interrupted, check the project list before retrying.
+
+With the imported video visible in the standard media grid, pass its absolute path and `project_id` to `dji_insert_clip`. The connector checks Studio's media index for an unambiguous filename, full path, size and duration. It drags the tile to the empty timeline and verifies a single shot starting at zero. Inspect `overlay_visible` for first-use guides. Studio may apply the video's aspect ratio when filling a reopened project. The tool uses Project Settings to restore the original ratio and reports `ratio_restored=true`. In that case the ratio adjustment and insertion are separate history entries.
 
 ### Resume after an interrupted Studio session
 
@@ -334,7 +337,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.23.0 exposes 80 tools in the Studio profile and 94 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.23.0 exposes 81 tools in the Studio profile and 95 in the extended profile. The [live checklist](docs/CONTROLS.md) records the verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Live tests used DJI Studio 1.2.46.36626 in Spanish at 100% Windows scaling. They covered eight library tabs, five inspector sections, global and project settings, exposure, a correction toggle, OSV import through the Windows picker, dragging an MP4 tile onto a timeline, Smart Tracking, constant speed, the Jump curve and native exports.
 

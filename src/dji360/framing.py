@@ -69,6 +69,23 @@ def video_headers(buttons, clips, scale):
     return [group[0] for group in headers]
 
 
+def video_bands(boxes, clips):
+    """Use the leading video icon. Qt exposes the full text width even on a truncated clip."""
+    if boxes[0][0] < 104:
+        raise gui.StudioError("Scroll left to show the first video clip")
+    if len(clips) > 1:
+        start = clips[0]["timeline"][0]
+        span = clips[-1]["timeline"][0] - start
+        if span <= 0:
+            raise gui.StudioError("Cannot map overlapping video clips")
+        pixels = (boxes[-1][0] - boxes[0][0]) / span
+        for box, clip in zip(boxes, clips):
+            a, b = clip["timeline"]
+            if abs(box[0] - boxes[0][0] - (a-start)*pixels) > 3 or (b-a)*pixels < 22:
+                raise gui.StudioError("Zoom in to show each video clip's leading icon")
+    return [(x-14, y, x-2, bottom) for x, y, _, bottom in boxes]
+
+
 def selection(st, clips, scale, *, allow_flat=False):
     """Match one visible header per shot and measure Studio's selection outline."""
     bottom = st.rel(st.by_id("playerOverlay"))[3]
@@ -82,16 +99,17 @@ def selection(st, clips, scale, *, allow_flat=False):
         raise gui.StudioError("Use a single OSV track for this command")
     if len(boxes) != len(clips) or not boxes or any(abs(b[1]-boxes[0][1]) > 2 for b in boxes):
         raise gui.StudioError("Fit the entire video track in the visible timeline")
+    bands = video_bands(boxes, clips) if any(c["type"] == "VideoClip" for c in clips) else boxes
     im = st.shot().convert("L")
     active = []
-    for index, (x, y, r, _) in enumerate(boxes):
+    for index, (x, y, r, _) in enumerate(bands):
         width = min(r-x, round(28*scale))
         if width < 10*scale:
             raise gui.StudioError("Zoom in to see the clip headers")
         if any(sum(im.getpixel((u, v)) > 175 for u in range(x, x+width)) > width*.75
                for v in range(y-round(4*scale), y)):
             active.append(index)
-    return boxes, active
+    return bands, active
 
 
 def select(st, pid, clip_id, *, allow_flat=False):
@@ -110,10 +128,7 @@ def select(st, pid, clip_id, *, allow_flat=False):
         player.check()
         if draft.summarize(draft.load(pid)[1]) != original:
             raise gui.StudioError(ui.STALE)
-        offset = (right-x)//2
-        if clips[idx]["type"] == "VideoClip":
-            offset = min(offset, round(28*player.scale))
-        st.click(x+offset, bottom+round(21*player.scale))
+        st.click((x+right)//2, bottom+round(21*player.scale))
         time.sleep(.45)
     player.check()
     if (selection(st, clips, player.scale, allow_flat=allow_flat)[1] != [idx]

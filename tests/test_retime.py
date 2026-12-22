@@ -64,6 +64,22 @@ def test_speed_badge_cannot_stand_in_for_an_offscreen_clip():
     assert clip_headers(group, 2, 1) == []
 
 
+def test_truncated_video_header_keeps_click_and_outline_inside_clip():
+    from dji360.framing import video_bands
+
+    boxes = [(106, 1043, 185, 1057), (157, 1043, 244, 1057), (565, 1043, 615, 1057)]
+    clips = [shot("a", 0, 4), shot("b", 4, 35.733), shot("c", 35.733, 38.733)]
+    assert video_bands(boxes, clips)[-1] == (551, 1043, 563, 1057)
+    for idx, left in ((0, 65), (1, 200)):
+        changed = boxes.copy()
+        changed[idx] = (left, *boxes[idx][1:])
+        with pytest.raises(gui.StudioError):
+            video_bands(changed, clips)
+    clips[-1]["timeline"][1] = 36.0
+    with pytest.raises(gui.StudioError):
+        video_bands(boxes, clips)
+
+
 def test_mixed_video_headers_require_one_source_per_clip_in_saved_order():
     from dji360.framing import video_headers
 

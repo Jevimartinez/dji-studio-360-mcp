@@ -350,6 +350,8 @@ The following presets were tested through stdio on the second shot, with six sec
 
 ### Flat and mixed video tracks
 
+At timeline zoom 17, the three-second MP4 occupied 38 pixels. Its source label extended beyond the end of the clip in the accessibility tree. On flat and mixed tracks the connector uses the leading icon area for both the click and the selection outline. It cross-checks the header spacing against saved clip times and rejects clips narrower than 22 pixels on multi-clip tracks. If necessary, increase the zoom and scroll to the first clip. On this fixture all three selections were verified in sequence without moving the playhead from frame zero.
+
 On a track containing a four-second MOV and a three-second MP4 the client retimed the MP4 to 0.75×, then tested the MOV at 2×. The native speed badge appeared before the filename. Selecting either clip still worked. Undo after each test restored the initial summary.
 
 The next test inserted a Camera View OSV between the two flat clips. Each row represents a separate edit from the same baseline. The connector switched selection to another clip and back while the speed badge was present, checked the saved settings and verified the full summary after Undo.

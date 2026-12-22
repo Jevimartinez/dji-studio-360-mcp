@@ -346,6 +346,23 @@ The following presets were tested through stdio on the second shot, with six sec
 | custom | 1, 1, 1, 1, 1 | 9.000 |
 | none | No variable-speed points | 9.000 |
 
+### Flat and mixed video tracks
+
+On a track containing a four-second MOV and a three-second MP4 the client retimed the MP4 to 0.75×, then tested the MOV at 2×. The native speed badge appeared before the filename. Selecting either clip still worked. Undo after each test restored the initial summary.
+
+The next test inserted a Camera View OSV between the two flat clips. Each row represents a separate edit from the same baseline. The connector switched selection to another clip and back while the speed badge was present, checked the saved settings and verified the full summary after Undo.
+
+| Selected clip | Rate | MOV range (s) | OSV range (s) | MP4 range (s) |
+|---|---:|---|---|---|
+| Baseline | 1× | 0–4 | 4–35.733 | 35.733–38.733 |
+| OSV | 2× | 0–4 | 4–19.867 | 19.867–22.867 |
+| MOV | 2× | 0–2 | 2–33.733 | 33.733–36.733 |
+| MP4 | 1.5× | 0–4 | 4–35.733 | 35.733–37.733 |
+
+On the MOV, Montage changed the clip end from 4 to 3.5 seconds. Moving the third point to 7× saved its time as 1.59375 seconds and shortened the clip to 3.233 seconds. Both following clips shifted. Two Undo operations restored the initial timeline, including the OSV source and camera settings.
+
+To repeat, use a disposable InsertBench project containing these three source lengths in order at 30 fps. Use one contiguous track with no markers or transitions, enable the magnet and show all three clip headers at 100% Windows scaling. Run `python tests/live_mixed.py --edit-scratch-project ID` with its project ID.
+
 ### Custom speed graph
 
 Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then call `status`. Controls use zero-based indices and seconds from the source in point. Zoom out to 0 for point edits. Studio rounds dragged positions to its graph pixels. Inspect the returned values before another edit.
@@ -743,7 +760,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs | Individual controls and combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export | Mixed media, zoomed graph edits |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export and mixed MOV, OSV and MP4 retiming | Zoomed graph edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 

@@ -389,8 +389,8 @@ class SpeedTarget:
         self.player = Player(st, pid)
         self.original = draft.summarize(draft.load(pid)[1])
         rows = tracks(self.original)
-        if len(rows) != 1 or any(c["type"] != "PanoramaVideo" for c in rows[0]):
-            raise gui.StudioError("Use a single visible track of OSV shots")
+        if len(rows) != 1 or any(c["type"] not in ("PanoramaVideo", "VideoClip") for c in rows[0]):
+            raise gui.StudioError("Use a single visible video track")
         self.clips = rows[0]
         self.idx = next((i for i, c in enumerate(self.clips) if c["clip_id"] == clip_id), None)
         if self.idx is None:
@@ -405,7 +405,7 @@ class SpeedTarget:
             return
         from .framing import selection
         self.player.check()
-        if self.player.running() or selection(self.st, self.clips, self.player.scale)[1] != [self.idx]:
+        if self.player.running() or selection(self.st, self.clips, self.player.scale, allow_flat=True)[1] != [self.idx]:
             raise gui.StudioError("Pause and select the target shot with dji_select_clip")
         if draft.summarize(draft.load(self.pid)[1]) != self.original:
             raise gui.StudioError("Studio changed the speed mode. Read the saved clip before continuing.")

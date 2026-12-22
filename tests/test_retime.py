@@ -62,3 +62,32 @@ def test_speed_badge_cannot_stand_in_for_an_offscreen_clip():
              {"box": (83, 50, 163, 65), "enabled": True},
              {"box": (166, 50, 340, 65), "enabled": False}]
     assert clip_headers(group, 2, 1) == []
+
+
+def test_mixed_video_headers_require_one_source_per_clip_in_saved_order():
+    from dji360.framing import video_headers
+
+    flat = {"type": "VideoClip", "speed_type": 0}
+    osv = {"type": "PanoramaVideo", "speed_type": 0}
+
+    def button(start, width, enabled=False):
+        return {"box": (start, 1043, start+width, 1057), "enabled": enabled}
+
+    mov = button(106, 79)
+    mp4 = button(795, 50)
+    view = button(431, 99, True)
+    source = button(533, 173)
+    badge = button(106, 80, True)
+    clips = [flat, osv, flat]
+    expected = [mov["box"], view["box"], mp4["box"]]
+    assert video_headers([mp4, view, source, mov], clips, 1) == expected
+    assert video_headers([mov, mp4], [flat, flat], 1) == [mov["box"], mp4["box"]]
+    assert video_headers([mov, view, source, mp4], clips, 1.25) == []
+    assert video_headers([mov, view, source, mp4], [osv, flat, flat], 1) == []
+    assert video_headers([mov, source, mp4], clips, 1) == []
+    assert video_headers([mov, view, mp4], clips, 1) == []
+    assert video_headers([mov, mp4, view], [flat, flat], 1) == []
+    assert video_headers([badge, button(189, 79), mp4], [flat, flat], 1) == []
+    assert video_headers([badge, button(189, 79), mp4], [dict(flat, speed=2), flat], 1) == [
+        badge["box"], mp4["box"]]
+    assert video_headers([mov, view, source, mp4], [flat, osv, {"type": "TextClip"}], 1) == []

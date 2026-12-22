@@ -473,11 +473,11 @@ def dji_zoom(project_id: int, command: Literal["status", "set", "in", "out"] = "
 
 @tool
 def dji_select_clip(project_id: int, clip_id: str) -> str:
-    """Select a clip by its dji_read_project ID. Pause with one fully visible OSV track.
-    The playhead stays independent of the clip selection. Use dji_player to move it.
+    """Select a clip by its dji_read_project ID. Pause with one fully visible video track.
+    Use 100% scaling for flat or mixed videos. Use dji_player to move the playhead separately.
     """
     with gui.studio(launch=False) as st:
-        return _json(framing.select(st, project_id, clip_id))
+        return _json(framing.select(st, project_id, clip_id, allow_flat=True))
 
 
 @tool
@@ -846,7 +846,7 @@ def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", 
 def dji_speed_graph(project_id: int, clip_id: str, action: speed_graph.Command,
                     index: int | None = None, seconds: float | None = None, rate: float | None = None,
                     expected_preset: speed_graph.Preset | None = None) -> str:
-    """Read or edit a selected OSV speed curve. Zoom out to zero before editing.
+    """Read or edit a selected video's speed curve. Zoom out to zero before editing.
     For built-in curves confirm expected_preset when adding, moving or removing a point.
     Studio turns edited presets into Custom. Select the original preset again to restore it.
     Use status for zero-based point indices. Add at source seconds relative to the in point.
@@ -861,7 +861,7 @@ def dji_speed_graph(project_id: int, clip_id: str, action: speed_graph.Command,
 def dji_speed_curve(project_id: int, preset: Literal["none", "custom", "montage", "hero_moment",
                                                      "bullet_time", "jump", "fast_in", "fast_out"],
                     clip_id: str | None = None) -> str:
-    """Select a native variable-speed preset on the selected video. For multiple OSV shots give the selected clip_id.
+    """Select a native variable-speed preset on the selected video. For multiple videos give the selected clip_id.
     Times use source seconds relative to the clip start. Studio performs the retiming and export.
     Use dji_speed_graph to edit the points of Custom or any built-in curve.
     """
@@ -871,7 +871,7 @@ def dji_speed_curve(project_id: int, preset: Literal["none", "custom", "montage"
 
 @tool
 def dji_speed(project_id: int, rate: float, clip_id: str | None = None) -> str:
-    """Set native constant speed. Select the shot first. For multiple OSV shots give the selected clip_id.
+    """Set native constant speed. Select the shot first. For multiple videos give the selected clip_id.
     Uses Studio's numeric input and verifies the saved source range, multiplier and timeline duration.
     """
     with gui.studio(launch=False) as st:

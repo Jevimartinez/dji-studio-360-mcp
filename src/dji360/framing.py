@@ -41,15 +41,47 @@ def clip_headers(buttons, count, scale):
     return [] if group or len(boxes) != count else sorted(boxes)
 
 
-def selection(st, clips, scale):
-    """Match one visible view selector per shot and measure Studio's selection outline."""
+def video_headers(buttons, clips, scale):
+    """Match the first visible header of each flat or 360 shot in timeline order."""
+    if scale != 1:
+        return []
+    headers, current = [], []
+    for item in buttons:
+        box = item["box"]
+        if box[3]-box[1] != 14:
+            return []
+        if current and (abs(current[-1][1]-box[1]) > 2 or not 0 <= box[0]-current[-1][2] <= 6):
+            return []
+        current.append(box)
+        if not item["enabled"]:
+            headers.append(current)
+            current = []
+    if current or len(headers) != len(clips):
+        return []
+    headers.sort(key=lambda group: group[0][0])
+    for group, clip in zip(headers, clips):
+        if clip["type"] not in ("VideoClip", "PanoramaVideo"):
+            return []
+        expected = 1 + int(clip["type"] == "PanoramaVideo")
+        if len(group) not in (expected, expected+1) or (len(group) == expected+1 and not (
+                clip.get("speed_type") == 3 or clip.get("speed", 1) != 1)):
+            return []
+    return [group[0] for group in headers]
+
+
+def selection(st, clips, scale, *, allow_flat=False):
+    """Match one visible header per shot and measure Studio's selection outline."""
     bottom = st.rel(st.by_id("playerOverlay"))[3]
     buttons = [i for i, c in ui.controls(st) if c.ClassName.startswith("IconTextButton_")
                and i["role"] == "Button" and i["box"][1] > bottom]
-    boxes = clip_headers(buttons, len(clips), scale)
-    if (len(boxes) != len(clips) or not boxes or any(c["type"] != "PanoramaVideo" for c in clips)
-            or any(abs(b[1]-boxes[0][1]) > 2 for b in boxes)):
-        raise gui.StudioError("Fit the entire OSV track in the visible timeline")
+    if all(c["type"] == "PanoramaVideo" for c in clips):
+        boxes = clip_headers(buttons, len(clips), scale)
+    elif allow_flat:
+        boxes = video_headers(buttons, clips, scale)
+    else:
+        raise gui.StudioError("Use a single OSV track for this command")
+    if len(boxes) != len(clips) or not boxes or any(abs(b[1]-boxes[0][1]) > 2 for b in boxes):
+        raise gui.StudioError("Fit the entire video track in the visible timeline")
     im = st.shot().convert("L")
     active = []
     for index, (x, y, r, _) in enumerate(boxes):
@@ -62,23 +94,30 @@ def selection(st, clips, scale):
     return boxes, active
 
 
-def select(st, pid, clip_id):
+def select(st, pid, clip_id, *, allow_flat=False):
     player = Player(st, pid)
-    rows = timeline.tracks(draft.summarize(draft.load(pid)[1]))
+    original = draft.summarize(draft.load(pid)[1])
+    rows = timeline.tracks(original)
     if player.running() or len(rows) != 1:
-        raise gui.StudioError("Pause and use one populated OSV track")
+        raise gui.StudioError("Pause and use one populated video track")
     clips = rows[0]
     idx = next((i for i, c in enumerate(clips) if c["clip_id"] == clip_id), None)
     if idx is None:
         raise ValueError("Use a clip_id from dji_read_project")
-    boxes, active = selection(st, clips, player.scale)
+    boxes, active = selection(st, clips, player.scale, allow_flat=allow_flat)
     if active != [idx]:
         x, _, right, bottom = boxes[idx]
         player.check()
-        st.click((x+right)//2, bottom+round(21*player.scale))
+        if draft.summarize(draft.load(pid)[1]) != original:
+            raise gui.StudioError(ui.STALE)
+        offset = (right-x)//2
+        if clips[idx]["type"] == "VideoClip":
+            offset = min(offset, round(28*player.scale))
+        st.click(x+offset, bottom+round(21*player.scale))
         time.sleep(.45)
     player.check()
-    if selection(st, clips, player.scale)[1] != [idx]:
+    if (selection(st, clips, player.scale, allow_flat=allow_flat)[1] != [idx]
+            or draft.summarize(draft.load(pid)[1]) != original):
         raise gui.StudioError("Cannot verify the selected clip")
     return {"clip_id": clip_id, "status": "verified", "frame": player.frame()}
 

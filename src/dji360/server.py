@@ -1339,7 +1339,8 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
 def dji_export_queue(project_id: int, panel: Literal["active", "history", "close"] = "active",
                      scroll: Literal[-1, 0, 1] = 0) -> list:
     """Open or close Studio's native export task panel. Leave it open to view the returned crop.
-    Scroll -1 for older or 1 for newer entries. Progress updates can also change the image.
+    Scroll -1 for older or 1 for newer entries. At 100% Windows scaling the active tab includes
+    visible_progress for readable rows, with a job ID when the output name matches uniquely.
     Close the panel before editing. This tool never opens, cancels or clears an individual job.
     """
     with gui.studio(launch=False) as st:

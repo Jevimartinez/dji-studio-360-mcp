@@ -329,7 +329,7 @@ Use `noise_priority="speed"` or `"quality"` with `noise_reduction=true`. With `w
 
 Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
 
-Use `dji_export_queue` with `panel="active"` or `panel="history"` to see Studio's task panel. Pass `scroll=-1` for older entries or `scroll=1` for newer ones. Close the panel with `panel="close"` before returning to the editor. The tool does not click jobs or remove history.
+Use `dji_export_queue` with `panel="active"` or `panel="history"` to see Studio's task panel. Pass `scroll=-1` for older entries or `scroll=1` for newer ones. The active panel returns `visible_progress` at 100% Windows scaling. It compares each readable percentage with the progress bar and includes the job ID only for a unique matching output name. Close the panel with `panel="close"` before returning to the editor. The tool does not click jobs or remove history.
 
 Call `dji_export_status` with `limit=100` for more history, or with a specific `job` ID. A missing ID returns an empty list. A completed queue entry can remain after a file is moved. Check `local_file_available` or pass `verify=true` with one job ID to read its actual video stream and projection metadata.
 

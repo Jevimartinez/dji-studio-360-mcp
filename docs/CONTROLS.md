@@ -617,6 +617,10 @@ The same nine-second timeline rendered in Studio at 3840 × 1920 and 60 fps. The
 
 `dji_export_queue` opened the active and history tabs, scrolled the history in both directions, returned to the active tab and closed the panel. A second close did nothing. All 20 queue entries were unchanged. Both tabs reported an unselected state through Qt accessibility. The tool identifies the selected tab from the visible text brightness after checking the header controls. A changed image can also reflect a progress update.
 
+At 100% scaling the connector checked the percentage against both rows of the progress bar. It matched a unique filename to a live timeline job at 24%. Local checks on two additional task panel captures confirmed 43% for an individual clip and 53% for the timeline. Rows with ambiguous names have no job ID. An empty list of readable percentages does not establish that the queue is empty.
+
+The Spanish build showed a trash icon during both kinds of export. Hovering over the thumbnail, progress bar and action area exposed no pause or resume buttons. The trash icon opened a removal confirmation. The job finished while the confirmation was visible.
+
 ### Export history by ID
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.

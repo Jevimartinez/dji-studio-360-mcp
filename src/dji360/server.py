@@ -428,21 +428,26 @@ def dji_transition(project_id: int, action: transitions.Action = "list", left_cl
 
 
 @tool
-def dji_insert_clip(project_id: int, file: str) -> str:
-    """Drag one imported local OSV, MP4 or MOV from the media grid onto an empty video timeline.
+def dji_insert_clip(project_id: int, file: str, expected_clip_ids: list[str] | None = None,
+                    index: int | None = None) -> str:
+    """Insert one imported OSV, MP4 or MOV at a video boundary. Omit optional arguments on an empty timeline.
+
+    On a populated track, pause with all clips visible and the magnet on. Confirm expected_clip_ids
+    in timeline order. Use index=0 before the first shot or the number of clips to append.
+    The playhead moves to the cut. Insertion shifts later clips.
 
     Use 100% Windows scaling and the full local path from dji_import_media. Checks the source path,
     size and duration in Studio's project library and confirms the saved shot. Check overlay_visible
     for first-use guides and inspect the timeline before retrying.
     """
     with gui.studio(launch=False) as st:
-        return _json(insert_clip.insert(st, project_id, file))
+        return _json(insert_clip.insert(st, project_id, file, expected_clip_ids, index))
 
 
 @tool
 def dji_import_media(project_id: int, file: str) -> str:
     """Import one absolute local OSV, MP4, MOV, JPEG or PNG into the open Studio media library.
-    Verify the tile and use dji_insert_clip for the first video on an empty timeline. Keeps the source intact.
+    Verify the tile and use dji_insert_clip to place a video on the timeline. Keeps the source intact.
     """
     with gui.studio(launch=False) as st:
         return _json(studio_ui.import_media(st, project_id, file))

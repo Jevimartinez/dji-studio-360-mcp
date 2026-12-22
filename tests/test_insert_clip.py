@@ -81,3 +81,32 @@ def test_ratio_repair_only_on_exact_clip_without_overlays(tmp_path, monkeypatch,
             insert.insert(st, 7, str(path))
         change.assert_not_called()
     drag.assert_called_once()
+
+
+def test_require_ordered_clip_ids_and_reject_transitions():
+    items = [{"type": "PanoramaVideo", "clip_id": k, "timeline": [i, i+1]} for i, k in enumerate("ab")]
+    before = {"tracks": [{"clips": items}]}
+    for i in range(3):
+        assert insert.insertion_index(before, ["a", "b"], i) == i
+    for ids, index in [(None, 0), (["b", "a"], 1), (["a", "b"], 3), (["a", "b"], True)]:
+        with pytest.raises(ValueError):
+            insert.insertion_index(before, ids, index)
+    items[0]["transition_out"] = {"id": "test"}
+    with pytest.raises(ValueError):
+        insert.insertion_index(before, ["a", "b"], 1)
+
+
+def test_native_insert_preserves_every_other_clip_and_shift(tmp_path):
+    source = tmp_path/"new.OSV"
+    first = {"clip_id": "left", "timeline": [0, 3]}
+    last = {"clip_id": "right", "timeline": [3, 5], "speed": 2}
+    track = {"type": 1, "clips": [first, last]}
+    before = {"tracks": [track], "ratio": [16, 9], "fps": [30, 1], "markers": []}
+    item = {"type": "PanoramaVideo", "clip_id": "new", "file": str(source), "timeline": [3, 6],
+            "source_in": 0, "source_out": 3}
+    shifted = dict(last, timeline=[6, 8])
+    saved = dict(before, tracks=[dict(track, clips=[first, item, shifted])])
+    assert insert.inserted(before, saved, source, 3, 1) == item
+    for change in ({"timeline": [6.033, 8]}, {"speed": 1}, {"clip_id": "changed"}):
+        saved["tracks"][0]["clips"][-1] = dict(shifted, **change)
+        assert not insert.inserted(before, saved, source, 3, 1)

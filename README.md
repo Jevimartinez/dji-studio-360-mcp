@@ -46,7 +46,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
 | Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio |
-| First video | `dji_insert_clip` | Drag a verified local video from Media onto an empty timeline and check the saved range |
+| Insert video | `dji_insert_clip` | Start a timeline or insert a verified local video at a cut and check the saved ranges |
 | Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
@@ -94,6 +94,8 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 Close all project tabs. At 100% Windows scaling, call `dji_create_project(name="Coast", ratio="9:16")`. Studio opens its new editor immediately. The connector checks the new ID against the project list, confirms an empty timeline and uses Project Settings to name the project and set the ratio. Use the returned `project_id` with `dji_import_media` before closing. If creation is interrupted, check the project list before retrying.
 
 With the imported video visible in the standard media grid, pass its absolute path and `project_id` to `dji_insert_clip`. The connector checks Studio's media index for an unambiguous filename, full path, size and duration. It drags the tile to the empty timeline and verifies a single shot starting at zero. Inspect `overlay_visible` for first-use guides. Studio may apply the video's aspect ratio when filling a reopened project. The tool uses Project Settings to restore the original ratio and reports `ratio_restored=true`. In that case the ratio adjustment and insertion are separate history entries.
+
+For a populated track, pause with all clips visible, the main track magnet on and no transitions, gaps or markers. Supply `expected_clip_ids` in timeline order and the destination `index`. For two clips, 0 prepends, 1 inserts at the cut and 2 appends. Studio moves the playhead to the boundary. The tool checks the inserted source and length, the shift of later shots and the other clip summaries. Check the timeline before retrying an unconfirmed drag.
 
 ### Resume after an interrupted Studio session
 

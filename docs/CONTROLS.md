@@ -623,6 +623,12 @@ In the Spanish build at 100% scaling, Create Project opened one empty editor wit
 
 The first OSV entered an empty vertical project as Camera View. A white preview cursor obscured one side of the red source outline. Studio then opened the region-key tutorial. On a second OSV the client checked the complete path, file size and duration against the read-only project catalog and verified the drag. The 25.526 s source produced a 25.5 s timeline at 30 fps. Inserting into the reopened empty project changed 9:16 to 16:9. The client restored 9:16 with Project Settings, checked the full saved shot again and reported the separate ratio change. Undo required two steps. On a separate horizontal project the same tool placed a three-second MP4, undid the insertion and placed a four-second MOV.
 
+### Insert at a cut
+
+With a four-second MOV followed by a three-second MP4, the client inserted another MOV at indices 0, 1 and 2 in separate trials. The new ranges were 0–4, 4–8 and 7–11 seconds. Each Undo restored the previous timeline summary.
+
+In a vertical Camera View project the client appended the same OSV at frame 765 and checked an end frame of 1530. Prepending a different OSV moved the original shot to 31.733–57.233 seconds. In both tests Undo restored the single shot. The tool requires a visible, contiguous video track with the main track magnet enabled and no transitions or markers.
+
 ### Duplicate on Home
 
 The native Duplicate command copied a closed eight-second OSV project and preserved the full draft data. Rename changed the new project's name. Reopening the copy confirmed the expected frame range and linked source. The tool leaves the source closed and does not rewrite either draft.

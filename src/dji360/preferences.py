@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import time
 from collections import Counter
+from pathlib import Path
 from typing import Literal, get_args
 
 from . import draft, gui, studio_ui as ui
@@ -223,6 +224,8 @@ def change(st, pid, section, setting=None, enabled=None, keep_open=False):
     status = "verified"
     current = previous
     details = {"cache": cache_report(dialog)} if section == "cache" else {}
+    if section == "environment":
+        details.update(detection_report(detection_snapshot(draft.DJI_ROOT / "setting.ini")))
     if setting:
         ini = draft.DJI_ROOT / "setting.ini"
         old = previous[setting]["enabled"]
@@ -254,3 +257,144 @@ def change(st, pid, section, setting=None, enabled=None, keep_open=False):
         raise gui.StudioError("The project changed while checking preferences")
     return {**details, "section": section, "status": status, "switches": current, "dialog_open": keep_open,
             "previous": previous[setting]["enabled"] if setting else None}
+
+
+def restart_buttons(items, notice, captions):
+    """Only recognize the verified Spanish auto-save and restart prompt."""
+    boxes = sorted(i["box"] for i in items if i["role"] == "Button" and i["enabled"])
+    expected = [(138, 279, 226, 307), (242, 279, 330, 307), (367, 169, 439, 197)]
+    message = "".join(t.casefold() for t, _ in sorted(notice, key=lambda x: x[1][1]))
+    message = message.replace("eiproyecto", "elproyecto")
+    if (boxes != expected or len(captions) != 2 or message !=
+            "djistudiosereiniciaráycomprobaráautomáticamenteelentornodefuncionamiento."
+            "elproyectoseguardaráautomáticamente"):
+        raise gui.StudioError("Cannot verify the Spanish environment restart notice")
+    for box, label in zip(expected, ("Cancelar", "Reiniciar")):
+        x, y, r, b = box
+        if not any(t == label and x <= l < right <= r and y <= top < bottom <= b
+                   for t, (l, top, right, bottom) in captions):
+            raise gui.StudioError("Cannot identify the two restart buttons")
+    return ui.center(expected[0]), ui.center(expected[1])
+
+
+def restart_prompt(dialog):
+    view = dialog.view
+    popups = view.dialogs()
+    if (len(popups) != 1 or popups[0].ClassName != "QQuickPopupItem"
+            or view.rel(popups[0]) != (0, 0, 468, 444) or view.overlay()
+            or ui.identity(dialog.st) != dialog.state or ui.surface(dialog.st).hwnd != view.hwnd):
+        raise gui.StudioError(ui.STALE)
+    image = view.shot()
+    return restart_buttons([i for i, _ in ui.controls(view)], view.ocr((112, 125, 355, 260), 3, image=image),
+                           view.ocr((125, 265, 341, 315), 3, contrast=True, image=image))
+
+
+def single_instance(owner):
+    """Studio can keep its unversioned launcher alive as the parent of the editor."""
+    processes = {p.pid: p for p in draft.studio_processes()}
+    if set(processes) == {owner}:
+        return True
+    if len(processes) != 2 or owner not in processes:
+        return False
+    editor = processes[owner]
+    launcher = processes.get(editor.ppid())
+    if not launcher or launcher.pid == owner:
+        return False
+    app = Path(editor.exe())
+    parent = Path(launcher.exe())
+    return (re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", app.parent.name) is not None
+            and app.name == parent.name and app.parent.parent == parent.parent)
+
+
+def check_idle(pid, owner, before):
+    if (draft.open_project_ids(require_explicit=True) != [pid]
+            or not single_instance(owner)
+            or draft._db_rows("select id from composeList where state is null or state != 2")
+            or draft.summarize(draft.load(pid)[1]) != before):
+        raise gui.StudioError("Use one saved project, one Studio instance and a finished export queue")
+
+
+def detection_snapshot(path):
+    # The timestamp can be a serialized Qt value. Compare it locally without exposing it.
+    return tuple(general_value(path, key) for key in
+                 ("last_detected_date", "detect_spend_time", "detect_result", "detect_started", "start_by_detect"))
+
+
+def detection_report(snapshot, previous=None):
+    date, elapsed, result, started, by_check = snapshot
+    known = result if result in ("success", "failed", "failure", "fail") else "unknown"
+    if previous is None:
+        return {"last_result": known}
+    # Qt stores a calendar date. On a confirmed process restart the elapsed
+    # run time can distinguish two successful checks on the same day.
+    fresh = bool(date and (date, elapsed) != previous[:2] and started == by_check == "true"
+                 and elapsed and elapsed.isdecimal() and known != "unknown")
+    return {"check_result": known if fresh else "unverified"}
+
+
+def after_restart(window, pid, before, previous, backup):
+    from . import recovery
+
+    result = {"status": "restarted", "project_id": pid, "backup": backup, "recovery_pending": None,
+              "check_result": "unverified", "timeline_matches": None}
+    for _ in range(12):
+        time.sleep(.5)
+        try:
+            result.update(detection_report(detection_snapshot(draft.DJI_ROOT / "setting.ini"), previous))
+            result["timeline_matches"] = draft.summarize(draft.load(pid)[1]) == before
+            if window.tabs() and draft.open_project_ids() == [pid] and not window.dialogs():
+                result["recovery_pending"] = False
+            elif window.overlay() and window.dialogs():
+                recovery.prompt(window, pid)
+                result["recovery_pending"] = True
+        except (OSError, RuntimeError, ValueError, gui.StudioError):
+            continue
+        if result["recovery_pending"] is not None:
+            break
+    return result
+
+
+def environment(st, pid, restart=False):
+    player = Player(st, pid)
+    if player.running() or player.scale != 1:
+        raise gui.StudioError("Pause and use 100% Windows scaling")
+    owner = st.root().ProcessId
+    before = draft.summarize(draft.load(pid)[1])
+    check_idle(pid, owner, before)
+    previous = detection_snapshot(draft.DJI_ROOT / "setting.ini")
+    backup = str(draft.backup(pid)) if restart else None
+    ui.open_settings(st, "global")
+    dialog = Preferences(st, pid)
+    dialog.select("environment")
+    view = dialog.view
+    buttons = [i["box"] for i, c in ui.controls(view) if i["role"] == "Button" and i["enabled"]
+               and c.ClassName.startswith("IconTextButton_")]
+    if (buttons != [(367, 169, 439, 197)] or not dialog.active("environment")
+            or not any(t == "Comprob..." for t, _ in view.ocr((125, 44, 458, 210), 3))):
+        raise gui.StudioError("Cannot identify the Spanish environment check button")
+    dialog.check()
+    view._send(view.hwnd, *ui.center(buttons[0]), hover=.15)
+    time.sleep(.8)
+    cancel, confirm = restart_prompt(dialog)
+    check_idle(pid, owner, before)
+    if restart_prompt(dialog) != (cancel, confirm):
+        raise gui.StudioError(ui.STALE)
+    if not restart:
+        view._send(view.hwnd, *cancel, hover=.15)
+        time.sleep(.8)
+        dialog.check()
+        dialog.close()
+        player.check()
+        check_idle(pid, owner, before)
+        return {"status": "preview", "project_id": pid, "auto_save": True, "restart_required": True}
+    check_idle(pid, owner, before)
+    view._send(view.hwnd, *confirm, hover=.15)
+    end = time.monotonic()+60
+    while time.monotonic() < end:
+        time.sleep(1)
+        hwnd = gui._find_hwnd()
+        if hwnd:
+            next_owner = gui.uia.ControlFromHandle(hwnd).ProcessId
+            if next_owner != owner and single_instance(next_owner):
+                return after_restart(gui.Studio(hwnd), pid, before, previous, backup)
+    raise gui.StudioError(f"Restart not verified. Inspect Studio before retrying. Backup: {backup}")

@@ -87,3 +87,73 @@ def test_cache_size_requires_matching_reads(reads, expected):
     view = Mock()
     view.ocr.side_effect = [[(s, ())] for s in reads]
     assert prefs.usage(view, None, 149) == expected
+
+
+def test_environment_check_matches_notice_and_both_labels():
+    boxes = [(138, 279, 226, 307), (242, 279, 330, 307), (367, 169, 439, 197)]
+    items = [{"box": box, "role": "Button", "enabled": True} for box in boxes]
+    lines = [("DJIStudiosereiniciaráycomprobaráautomáticamenteelentornodefuncionamiento.", (140, 148, 324, 218)),
+             ("EIproyectoseguardaráautomáticamente", (156, 224, 312, 255))]
+    captions = [("Cancelar", (156, 287, 207, 298)), ("Reiniciar", (262, 288, 310, 298))]
+    assert prefs.restart_buttons(items, lines, captions) == ((182, 293), (286, 293))
+    for buttons, prompt, labels in [
+        (items[1:], lines, captions), (items, lines[1:], captions), (items, lines, captions[:1]),
+        (items, lines, [("Reiniciar", captions[0][1]), ("Cancelar", captions[1][1])]),
+    ]:
+        with pytest.raises(gui.StudioError):
+            prefs.restart_buttons(buttons, prompt, labels)
+
+
+@pytest.mark.parametrize("pid,processes,jobs,project", [
+    (2, [10], [], {}), (1, [10, 11], [], {}), (1, [10], [(23,)], []), (1, [10], [], {"a": 1})
+])
+def test_environment_check_blocks_busy_or_changed_project(monkeypatch, pid, processes, jobs, project):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(prefs.draft, "open_project_ids", lambda require_explicit: [pid])
+    monkeypatch.setattr(prefs.draft, "studio_processes", lambda: [SimpleNamespace(pid=p, ppid=lambda: 0) for p in processes])
+    monkeypatch.setattr(prefs.draft, "_db_rows", lambda sql: jobs)
+    monkeypatch.setattr(prefs.draft, "load", lambda pid: (None, project))
+    monkeypatch.setattr(prefs.draft, "summarize", lambda data: data)
+    with pytest.raises(gui.StudioError):
+        prefs.check_idle(1, 10, {})
+
+
+def test_only_the_versioned_child_and_its_own_launcher_count_as_one(monkeypatch):
+    from types import SimpleNamespace
+
+    parent = SimpleNamespace(pid=8, exe=lambda: "app/DJI Studio.exe")
+    child = SimpleNamespace(pid=9, ppid=lambda: 8, exe=lambda: "app/1.2.46.36626/DJI Studio.exe")
+    monkeypatch.setattr(prefs.draft, "studio_processes", lambda: [parent, child])
+    assert prefs.single_instance(9)
+    parent.exe = lambda: "other/DJI Studio.exe"
+    assert not prefs.single_instance(9)
+    parent.exe = lambda: "app/DJI Studio.exe"
+    child.ppid = lambda: 7
+    assert not prefs.single_instance(9)
+
+
+def test_only_a_fresh_completed_diagnostic_can_report_success(tmp_path):
+    ini = tmp_path / "setting.ini"
+    ini.write_text("[General]\nlast_detected_date=old\ndetect_spend_time=3400\n"
+                   "detect_result=success\ndetect_started=true\nstart_by_detect=true\n", encoding="utf-8")
+    before = prefs.detection_snapshot(ini)
+    assert prefs.detection_report(before) == {"last_result": "success"}
+    assert prefs.detection_report(before, before) == {"check_result": "unverified"}
+    repeat = (before[0], "3500", *before[2:])
+    assert prefs.detection_report(repeat, before) == {"check_result": "success"}
+    after = ("new", *before[1:])
+    assert prefs.detection_report(after, before) == {"check_result": "success"}
+    for i, bad in enumerate([None, "bad", "unexpected", "false", None]):
+        incomplete = list(after)
+        incomplete[i] = bad
+        assert prefs.detection_report(incomplete, before) == {"check_result": "unverified"}
+
+
+def test_environment_action_validation_precedes_ui_access():
+    from dji360 import server
+
+    for args in ({"section": "cache"}, {"section": "environment", "keep_open": True},
+                 {"section": "environment", "enabled": False}):
+        with pytest.raises(server.ToolError, match="Use environment_check alone"):
+            server.dji_global_settings(1, environment_check="restart", **args)

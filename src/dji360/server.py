@@ -854,13 +854,24 @@ def dji_shortcuts(project_id: int, page: shortcuts.Page = "player", profile: sho
 
 @tool
 def dji_global_settings(project_id: int, section: preferences.Section, setting: preferences.Setting | None = None,
-                        enabled: bool | None = None, keep_open: bool = False) -> str:
+                        enabled: bool | None = None, keep_open: bool = False,
+                        environment_check: Literal["preview", "restart"] | None = None) -> str:
     """Open one Global settings section at 100% scaling in a paused editor. Read the available switches.
     Changes persist across projects. Set only with permission. Media offers log_preview, log_add_to_track
     and hide_loop_merge_prompt. Codecs offers hardware_decode and hardware_encode.
     Cache reads both management modes, visible size limits in GB and OCR estimates of usage and menu options.
     Use keep_open=true with dji_inspect for paths and environment. No cache deletion or path changes.
+    In the Spanish environment section, environment_check="preview" checks the restart warning and cancels.
+    Only with permission use "restart" to save the project and restart Studio for its compatibility test.
+    Check check_result, timeline_matches and recovery_pending. Use dji_recovery for a pending tab.
+    Without environment_check, last_result is historical and does not start a check.
     """
+    if environment_check is not None:
+        if (section != "environment" or environment_check not in ("preview", "restart")
+                or keep_open or setting is not None or enabled is not None):
+            raise ValueError("Use environment_check alone in the environment section")
+        with gui.studio(launch=False) as st:
+            return _json(preferences.environment(st, project_id, restart=environment_check == "restart"))
     with gui.studio(launch=False) as st:
         return _json(preferences.change(st, project_id, section, setting, enabled, keep_open))
 

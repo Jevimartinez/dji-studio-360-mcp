@@ -761,9 +761,13 @@ All six pages were opened and identified by the selected row and the title. Stud
 | Cache | Opened and closed both cache menus, checked the active rows and read the size limit and usage. No content deleted. |
 | Media | Toggled Log recovery for preview, Log recovery on insertion and suppression of the loop recording merge prompt individually. Restored all three. |
 | Codecs | Toggled hardware decode and encode separately and restored both. |
-| Environment | Located the compatibility check page. |
+| Environment | Verified the Spanish restart warning and Cancel button, ran the native compatibility check and recovered the project. |
 
 The resource and system cache menus each exposed three choices. Studio marked automatic cleanup disabled for resources and size-based cleanup for the system cache. The connector matches each selector to the checkmark and menu text, then closes the menu with its arrow. OCR sometimes confused a 7 with a 1. Usage is an estimate based on agreement between at least two of three reads at different scales.
+
+The environment check preview verified both buttons against the Spanish save-and-restart notice, then canceled and returned to the editor. A separate call backed up the sole paused project and confirmed the restart once with no pending exports. Studio restarted through its own launcher. Home displayed a recovery prompt. The client verified the saved timeline, previewed recovery, pressed Restore and reopened the unregistered tab. The saved project matched its initial state after each step.
+
+A new editor process confirms the restart. The result also requires the detection flags, a recognized result and a change to the recorded date or run time. The date alone stayed the same across two runs on the same day. A repeat through MCP returned `check_result=success`, `recovery_pending=true` and `timeline_matches=true`. Restore and reopen again preserved the timeline. If both values repeat, the connector reports `unverified` even if an earlier successful result is still present.
 
 ### Keyboard shortcuts
 
@@ -926,7 +930,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, read an empty recycle bin and rename a closed project, open, close, project readback | Remaining Home card commands, sorting and recycle bin |
-| Preferences | Project settings, global pages, both cache menus and five persistent switches, three shortcut tabs and four profiles | Cache policy changes, path changes, environment check and individual shortcut settings |
+| Preferences | Project settings, global pages, both cache menus, the environment check and five persistent switches, three shortcut tabs and four profiles | Cache policy changes, path changes and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing | Other track headers and nonconsecutive selection |

@@ -1,8 +1,18 @@
 """Shared fakes: a flight path and an attitude record, so that nothing needs real footage."""
 import math
+import sys
 
 import numpy as np
 import pytest
+
+
+@pytest.fixture(scope="session", autouse=True)
+def check_pillow_modules():
+    """Flag new use of the affected ImageMath path while GHSA-rr9w-vmjp-9cg9 is open."""
+    yield
+    assert not {"PIL.ImageMath", "PIL._imagingmath"}.intersection(sys.modules), (
+        "Review the Pillow ImageMath advisory and dependency versions before enabling this path"
+    )
 
 
 class FakeFlight:

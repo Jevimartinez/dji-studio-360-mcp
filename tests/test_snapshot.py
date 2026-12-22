@@ -40,6 +40,13 @@ def test_refuse_overwrite_and_verify_pixels(tmp_path):
     assert not snapshot.verify_file(p, (240, 121))
 
 
+@pytest.mark.parametrize("file_format", ["TIFF", "PNG"])
+def test_snapshot_rejects_non_jpeg_content_even_with_jpg_suffix(tmp_path, file_format):
+    path = tmp_path/"frame.jpg"
+    Image.new("RGB", (240, 120)).save(path, format=file_format)
+    assert not snapshot.verify_file(path, (240, 120))
+
+
 def test_wrong_mode_rejected_before_ui():
     with pytest.raises(ValueError):
         snapshot.capture(None, 1, 0, False, "1440x720", None)

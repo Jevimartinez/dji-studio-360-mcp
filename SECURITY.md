@@ -43,7 +43,11 @@ A LUT import copies a trusted local 3D .cube into Studio's shared filter library
 
 Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.
 
-A repeat of `uv audit --locked` for the 0.24 dependency set reported no known vulnerabilities in 50 packages. This check covers published advisories for the locked dependencies. It cannot certify the safety of a Studio installation, a file or a connected client.
+## Dependency audit
+
+On 2026-12-22, `uv audit --locked` reported one advisory in 50 packages. [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) affects the pinned Pillow 13.0.0. Certain integer operations in ImageMath can crash a process. The advisory listed no patched release at audit time.
+
+The connector does not use ImageMath. Its snapshot reader explicitly limits Pillow decoding to JPEG. Regression tests reject mislabeled PNG and TIFF files, and the test suite checks for either ImageMath module in the Python process at teardown. These checks cover exercised paths only. Keep the advisory visible in audits and update the lockfile when a corrected package is available.
 
 ## Batch and finishing controls
 
@@ -57,7 +61,7 @@ The finishing tool reads local reframed video and optional audio using explicit 
 
 - A client with tool access can read local media and Studio projects, capture the Studio window, write drafts and control the editor. There is no per-folder sandbox. Mapped drives and synchronized folders can still access remote data. Explicit overwrite and replacement flags are client inputs, not independent authorization checks.
 - Use `dji_create_project` for a clean library. For template-based workflows use a dedicated, non-private StudioSeed template. Studio duplicates project resources and may retain media library entries even after the timeline is cleared. Keep backups private. The server does not prune them automatically.
-- The draft format and tracking groups are undocumented. CRC detects accidental changes and provides no authentication. Locks serialize calls within one server process. Do not run competing editors or multiple MCP writers. A race with another process is still possible.
+- The draft format and tracking groups are undocumented. CRC detects accidental changes and provides no authentication. The editor mutex prevents simultaneous Studio UI calls across connector processes in one Windows session. Avoid competing edits and draft writers. A race with another process is still possible.
 - Some Studio controls require OCR or layout assumptions. Check the selected project, player and export, particularly after a Studio upgrade. A long tracking operation may continue after the client times out. Inspect the saved groups before retrying.
 - Large or damaged media can still stress local decoders, memory and disk. Protect original recordings and keep independent project backups. The exported stream check reads metadata and does not assess image quality.
 

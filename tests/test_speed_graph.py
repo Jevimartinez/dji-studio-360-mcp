@@ -176,9 +176,79 @@ def test_scroll_into_view_at_both_stops_and_interior(level):
     width = graph.magnification(level)*256
     for tick in range(101):
         t = tick/100*4
-        delta, offset = graph.pan_plan(level, 4, t, t)
+        delta, offset = graph.pan_plan(level, 4, t)
         assert 0 <= delta <= 248
         assert 0 <= offset <= width-256
         assert 0 <= t*width/4-offset <= 256
+
+
+def test_zoomed_edit_uses_recentred_graph_and_tighter_source_tolerance():
+    points = [{"t": t, "rate": v} for t, v in zip((0, .8, 1.6, 2.4, 3.2, 4), (1, 1.2, 4, .5, 1, 1))]
+    assert graph.centered_offset(100, 4, 0) == 0
+    assert graph.centered_offset(100, 4, 4) == 2304
+    offset = graph.centered_offset(100, 4, 1.6)
+    assert graph.point((1999, 414), 1, 4, 1.6, 4, 10, offset) == (2127, 396)
+    assert graph.point((1999, 414), 1, 4, 1.65, 7, 10, offset) == (2159, 378)
     with pytest.raises(ValueError):
-        graph.pan_plan(level, 4, 0, 4)
+        graph.validate("add", points, None, 1.55, None, 1)
+    assert graph.validate("add", points, None, 1.55, None, 1, factor=10) == 1.55
+    for t, ok in [(1.5999, True), (1.59, False), (1.850875, False)]:
+        after = [*points[:2], {"t": t, "rate": 7}, *points[3:]]
+        assert graph.confirmed("move", points, after, 2, 1.6, 7, 1, factor=10) == ok
+
+
+def test_zoomed_handle_detection_rejects_a_line_or_cursor():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (200, 200), "#19191a")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((50, 99, 199, 100), fill="#f22443")
+    draw.line((50, 0, 50, 199), fill="white")
+    assert not graph.visible_handle(image, (50, 100), False)
+    assert not graph.visible_handle(image, (50, 100), True)
+    draw.ellipse((46, 96, 53, 103), fill="#f22443")
+    draw.rectangle((0, 95, 49, 104), fill="#19191a")
+    assert graph.selected_point(image, (50, 100), True, 1)
+    draw.ellipse((96, 96, 103, 103), fill="#eeeeee")
+    assert graph.visible_handle(image, (100, 100), False)
+    assert not graph.selected_point(image, (100, 100), False, 1)
+
+
+@pytest.mark.parametrize("index,initial,expected_start,expected_end", [
+    (2, False, (228, 82), (228, 64)),
+    (5, True, (355, 100), (355, 94)),
+])
+def test_zoomed_drag_confirms_recentered_point_before_moving(monkeypatch, index, initial,
+                                                            expected_start, expected_end):
+    from unittest.mock import Mock, call
+
+    old = [{"t": t, "rate": v} for t, v in zip((0, .8, 1.6, 2.4, 3.2, 4), (1, 1.2, 4, .5, 1, 1))]
+    rate = 2 if initial else 7
+    changed = old.copy()
+    changed[index] = dict(old[index], rate=rate)
+    before = {"clip_id": "c", "speed_type": 3, "curve_type": 2, "timeline": [0, 3.5], "curve_speeds": old}
+    target = Mock(before=before)
+    target.player.scale = 1
+    target.read.return_value = dict(before, curve_type=1, curve_speeds=changed)
+    st = Mock(s=.4)
+    st.shot.side_effect = lambda: "custom" if initial or st.click.called else "montage"
+    monkeypatch.setattr(graph.ui, "SpeedTarget", lambda *args: target)
+    monkeypatch.setattr(graph.ui, "_speed_mode", lambda *args: [])
+    monkeypatch.setattr(graph.ui, "_preset_point", lambda labels, preset, scale: preset)
+    monkeypatch.setattr(graph.ui, "preset_active", lambda image, icon, scale: image == icon)
+    monkeypatch.setattr(graph, "graph", lambda *args: ((100, 100), 100, {}))
+    monkeypatch.setattr(graph.draft, "backup", lambda pid: "backup")
+    monkeypatch.setattr(graph.time, "sleep", lambda _: None)
+    monkeypatch.setattr(graph, "visible_handle", lambda *args: True)
+    monkeypatch.setattr(graph, "selected_point", lambda image, at, *args: image == "custom"
+                        and at == ((356, 100) if initial else (228, 82)))
+    monkeypatch.setattr(graph, "thumb", lambda *args: (227, 252) if initial else (91, 115))
+    pan = Mock(return_value=(87*2560/248, (91, 115)))
+    monkeypatch.setattr(graph, "pan", pan)
+    drag = Mock()
+    monkeypatch.setattr(graph.ui, "_drag", drag)
+    result = graph.change(st, 1, "c", "move", index, None, rate, "montage")
+    assert result["points"] == changed
+    assert pan.call_count == int(not initial)
+    assert st.click.call_args_list == [call(355, 100) if initial else call(226, 82)]
+    drag.assert_called_once_with(st, st.hwnd, expected_start, expected_end)

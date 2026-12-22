@@ -79,13 +79,10 @@ def thumb(image, origin, zoom):
     return pixels[0], pixels[-1]+1
 
 
-def pan_plan(zoom, duration, first, last):
+def pan_plan(zoom, duration, seconds):
     """Plan a drag from the left stop so fractional scroll positions are reproducible."""
     width = 256*magnification(zoom)
-    a, b = sorted((first*width/duration, last*width/duration))
-    if b-a > 232:
-        raise ValueError("Zoom out to fit both the original and requested point")
-    delta = round(((a+b)/2-128)*248/width)
+    delta = round((seconds*width/duration-128)*248/width)
     limit = 248*(width-256)/width
     if delta <= 0:
         return 0, 0
@@ -94,8 +91,8 @@ def pan_plan(zoom, duration, first, last):
     return delta, delta*width/248
 
 
-def pan(st, origin, zoom, duration, first, last, guard):
-    delta, offset = pan_plan(zoom, duration, first, last)
+def pan(st, origin, zoom, duration, seconds, guard):
+    delta, offset = pan_plan(zoom, duration, seconds)
     x, y = origin
     guard()
     left, right = thumb(st.shot(), origin, zoom)
@@ -109,7 +106,7 @@ def pan(st, origin, zoom, duration, first, last, guard):
     # Move to a known stop even when a rounded thumb looks flush with the edge.
     center = (left+right)//2
     if delta == 248:
-        _, right = drag(center, 255)
+        left, right = drag(center, 255)
         if abs(right-252) > 1:
             raise gui.StudioError("Cannot confirm the right edge of the speed graph")
     else:
@@ -121,12 +118,41 @@ def pan(st, origin, zoom, duration, first, last, guard):
             left, right = drag(center, center+delta)
             if abs(left-4-delta) > 1:
                 raise gui.StudioError("Cannot confirm speed graph scroll position")
-    return offset
+    return offset, (left, right)
 
 
-def point(origin, scale, duration, t, rate):
+def point(origin, scale, duration, t, rate, factor=1, offset=0):
     x, y = origin
-    return (x+round(256*scale*t/duration), y-round((rate-1)*(6 if rate >= 1 else 60)*scale))
+    return (x+round(256*scale*factor*t/duration-offset), y-round((rate-1)*(6 if rate >= 1 else 60)*scale))
+
+
+def visible_handle(image, at, edge):
+    """Check that the planned drag starts on a white or selected red speed handle."""
+    x, y = at
+    region = image.crop((x-4, y-4, x+4, y+4)).convert("RGB")
+    pixels = region.load()
+    white = sum(min(pixels[i, j]) > 185 for i in range(8) for j in range(8))
+    if not edge:
+        return white >= 25 or selected_handle(image, at, 1)
+    # Endpoints are clipped in half. A selected point also has a vertical cursor.
+    return white >= 13 or selected_edge(image, at)
+
+
+def selected_edge(image, at):
+    x, y = at
+    region = image.crop((x-4, y-4, x+4, y+4)).convert("RGB")
+    pixels = region.load()
+    return sum(any(pixels[i, j][0] > 200 and pixels[i, j][1] < 95 and pixels[i, j][2] < 120
+                   for i in range(8)) for j in range(8)) >= 5
+
+
+def centered_offset(zoom, duration, seconds):
+    width = 256*magnification(zoom)
+    return min(width-256, max(0, seconds*width/duration-128))
+
+
+def selected_point(image, at, edge, scale):
+    return selected_edge(image, at) if edge else selected_handle(image, at, scale)
 
 
 def preset_for(clip, action, expected):
@@ -146,7 +172,7 @@ def preset_for(clip, action, expected):
     return name
 
 
-def validate(action, points, index, seconds, rate, scale, zoom_level=None):
+def validate(action, points, index, seconds, rate, scale, zoom_level=None, factor=1):
     if action not in ("add", "move", "remove", "reset", "zoom_in", "zoom_out", "zoom", "pan", "status"):
         raise ValueError("Unknown speed graph action")
     if action == "zoom":
@@ -167,7 +193,7 @@ def validate(action, points, index, seconds, rate, scale, zoom_level=None):
     if len(points) < 2 or points[0]["t"] != 0 or points[-1]["t"] <= 0:
         raise ValueError("Invalid source duration")
     duration = points[-1]["t"]
-    margin = max(12/scale, 12)*duration/256
+    margin = max(12/scale, 12)*duration/(256*factor)
     if index is not None and (type(index) is not int or not 0 <= index < len(points)):
         raise ValueError("Use a zero-based point index")
     if action == "remove":
@@ -189,7 +215,7 @@ def validate(action, points, index, seconds, rate, scale, zoom_level=None):
     return seconds
 
 
-def confirmed(action, old, points, index, seconds, rate, scale, saved_preset="custom"):
+def confirmed(action, old, points, index, seconds, rate, scale, saved_preset="custom", factor=1):
     duration = old[-1]["t"]
     if action == "reset":
         return default_points(saved_preset, points, duration)
@@ -206,7 +232,7 @@ def confirmed(action, old, points, index, seconds, rate, scale, saved_preset="cu
             return False
         if abs(points[index]["rate"]-rate) > (.18 if rate >= 1 else .025)/scale:
             return False
-    return abs(points[index]["t"]-seconds) <= duration*1.25/(256*scale)+.00001
+    return abs(points[index]["t"]-seconds) <= duration*1.25/(256*scale*factor)+.00001
 
 
 def cursor(st, origin, scale, at):
@@ -249,24 +275,30 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
     scale = target.player.scale
     preset = preset_for(before, action, expected_preset)
     points = before["curve_speeds"]
-    seconds = validate(action, points, index, seconds, rate, scale, zoom_level)
     labels = ui._speed_mode(st, pid, True)
     icon = ui._preset_point(labels, preset, st.s)
     origin, zoom, buttons = graph(st, scale)
 
-    def guard(removing=None):
+    factor = magnification(zoom)
+    seconds = validate(action, points, index, seconds, rate, scale, zoom_level, factor)
+    locked_thumb = None
+    edge = index in (0, len(points)-1)
+
+    def guard(selected=None):
         target.check()
         image = st.shot()
+        if locked_thumb is not None and thumb(image, origin, zoom) != locked_thumb:
+            raise gui.StudioError(ui.STALE)
         active = ui.preset_active(image, icon, st.s)
-        if not active and removing is not None and action == "remove" and preset != "custom":
+        if not active and selected is not None and action in ("move", "remove") and preset != "custom":
             # Selecting an interior point can highlight Custom before the saved preset changes.
             active = (ui.preset_active(image, ui._preset_point(labels, "custom", st.s), st.s)
-                      and selected_handle(image, removing, scale))
+                      and selected_point(image, selected, edge, scale))
         if not active or graph(st, scale)[:2] != (origin, zoom):
             raise gui.StudioError(ui.STALE)
 
     result = {"clip_id": clip_id, "preset": preset, "points": points, "zoom": zoom,
-              "timeline": before["timeline"], "magnification": magnification(zoom)}
+              "timeline": before["timeline"], "magnification": factor}
     if action == "status":
         guard()
         return {**result, "status": "verified"}
@@ -277,8 +309,8 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
             return {**result, "status": "unchanged", "visible_source": [0, duration]}
         if scale != 1:
             raise gui.StudioError("Pan at 100% Windows scaling")
-        offset = pan(st, origin, zoom, duration, seconds, seconds, guard)
-        unit = duration/(256*magnification(zoom))
+        offset, _ = pan(st, origin, zoom, duration, seconds, guard)
+        unit = duration/(256*factor)
         return {**result, "status": "verified",
                 "visible_source": [round(p*unit, 6) for p in (offset, offset+256)]}
     if action in ("zoom_in", "zoom_out", "zoom"):
@@ -303,24 +335,64 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
                     return {**result, "status": "verified", "zoom": new, "magnification": magnification(new)}
                 break
         raise gui.StudioError("Could not verify speed graph zoom")
-    if zoom:
-        raise ValueError("Zoom out to zero before editing speed points")
-    removing = None
-    if action == "remove":
+    offset = 0
+    if zoom and action != "reset":
+        if scale != 1:
+            raise gui.StudioError("Edit zoomed speed curves at 100% Windows scaling")
+        first = seconds if index is None else points[index]["t"]
+        centered = centered_offset(zoom, duration, first)
+        if action == "move" and not 0 <= seconds*256*factor/duration-centered <= 256:
+            raise ValueError("Zoom out to fit both the original and requested point")
+        # A manually selected handle may already show Custom over the saved preset.
+        if index is not None:
+            current = point(origin, scale, duration, first, points[index]["rate"], factor, centered)
+            image = st.shot()
+            bar = thumb(image, origin, zoom)
+            if (abs(bar[0]-4-centered*248/(256*factor)) <= 1
+                    and selected_point(image, current, edge, scale)):
+                offset, locked_thumb = centered, bar
+        if locked_thumb is None:
+            offset, locked_thumb = pan(st, origin, zoom, duration, first, guard)
+
+    def locate(t, v):
+        at = point(origin, scale, duration, t, v, factor, offset)
+        if not origin[0] <= at[0] <= origin[0]+round(256*scale):
+            raise gui.StudioError("Speed point outside the current graph")
+        return at
+
+    selected = None
+    if index is not None:
         p = points[index]
-        removing = point(origin, scale, duration, p["t"], p["rate"])
-    guard(removing)
+        selected = locate(p["t"], p["rate"])
+    guard(selected)
     if action == "reset" and default_points(preset, points, points[-1]["t"]):
         return {**result, "status": "unchanged"}
     backup = str(draft.backup(pid))
-    guard(removing)
+    guard(selected)
+    if zoom and selected is not None:
+        # Studio seeks and recenters when a point is selected. Dragging before
+        # the viewport settles can change its source time even on a vertical move.
+        if not visible_handle(st.shot(), selected, edge):
+            raise gui.StudioError("Cannot verify the speed handle in the zoomed graph")
+        # The last handle straddles the right border. Click one pixel inside.
+        st.click(selected[0] - int(index == len(points)-1), selected[1])
+        time.sleep(.75)
+        offset = centered_offset(zoom, duration, p["t"])
+        selected = locate(p["t"], p["rate"])
+        image = st.shot()
+        locked_thumb = thumb(image, origin, zoom)
+        if (abs(locked_thumb[0]-4-offset*248/(256*factor)) > 1
+                or not selected_point(image, selected, edge, scale)):
+            raise gui.StudioError("Cannot verify the selected point after graph scrolling")
+        guard(selected)
     if action == "move":
-        p = points[index]
-        start = point(origin, scale, duration, p["t"], p["rate"])
-        end = point(origin, scale, duration, seconds, rate)
+        start = selected
+        end = locate(seconds, rate)
         if start == end:
             return {**result, "status": "unchanged"}
-        if index in (0, len(points)-1):
+        if zoom and not selected_point(st.shot(), start, edge, scale):
+            raise gui.StudioError(ui.STALE)
+        if edge:
             start = (start[0]+(1 if index == 0 else -1), start[1])
             end = (start[0], end[1])
         ui._drag(st, st.hwnd, start, end)
@@ -328,15 +400,15 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
         st.click(*ui.center(buttons["reset"]["box"]))
     else:
         add = action == "add"
-        at = point(origin, scale, duration, seconds, 1) if add else removing
+        at = locate(seconds, 1) if add else selected
         for attempt in range(3):
             if attempt:
-                guard(removing)
+                guard(selected)
             if cursor(st, origin, scale, at):
                 break
             st.click(*at)
             time.sleep(.45)
-        guard(removing)
+        guard(selected)
         button = graph(st, scale)[2]["point"]
         if not (button["enabled"] and cursor(st, origin, scale, at) and plus(st, button, scale) == add
                 and (add or selected_handle(st.shot(), at, scale))):
@@ -352,7 +424,7 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
             active = preset_for(saved, "status", None)
         except ValueError:
             break
-        if confirmed(action, points, saved["curve_speeds"], index, seconds, rate, scale, active):
+        if confirmed(action, points, saved["curve_speeds"], index, seconds, rate, scale, active, factor):
             target.player.check()
             if not ui.preset_active(st.shot(), ui._preset_point(labels, active, st.s), st.s):
                 continue

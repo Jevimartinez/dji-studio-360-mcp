@@ -406,9 +406,21 @@ On the four-second MOV with Montage selected, the client operated the zoom butto
 
 Each navigation operation preserved the saved project summary. The returned range is a pixel-based estimate. The two endpoints constrain centering near the beginning and end of the source.
 
+### Editing with graph zoom
+
+On the MOV, the client opened Montage at 10× horizontal magnification. Selecting a point can recenter the graph. The connector waits for the selected red handle, checks the scroll position and then drags. It compares the saved time against the effective source seconds per pixel.
+
+| Operation | Requested | Saved | MOV end |
+|---|---|---|---|
+| Move | 1.6 s, rate 7× | 1.5999 s, rate 7× | 3.233 s |
+| Add | 1.55 s | 1.550151 s, rate 3.83× | 3.5 s |
+| Remove | Point 3 at 2.4 s | Five remaining points unchanged | 2.633 s |
+
+The inserted point and the next point were less than 50 ms apart. At slider level 33 (3.97×), a separate horizontal and vertical move took point 3 from 2.4 s at 0.5× to 2.549492 s at 0.75× for a request of 2.55 s. Moving the first and last points independently to 2× kept their source times at 0 and 4 seconds. The MOV ended at 3.2 and 3.3 seconds respectively. After each edit, Reset restored the original Montage points, source ranges and timeline, including the two following clips. To repeat the 10× edits on the disposable InsertBench fixture, run `python tests/live_mixed.py --edit-scratch-project ID --speed-graph`. The test leaves Montage on the MOV.
+
 ### Custom speed graph
 
-Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then call `status`. Controls use zero-based indices and seconds from the source in point. Zoom out to 0 for point edits. Studio rounds dragged positions to its graph pixels. Inspect the returned values before another edit.
+Choose the custom preset, open `dji_speed_graph` with the selected OSV ID, then call `status`. Controls use zero-based indices and seconds from the source in point. For zoomed edits use 100% Windows scaling. Studio rounds dragged positions to its graph pixels. Inspect the returned values before another edit.
 
 | Command | Observed result |
 |---|---|
@@ -803,7 +815,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
 | Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export and mixed MOV, OSV and MP4 retiming | Zoomed graph edits |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan and zoomed point edits | Long source intervals and constant speed slider gestures |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
 

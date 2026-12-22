@@ -17,7 +17,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, zoom_only, inspector, menu):
+async def run(pid, zoom_only, inspector, menu, speed_graph):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -48,6 +48,35 @@ async def run(pid, zoom_only, inspector, menu):
                 check((await call("player"))["frame"] == frame, "Zoom moved the playhead")
                 check(draft.summarize(draft.load(pid)[1]) == original, "Zoom changed the project")
             print("Verified levels 0 through 100 and restored", previous)
+            return
+        if speed_graph:
+            key = clips[0]["clip_id"]
+            await call("select_clip", clip_id=key)
+            curve = await call("speed_curve", clip_id=key, preset="montage")
+            check(curve["status"] == "verified", "Check the MOV speed curve")
+            montage = draft.summarize(draft.load(pid)[1])
+
+            async def graph(action, **params):
+                return await call("speed_graph", action=action, clip_id=key, **params)
+
+            zoom = await graph("zoom", zoom_level=100)
+            check(zoom["magnification"] == 10, "Cannot confirm graph zoom")
+            for seconds in (0, 4, 1.6):
+                first, last = (await graph("pan", seconds=seconds))["visible_source"]
+                check(first <= seconds <= last and draft.summarize(draft.load(pid)[1]) == montage,
+                      "Pan changed the project or missed the requested time")
+            for action, params in [("move", {"index": 2, "rate": 7}), ("add", {"seconds": 1.55}),
+                                   ("remove", {"index": 3})]:
+                result = await graph(action, expected_preset="montage", **params)
+                check(result["status"] == "verified" and result["preset"] == "custom", "Check the speed points")
+                saved = draft.summarize(draft.load(pid)[1])
+                shot = ui.check_retime(montage["tracks"][0]["clips"], saved["tracks"][0]["clips"], 0)
+                check(shot["curve_speeds"] == result["points"], "The returned curve differs from the draft")
+                restored = await graph("reset", expected_preset="custom")
+                check(restored["preset"] == "montage" and draft.summarize(draft.load(pid)[1]) == montage,
+                      "Reset did not restore the preset and timeline")
+                print("Verified at 10x", action, flush=True)
+            await graph("zoom", zoom_level=0)
             return
         if menu:
             keys = [c["clip_id"] for c in clips]
@@ -119,8 +148,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
     group.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.zoom_only, args.inspector, args.clip_menu))
+    asyncio.run(run(args.edit_scratch_project, args.zoom_only, args.inspector, args.clip_menu, args.speed_graph))

@@ -846,7 +846,7 @@ def dji_inspector(project_id: int, section: Literal["video", "image", "adjust", 
 def dji_speed_graph(project_id: int, clip_id: str, action: speed_graph.Command,
                     index: int | None = None, seconds: float | None = None, rate: float | None = None,
                     expected_preset: speed_graph.Preset | None = None, zoom_level: int | None = None) -> str:
-    """Read or edit a selected video's speed curve. Zoom out to zero before editing.
+    """Read or edit a selected video's speed curve. At 100% Windows scaling the graph scrolls to the point for zoomed edits.
     Zoom takes zoom_level from 0 to 100 and returns the nearest native slider value.
     Pan centers on source seconds where possible. Zoom and pan use 100% Windows scaling.
     For built-in curves confirm expected_preset when adding, moving or removing a point.

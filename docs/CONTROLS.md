@@ -125,6 +125,16 @@ On the second timeline shot the replacement used seconds 0–6 of another OSV an
 
 `dji_delete_clip` requires the exact clip order from `dji_read_project` and a `close_gap` value matching the magnet. With the magnet on, removing the first three seconds moved the surviving shot to 0–6 seconds. With the magnet off, the same shot remained at 3–9 seconds. Both trials ended with Undo, an exact comparison of the saved project summary, and an unchanged source file size and modification time. The command refuses the last clip, tracks with markers and ambiguous selections.
 
+On the mixed track the connector located all three source tiles by filename and outline. It opened the menu at the right edge of each icon so the popup left the selection border visible. With the magnet on, it tested these removals independently.
+
+| Removed shot | Remaining video ranges in seconds |
+|---|---|
+| MP4 | MOV 0–4, OSV 4–35.733 |
+| MOV | OSV 0–31.733, MP4 31.733–34.733 |
+| OSV | MOV 0–4, MP4 4–7 |
+
+Undo restored the full summary after each removal. All three source sizes and modification times matched. To repeat on the disposable InsertBench project described below, use `python tests/live_mixed.py --edit-scratch-project ID --clip-menu` with the media grid visible.
+
 ### Track speaker
 
 `dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes the ID of the sole video track and a target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.

@@ -691,7 +691,7 @@ def dji_replace_clip(project_id: int, clip_id: str, file: str, keep_effects: boo
 
 @tool
 def dji_reveal_media(project_id: int, clip_id: str) -> str:
-    """Show the source of a timeline shot in Studio's media library. Pause on one visible OSV track.
+    """Show the source of a timeline shot in Studio's media library. Pause on one visible video track.
     Verifies the highlighted grid tile by filename. Leaves the source and timeline clip selected.
     """
     with gui.studio(launch=False) as st:
@@ -702,7 +702,7 @@ def dji_reveal_media(project_id: int, clip_id: str) -> str:
 def dji_delete_clip(project_id: int, clip_id: str, clip_ids: list[str], close_gap: bool) -> str:
     """Remove one timeline shot via Delete clip. The source file stays in the media library.
     Confirm every clip ID in order and whether the main track magnet should close the gap.
-    Match the existing magnet setting. Use at least two visible OSV shots on one track without markers.
+    Match the existing magnet setting. Use at least two visible video clips on one track without markers.
     """
     with gui.studio(launch=False) as st:
         return _json(clip_menu.delete_clip(st, project_id, clip_id, clip_ids, close_gap))

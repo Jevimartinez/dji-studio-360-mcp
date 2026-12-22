@@ -1,4 +1,4 @@
-"""Verified context-menu actions for a selected clip on a visible OSV track."""
+"""Verified context-menu actions for a selected clip on a visible video track."""
 from __future__ import annotations
 
 import time
@@ -21,10 +21,11 @@ def menu_item(lines, command):
     return hits[command][0]
 
 
-def index_of(summary, clip_id):
+def index_of(summary, clip_id, *, allow_flat=False):
     rows = timeline.tracks(summary)
-    if len(rows) != 1 or any(c["type"] != "PanoramaVideo" for c in rows[0]):
-        raise gui.StudioError("Use one populated OSV track")
+    types = ("PanoramaVideo", "VideoClip") if allow_flat else ("PanoramaVideo",)
+    if len(rows) != 1 or any(c["type"] not in types for c in rows[0]):
+        raise gui.StudioError("Use one populated video track" if allow_flat else "Use one populated OSV track")
     hits = [i for i, c in enumerate(rows[0]) if c["clip_id"] == clip_id]
     if len(hits) != 1:
         raise ValueError("Confirm the clip ID from dji_read_project")
@@ -34,15 +35,19 @@ def index_of(summary, clip_id):
 def invoke(st, pid, old, clip_id, command, *, expected_magnet=None):
     if command == "delete clip" and expected_magnet is None:
         raise ValueError("Confirm the magnet before deleting a shot")
-    index = index_of(old, clip_id)
+    allow_flat = command in ("show in media", "delete clip")
+    index = index_of(old, clip_id, allow_flat=allow_flat)
     clips = timeline.tracks(old)[0]
-    framing.select(st, pid, clip_id)
+    framing.select(st, pid, clip_id, allow_flat=allow_flat)
     player = Player(st, pid)
-    boxes, selected = framing.selection(st, clips, player.scale)
+    boxes, selected = framing.selection(st, clips, player.scale, allow_flat=allow_flat)
     if selected != [index] or player.running() or draft.summarize(draft.load(pid)[1]) != old:
         raise gui.StudioError(ui.STALE)
     x, _, right, bottom = boxes[index]
-    point = (x+right)//2, bottom+round(21*player.scale)
+    # On a mixed track the popup can open over the leading icon. Keep its
+    # left edge beyond the pixels used to confirm the selection outline.
+    anchor = right if any(c["type"] == "VideoClip" for c in clips) else (x+right)//2
+    point = anchor, bottom+round(21*player.scale)
     player.check()
     if expected_magnet is not None and timeline.switches(st, player.scale)[1]["magnet"] != expected_magnet:
         raise gui.StudioError(ui.STALE)
@@ -59,7 +64,7 @@ def invoke(st, pid, old, clip_id, command, *, expected_magnet=None):
     if image.crop(box).convert("L").getextrema()[1] < 155:
         raise gui.StudioError("Studio disabled this clip command")
     if (ui.identity(st) != state or draft.summarize(draft.load(pid)[1]) != old
-            or player.frame() != frame or framing.selection(st, clips, player.scale) != (boxes, selected)):
+            or player.frame() != frame or framing.selection(st, clips, player.scale, allow_flat=allow_flat) != (boxes, selected)):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, *ui.center(box), hover=.06)
     time.sleep(.85)
@@ -67,12 +72,12 @@ def invoke(st, pid, old, clip_id, command, *, expected_magnet=None):
 
 
 def deletion_plan(old, clip_id, clip_ids, close_gap):
-    idx = index_of(old, clip_id)
+    idx = index_of(old, clip_id, allow_flat=True)
     expected = deepcopy(old)
     clips = timeline.tracks(expected)[0]
     if (len(clips) < 2 or [c["clip_id"] for c in clips] != clip_ids
             or len(set(clip_ids)) != len(clip_ids) or old["markers"]):
-        raise ValueError("Confirm the full OSV clip list in order, with at least two shots and no markers")
+        raise ValueError("Confirm the full video clip list in order, with at least two shots and no markers")
     if close_gap and any(a["timeline"][1] != b["timeline"][0] for a, b in zip(clips, clips[1:])):
         raise ValueError("Use contiguous clips with the main track magnet enabled")
     if any(c.get("transition_out") for c in clips[max(0, idx-1):idx+1]):

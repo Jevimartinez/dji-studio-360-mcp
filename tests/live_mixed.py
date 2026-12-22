@@ -9,7 +9,7 @@ from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
-from dji360 import draft, studio_ui as ui
+from dji360 import clip_menu, draft, studio_ui as ui
 
 
 def check(ok, message):
@@ -17,7 +17,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, zoom_only, inspector):
+async def run(pid, zoom_only, inspector, menu):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -48,6 +48,31 @@ async def run(pid, zoom_only, inspector):
                 check((await call("player"))["frame"] == frame, "Zoom moved the playhead")
                 check(draft.summarize(draft.load(pid)[1]) == original, "Zoom changed the project")
             print("Verified levels 0 through 100 and restored", previous)
+            return
+        if menu:
+            keys = [c["clip_id"] for c in clips]
+            paths = [Path(c["file"]) for c in clips]
+
+            def files():
+                return [(p.stat().st_size, p.stat().st_mtime_ns) for p in paths]
+
+            sources = files()
+            for key, path in zip(keys, paths):
+                result = await call("reveal_media", clip_id=key)
+                check(result["status"] == "verified" and result["tile"] == path.name, "Check the source tile")
+                check(draft.summarize(draft.load(pid)[1]) == original, "Reveal changed the project")
+            for idx in (2, 0, 1):
+                key = keys[idx]
+                check(draft.summarize(draft.load(pid)[1]) == original, "The fixture changed")
+                expected = clip_menu.deletion_plan(original, key, keys, True)
+                result = await call("delete_clip", clip_id=key, clip_ids=keys, close_gap=True)
+                check(result["status"] == "verified" and draft.summarize(draft.load(pid)[1]) == expected,
+                      "Check the remaining clips")
+                check(files() == sources, "The source files changed")
+                player = await call("player")
+                await call("timeline", command="undo", expected_frame=player["frame"])
+                check(draft.summarize(draft.load(pid)[1]) == original, "Undo did not restore the fixture")
+                print("Verified reveal, removal and undo", idx, flush=True)
             return
         if inspector:
             cases = [
@@ -94,7 +119,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
     group.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.zoom_only, args.inspector))
+    asyncio.run(run(args.edit_scratch_project, args.zoom_only, args.inspector, args.clip_menu))

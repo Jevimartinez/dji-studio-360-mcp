@@ -26,6 +26,20 @@ def test_stale_list_fails_closed(ids):
         clip_menu.deletion_plan(fixture(), "a", ids, True)
 
 
+def test_mixed_menu_requires_explicit_support_and_keeps_neighbors():
+    old = fixture()
+    clips = old["tracks"][0]["clips"]
+    clips[0]["type"] = clips[2]["type"] = "VideoClip"
+    with pytest.raises(clip_menu.gui.StudioError):
+        clip_menu.index_of(old, "b")
+    assert clip_menu.index_of(old, "a", allow_flat=True) == 0
+    kept = clip_menu.deletion_plan(old, "b", list("abc"), True)["tracks"][0]["clips"]
+    assert kept == [clips[0], dict(clips[2], timeline=[3, 7])]
+    clips[2]["type"] = "AudioClip"
+    with pytest.raises(clip_menu.gui.StudioError):
+        clip_menu.deletion_plan(old, "a", list("abc"), True)
+
+
 def test_no_implicit_marker_loss_or_removal_of_last_clip():
     old = fixture()
     old["markers"].append({"seconds": 1})

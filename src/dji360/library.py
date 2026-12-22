@@ -47,7 +47,7 @@ def tile(st, name, scale):
 
 def reveal(st, pid, clip_id):
     old = draft.summarize(draft.load(pid)[1])
-    idx = clip_menu.index_of(old, clip_id)
+    idx = clip_menu.index_of(old, clip_id, allow_flat=True)
     name = Path(timeline.tracks(old)[0][idx]["file"]).name
     player = clip_menu.invoke(st, pid, old, clip_id, "show in media")
     player.check()

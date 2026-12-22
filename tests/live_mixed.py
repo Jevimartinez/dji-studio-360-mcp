@@ -16,7 +16,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid):
+async def run(pid, zoom_only):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -37,6 +37,17 @@ async def run(pid):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if zoom_only:
+            frame = (await call("player"))["frame"]
+            previous = (await call("zoom"))["level"]
+            check(previous == int(previous), "Start from an integer zoom level")
+            for level in [*range(101), int(previous)]:
+                result = await call("zoom", command="set", level=level)
+                check(result["level"] == level, "Incorrect timeline zoom")
+                check((await call("player"))["frame"] == frame, "Zoom moved the playhead")
+                check(draft.summarize(draft.load(pid)[1]) == original, "Zoom changed the project")
+            print("Verified levels 0 through 100 and restored", previous)
+            return
         for idx, rate in [(1, 2), (0, 2), (2, 1.5)]:
             check(draft.summarize(draft.load(pid)[1]) == original, "The fixture changed")
             key = clips[idx]["clip_id"]
@@ -56,4 +67,6 @@ async def run(pid):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    asyncio.run(run(parser.parse_args().edit_scratch_project))
+    parser.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
+    args = parser.parse_args()
+    asyncio.run(run(args.edit_scratch_project, args.zoom_only))

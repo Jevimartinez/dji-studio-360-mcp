@@ -74,6 +74,67 @@ def test_zoom_bounds_and_argument_validation():
             tl.zoom_target(cmd, level, 0)
 
 
+@pytest.mark.parametrize("goal", range(101))
+def test_zoom_reaches_every_integer_without_keyboard_events(goal):
+    pixel, start, steps = tl.zoom_path(52, goal)
+    assert 0 <= pixel <= 52
+    assert start == round(100*pixel/52)
+    assert abs(steps) <= 2 and start + steps*10 == goal
+    if goal == 18:
+        assert (pixel, start, steps) == (4, 8, 1)
+
+
+def test_zoom_rejects_unreachable_level_before_clicking():
+    with pytest.raises(gui.StudioError):
+        tl.zoom_path(20, 1)
+
+
+def test_zoom_uses_checked_button_steps_and_detects_missed_clicks(monkeypatch):
+    pattern = SimpleNamespace(Value=17.0)
+    box = (100, 8, 176, 32)
+    slider = SimpleNamespace(ClassName="LightSlider_QML", IsEnabled=True, IsOffscreen=False,
+                             GetRangeValuePattern=lambda: pattern)
+    calls = []
+
+    def click(x, y):
+        calls.append((x, y))
+        if x == 191:
+            pattern.Value += 10
+        elif x == 85:
+            pattern.Value -= 10
+        else:
+            pattern.Value = round((x-112)*100/52)
+
+    st = SimpleNamespace(rel=lambda c: box, click=click, shot=lambda: SimpleNamespace(size=(300, 200)))
+    monkeypatch.setattr(tl.ui, "editor", lambda *args: ())
+    monkeypatch.setattr(tl.ui, "controls", lambda st: [({"role": "Slider", "enabled": True, "box": box}, slider)])
+    monkeypatch.setattr(tl, "button", lambda *args: (10, 20))
+    monkeypatch.setattr(tl.time, "sleep", lambda t: None)
+    assert tl.zoom(st, 1, "status", None)["level"] == 17 and not calls
+    assert tl.zoom(st, 1, "set", 18)["level"] == 18
+    assert calls == [(116, 20), (191, 20)]
+    assert tl.zoom(st, 1, "set", 1)["level"] == 1
+    assert calls[-3:] == [(123, 20), (85, 20), (85, 20)]
+    pattern.Value = 0.9999999999999999
+    calls.clear()
+    assert tl.zoom(st, 1, "set", 1)["level"] == 1 and not calls
+    def miss_first_button(x, y):
+        if x == 191 and len(calls) == 1:
+            calls.append((x, y))
+        else:
+            click(x, y)
+
+    st.click = miss_first_button
+    assert tl.zoom(st, 1, "set", 18)["level"] == 18
+    assert calls == [(116, 20), (191, 20), (191, 20)]
+    calls.clear()
+    pattern.Value = 1
+    st.click = lambda x, y: calls.append((x, y))
+    with pytest.raises(gui.StudioError, match="not confirmed"):
+        tl.zoom(st, 1, "set", 18)
+    assert calls == [(116, 20)]
+
+
 def test_mute_requires_confirming_the_entire_osv_track():
     project = timeline((0, 3), (3, 9))
     track = project["tracks"][0]

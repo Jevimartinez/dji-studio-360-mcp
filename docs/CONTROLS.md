@@ -144,7 +144,9 @@ Enable the magnet on a continuous track. Check for gaps first. The live test res
 
 ### Timeline magnification
 
-With `dji_zoom`, status returned the existing level, set reached 0, 100, 50, 23 and 20, and in/out moved from 0 to 10 and back to 0. The magnifier buttons sometimes missed background clicks. The server falls back to the slider and its focused arrow keys, checking the level afterward. The two clip headers were selectable at 20.
+At 100% Windows scaling the timeline slider has 52 pixels of travel. `dji_zoom` combines a slider click with up to two ten-level magnifier steps, checking the level before each step and after the operation. Studio can route arrow keys to the playhead even when the slider reports keyboard focus. The connector avoids these keys for zoom.
+
+On the mixed MOV, OSV and MP4 track, a native test set all 101 integer levels from 0 through 100 and returned to 17. The playhead stayed at frame 31 throughout and the saved project summary matched after every change. To repeat via MCP, add `--zoom-only` to the InsertBench command below.
 
 ### Repeat the live timeline test
 

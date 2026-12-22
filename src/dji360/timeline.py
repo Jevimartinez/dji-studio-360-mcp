@@ -169,9 +169,17 @@ def zoom_target(command, level, before):
     return min(100, max(0, round(before) + (10 if command == "in" else -10)))
 
 
-def zoom(st, pid, command, level):
-    from .playback import arrow
+def zoom_path(span, goal):
+    """The slider has fewer physical pixels than levels. Its buttons step by ten."""
+    for steps in (0, 1, -1, 2, -2):
+        start = goal - steps*10
+        pixel = round(span*start/100)
+        if 0 <= start <= 100 and round(100*pixel/span) == start:
+            return pixel, start, steps
+    raise gui.StudioError("Cannot reach the requested zoom on this slider")
 
+
+def zoom(st, pid, command, level):
     state = ui.editor(st, pid)
     items = ui.controls(st)
     _, row = button(items, "split")
@@ -183,7 +191,12 @@ def zoom(st, pid, command, level):
     a, b, r, bottom = box
     height = bottom-b
     pattern = slider.GetRangeValuePattern()
-    before = pattern.Value
+
+    def current():
+        # Qt can report 1 as 0.9999999999999999 after two minus clicks.
+        return round(pattern.Value, 10)
+
+    before = current()
     if height <= 0 or r-a < 2*height or not 0 <= before <= 100:
         raise gui.StudioError("Unsupported zoom slider geometry")
     goal = zoom_target(command, level, before)
@@ -192,29 +205,42 @@ def zoom(st, pid, command, level):
         if (ui.editor(st, pid) != state or st.rel(slider) != box or not slider.IsEnabled or slider.IsOffscreen):
             raise gui.StudioError(ui.STALE)
 
+    def step(direction, expected):
+        x = r+round(height*.625) if direction > 0 else a-round(height*.625)
+        for _ in range(3):
+            check()
+            if current() != expected:
+                raise gui.StudioError(ui.STALE)
+            st.click(*ui.check_point((x, row), st.shot().size))
+            time.sleep(.35)
+            if current() != expected:
+                return
+            # A magnifier can ignore the first background click after using the slider.
+            time.sleep(.4)
+            if current() != expected:
+                return
+
     method = "unchanged"
     if command in ("in", "out") and goal != before:
-        check()
-        x = r+round(height*.625) if command == "in" else a-round(height*.625)
-        st.click(*ui.check_point((x, row), st.shot().size))
-        time.sleep(.35)
+        step(1 if command == "in" else -1, before)
         method = "button"
-    if pattern.Value != goal:
-        check()
-        x = round(a + height/2 + (r-a-height)*goal/100)
-        st.click(x, row)
-        time.sleep(.25)
-        method = "slider"
-        for _ in range(4):
-            value = pattern.Value
-            if value == goal or abs(value-goal) > 4:
+    if command != "status" and current() != goal:
+        # Even with slider focus, Studio can route arrow keys to the playhead.
+        offset, start, steps = zoom_path(r-a-height, goal)
+        if current() != start:
+            check()
+            st.click(*ui.check_point((a+round(height/2)+offset, row), st.shot().size))
+            time.sleep(.25)
+            method = "slider"
+        direction = 1 if steps > 0 else -1
+        for n in range(abs(steps)):
+            expected = start + 10*n*direction
+            if current() != expected:
                 break
-            if slider.IsOffscreen or st.rel(slider) != box:
-                raise gui.StudioError(ui.STALE)
-            arrow(st, slider, goal > value)
-            time.sleep(.13)
+            step(direction, expected)
+            method = "slider+button" if method.startswith("slider") else "button"
     check()
-    after = pattern.Value
+    after = current()
     if after != goal:
         raise gui.StudioError(f"Zoom {goal} not confirmed. Studio reports {after}")
     return {"level": after, "previous_level": before, "method": method}

@@ -621,6 +621,18 @@ At 100% scaling the connector checked the percentage against both rows of the pr
 
 The Spanish build showed a trash icon during both kinds of export. Hovering over the thumbnail, progress bar and action area exposed no pause or resume buttons. The trash icon opened a removal confirmation. The job finished while the confirmation was visible.
 
+### Multiple individual clips
+
+On the mixed track, `individual_clips=true` switched **Entire timeline** from **Single clip** to **Multiple individual clips**. The preview restored the original method and created no job. The submission created one folder and one job with three files. The active panel identified the batch at 19%. All three 1920 × 1080 MP4s at 30 fps passed stream and duration checks in timeline order.
+
+| Source | Numbered output | Duration in seconds | Frames |
+|---|---|---:|---:|
+| MOV | 1 | 4 | 120 |
+| OSV | 2 | 31.733 | 952 |
+| MP4 | 3 | 3 | 90 |
+
+Studio remembered the batch method after submission. Previewing a single file restored that setting on reopening. The saved project stayed unchanged. The connector limits batches to one populated video track and 100 outputs to bound file checks. Multi-file cancellation is disabled.
+
 ### Cancel a running export
 
 A fresh MCP connection matched a disposable 1080p job at 25%, opened the trash prompt and dismissed it with Cancel. The job remained active. A second request with the exact ID, output and `confirm=true` stopped the same export. Studio removed its job row and discarded the partial MP4. The 29 preceding jobs and the saved mixed track were unchanged.
@@ -856,6 +868,6 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Inspector | Open video, image, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot rendering | Additional settings, pause and resume |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

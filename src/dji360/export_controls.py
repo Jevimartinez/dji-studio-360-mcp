@@ -21,7 +21,7 @@ def scope(values, selected):
     raise gui.StudioError("Cannot verify the requested export range and method")
 
 
-def method(st, selected, *, prepare=False, preview=False):
+def method(st, selected, *, prepare=False, preview=False, individual=False):
     """Studio remembers the batch method even after exporting only one shot."""
     over, _ = gui._export_surface(st)
     pane, form = gui._form(st)
@@ -31,9 +31,9 @@ def method(st, selected, *, prepare=False, preview=False):
         raise gui.StudioError("Cannot verify the top of Studio's export form")
     area = (x-round(2*scale), y+round(81*scale), right+round(scale), y+round((117 if selected else 159)*scale))
     current = scope([t for t, _ in st.ocr(area, 3)], selected)
-    if current == ("timeline", "individual_clips") and not preview:
+    if not selected and not preview and (current[1] == "individual_clips") != individual:
         if not prepare:
-            raise gui.StudioError("Studio is set to export separate clips")
+            raise gui.StudioError("Studio did not select the requested export method")
         if gui._export_surface(st)[0] != over:
             raise gui.StudioError(ui.STALE)
         st._send(over, right-round(19*scale), y+round(146*scale))
@@ -47,13 +47,13 @@ def method(st, selected, *, prepare=False, preview=False):
                     or not gui.matches("individual clips", items[1][0])
                     or items[0][1][3] >= items[1][1][1] or st.overlay() != over):
                 raise gui.StudioError("Unexpected export method choices")
-            st._send(over, *ui.center(items[0][1]))
+            st._send(over, *ui.center(items[int(individual)][1]))
             time.sleep(.7)
         finally:
             if len(gui._export_dialogs(st)) == 2 and st.overlay() == over:
                 st._send(over, x-round(140*scale), y+round(146*scale))
                 time.sleep(.5)
-        return method(st, False)
+        return method(st, False, individual=individual)
     return current
 
 
@@ -217,7 +217,7 @@ def advanced(st, noise_priority, watermark_position, *, preview=False):
         _scroll(st, 12)
 
 
-def read(st, selected, *, preview=False):
+def read(st, selected, *, preview=False, individual=False):
     overlay, _ = gui._export_surface(st)
     _, states = switches(st)
     pane, form = gui._form(st)
@@ -230,7 +230,7 @@ def read(st, selected, *, preview=False):
     def lines(area):
         return [t for t, _ in st.ocr(area, 3, image=image)]
 
-    export_range, export_method = method(st, selected, preview=preview)
+    export_range, export_method = method(st, selected, preview=preview, individual=individual)
     offset = 0 if selected else 44
     presets = lines((x, y+round((148+offset)*scale), right-round(63*scale), y+round((179+offset)*scale)))
     top = st.rel(pane)[1]
@@ -249,8 +249,39 @@ def read(st, selected, *, preview=False):
             "watermark": bool(states[4]) if len(states) == 5 else None, **fields}
 
 
+MAX_BATCH = 100
+
+
+def validate_method(individual, clip_id, panorama, watermark):
+    if individual is not None and clip_id is not None:
+        raise ValueError("Choose either clip_id or a timeline method")
+    if individual and (panorama or watermark):
+        raise ValueError("Use regular video without a watermark for individual clips")
+
+
+def batch_plan(summary):
+    rows = timeline.tracks(summary)
+    if (len(rows) != 1 or len(rows[0]) > MAX_BATCH
+            or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in rows[0])):
+        raise gui.StudioError(f"Use one populated track of up to {MAX_BATCH} video clips")
+    plan = []
+    end = 0
+    for clip in rows[0]:
+        start, stop = clip["timeline"]
+        if not end <= start < stop or not clip["clip_id"]:
+            raise gui.StudioError("Cannot determine the export order")
+        plan.append({"clip_id": clip["clip_id"], "expected_seconds": round(stop-start, 3)})
+        end = stop
+    if len({c["clip_id"] for c in plan}) != len(plan):
+        raise gui.StudioError("Ambiguous clip IDs in export")
+    return plan
+
+
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
-            noise_priority=None, watermark_position=None):
+            noise_priority=None, watermark_position=None, individual_clips=None):
+    validate_method(individual_clips, clip_id, panorama, watermark)
+    if individual_clips:
+        panorama = False
     validate_options(noise_reduction, watermark, noise_priority, watermark_position)
     if panorama and (clip_id is not None or watermark is not None):
         raise ValueError("Use a full timeline without watermark for panorama preview")
@@ -258,6 +289,7 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
     if player.running():
         raise gui.StudioError("Pause Studio before inspecting the export settings")
     old = draft.summarize(draft.load(pid)[1])
+    plan = batch_plan(old) if individual_clips else None
     if clip_id is None:
         seconds = player.edges[-1] / player.fps
         gui.open_export_dialog(st)
@@ -272,16 +304,22 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
             raise gui.StudioError(ui.STALE)
         original_kind = bool(switches(st)[1][1])
         change_kind = panorama is not None and panorama != original_kind
-        if change_kind or noise_priority or watermark_position:
+        if change_kind or noise_priority or watermark_position or individual_clips is not None:
             gui._activate_export(st)
         if change_kind:
             gui.set_kind(st, panorama)
         state = ui.identity(st)
         _, initial = switches(st)
+        original = method(st, False, preview=True) if individual_clips is not None else None
         try:
+            if original:
+                method(st, False, prepare=True, individual=individual_clips)
             configure(st, noise_reduction, watermark, ten_bit)
             choices = advanced(st, noise_priority, watermark_position, preview=True)
-            settings = {**read(st, clip_id is not None, preview=True), **choices}
+            settings = {**read(st, clip_id is not None, preview=original is None, individual=bool(individual_clips)),
+                        **choices}
+            if plan:
+                settings["clips"] = plan
         finally:
             if ui.identity(st) != state:
                 raise gui.StudioError(ui.STALE)
@@ -289,7 +327,9 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
                 configure(st, bool(initial[2]), bool(initial[4]) if len(initial) == 5 else None, bool(initial[3]))
                 if switches(st)[1] != initial:
                     raise gui.StudioError("Could not restore the initial export switches")
-            if panorama is not None and panorama != original_kind:
+            if original:
+                method(st, False, prepare=True, individual=original[1] == "individual_clips")
+            if change_kind:
                 gui.set_kind(st, original_kind)
     finally:
         gui.cancel_export_dialog(st)

@@ -941,7 +941,7 @@ def export_name(name: str, folders, pending=()) -> str:
             or re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]",
                             base.split(".", 1)[0].rstrip(), flags=re.I)):
         raise ValueError("Use a valid local MP4 base name, without folder or device names")
-    reserved = {Path(p).stem.casefold() for p in pending}
+    reserved = {key.casefold() for p in pending for key in (Path(p).name, Path(p).stem)}
     for n in range(1, 1001):
         final = base if n == 1 else f"{base} ({n})"
         if final.casefold() not in reserved and not any(
@@ -982,7 +982,7 @@ def _output_size(path: Path):
         # Never probe a network share or resolve a relative path from a queue entry.
         file = local_path(path)
         if file.is_file():
-            return round(file.stat().st_size / 1e6, 1)
+            return file.stat().st_size
     except (OSError, ValueError, RuntimeError):
         pass
     return None
@@ -994,6 +994,8 @@ def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
         raise ValueError("Choose a queue limit between 1 and 100")
     if job is not None and (type(job) is not int or not 1 <= job < 2**63):
         raise ValueError("Choose a positive Studio job ID")
+    from .export_controls import MAX_BATCH
+
     where = "" if job is None else f" where id={job}"
     columns = {row[1] for row in draft._db_rows("pragma table_info(composeList)")}
     fragments = "isMultiFragment, fragmentCount" if {"isMultiFragment", "fragmentCount"} <= columns else "0, 0"
@@ -1003,15 +1005,25 @@ def export_jobs(limit: int = 5, *, job: int | None = None) -> list[dict]:
     for jid, path, state, created, individual, count in rows:
         p = Path(path or "")
         extra = {}
-        if individual and path:
-            extra = {"output_folder": str(p), "fragment_count": count}
-            if count == 1:
-                p = p / f"{p.name}_clip1.mp4"
-        size = _output_size(p)
+        if individual:
+            extra = {"output_folder": str(p) if path else "", "fragment_count": count}
+            size = None
+            if path and p.name and type(count) is int and 1 <= count <= MAX_BATCH:
+                # Derive only Studio's numbered paths. Never enumerate an arbitrary queue directory.
+                files = [p / f"{p.name}_clip{i}.mp4" for i in range(1, count+1)]
+                sizes = [_output_size(file) for file in files]
+                if all(value is not None for value in sizes):
+                    size = sum(sizes)
+                if count == 1:
+                    p = files[0]
+                elif job is not None:
+                    extra["outputs"] = [str(file) for file in files]
+        else:
+            size = _output_size(p)
         out.append({"job": jid, "output": str(p) if path else "", **extra,
                     "status": {1: "exporting", 2: "done"}.get(state, f"state {state}"),
                     "studio_state": state, "started": created,
-                    "local_file_available": size is not None, "size_mb": size or 0})
+                    "local_file_available": size is not None, "size_mb": round((size or 0) / 1e6, 1)})
     return out
 
 
@@ -1032,9 +1044,11 @@ def _wait_export_ready(st, pid):
 def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolution: str | None, fps: int | None,
                  bitrate: str | None, *, clip_id: str | None = None, noise_reduction: bool | None = None,
                  ten_bit: bool | None = None, watermark: bool | None = None,
-                 noise_priority: str | None = None, watermark_position: str | None = None) -> dict:
+                 noise_priority: str | None = None, watermark_position: str | None = None,
+                 individual_clips: bool = False) -> dict:
     from . import clip_menu, export_controls, timeline
 
+    export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark)
     export_controls.validate_options(noise_reduction, watermark, noise_priority, watermark_position)
     if clip_id is not None and watermark:
         raise ValueError("Studio omits watermarks in selected-clip output. Export the full timeline for a watermark.")
@@ -1047,10 +1061,13 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
     if draft.open_project_ids() != [pid]:
         raise StudioError("The active project could not be verified")
     selected = {}
+    if individual_clips or clip_id is not None:
+        old = draft.summarize(draft.load(pid)[1])
+    if individual_clips:
+        selected["clips"] = export_controls.batch_plan(old)
     if clip_id is None:
         open_export_dialog(st)
     else:
-        old = draft.summarize(draft.load(pid)[1])
         index = clip_menu.index_of(old, clip_id, allow_flat=True)
         start, end = timeline.tracks(old)[0][index]["timeline"]
         selected = {"clip_id": clip_id, "expected_seconds": round(end-start, 3)}
@@ -1058,7 +1075,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
     try:
         _activate_export(st)
         set_kind(st, panorama)
-        export_controls.method(st, bool(selected), prepare=True)
+        export_controls.method(st, clip_id is not None, prepare=True, individual=individual_clips)
         if resolution:
             choose(st, "resolution", resolution)
         if fps:
@@ -1072,7 +1089,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         choices = export_controls.advanced(st, noise_priority, watermark_position)
         folders = {export_folder(), export_folder(panorama=True), Path.home() / "Videos"}
         jobs = export_jobs(50)
-        pending = [j["output"] for j in jobs if j["status"] != "done"]
+        pending = [j.get("output_folder", j["output"]) for j in jobs if j["status"] != "done"]
         final = export_name(name if name is not None else project_name(pid), folders, pending)
         set_name(st, final)
         settings = {k: _row_value(st, k) for k in ("resolution", "frame rate", "bitrate")}
@@ -1089,7 +1106,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         if not selected and not requested:
             export_controls.method(st, False)
         if selected or requested:
-            preview = export_controls.read(st, bool(selected))
+            preview = export_controls.read(st, clip_id is not None, individual=individual_clips)
             settings.update({key: preview[key] for key in options})
             if ((selected and draft.summarize(draft.load(pid)[1]) != old) or preview["panorama"] != panorama
                     or any(preview[k] != v for k, v in requested.items())
@@ -1098,7 +1115,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         settings.update(choices)
         jobs = export_jobs(50)
         before = {j["job"] for j in jobs}
-        pending = [j["output"] for j in jobs if j["status"] != "done"]
+        pending = [j.get("output_folder", j["output"]) for j in jobs if j["status"] != "done"]
         if (export_name(final + ".mp4", folders, pending) != final
                 or _form(st)[1]["EditControl"].GetValuePattern().Value != final
                 or export_folder(panorama=panorama) not in folders):
@@ -1113,7 +1130,8 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         new = [j for j in export_jobs(20) if j["job"] not in before]
         for job in new:
             if selected:
-                if job.get("fragment_count") != 1 or Path(job["output_folder"]) != export_folder() / final:
+                count = len(selected["clips"]) if individual_clips else 1
+                if job.get("fragment_count") != count or Path(job["output_folder"]) != export_folder() / final:
                     continue
             elif "output_folder" in job or Path(job["output"]).stem.casefold() != final.casefold():
                 continue

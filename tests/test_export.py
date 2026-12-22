@@ -285,3 +285,80 @@ def test_preview_preserves_mixed_track_and_identifies_one_clip(monkeypatch, inde
     assert result["selected"] and result["timeline_seconds"] == seconds
     invoke.assert_called_once_with(None, 9, old, str(index), "export selected clips")
     cancel.assert_called_once_with(None)
+
+
+@pytest.mark.parametrize("clip_id,panorama,watermark", [
+    ("abc", False, False), (None, True, None), (None, False, True),
+])
+def test_batch_rejects_conflicting_options_before_opening_studio(clip_id, panorama, watermark):
+    with pytest.raises(ValueError):
+        gui.start_export(None, 1, None, panorama, None, None, None, clip_id=clip_id,
+                         individual_clips=True, watermark=watermark)
+    with pytest.raises(ValueError):
+        export_controls.inspect(None, 1, clip_id, individual_clips=True, panorama=panorama, watermark=watermark)
+
+
+def test_batch_preserves_order_and_checks_track():
+    first = {"clip_id": "A", "type": "PanoramaVideo", "timeline": [0, 3.333]}
+    second = {"clip_id": "B", "type": "VideoClip", "timeline": [3.333, 7.5]}
+    def plan(*tracks):
+        return export_controls.batch_plan({"tracks": [{"clips": clips} for clips in tracks]})
+
+    assert plan([first, second], []) == [
+        {"clip_id": "A", "expected_seconds": 3.333}, {"clip_id": "B", "expected_seconds": 4.167}]
+    for rows in [([],), ([first], [second]), ([second, first],), ([first, dict(second, clip_id="A")],),
+                 ([dict(first, type="AudioClip")],), ([first]*(export_controls.MAX_BATCH+1),)]:
+        with pytest.raises(gui.StudioError):
+            plan(*rows)
+
+
+def test_pending_batch_reserves_the_entire_folder_name():
+    assert gui.export_name("Draft.v2", [], ["Draft.v2"]) == "Draft.v2 (2)"
+
+
+def test_batch_status_tracks_each_expected_file(tmp_path, monkeypatch):
+    folder = tmp_path / "View"
+    folder.mkdir()
+    outputs = [folder / f"View_clip{i}.mp4" for i in range(1, 4)]
+    def query(statement):
+        if statement.startswith("pragma"):
+            return [(1, "isMultiFragment"), (2, "fragmentCount")]
+        return [(8, str(folder), 2, 0, 1, 3)]
+
+    monkeypatch.setattr(gui.draft, "_db_rows", query)
+    for path in (outputs[0], outputs[2], folder / "unrelated.mp4"):
+        path.write_bytes(b"a"*40000)
+    item = gui.export_jobs(job=8)[0]
+    assert not item["local_file_available"] and item["status"] == "done"
+    assert item["outputs"] == [str(path) for path in outputs]
+    outputs[1].write_bytes(b"a"*40000)
+    item = gui.export_jobs(job=8)[0]
+    assert item["local_file_available"] and item["size_mb"] == 0.1
+    assert "outputs" not in gui.export_jobs()[0]
+
+
+@pytest.mark.parametrize("count", [-1, 0, 101, 2**40, None, "1"])
+def test_malformed_batch_does_not_probe_paths(count, monkeypatch):
+    monkeypatch.setattr(gui.draft, "_db_rows", lambda q: [] if q.startswith("pragma") else [
+        (9, "C:/sample", 2, 0, 1, count)])
+    monkeypatch.setattr(gui, "_output_size", lambda p: pytest.fail("unexpected path probe"))
+    assert not gui.export_jobs(job=9)[0]["local_file_available"]
+
+
+def test_batch_verification_reports_each_issue_and_continues(monkeypatch):
+    calls = []
+    def verify(path, panorama, seconds, ten_bit):
+        calls.append((path, panorama, seconds, ten_bit))
+        if path == "file2":
+            raise ValueError("Unreadable")
+        return {"issues": ["Short"] if path == "file1" else []}
+
+    monkeypatch.setattr(diagnostics, "verify", verify)
+    job = {"output_folder": "batch", "fragment_count": 3, "outputs": ["file1", "file2", "file3"],
+           "clips": [{"clip_id": str(i), "expected_seconds": i} for i in range(1, 4)]}
+    result = diagnostics.verify_job(job, False, True)
+    assert calls == [(f"file{i}", False, i, True) for i in range(1, 4)]
+    assert result["issues"] == ["Clip 1: Short", "Clip 2: Could not verify output: Unreadable"]
+    assert result["clips"][2]["clip_id"] == "3" and not result["clips"][2]["issues"]
+    with pytest.raises(ValueError, match="count"):
+        diagnostics.verify_job(dict(job, outputs=["file1"]))

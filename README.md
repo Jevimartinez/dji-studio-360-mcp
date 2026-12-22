@@ -89,7 +89,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
-| Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview the timeline or a selected OSV shot, submit a project export and check the job and file |
+| Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
 
 ### Start with an empty editor
 
@@ -321,7 +321,9 @@ To separate the sound, use `dji_extract_audio` with the video ID at default volu
 
 With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible MOV, OSV, MP4 or mixed video track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
 
-`dji_export` submits a project export. To render a single shot, pass its `clip_id`. Keep one video track visible and pause playback. Use 100% Windows scaling for flat and mixed tracks. Studio's **Export selected clips** mode includes video and filters only. It creates a new folder for the shot. The tool returns the MP4 inside that folder and checks its duration against the selected timeline interval when the job finishes within the wait period.
+`dji_export` submits a project export. For a separate MP4 per shot, pass `individual_clips=true` to `dji_export_settings` and then to `dji_export`. Use a single populated video track with up to 100 clips. Omit `clip_id`, use regular video and leave the watermark off. Studio creates one folder and one queue entry. The preview returns the planned clip IDs and durations in order, then restores the previous method. A normal project export selects **Single clip** even if Studio remembers the batch setting.
+
+To render a single shot, pass its `clip_id`. Keep one video track visible and pause playback. Use 100% Windows scaling for flat and mixed tracks. Studio's **Export selected clips** mode includes video and filters only. It creates a new folder for the shot. The tool returns the MP4 inside that folder and checks its duration against the selected timeline interval when the job finishes within the wait period.
 
 Use `panorama=true` to preview or export a full 360° project. For native output switches, pass `ten_bit`, `noise_reduction` or `watermark`. Set the watermark explicitly on each regular export. Studio can show it enabled again when the dialog reopens. A visible watermark requires a full regular timeline export. In the selected-clip test Studio showed the enabled switch but omitted the watermark in the file. The connector rejects that request.
 
@@ -331,7 +333,7 @@ Use a simple file name without a path. The connector checks Studio's regular and
 
 Use `dji_export_queue` with `panel="active"` or `panel="history"` to see Studio's task panel. Pass `scroll=-1` for older entries or `scroll=1` for newer ones. The active panel returns `visible_progress` at 100% Windows scaling. It compares each readable percentage with the progress bar and includes the job ID only for a unique matching output name. Close the panel with `panel="close"` before returning to the editor. To cancel an active export, get its job ID and exact `output` from `dji_export_status`. Call `dji_export_queue` with `panel="cancel"`, `project_id`, `job` and `expected_output`. The default opens the removal prompt and presses Cancel. Pass `confirm=true` only to stop the job and discard its partial file. This requires a single active job, a matching source in the open project and a fully readable first row. Completed jobs are excluded. Close the panel after the operation.
 
-Call `dji_export_status` with `limit=100` for more history, or with a specific `job` ID. A missing ID returns an empty list. A completed queue entry can remain after a file is moved. Check `local_file_available` or pass `verify=true` with one job ID to read its actual video stream and projection metadata.
+Call `dji_export_status` with `limit=100` for more history, or with a specific `job` ID. A missing ID returns an empty list. A completed queue entry can remain after a file is moved. Check `local_file_available` or pass `verify=true` with one job ID to read its actual video stream and projection metadata. For a batch, requesting the job by ID lists the expected `outputs`. Availability requires every numbered file. Verification checks each stream and lists issues by clip number. When the job finishes within `wait_seconds`, the submission also checks each duration against its timeline interval. Later queue checks do not assume the project still matches the render.
 
 ## Requirements
 

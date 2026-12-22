@@ -1288,16 +1288,18 @@ def dji_close_project(project_id: int) -> str:
 def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduction: bool | None = None,
                         watermark: bool | None = None, ten_bit: bool | None = None,
                         panorama: bool | None = None, noise_priority: export_controls.Priority | None = None,
-                        watermark_position: export_controls.Position | None = None) -> str:
+                        watermark_position: export_controls.Position | None = None,
+                        individual_clips: bool | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
     Pause with just this project open. Omit clip_id for the full timeline, or select a video clip
     by ID on one visible track. The latter leaves that clip selected. Estimates are Studio's UI text.
+    Set individual_clips=true for one MP4 per shot, false for a single file or omit to read the current method.
     Preview panorama, noise reduction, ten-bit color and watermark settings. Restore them before closing.
     """
     with gui.studio(launch=False) as st:
         return _json(export_controls.inspect(st, project_id, clip_id, noise_reduction, watermark, ten_bit,
-                                             panorama, noise_priority, watermark_position))
+                                             panorama, noise_priority, watermark_position, individual_clips))
 
 
 @tool
@@ -1306,7 +1308,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
                clip_id: str | None = None, noise_reduction: bool | None = None,
                ten_bit: bool | None = None, watermark: bool | None = None,
                noise_priority: export_controls.Priority | None = None,
-               watermark_position: export_controls.Position | None = None) -> str:
+               watermark_position: export_controls.Position | None = None, individual_clips: bool = False) -> str:
     """Export a project with DJI Studio, to the export folder set in DJI Studio.
 
     panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended.
@@ -1314,6 +1316,8 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     bitrate.
     Pass clip_id for one video clip on a visible OSV, MOV, MP4 or mixed track. Studio creates a folder
     and includes only video and filters in this mode. Omit clip_id for the project.
+    Set individual_clips=true for one MP4 per shot on one video track (up to 100 clips).
+    Omit clip_id and use regular video without a watermark for this mode.
     Set noise_reduction, ten_bit or watermark to change native switches. A visible watermark requires a full regular timeline export.
     Set noise_priority with noise_reduction=true and watermark_position with watermark=true.
     Asking for a value DJI Studio does not offer is an error that lists those it does.
@@ -1325,11 +1329,12 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     with gui.studio() as st:
         job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate, clip_id=clip_id,
                                noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
-                               noise_priority=noise_priority, watermark_position=watermark_position)
+                               noise_priority=noise_priority, watermark_position=watermark_position,
+                               individual_clips=individual_clips)
     done = gui.wait_export(job["job"], wait_seconds)
     if done.get("status") == "done":
         try:
-            done["verification"] = diagnostics.verify(done["output"], panorama, job.get("expected_seconds"), ten_bit)
+            done["verification"] = diagnostics.verify_job({**job, **done}, panorama, ten_bit)
         except Exception as exc:
             done["verification"] = {"issues": [f"Export finished but could not be verified: {exc}"]}
     return _json({**job, **done})
@@ -1365,6 +1370,7 @@ def dji_export_status(job: int | None = None, limit: int = 5, verify: bool = Fal
 
     Studio's done state can outlive a file. Check local_file_available separately. Pass verify=True
     with one finished job to probe the actual local MP4 or MOV, including spherical metadata.
+    For batches, request a single job ID to list outputs. Verification checks every file.
     """
     if verify and job is None:
         raise ValueError("Specify a single job ID to verify")
@@ -1373,7 +1379,7 @@ def dji_export_status(job: int | None = None, limit: int = 5, verify: bool = Fal
         item = jobs[0]
         if item["status"] != "done" or not item["local_file_available"]:
             raise ValueError("Verification requires a completed export with an available local file")
-        item["verification"] = diagnostics.verify(item["output"])
+        item["verification"] = diagnostics.verify_job(item)
     return _json(jobs)
 
 

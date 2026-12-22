@@ -53,6 +53,26 @@ def verify(file: str, panorama: bool | None = None, expected_seconds: float | No
     return check_video(streams[0], panorama, expected_seconds, ten_bit)
 
 
+def verify_job(job, panorama=None, ten_bit=None):
+    """Match each output to its shot when the submission plan is still available."""
+    plan = job.get("clips")
+    if "output_folder" not in job or (job.get("fragment_count") == 1 and not plan):
+        return verify(job["output"], panorama, job.get("expected_seconds"), ten_bit)
+    outputs = [job["output"]] if job.get("fragment_count") == 1 else job.get("outputs")
+    if not outputs or len(outputs) != job["fragment_count"] or (plan and len(plan) != len(outputs)):
+        raise ValueError("Cannot match Studio's file count to the batch")
+    results, issues = [], []
+    for i, path in enumerate(outputs):
+        clip = plan[i] if plan else {}
+        try:
+            result = verify(path, panorama, clip.get("expected_seconds"), ten_bit)
+        except Exception as exc:
+            result = {"issues": [f"Could not verify output: {exc}"]}
+        results.append({"output": path, **clip, **result})
+        issues.extend(f"Clip {i+1}: {issue}" for issue in result["issues"])
+    return {"clips": results, "issues": issues}
+
+
 def check_video(stream: dict, panorama: bool | None, expected_seconds: float | None,
                 ten_bit: bool | None = None) -> dict:
     spherical = any(item.get("projection") == "equirectangular" for item in stream.get("side_data_list", []))

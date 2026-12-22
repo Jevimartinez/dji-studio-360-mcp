@@ -334,6 +334,12 @@ def test_scoped_preview_and_stale_magnet_do_not_select_or_edit(monkeypatch):
         tl.edit(None, 1, "split", 120, expected_magnet=True)
     with pytest.raises(ValueError):
         tl.edit(None, 1, "undo", 120, preview=True)
+    for scope, owner in (("timeline", None), ("clip", "0")):
+        result = tl.edit(None, 1, "add_marker", 120, clip_id=owner, marker_scope=scope, preview=True)
+        assert result["marker_scope"] == scope and result["clip_id"] == owner
+        assert result["status"] == "preview" and result["markers"] == []
+    with pytest.raises(ValueError):
+        tl.edit(None, 1, "undo", 120, marker_scope="timeline")
     select.assert_not_called()
     backup.assert_not_called()
 
@@ -365,3 +371,44 @@ def test_keyframes_over_music_require_the_exact_pose_and_unchanged_sound():
         tl.key_plan(first, "add_keyframe", "0", 180, 30)
     with pytest.raises(ValueError):
         tl.key_plan(first, "remove_keyframe", "1", 180, 30)
+
+
+@pytest.mark.parametrize("scope,owner", [("timeline", None), ("clip", "0"), ("clip", "sound")])
+def test_marker_identity_and_full_saved_summary(scope, owner):
+    before = scored_project()
+    before["markers"] = [{"id": "other", "scope": "timeline", "seconds": 2}]
+    assert tl.marker_plan(before, "add_marker", scope, owner, 120, 30) == ([owner] if owner else [])
+    after = deepcopy(before)
+    marker = {"id": "new", "scope": scope, "seconds": 4}
+    if owner:
+        marker["clip_id"] = owner
+    after["markers"].append(marker)
+    assert tl.marker_plan(after, "remove_marker", scope, owner, 120, 30) == ([owner] if owner else [])
+    assert tl.marker_verified("add_marker", before, after, 120, 30, scope, owner)
+    assert tl.marker_verified("remove_marker", after, before, 120, 30, scope, owner)
+    assert not tl.marker_verified("remove_marker", before, after, 120, 30)
+    assert not tl.marker_verified("add_marker", before, after, 120, 30, "clip", "1")
+    changed = deepcopy(after)
+    changed["markers"][0]["id"] = "replaced"
+    assert not tl.marker_verified("add_marker", before, changed, 120, 30)
+    changed = deepcopy(after)
+    tl.tracks(changed)[1][0]["timeline"][1] = 7
+    assert not tl.confirmed("add_marker", before, changed, 120, 30)
+    after["markers"].append(dict(marker, id="duplicate"))
+    assert not tl.marker_verified("add_marker", before, after, 120, 30)
+    with pytest.raises(ValueError, match="Overlapping"):
+        tl.validate("remove_marker", after, 120, 30)
+
+
+def test_marker_scope_rejects_stale_or_conflicting_selection():
+    data = scored_project()
+    for scope, owner in (("clip", ""), ("clip", None), ("timeline", "0"), ("clip", "1"), ("clip", "other")):
+        with pytest.raises(ValueError):
+            tl.marker_plan(data, "add_marker", scope, owner, 120, 30)
+    data["markers"] = [{"scope": "clip", "clip_id": "0", "seconds": 4}]
+    for scope, owner in (("clip", "sound"), ("timeline", None)):
+        with pytest.raises(ValueError, match="different target"):
+            tl.marker_plan(data, "remove_marker", scope, owner, 120, 30)
+    data["markers"][0]["seconds"] = None
+    with pytest.raises(gui.StudioError, match="speed curve"):
+        tl.marker_plan(data, "add_marker", "timeline", None, 100, 30)

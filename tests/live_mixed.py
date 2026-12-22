@@ -31,13 +31,42 @@ async def run(pid, options):
               "Open only the scratch project named InsertBench")
         original = draft.summarize(draft.load(pid)[1])
         tracks = original["tracks"]
-        check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
+        check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == (2 if options.markers else 1)
               and len(tracks[0]["clips"]) == 3, "Use three test videos on one track at 30 fps")
         clips = tracks[0]["clips"]
         check([Path(c["file"]).suffix.lower() for c in clips] == [".mov", ".osv", ".mp4"]
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.markers:
+            audio = tracks[1]["clips"]
+            check(len(audio) == 1 and audio[0]["type"] == "AudioClip"
+                  and [round(t*30) for t in audio[0]["timeline"]] == [224, 374]
+                  and not audio[0]["audio"]["extracted"], "Add one independent WAV at frames [224, 374)")
+            video_id, audio_id = clips[1]["clip_id"], audio[0]["clip_id"]
+            expected = {}
+            for frame, owner in [(270, video_id), (315, None), (350, audio_id),
+                                 (270, video_id), (350, audio_id), (315, None)]:
+                player = await call("player", command="seek", frame=frame)
+                check(player["frame"] == frame, "Check the paused playhead")
+                command = "remove_marker" if frame in expected else "add_marker"
+                target = {"clip_id": owner} if owner else {"marker_scope": "timeline"}
+                before = draft.summarize(draft.load(pid)[1])
+                preview = await call("timeline", command=command, expected_frame=frame, preview=True, **target)
+                check(preview["status"] == "preview" and draft.summarize(draft.load(pid)[1]) == before,
+                      "The marker preview changed the draft")
+                result = await call("timeline", command=command, expected_frame=frame, **target)
+                if frame in expected:
+                    del expected[frame]
+                else:
+                    expected[frame] = ("clip" if owner else "timeline", owner)
+                saved = draft.summarize(draft.load(pid)[1])
+                actual = {round(m["seconds"]*30): (m["scope"], m.get("clip_id")) for m in saved["markers"]}
+                check(len(saved["markers"]) == len(expected) and actual == expected
+                      and result["status"] == "verified" and result["markers"] == saved["markers"]
+                      and dict(saved, markers=[]) == original, "Check marker ownership and all tracks")
+                print("Verified", command, frame, flush=True)
+            return
         if options.zoom_only:
             frame = (await call("player"))["frame"]
             previous = (await call("zoom"))["level"]
@@ -166,6 +195,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--markers", action="store_true", help="Add and remove video, timeline and WAV markers")
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")

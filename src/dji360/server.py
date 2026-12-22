@@ -702,8 +702,12 @@ def dji_track_audio(project_id: int, track_id: str, muted: bool | None = None) -
 
 @tool
 def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
-                 clip_id: str | None = None, preview: bool = False, expected_magnet: bool | None = None) -> str:
+                 clip_id: str | None = None, preview: bool = False, expected_magnet: bool | None = None,
+                 marker_scope: timeline.MarkerScope | None = None) -> str:
     """Edit a paused Studio timeline at the exact frame reported by dji_player. Backs up before clicking.
+    For add_marker and remove_marker, set marker_scope="timeline" to clear selection or supply
+    clip_id for a marker on that normal-speed clip. Preview either target without selecting it.
+    Omitting both uses the current selection. Avoid overlapping markers.
     For split, trim_left, trim_right, add_keyframe or remove_keyframe, provide the video clip_id
     to select that shot and check all tracks. Required over music. Preview returns planned ranges,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
@@ -713,7 +717,7 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     history entry and require a change visible in dji_read_project. Track ranges use frames.
     """
     with gui.studio(launch=False) as st:
-        return _json(timeline.edit(st, project_id, command, expected_frame, clip_id, preview, expected_magnet))
+        return _json(timeline.edit(st, project_id, command, expected_frame, clip_id, preview, expected_magnet, marker_scope))
 
 
 @tool

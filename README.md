@@ -141,7 +141,9 @@ Keep one video track and optionally one independent audio track fully visible at
 
 Use `dji_track_audio` with `project_id` and the track's `id` from `dji_read_project` as `track_id`. Omit `muted` to read the saved state and volume. Set it to `true` or `false` to change the track speaker. Show the start of the video track with all headers visible. With one soundtrack below the video, use 100% Windows scaling. The tool checks both speaker icons against the draft and verifies that the other track stays intact.
 
-Trimming may move later clips. The marker button acts on the selected clip or the timeline. Clip markers include source seconds and their calculated timeline position, which is unknown on speed curves. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
+Trimming may move later clips. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
+
+For `add_marker` and `remove_marker`, supply `clip_id` for one normal-speed video or independent audio clip. Use `marker_scope="timeline"` without a clip ID to clear selection and place a project marker. Both options support `preview=true` without changing the selection. Omit both to use Studio's current selection. Pause at the desired `expected_frame` and avoid overlapping markers. Clip markers report their source seconds and their timeline position. A marker on a speed curve can have an unknown timeline position, which prevents marker edits.
 
 For a group removal, call `dji_delete_clips` with all `clip_ids` in order, the consecutive subset `remove_ids` and `close_gap` matching the current magnet. The default preview returns the surviving IDs and their time ranges in seconds without changing the selection. Pass `confirm=true` to back up the project and apply the native command. Keep at least one video clip and avoid markers and transitions touching the group. Source media remains on disk.
 

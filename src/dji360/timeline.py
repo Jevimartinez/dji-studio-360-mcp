@@ -8,6 +8,7 @@ from typing import Literal
 from . import draft, gui, studio_ui as ui
 from .playback import Player
 
+MarkerScope = Literal["timeline", "clip"]
 Edit = Literal["undo", "redo", "split", "trim_left", "trim_right", "add_marker", "remove_marker",
                "add_keyframe", "remove_keyframe"]
 BUTTONS = {"undo": 0, "redo": 1, "split": 2, "trim_left": 3, "trim_right": 4,
@@ -54,6 +55,44 @@ def marks(summary, fps):
     return {round(m["seconds"]*fps) for m in summary["markers"]}
 
 
+def marker_plan(summary, command, scope, clip_id, frame, fps):
+    """Choose one owner for Studio's selection-sensitive marker button."""
+    from . import framing
+
+    if scope not in ("clip", "timeline") or (scope == "clip") != (clip_id is not None):
+        raise ValueError("Provide clip_id for a clip marker and omit it for a timeline marker")
+    clips = framing.video_layer(summary)
+    if clip_id is not None:
+        candidates = [c for row in tracks(summary) for c in row if c["clip_id"] == clip_id]
+        if not clip_id or len(candidates) != 1:
+            raise ValueError("Confirm a unique clip ID")
+        clip, = candidates
+        start, stop = (round(t*fps) for t in clip["timeline"])
+        if (not start <= frame < stop or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
+            raise ValueError("Place the playhead inside the named normal-speed clip")
+    elif not 0 <= frame < max(round(c["timeline"][1]*fps) for c in clips):
+        raise ValueError("Place the playhead within the video timeline")
+    validate(command, summary, frame, fps)
+    if command == "remove_marker":
+        hit, = [m for m in summary["markers"] if round(m["seconds"]*fps) == frame]
+        if hit["scope"] != scope or hit.get("clip_id") != clip_id:
+            raise ValueError("The marker at this frame belongs to a different target")
+    return [clip_id] if clip_id else []
+
+
+def marker_verified(cmd, old, new, frame, fps, scope=None, clip_id=None):
+    """Require a single marker delta and preserve every other marker and track."""
+    small, large = (old, new) if cmd == "add_marker" else (new, old)
+    if frame in marks(small, fps) or frame not in marks(large, fps):
+        return False
+    hits = [m for m in large["markers"] if round(m["seconds"]*fps) == frame]
+    if len(hits) != 1:
+        return False
+    if scope and (hits[0].get("scope") != scope or hits[0].get("clip_id") != clip_id):
+        return False
+    return small == dict(large, markers=[m for m in large["markers"] if m is not hits[0]])
+
+
 def key_positions(clip, fps):
     return sorted(round(k["t"]*fps) for k in clip["keyframes"])
 
@@ -64,7 +103,10 @@ def validate(cmd, summary, frame, fps):
     if cmd in ("undo", "redo"):
         return
     if cmd.endswith("_marker"):
-        if (frame in marks(summary, fps)) != (cmd == "remove_marker"):
+        present = frame in marks(summary, fps)
+        if present and sum(round(m["seconds"]*fps) == frame for m in summary["markers"]) > 1:
+            raise ValueError("Overlapping markers at this frame")
+        if present != (cmd == "remove_marker"):
             raise ValueError("Marker state does not match the requested change")
         return
     _, clip, left, _ = clip_at(summary, frame, fps)
@@ -86,7 +128,7 @@ def confirmed(cmd, old, new, frame, fps):
     if cmd in ("undo", "redo"):
         return old != new
     if cmd.endswith("_marker"):
-        return marks(old, fps) ^ marks(new, fps) == {frame}
+        return marker_verified(cmd, old, new, frame, fps)
     idx, clip, left, right = clip_at(old, frame, fps)
     rows = tracks(new)
     if len(rows) != 1:
@@ -237,7 +279,8 @@ def keys_verified(before, after, index, positions, fps):
     return expected == after
 
 
-def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected_magnet=None):
+def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected_magnet=None,
+         marker_scope=None):
     player = Player(st, pid)
     frame, fps = player.frame(), player.fps
     if player.running() or frame != expected_frame:
@@ -246,7 +289,20 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     details = {}
     if expected_magnet is not None and (clip_id is None or command not in ("trim_left", "trim_right")):
         raise ValueError("Use expected_magnet with a targeted trim")
-    if clip_id is None:
+    if marker_scope is not None and command not in ("add_marker", "remove_marker"):
+        raise ValueError("Use marker_scope only for marker edits")
+    if command in ("add_marker", "remove_marker") and (clip_id is not None or marker_scope is not None):
+        from . import framing
+
+        if marker_scope is None:
+            marker_scope = "clip"
+        target_ids = marker_plan(old, command, marker_scope, clip_id, frame, fps)
+        details = {"marker_scope": marker_scope, "clip_id": clip_id}
+        if preview:
+            return {**details, "command": command, "status": "preview", "at_frame": frame,
+                    "markers": old["markers"], "tracks": [ranges(row, fps) for row in tracks(old)]}
+        framing.select_ids(st, pid, target_ids, soundtrack=True)
+    elif clip_id is None:
         if preview:
             raise ValueError("Provide clip_id to preview a video edit")
         validate(command, old, frame, fps)
@@ -281,7 +337,10 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if (plus_area.getextrema()[1] < 160) != (command == "remove_marker"):
             raise gui.StudioError("Check selection. Studio distinguishes clip markers from timeline markers.")
     backup = str(draft.backup(pid))
-    if clip_id is not None:
+    if marker_scope is not None:
+        if framing.select_ids(st, pid, None, soundtrack=True)["clip_ids"] != target_ids:
+            raise gui.StudioError(ui.STALE)
+    elif clip_id is not None:
         selection = framing.select_ids(st, pid, None, soundtrack=True)
         if selection["clip_ids"] != [clip_id] or switches(st, player.scale)[1] != options_before:
             raise gui.StudioError(ui.STALE)
@@ -301,7 +360,10 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             continue
         if ui.editor(st, pid) != player.state:
             break
-        if clip_id is not None:
+        if marker_scope is not None:
+            if not marker_verified(command, old, new, frame, fps, marker_scope, clip_id):
+                break
+        elif clip_id is not None:
             if "key_frames" in details:
                 if not keys_verified(old, new, index, details["key_frames"], fps):
                     break

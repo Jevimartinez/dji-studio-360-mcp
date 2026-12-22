@@ -42,8 +42,8 @@ def invoke(st, pid, old, clip_id, command, *, expected_magnet=None, clip_ids=Non
         expected = [index]
         framing.select(st, pid, clip_id, allow_flat=allow_flat)
     else:
-        if command != "export selected clips" or len(clip_ids) < 2 or clip_ids[-1] != clip_id:
-            raise ValueError("Group export requires the last selected shot as the menu anchor")
+        if command not in ("export selected clips", "delete clip") or len(clip_ids) < 2 or clip_ids[-1] != clip_id:
+            raise ValueError("Group commands require the last selected shot as the menu anchor")
         expected = framing.selection_indices(clips, clip_ids)
         framing.select_ids(st, pid, clip_ids)
     player = Player(st, pid)
@@ -79,7 +79,13 @@ def invoke(st, pid, old, clip_id, command, *, expected_magnet=None, clip_ids=Non
 
 
 def deletion_plan(old, clip_id, clip_ids, close_gap):
-    idx = index_of(old, clip_id, allow_flat=True)
+    return removal_plan(old, [clip_id], clip_ids, close_gap)
+
+
+def removal_plan(old, remove_ids, clip_ids, close_gap):
+    if not remove_ids:
+        raise ValueError("Choose shots to remove")
+    index_of(old, remove_ids[0], allow_flat=True)
     expected = deepcopy(old)
     clips = timeline.tracks(expected)[0]
     if (len(clips) < 2 or [c["clip_id"] for c in clips] != clip_ids
@@ -87,23 +93,44 @@ def deletion_plan(old, clip_id, clip_ids, close_gap):
         raise ValueError("Confirm the full video clip list in order, with at least two shots and no markers")
     if close_gap and any(a["timeline"][1] != b["timeline"][0] for a, b in zip(clips, clips[1:])):
         raise ValueError("Use contiguous clips with the main track magnet enabled")
-    if any(c.get("transition_out") for c in clips[max(0, idx-1):idx+1]):
-        raise ValueError("Remove transitions touching this shot before deleting it")
-    left, right = clips.pop(idx)["timeline"]
+    indices = framing.selection_indices(clips, remove_ids)
+    if len(indices) >= len(clips):
+        raise ValueError("Keep at least one video clip on the track")
+    first, last = indices[0], indices[-1]
+    if any(c.get("transition_out") for c in clips[max(0, first-1):last+1]):
+        raise ValueError("Remove transitions touching the selected shots before deleting them")
+    left, right = clips[first]["timeline"][0], clips[last]["timeline"][1]
+    del clips[first:last+1]
     if close_gap:
-        for clip in clips[idx:]:
+        for clip in clips[first:]:
             clip["timeline"] = [round(t-right+left, 3) for t in clip["timeline"]]
     return expected
 
 
 def delete_clip(st, pid, clip_id, clip_ids, close_gap):
+    return _remove(st, pid, [clip_id], clip_ids, close_gap, True)
+
+
+def delete_group(st, pid, remove_ids, clip_ids, close_gap, confirm=False):
+    if len(remove_ids) < 2:
+        raise ValueError("Use dji_delete_clip to remove one shot")
+    return _remove(st, pid, remove_ids, clip_ids, close_gap, confirm)
+
+
+def _remove(st, pid, remove_ids, clip_ids, close_gap, confirm):
     old = draft.summarize(draft.load(pid)[1])
-    expected = deletion_plan(old, clip_id, clip_ids, close_gap)
+    expected = removal_plan(old, remove_ids, clip_ids, close_gap)
     player = Player(st, pid)
     if player.running() or timeline.switches(st, player.scale)[1]["magnet"] != close_gap:
         raise gui.StudioError("Pause and match close_gap to the current main track magnet")
+    group = len(remove_ids) > 1
+    kept = timeline.tracks(expected)[0]
+    if not confirm:
+        return {"status": "preview", "remove_ids": remove_ids, "close_gap": close_gap,
+                "remaining": [c["clip_id"] for c in kept], "ranges": [c["timeline"] for c in kept]}
     backup = str(draft.backup(pid))
-    invoke(st, pid, old, clip_id, "delete clip", expected_magnet=close_gap)
+    invoke(st, pid, old, remove_ids[-1], "delete clip", expected_magnet=close_gap,
+           clip_ids=remove_ids if group else None)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.4)
@@ -111,7 +138,8 @@ def delete_clip(st, pid, clip_id, clip_ids, close_gap):
         if new == old or st.overlay() or st.dialogs():
             continue
         if new == expected and ui.editor(st, pid) == player.state:
-            return {"status": "verified", "removed_clip": clip_id, "closed_gap": close_gap,
-                    "remaining": [c["clip_id"] for c in timeline.tracks(new)[0]], "backup": backup}
+            removed = {"removed_clips": remove_ids} if group else {"removed_clip": remove_ids[0]}
+            return {"status": "verified", **removed, "closed_gap": close_gap,
+                    "remaining": [c["clip_id"] for c in kept], "backup": backup}
         break
     raise gui.StudioError(f"Unconfirmed clip deletion. Inspect the remaining timeline. Backup: {backup}")

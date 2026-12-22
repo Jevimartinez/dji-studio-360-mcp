@@ -41,7 +41,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Track audio | `dji_track_audio` | Mute or unmute a single video track (including mixed OSV, MOV and MP4) and check its saved volume |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
-| Remove a shot | `dji_delete_clip` | Confirm the complete clip order and current magnet setting before removing one shot from the timeline |
+| Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove a consecutive group while keeping at least one shot |
 | Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
@@ -136,6 +136,8 @@ Pass the same `group_id` to `dji_view` to edit a Camera View key. Studio display
 Call `dji_player` with `command="pause"`, then `command="seek"` and either `seconds` or `frame`. Pass the reported frame as `expected_frame` to `dji_timeline`. Verify the result in `dji_read_project`. For example, split the only populated track one second into a 30 fps timeline with `{"project_id": 7, "command": "split", "expected_frame": 30}`.
 
 Trimming may move later clips. The marker button acts on the selected clip or the timeline. Clip markers include source seconds and their calculated timeline position, which is unknown on speed curves. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
+
+For a group removal, call `dji_delete_clips` with all `clip_ids` in order, the consecutive subset `remove_ids` and `close_gap` matching the current magnet. The default preview returns the surviving IDs and their time ranges in seconds without changing the selection. Pass `confirm=true` to back up the project and apply the native command. Keep at least one video clip and avoid markers and transitions touching the group. Source media remains on disk.
 
 ### Framing a shot in Studio
 
@@ -369,7 +371,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.27.0 exposes 84 tools in the Studio profile and 98 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+The current branch exposes 85 tools in the Studio profile and 99 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Version 0.27.0 adds native batch export, selected shots on mixed tracks, combined format previews, custom bitrate, progress readings and guarded cancellation of a single active file. Stream checks cover dimensions, frame rate and duration when the submission finishes within its wait period. Constant speed now supports Studio's slider and checks its 64× upper limit.
 

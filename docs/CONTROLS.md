@@ -164,6 +164,8 @@ Use an expendable project named `EditBench` with the two-shot fixture above, one
 
 ## Timeline selection
 
+With `dji_delete_clips`, each preview returned the surviving IDs and ranges while preserving the previous selection and frame. With the magnet on, removing the first two shots moved the MP4 to 0–3 seconds. With it off, the MP4 stayed at 35.733–38.733 seconds. Removing the last two shots kept the MOV at 0–4 seconds. Each confirmed removal created a backup. One native Undo restored the complete saved summary in each case. The three source files retained their original sizes and modification times. Undo left the playhead at frame 90, so the test returned it to 224 separately.
+
 With the mixed MOV, OSV and MP4 track paused at frame 224, `dji_select_clip` selected shots 1–2, isolated shot 2, selected shots 2–3 twice, cleared selection, selected all three and isolated shot 1. Each call was followed by an independent selection read. The seven calls kept the playhead at frame 224 and the saved project unchanged.
 
 A click above the track moved the playhead. A drag across empty space cleared selection without seeking. Clicking a member of an existing group could leave the entire group selected, so the connector draws a selection rectangle around that member alone. The Studio window did not add a separate shot on a simulated Ctrl-click. Only consecutive ranges are accepted for group selection.

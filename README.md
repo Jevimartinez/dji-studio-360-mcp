@@ -52,7 +52,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
 | Local soundtrack | `dji_import_audio`, `dji_add_audio` | Import WAV or extract sound from a video and insert a verified local asset at the playhead |
-| Clip audio | `dji_extract_audio`, `dji_clip_audio` | Separate a flat video's audio, adjust volume or toggle the two fades |
+| Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
@@ -321,6 +321,8 @@ The response includes the panel and an approximate list of visible titles and du
 
 Start with one normal-speed flat MP4 or MOV containing sound at the beginning of a paused timeline. Use 100% Windows scaling. Call `dji_clip_audio` with its `clip_id` to read the clip's settings, or add `setting="volume"` and an integer `value` from 0 to 100. Clip volume uses the inspector's percentage scale. Track volume is a separate multiplier.
 
+To remove an independent soundtrack, call `dji_remove_audio` with its `track_id` and `clip_id`. The preview returns the affected timeline interval. Pass `confirm=true` to remove that clip through the audio context menu. This requires one independent audio clip below one video track, no markers and 100% scaling. The command keeps the source in the library and checks the surviving video track.
+
 To separate the sound, use `dji_extract_audio` with the video ID at default volume. Studio silences that clip and creates an aligned audio track. Pass the new `audio_clip.clip_id` to `dji_clip_audio`. For clips at least four seconds long, use `setting="fade_in"` or `"fade_out"` with `enabled=true` or `false`. Check the saved fade durations in seconds. Use a full timeline export to include the audio track.
 
 ### Preview an export
@@ -373,7 +375,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current branch exposes 85 tools in the Studio profile and 99 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+The current branch exposes 86 tools in the Studio profile and 100 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Version 0.27.0 adds native batch export, selected shots on mixed tracks, combined format previews, custom bitrate, progress readings and guarded cancellation of a single active file. Stream checks cover dimensions, frame rate and duration when the submission finishes within its wait period. Constant speed now supports Studio's slider and checks its 64× upper limit.
 

@@ -139,9 +139,11 @@ Undo restored the full summary after each removal. All three source sizes and mo
 
 `dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes a track ID and an optional target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.
 
-A five-second local WAV was inserted at frame 224 on the mixed track. The client muted the soundtrack, repeated the request, muted the video, enabled the soundtrack and then enabled the video. Only the requested flag changed at each step. The two speaker buttons were 76 pixels apart at 100% scaling. The connector checks the two cones and the note icon. It compares the shape of the waves or cross with the saved state independently of the hover highlight.
+A five-second local WAV was inserted at frame 224 on the mixed track. The video sources in this project had no embedded audio. The client muted the soundtrack, repeated the request, muted the video, enabled the soundtrack and then enabled the video. Only the requested flag changed at each step. The two speaker buttons were 76 pixels apart at 100% scaling. The connector checks the two cones and the note icon. It compares the shape of the waves or cross with the saved state independently of the hover highlight.
 
 Two 1080p Studio exports contained 1,162 video frames each. Decoding the muted pair at 48 kHz mono yielded 1,859,584 silent samples. With the soundtrack enabled and video muted, the first and last samples above 0.0005 were at 7.46667 and 12.46638 seconds. The five-second signal had a correlation of 0.999997 with the WAV and an RMS ratio of 0.9996. The windows ending 100 ms before the signal and starting 100 ms after it were silent. This check measured exported audio locally.
+
+The `dji_remove_audio` preview reported the soundtrack interval of 7.467–12.467 seconds without changing the saved timeline. A confirmation checked the audio-only menu with Copy properties, Paste properties and Delete clip before selecting Delete. The resulting saved summary matched the project before the WAV was inserted. The original WAV and Studio's cached copy retained their sizes and modification times, and the same catalog entry remained available.
 
 ### Timeline toolbar switches
 

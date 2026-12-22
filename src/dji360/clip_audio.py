@@ -150,6 +150,60 @@ def extract(st, pid, clip_id):
             "backup": backup}
 
 
+def removal_item(lines):
+    labels = ("copy properties", "paste properties", "delete clip")
+    hits = [[box for text, box in lines if gui.matches(label, text)] for label in labels]
+    if (any(len(boxes) != 1 for boxes in hits)
+            or any(a[0][3] >= b[0][1] for a, b in zip(hits, hits[1:]))
+            or any(gui.matches(label, t) for t, _ in lines for label in clip_menu.ROWS if label not in labels)):
+        raise gui.StudioError("Cannot verify the soundtrack context menu")
+    return hits[-1][0]
+
+
+def remove(st, pid, track_id, clip_id, confirm=False):
+    from . import framing, timeline
+
+    before = read(pid)
+    item = target(before, clip_id)
+    track = timeline.audio_track(before, track_id)
+    if (track["type"] != 2 or track["clips"] != [item] or item["audio"]["extracted"]
+            or before["markers"]):
+        raise ValueError("Confirm one independent soundtrack without markers and its track ID")
+    player = Player(st, pid)
+    check(player, before)
+    result = {"clip_id": clip_id, "track_id": track_id, "timeline": item["timeline"]}
+    if not confirm:
+        return {**result, "status": "preview"}
+    backup = str(draft.backup(pid))
+    frame = framing.select_ids(st, pid, [clip_id], soundtrack=True)["frame"]
+    controls(st, item)
+    check(player, before)
+    boxes, active = framing.selection(st, before["tracks"][0]["clips"], 1, allow_flat=True)
+    point, selected = framing.soundtrack_band(st.shot(), boxes[0][1]+81)
+    if active or not selected or player.frame() != frame:
+        raise gui.StudioError(ui.STALE)
+    st.right_click(*point)
+    time.sleep(.65)
+    dialogs = st.dialogs()
+    state = ui.identity(st)
+    if (state[:-1] != player.state[:-1] or len(dialogs) != 1
+            or dialogs[0].ClassName != "QQuickPopupItem"):
+        raise gui.StudioError("Expected the audio clip context menu")
+    area = st.rel(dialogs[0])
+    image = st.shot()
+    x, y, r, b = area
+    if abs(r-x-211) > 3 or abs(b-y-100) > 3 or abs(x-point[0]) > 2 or not y <= point[1] <= b:
+        raise gui.StudioError("Unexpected soundtrack menu location or size")
+    box = removal_item(st.ocr(area, 3, image=image))
+    if (image.crop(box).convert("L").getextrema()[1] < 155 or player.frame() != frame
+            or read(pid) != before or ui.identity(st) != state or st.rel(st.dialogs()[0]) != area):
+        raise gui.StudioError(ui.STALE)
+    st._send(st.hwnd, *ui.center(box), hover=.06)
+    expected = dict(before, tracks=before["tracks"][:1])
+    wait(player, before, lambda data: data == expected, backup)
+    return {**result, "status": "verified", "backup": backup}
+
+
 def controls(st, item):
     right = st.rel(st.by_id("playerOverlay"))[2]
     items = [i for i, _ in ui.controls(st) if i["box"][0] > right and 90 < i["box"][1] < 260]

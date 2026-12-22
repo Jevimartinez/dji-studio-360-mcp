@@ -60,3 +60,39 @@ def test_mix_verifies_only_one_property(setting, actual, want):
 def test_bad_arguments_rejected_before_ui(setting, value, enabled):
     with pytest.raises(ValueError):
         audio.mix(None, 1, "test", setting, value, enabled)
+
+
+def test_remove_soundtrack_requires_the_short_audio_menu():
+    lines = [("Copiarpropiedades", (10, 10, 140, 20)), ("Pegarpropiedades", (10, 42, 140, 52)),
+             ("Eliminarclip", (10, 74, 120, 84)), ("Alt", (172, 12, 190, 18))]
+    assert audio.removal_item(lines) == lines[2][1]
+    swapped = [(lines[0][0], lines[1][1]), (lines[1][0], lines[0][1]), *lines[2:]]
+    for wrong in (lines[1:], swapped, lines+[lines[2]], lines+[("Sustituirclip", (10, 90, 150, 100))]):
+        with pytest.raises(gui.StudioError, match="menu"):
+            audio.removal_item(wrong)
+
+
+def test_audio_removal_preview_requires_both_ids_and_independent_track(monkeypatch):
+    from unittest.mock import Mock
+
+    _, before = fixture()
+    before["tracks"][0]["id"] = "main"
+    track = before["tracks"][1]
+    track["id"] = "sound"
+    backup = Mock()
+    monkeypatch.setattr(audio, "read", lambda pid: before)
+    monkeypatch.setattr(audio, "Player", lambda *args: None)
+    monkeypatch.setattr(audio, "check", lambda *args: None)
+    monkeypatch.setattr(audio.draft, "backup", backup)
+    with pytest.raises(ValueError, match="independent"):
+        audio.remove(None, 1, "sound", "audio")
+    track["clips"][0]["audio"]["extracted"] = False
+    for tid, cid in (("main", "audio"), ("wrong", "audio"), ("sound", "video")):
+        with pytest.raises((ValueError, gui.StudioError)):
+            audio.remove(None, 1, tid, cid, True)
+    preview = audio.remove(None, 1, "sound", "audio")
+    assert preview["status"] == "preview" and preview["timeline"] == [0, 4.5]
+    before["markers"].append({"seconds": 1})
+    with pytest.raises(ValueError):
+        audio.remove(None, 1, "sound", "audio", True)
+    backup.assert_not_called()

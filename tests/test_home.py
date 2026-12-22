@@ -138,3 +138,39 @@ def test_select_stops_if_the_grid_changes_after_entering_mode(screen, monkeypatc
     with pytest.raises(gui.StudioError):
         home.home(screen, "select", project_ids=[1])
     screen.click.assert_called_once_with(2186, 238)
+
+
+def test_bin_requires_native_icon_between_home_and_selection_controls():
+    image = Image.new("L", (1600, 900), 45)
+    toggle = (1463, 224, 1559, 252)
+    with pytest.raises(gui.StudioError):
+        home.bin_icon(image, toggle)
+    x, y = 1427, 224
+    for box in [(8, 8, 20, 9), (9, 20, 19, 21), (8, 10, 9, 19), (19, 10, 20, 19), (11, 12, 14, 16)]:
+        a, b, c, d = box
+        image.paste(200, (x+a, y+b, x+c, y+d))
+    assert home.bin_icon(image, toggle) == (1441, 238)
+
+
+def test_recycle_bin_checks_both_header_and_toolbar_before_return(monkeypatch):
+    screen = Mock()
+    notice = "Losborradoresseeliminarándeformapermanentedentrode30días"
+    screen.ocr.return_value = [("<Eliminadosrecientemente(0)", None), (notice, None)]
+    controls = [({"role": "Button", "box": (258, 70, 270, 98), "enabled": True},
+                 SimpleNamespace(ClassName="IconTextLocalSelectionButton"))]
+    controls += [({"role": "Button", "box": (x, 70, x+28, 98), "enabled": False},
+                  SimpleNamespace(ClassName="IconTextLocalNormalButton")) for x in (2102, 2138)]
+    monkeypatch.setattr(home.ui, "controls", lambda s: controls)
+    assert home.bin_page(screen) == ({"count": 0, "retention_days": 30}, (264, 84))
+    for label in ["Eliminadosrecientemente(2)", "Proyectosrecientes(0)", ""]:
+        screen.ocr.return_value = [(label, None), (notice, None)]
+        with pytest.raises(gui.StudioError):
+            home.bin_page(screen)
+    screen.click.assert_not_called()
+
+
+def test_bin_cannot_open_over_selection(screen, monkeypatch):
+    monkeypatch.setattr(home, "header", lambda *a: (0, (0, 0, 0, 0), None))
+    with pytest.raises(gui.StudioError):
+        home.home(screen, "recently_deleted")
+    screen.click.assert_not_called()

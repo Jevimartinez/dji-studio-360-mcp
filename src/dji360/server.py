@@ -1297,11 +1297,12 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
                         watermark_position: export_controls.Position | None = None,
                         individual_clips: bool | None = None, bitrate: str | None = None,
                         bitrate_mbps: int | None = None, resolution: str | None = None,
-                        fps: int | None = None) -> str:
+                        fps: int | None = None, clip_ids: list[str] | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
     Pause with just this project open. Omit clip_id for the full timeline, or select a video clip
     by ID on one visible track. The latter leaves that clip selected. Estimates are Studio's UI text.
+    Use clip_ids for 2–100 consecutive shots in timeline order instead of clip_id or individual_clips.
     Set individual_clips=true for one MP4 per shot, false for a single file or omit to read the current method.
     Try resolution 720P/1080P/2.7K/4K (4K/6K/8K for panorama) and fps 24/25/30/48/50/60.
     Try bitrate low, recommended or high, or bitrate_mbps for the native custom slider at 100% scaling.
@@ -1310,7 +1311,7 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
     with gui.studio(launch=False) as st:
         return _json(export_controls.inspect(st, project_id, clip_id, noise_reduction, watermark, ten_bit,
                                              panorama, noise_priority, watermark_position, individual_clips,
-                                             bitrate, bitrate_mbps, resolution, fps))
+                                             bitrate, bitrate_mbps, resolution, fps, clip_ids))
 
 
 @tool
@@ -1320,7 +1321,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
                ten_bit: bool | None = None, watermark: bool | None = None,
                noise_priority: export_controls.Priority | None = None,
                watermark_position: export_controls.Position | None = None, individual_clips: bool = False,
-               bitrate_mbps: int | None = None) -> str:
+               bitrate_mbps: int | None = None, clip_ids: list[str] | None = None) -> str:
     """Export a project with DJI Studio, to the export folder set in DJI Studio.
 
     panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended/high.
@@ -1328,6 +1329,8 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     bitrate. Use bitrate_mbps alone for an exact custom slider value at 100% Windows scaling.
     Pass clip_id for one video clip on a visible OSV, MOV, MP4 or mixed track. Studio creates a folder
     and includes only video and filters in this mode. Omit clip_id for the project.
+    Use clip_ids for 2–100 consecutive shots on one visible track in timeline order at 100% scaling.
+    This creates one MP4 per selected clip. Omit clip_id and individual_clips, use regular video without a watermark.
     Set individual_clips=true for one MP4 per shot on one video track (up to 100 clips).
     Omit clip_id and use regular video without a watermark for this mode.
     Set noise_reduction, ten_bit or watermark to change native switches. A visible watermark requires a full regular timeline export.
@@ -1342,7 +1345,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
         job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate, clip_id=clip_id,
                                noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
                                noise_priority=noise_priority, watermark_position=watermark_position,
-                               individual_clips=individual_clips, bitrate_mbps=bitrate_mbps)
+                               individual_clips=individual_clips, bitrate_mbps=bitrate_mbps, clip_ids=clip_ids)
     done = gui.wait_export(job["job"], wait_seconds)
     if done.get("status") == "done":
         try:

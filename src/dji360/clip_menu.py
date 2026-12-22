@@ -32,21 +32,28 @@ def index_of(summary, clip_id, *, allow_flat=False):
     return hits[0]
 
 
-def invoke(st, pid, old, clip_id, command, *, expected_magnet=None):
+def invoke(st, pid, old, clip_id, command, *, expected_magnet=None, clip_ids=None):
     if command == "delete clip" and expected_magnet is None:
         raise ValueError("Confirm the magnet before deleting a shot")
     allow_flat = command in ("show in media", "delete clip", "export selected clips")
     index = index_of(old, clip_id, allow_flat=allow_flat)
     clips = timeline.tracks(old)[0]
-    framing.select(st, pid, clip_id, allow_flat=allow_flat)
+    if clip_ids is None:
+        expected = [index]
+        framing.select(st, pid, clip_id, allow_flat=allow_flat)
+    else:
+        if command != "export selected clips" or len(clip_ids) < 2 or clip_ids[-1] != clip_id:
+            raise ValueError("Group export requires the last selected shot as the menu anchor")
+        expected = framing.selection_indices(clips, clip_ids)
+        framing.select_ids(st, pid, clip_ids)
     player = Player(st, pid)
     boxes, selected = framing.selection(st, clips, player.scale, allow_flat=allow_flat)
-    if selected != [index] or player.running() or draft.summarize(draft.load(pid)[1]) != old:
+    if selected != expected or player.running() or draft.summarize(draft.load(pid)[1]) != old:
         raise gui.StudioError(ui.STALE)
     x, _, right, bottom = boxes[index]
     # On a mixed track the popup can open over the leading icon. Keep its
     # left edge beyond the pixels used to confirm the selection outline.
-    anchor = right if any(c["type"] == "VideoClip" for c in clips) else (x+right)//2
+    anchor = right if clip_ids or any(c["type"] == "VideoClip" for c in clips) else (x+right)//2
     point = anchor, bottom+round(21*player.scale)
     player.check()
     if expected_magnet is not None and timeline.switches(st, player.scale)[1]["magnet"] != expected_magnet:

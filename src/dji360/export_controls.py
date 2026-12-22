@@ -5,7 +5,7 @@ import re
 import time
 from typing import Literal, get_args
 
-from . import clip_menu, draft, gui, studio_ui as ui, timeline
+from . import clip_menu, draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
@@ -351,16 +351,21 @@ def read(st, selected, *, preview=False, individual=False):
 MAX_BATCH = 100
 
 
-def validate_method(individual, clip_id, panorama, watermark):
+def validate_method(individual, clip_id, panorama, watermark, clip_ids=None):
+    if clip_ids is not None:
+        if clip_id is not None or individual is not None or not 2 <= len(clip_ids) <= MAX_BATCH:
+            raise ValueError(f"Pass clip_ids alone for a group of 2 to {MAX_BATCH} consecutive shots")
+        if panorama or watermark:
+            raise ValueError("Selected clips require regular video without a watermark")
     if individual is not None and clip_id is not None:
         raise ValueError("Choose either clip_id or a timeline method")
     if individual and (panorama or watermark):
         raise ValueError("Use regular video without a watermark for individual clips")
 
 
-def batch_plan(summary):
+def batch_plan(summary, clip_ids=None):
     rows = timeline.tracks(summary)
-    if (len(rows) != 1 or len(rows[0]) > MAX_BATCH
+    if (len(rows) != 1 or (clip_ids is None and len(rows[0]) > MAX_BATCH)
             or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in rows[0])):
         raise gui.StudioError(f"Use one populated track of up to {MAX_BATCH} video clips")
     plan = []
@@ -373,17 +378,35 @@ def batch_plan(summary):
         end = stop
     if len({c["clip_id"] for c in plan}) != len(plan):
         raise gui.StudioError("Ambiguous clip IDs in export")
+    if clip_ids is not None:
+        return [plan[i] for i in framing.selection_indices(rows[0], clip_ids)]
     return plan
+
+
+def open_scope(st, pid, old, clip_id, clip_ids, individual):
+    """Choose one native route and preserve its planned output order for verification."""
+    if clip_ids is not None:
+        plan = batch_plan(old, clip_ids)
+        clip_menu.invoke(st, pid, old, clip_ids[-1], "export selected clips", clip_ids=clip_ids)
+        return {"clips": plan, "range": "selected_clips"}
+    if clip_id is not None:
+        index = clip_menu.index_of(old, clip_id, allow_flat=True)
+        start, end = timeline.tracks(old)[0][index]["timeline"]
+        clip_menu.invoke(st, pid, old, clip_id, "export selected clips")
+        return {"clip_id": clip_id, "expected_seconds": round(end-start, 3)}
+    selected = {"clips": batch_plan(old)} if individual else {}
+    gui.open_export_dialog(st)
+    return selected
 
 
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
             noise_priority=None, watermark_position=None, individual_clips=None,
-            bitrate=None, bitrate_mbps=None, resolution=None, fps=None):
+            bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None):
     validate_format(resolution, fps)
     change_format = resolution is not None or fps is not None
     validate_bitrate(bitrate, bitrate_mbps)
     change_rate = change_format or bitrate is not None or bitrate_mbps is not None
-    validate_method(individual_clips, clip_id, panorama, watermark)
+    validate_method(individual_clips, clip_id, panorama, watermark, clip_ids)
     if individual_clips:
         panorama = False
     validate_options(noise_reduction, watermark, noise_priority, watermark_position)
@@ -393,17 +416,14 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
     if player.running():
         raise gui.StudioError("Pause Studio before inspecting the export settings")
     old = draft.summarize(draft.load(pid)[1])
-    plan = batch_plan(old) if individual_clips else None
-    if clip_id is None:
-        seconds = player.edges[-1] / player.fps
-        gui.open_export_dialog(st)
-    else:
-        index = clip_menu.index_of(old, clip_id, allow_flat=True)
-        clip = timeline.tracks(old)[0][index]
-        start, end = clip["timeline"]
-        seconds = end - start
-        clip_menu.invoke(st, pid, old, clip_id, "export selected clips")
+    selected = open_scope(st, pid, old, clip_id, clip_ids, individual_clips)
     try:
+        if clip_ids is not None:
+            seconds = sum(c["expected_seconds"] for c in selected["clips"])
+        elif clip_id is not None:
+            seconds = selected["expected_seconds"]
+        else:
+            seconds = player.edges[-1] / player.fps
         if ui.identity(st)[3] != (pid,):
             raise gui.StudioError(ui.STALE)
         original_kind = bool(switches(st)[1][1])
@@ -429,14 +449,15 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
                     set_bitrate(st, bitrate, bitrate_mbps)
             configure(st, noise_reduction, watermark, ten_bit)
             choices = advanced(st, noise_priority, watermark_position, preview=True)
-            settings = {**read(st, clip_id is not None, preview=original is None, individual=bool(individual_clips)),
-                        **choices}
+            settings = read(st, clip_id is not None or clip_ids is not None, preview=original is None,
+                            individual=bool(individual_clips))
+            settings.update(choices)
             check_format(settings, resolution, fps)
             if ((bitrate_mbps is not None and settings.get("bitrate_mbps") != bitrate_mbps)
                     or (bitrate is not None and bitrate_mode(settings["bitrate"]) != bitrate_mode(bitrate))):
                 raise gui.StudioError("The bitrate changed during preview")
-            if plan:
-                settings["clips"] = plan
+            if "clips" in selected:
+                settings.update(selected)
         finally:
             if ui.identity(st) != state:
                 raise gui.StudioError(ui.STALE)

@@ -1064,12 +1064,13 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  bitrate: str | None, *, clip_id: str | None = None, noise_reduction: bool | None = None,
                  ten_bit: bool | None = None, watermark: bool | None = None,
                  noise_priority: str | None = None, watermark_position: str | None = None,
-                 individual_clips: bool = False, bitrate_mbps: int | None = None) -> dict:
-    from . import clip_menu, export_controls, timeline
+                 individual_clips: bool = False, bitrate_mbps: int | None = None,
+                 clip_ids: list[str] | None = None) -> dict:
+    from . import export_controls
 
     export_controls.validate_format(resolution, fps)
     export_controls.validate_bitrate(bitrate, bitrate_mbps)
-    export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark)
+    export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark, clip_ids)
     export_controls.validate_options(noise_reduction, watermark, noise_priority, watermark_position)
     if clip_id is not None and watermark:
         raise ValueError("Studio omits watermarks in selected-clip output. Export the full timeline for a watermark.")
@@ -1081,22 +1082,13 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
     open_project(st, pid)
     if draft.open_project_ids() != [pid]:
         raise StudioError("The active project could not be verified")
-    selected = {}
-    if individual_clips or clip_id is not None:
-        old = draft.summarize(draft.load(pid)[1])
-    if individual_clips:
-        selected["clips"] = export_controls.batch_plan(old)
-    if clip_id is None:
-        open_export_dialog(st)
-    else:
-        index = clip_menu.index_of(old, clip_id, allow_flat=True)
-        start, end = timeline.tracks(old)[0][index]["timeline"]
-        selected = {"clip_id": clip_id, "expected_seconds": round(end-start, 3)}
-        clip_menu.invoke(st, pid, old, clip_id, "export selected clips")
+    from_menu = clip_id is not None or clip_ids is not None
+    old = draft.summarize(draft.load(pid)[1]) if individual_clips or from_menu else None
+    selected = export_controls.open_scope(st, pid, old, clip_id, clip_ids, individual_clips)
     try:
         _activate_export(st)
         set_kind(st, panorama)
-        export_controls.method(st, clip_id is not None, prepare=True, individual=individual_clips)
+        export_controls.method(st, from_menu, prepare=True, individual=individual_clips)
         export_controls.set_format(st, resolution, fps)
         if bitrate is not None or bitrate_mbps is not None:
             export_controls.set_bitrate(st, bitrate, bitrate_mbps)
@@ -1131,7 +1123,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         if not selected and not requested:
             export_controls.method(st, False)
         if selected or requested:
-            preview = export_controls.read(st, clip_id is not None, individual=individual_clips)
+            preview = export_controls.read(st, from_menu, individual=individual_clips)
             settings.update({key: preview[key] for key in options})
             if ((selected and draft.summarize(draft.load(pid)[1]) != old) or preview["panorama"] != panorama
                     or any(preview[k] != v for k, v in requested.items())
@@ -1155,7 +1147,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         new = [j for j in export_jobs(20) if j["job"] not in before]
         for job in new:
             if selected:
-                count = len(selected["clips"]) if individual_clips else 1
+                count = len(selected["clips"]) if "clips" in selected else 1
                 if job.get("fragment_count") != count or Path(job["output_folder"]) != export_folder() / final:
                     continue
             elif "output_folder" in job or Path(job["output"]).stem.casefold() != final.casefold():

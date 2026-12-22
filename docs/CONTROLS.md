@@ -655,6 +655,12 @@ On the mixed track, `individual_clips=true` switched **Entire timeline** from **
 
 Studio remembered the batch method after submission. Previewing a single file restored that setting on reopening. The saved project stayed unchanged. The connector limits batches to one populated video track and 100 outputs to bound file checks. Multi-file cancellation is disabled.
 
+### Export selected groups
+
+With two consecutive clips selected, opening the context menu on the first clip covered the next selection outline. The tool uses the last selected shot and verifies the group again before choosing **Export selected clips**. The first pair showed a 167.5 MB estimate. The last pair showed 162.8 MB for 34.733 seconds with the playhead still at frame 224.
+
+Exporting shots 2 and 3 created exactly two 1080p MP4s, with 952 and 90 frames. The encoded video packets matched the corresponding outputs of the complete three-shot batch byte for byte. The saved project stayed unchanged.
+
 ### Cancel a running export
 
 A fresh MCP connection matched a disposable 1080p job at 25%, opened the trash prompt and dismissed it with Cancel. The job remained active. A second request with the exact ID, output and `confirm=true` stopped the same export. Studio removed its job row and discarded the partial MP4. The 29 preceding jobs and the saved mixed track were unchanged.

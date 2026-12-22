@@ -435,3 +435,34 @@ def test_finished_export_compares_stream_against_dialog(monkeypatch, batch):
     assert "Dimensions" in report["issues"][0] and "Frame rate" in report["issues"][1]
     job["settings"] = {"resolution": "1080P-1920x1080", "frame rate": "30fps"}
     assert not diagnostics.verify_job(job)["issues"]
+
+
+@pytest.mark.parametrize("ids,kwargs", [
+    ([], {}), (["a"], {}), (["a"]*101, {}), (["a", "b"], {"individual_clips": True}),
+    (["a", "b"], {"panorama": True}), (["a", "b"], {"watermark": True}),
+])
+def test_selection_export_rejects_mixed_modes(ids, kwargs):
+    with pytest.raises(ValueError):
+        export_controls.inspect(None, 1, None, clip_ids=ids, **kwargs)
+    with pytest.raises(ValueError):
+        gui.start_export(None, 1, None, kwargs.pop("panorama", False), None, None, None, clip_ids=ids, **kwargs)
+    with pytest.raises(ValueError):
+        export_controls.inspect(None, 1, "a", clip_ids=ids)
+
+
+def test_group_export_plans_only_the_confirmed_range(monkeypatch):
+    from unittest.mock import Mock
+
+    clips = [{"type": kind, "clip_id": str(i), "timeline": span} for i, (kind, span) in enumerate([
+        ("VideoClip", [0, 4]), ("PanoramaVideo", [4, 35.733]), ("VideoClip", [35.733, 38.733])])]
+    old = {"tracks": [{"clips": clips}]}
+    invoke = Mock()
+    monkeypatch.setattr(export_controls.clip_menu, "invoke", invoke)
+    for ids in (["1", "0"], ["0", "2"], ["1", "1"], ["2", "3"]):
+        with pytest.raises(ValueError):
+            export_controls.open_scope(None, 9, old, None, ids, False)
+    invoke.assert_not_called()
+    selected = export_controls.open_scope(None, 9, old, None, ["1", "2"], False)
+    assert selected == {"range": "selected_clips", "clips": [
+        {"clip_id": "1", "expected_seconds": 31.733}, {"clip_id": "2", "expected_seconds": 3.0}]}
+    invoke.assert_called_once_with(None, 9, old, "2", "export selected clips", clip_ids=["1", "2"])

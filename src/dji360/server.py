@@ -472,11 +472,17 @@ def dji_zoom(project_id: int, command: Literal["status", "set", "in", "out"] = "
 
 
 @tool
-def dji_select_clip(project_id: int, clip_id: str) -> str:
-    """Select a clip by its dji_read_project ID. Pause with one fully visible video track.
-    Use 100% scaling for flat or mixed videos. Use dji_player to move the playhead separately.
+def dji_select_clip(project_id: int, clip_id: str | None = None, clip_ids: list[str] | None = None) -> str:
+    """Read or set the native selection. Pause with one fully visible video track.
+    Omit IDs to read, use clip_id for a single shot, or clip_ids for consecutive shots in timeline
+    order from dji_read_project. An empty list clears selection. Use 100% scaling for groups,
+    clearing and flat or mixed videos. This checks that the playhead stays still.
     """
+    if clip_id is not None and clip_ids is not None:
+        raise ValueError("Choose clip_id or clip_ids, not both")
     with gui.studio(launch=False) as st:
+        if clip_id is None:
+            return _json(framing.select_ids(st, project_id, clip_ids))
         return _json(framing.select(st, project_id, clip_id, allow_flat=True))
 
 

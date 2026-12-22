@@ -141,3 +141,31 @@ def test_perspective_requires_unambiguous_mode_label():
         f.mode_label([("Free view", box), ("Vista libre", box)], "free view")
     with pytest.raises(gui.StudioError):
         f.mode_label([("Camera View", box)], "free view")
+
+
+def test_selection_order_and_duplicates():
+    clips = [{"clip_id": k} for k in ("a", "b", "c")]
+    assert f.selection_indices(clips, ["b", "c"]) == [1, 2]
+    assert f.selection_indices(clips, []) == []
+    for bad in (["b", "a"], ["x"], ["a", "c"], ["b", "b"], ["c", "a"]):
+        with pytest.raises(ValueError):
+            f.selection_indices(clips, bad)
+    with pytest.raises(gui.StudioError):
+        f.selection_indices(clips+clips, ["a"])
+
+
+def test_marquee_requires_blank_space_and_skips_playhead():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("L", (720, 480), 32)
+    boxes = [(92, 250, 104, 264), (143, 250, 155, 264), (551, 250, 563, 264)]
+    assert f.marquee(image, boxes, [0, 1]) == ((98, 223), (155, 270))
+    assert f.marquee(image, boxes, [1]) == ((149, 223), (155, 270))
+    assert f.marquee(image, boxes, []) == ((98, 223), (128, 230))
+    ImageDraw.Draw(image).line((98, 130, 98, 310), fill=220)
+    assert f.marquee(image, boxes, [0, 1])[0] == (94, 223)
+    assert f.marquee(image, boxes, [])[0] == (102, 223)
+    ImageDraw.Draw(image).rectangle((90, 200, 200, 240), fill=80)
+    with pytest.raises(gui.StudioError):
+        f.marquee(image, boxes, [0, 1])
+    assert f.marquee(image, boxes, [])[0] == (557, 223)

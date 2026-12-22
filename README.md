@@ -67,7 +67,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Apply a video effect | `dji_effect` | Apply or replace a named effect and enable or disable it on one OSV shot |
 | Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
-| Selection | `dji_select_clip` | Select a clip by saved ID on a visible OSV, MOV, MP4 or mixed video track |
+| Selection | `dji_select_clip` | Read, clear or select one shot or consecutive shots on a visible OSV, MOV, MP4 or mixed video track |
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
@@ -138,6 +138,8 @@ Call `dji_player` with `command="pause"`, then `command="seek"` and either `seco
 Trimming may move later clips. The marker button acts on the selected clip or the timeline. Clip markers include source seconds and their calculated timeline position, which is unknown on speed curves. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
 
 ### Framing a shot in Studio
+
+To inspect the current selection, call `dji_select_clip` with just `project_id`. Supply `clip_ids` in timeline order for consecutive shots, or `clip_ids=[]` to clear the selection. For a single shot, use `clip_id`. Pause with one visible video track. Group selection and clearing require 100% Windows scaling and empty space above the track. The connector checks the outlines, saved project and playhead after the gesture.
 
 1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
 2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Keep the Video inspector scrolled to the top.

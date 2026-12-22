@@ -162,6 +162,12 @@ On the mixed MOV, OSV and MP4 track, a native test set all 101 integer levels fr
 
 Use an expendable project named `EditBench` with the two-shot fixture above, one key at the start of each shot, no tracking, no markers, normal speed, main track magnet on, both clip headers visible. Open only that project and pause playback. Run `uv run python tests/live_studio.py --edit-scratch-project 123`, replacing 123 with its project ID. The script starts a fresh stdio server and modifies the actual project. It checks the original ranges after undo. A failed run can leave changes behind. Do not interact with Studio while it runs.
 
+## Timeline selection
+
+With the mixed MOV, OSV and MP4 track paused at frame 224, `dji_select_clip` selected shots 1–2, isolated shot 2, selected shots 2–3 twice, cleared selection, selected all three and isolated shot 1. Each call was followed by an independent selection read. The seven calls kept the playhead at frame 224 and the saved project unchanged.
+
+A click above the track moved the playhead. A drag across empty space cleared selection without seeking. Clicking a member of an existing group could leave the entire group selected, so the connector draws a selection rectangle around that member alone. The Studio window did not add a separate shot on a simulated Ctrl-click. Only consecutive ranges are accepted for group selection.
+
 ## Perspective selection
 
 The video inspector offers three modes. `dji_perspective` opens the dropdown, checks the three labels in order and verifies both the selected label and the saved mode. `dji_read_project` reads the active keyframe channel.
@@ -880,7 +886,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Preferences | Project settings, global pages and five persistent switches, three shortcut tabs and four profiles | Storage, path changes, environment check and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume and fades | Other track headers and multi-selection |
+| Timeline | Playback, edits, switches, track speaker, flat clip audio extraction, volume, fades, consecutive selection and clearing | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |

@@ -112,29 +112,82 @@ def selection(st, clips, scale, *, allow_flat=False):
     return bands, active
 
 
-def select(st, pid, clip_id, *, allow_flat=False):
+def selection_indices(clips, ids):
+    order = [c["clip_id"] for c in clips]
+    if len(set(order)) != len(order) or any(not key for key in order):
+        raise gui.StudioError("Cannot identify unique clips")
+    if not ids:
+        return []
+    if ids[0] not in order:
+        raise ValueError("Use a clip_id from dji_read_project")
+    start = order.index(ids[0])
+    if order[start:start+len(ids)] != ids:
+        raise ValueError("Provide consecutive video clip IDs in timeline order")
+    return list(range(start, start+len(ids)))
+
+
+def marquee(image, boxes, indices):
+    """Start above the clip, away from the playhead. A plain click there seeks."""
+    candidates = [indices[0]] if indices else range(len(boxes))
+    for i in candidates:
+        x, y, _, _ = boxes[i]
+        for offset in (6, 2, 10):
+            start = x+offset, y-27
+            a, b = start
+            if a < 90 or b < 10 or a+36 >= image.width:
+                continue
+            if indices:
+                last, _, _, bottom = boxes[indices[-1]]
+                end = last+12, bottom+6
+                if end[0] >= image.width-8 or end[1] >= image.height-8:
+                    continue
+                area = a-3, b-3, a+4, b+4
+            else:
+                end = a+30, b+7
+                area = a-3, b-3, a+34, b+11
+            low, high = image.crop(area).convert("L").getextrema()
+            if 15 <= low <= high <= 49 and high-low <= 3:
+                return start, end
+    raise gui.StudioError("Expose blank timeline space above the clips and move the playhead away from the first icon")
+
+
+def select_ids(st, pid, ids, *, allow_flat=True):
     player = Player(st, pid)
     original = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(original)
     if player.running() or len(rows) != 1:
         raise gui.StudioError("Pause and use one populated video track")
     clips = rows[0]
-    idx = next((i for i, c in enumerate(clips) if c["clip_id"] == clip_id), None)
-    if idx is None:
-        raise ValueError("Use a clip_id from dji_read_project")
+    frame = player.frame()
     boxes, active = selection(st, clips, player.scale, allow_flat=allow_flat)
-    if active != [idx]:
-        x, _, right, bottom = boxes[idx]
-        player.check()
-        if draft.summarize(draft.load(pid)[1]) != original:
+    desired = active if ids is None else selection_indices(clips, ids)
+    if active != desired:
+        if (selection(st, clips, player.scale, allow_flat=allow_flat) != (boxes, active)
+                or draft.summarize(draft.load(pid)[1]) != original):
             raise gui.StudioError(ui.STALE)
-        st.click((x+right)//2, bottom+round(21*player.scale))
-        time.sleep(.45)
+        player.check()
+        if player.running() or player.frame() != frame:
+            raise gui.StudioError(ui.STALE)
+        if len(desired) == 1 and desired[0] not in active:
+            x, _, right, bottom = boxes[desired[0]]
+            st.click((x+right)//2, bottom+round(21*player.scale))
+        else:
+            if player.scale != 1:
+                raise gui.StudioError("Use 100% Windows scaling for marquee selection")
+            points = marquee(st.shot(), boxes, desired)
+            player.check()
+            ui._drag(st, st.hwnd, *points)
+        time.sleep(.65)
     player.check()
-    if (selection(st, clips, player.scale, allow_flat=allow_flat)[1] != [idx]
-            or draft.summarize(draft.load(pid)[1]) != original):
-        raise gui.StudioError("Cannot verify the selected clip")
-    return {"clip_id": clip_id, "status": "verified", "frame": player.frame()}
+    if (selection(st, clips, player.scale, allow_flat=allow_flat)[1] != desired
+            or draft.summarize(draft.load(pid)[1]) != original or player.frame() != frame or player.running()):
+        raise gui.StudioError("Cannot verify clip selection and playhead position")
+    return {"clip_ids": [clips[i]["clip_id"] for i in desired], "frame": frame, "status": "verified"}
+
+
+def select(st, pid, clip_id, *, allow_flat=False):
+    result = select_ids(st, pid, [clip_id], allow_flat=allow_flat)
+    return {"clip_id": clip_id, "status": result["status"], "frame": result["frame"]}
 
 
 def key_at(clip, offset, fps):

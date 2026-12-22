@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recovery, regions, insert_clip, apply_color, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_range, transitions, wheels
+from . import home, recovery, regions, region_range, insert_clip, apply_color, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_range, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ Read saved projects with dji_read_project. Use Studio for rendering and retiming
 STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_home", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
-    "dji_region_keyframe", "dji_tracking_range", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
+    "dji_region_keyframe", "dji_region_range", "dji_tracking_range", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
@@ -1115,6 +1115,18 @@ def dji_region_keyframe(project_id: int, clip_id: str, action: regions.Action, e
     """
     with gui.studio(launch=False) as st:
         return _json(regions.change(st, project_id, clip_id, action, expected_frame, group_id))
+
+
+@tool
+def dji_region_range(project_id: int, clip_id: str, group_id: str, edge: tracking_range.Edge,
+                     expected_frame: int, frame: int) -> str:
+    """Drag one blue Camera View region handle. Pause at 100% scaling with the whole shot visible.
+    Confirm the current edge in timeline frames. Start is inclusive and end exclusive. Keep all keys
+    inside and avoid other regions. Zoom to about two pixels per frame or more. Check the saved
+    bounds before retrying if Studio snaps to a different frame.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(region_range.change(st, project_id, clip_id, group_id, edge, expected_frame, frame))
 
 
 @tool

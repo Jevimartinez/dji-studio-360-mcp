@@ -218,7 +218,7 @@ def _unchanged(old, new, point):
         raise gui.StudioError(STALE)
 
 
-def _drag(st, hwnd, start, end):
+def _drag(st, hwnd, start, end, *, refine_x=None):
     # A media drag creates a temporary AppOverlay for the floating thumbnail.
     # Qt keeps mouse capture on the window where the drag started.
     owner = gui.uia.ControlFromHandle(hwnd).ProcessId
@@ -237,6 +237,9 @@ def _drag(st, hwnd, start, end):
         for i in range(1, 25):
             x, y = (a + (b-a)*i//24 for a, b in zip(start, end))
             send(0x200, 1, x, y)
+        if refine_x is not None:
+            for x in refine_x(x):
+                send(0x200, 1, x, y)
     finally:
         gui._user32.PostMessageW(hwnd, 0x202, 0, (y<<16) | x)
 

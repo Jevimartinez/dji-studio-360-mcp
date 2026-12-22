@@ -384,6 +384,21 @@ In the same region the client used `dji_view` at frame 315 to change yaw, pitch,
 
 The previous and next arrows navigated from frame 315 to 300 and back. At frame 307 all seven animation choices saved the expected outgoing code on the key at 300. Returning to Smooth restored the original shot summary. The connector refuses Apply All for regions.
 
+### Blue region handles
+
+On the same vertical Camera View shot, the connector moved both ends of each region independently. At 30 fps and zoom level 37 the full 952-frame shot occupied approximately 1,897 pixels.
+
+| Region | Timeline edge | Observed frames |
+|---|---|---|
+| Second | Exclusive end | 390 → 360 → 390 |
+| Second | Start | 210 → 240 → 210 |
+| First | Exclusive end | 120 → 150 → 120 |
+| First | Start at the shot boundary | 0 → 15 → 0 |
+
+At lower magnification, a drag missed by one frame. At level 37 two consecutive pixels showed frame 390 during a drag, yet releasing at the first saved frame 389. The client now checks the live frame during the drag, makes bounded horizontal corrections and compares the saved result with the requested frame. All four round trips restored the original group data, including the full-precision values of all four keys.
+
+To repeat, use a disposable project named NativeCreateBench with one normal-speed 31.733-second Camera View shot at 30 fps. Use regions at frames 0–120 and 210–390 with keys at 30 and 300, 315, 330 respectively. Show the full shot with approximately two pixels per frame. Run `python tests/live_regions.py --edit-scratch-project ID` with the test project's ID.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

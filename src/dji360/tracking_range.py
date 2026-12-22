@@ -52,7 +52,7 @@ def green(rgb):
     return g-r > 55 and b-r > 27 and g > b
 
 
-def geometry(image, header, clip, limits, fps):
+def shot_geometry(image, header, clip, limits, fps):
     x, top = header[:2]
     left = x-22
     pixels = image.load()
@@ -80,7 +80,14 @@ def geometry(image, header, clip, limits, fps):
         raise gui.StudioError("Zoom in and show the whole selected clip")
     a, b = [left+round((f-first)*scale) for f in limits]
     if b-a < 30:
-        raise gui.StudioError("Zoom in to see the tracking handles")
+        raise gui.StudioError("Zoom in to see the range handles")
+    return left, right, a, b
+
+
+def geometry(image, header, clip, limits, fps):
+    left, right, a, b = shot_geometry(image, header, clip, limits, fps)
+    top = header[1]
+    pixels = image.load()
     samples = list(range(a+7, b-6, 3))
 
     def bar(y):

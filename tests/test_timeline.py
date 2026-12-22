@@ -250,3 +250,89 @@ def test_paired_speakers_reject_a_stale_sibling(monkeypatch):
     rows[1]["muted"] = False
     with pytest.raises(gui.StudioError, match="saved"):
         tl.check_pair(None, 67, 1, rows)
+
+
+def scored_project():
+    data = timeline((0, 4.5), (4.5, 8.5))
+    video = data["tracks"][0]
+    video.update(id="main", type=1, muted=False)
+    for i, c in enumerate(video["clips"]):
+        c.update(file=f"shot{i}.osv", source_in=2, source_out=6.5-i*.5, keyframes=[], speed=1,
+                 speed_type=0, audio={"separated": False})
+    data["tracks"].append({"id": "music", "type": 2, "muted": False, "clips": [
+        {"clip_id": "sound", "type": "AudioClip", "timeline": [3, 8], "audio": {"extracted": False}}]})
+    return data
+
+
+@pytest.mark.parametrize("cmd,magnet,i,frame,spans,source", [
+    ("split", True, 0, 105, [(0, 105), (105, 135), (135, 255)], [(2, 5.5), (5.5, 6.5), (2, 6)]),
+    ("trim_left", False, 1, 150, [(0, 135), (150, 255)], [(2, 6.5), (2.5, 6)]),
+    ("trim_left", True, 1, 150, [(0, 135), (135, 240)], [(2, 6.5), (2.5, 6)]),
+    ("trim_right", False, 0, 120, [(0, 120), (135, 255)], [(2, 6), (2, 6)]),
+    ("trim_right", True, 0, 120, [(0, 120), (120, 240)], [(2, 6), (2, 6)]),
+])
+def test_video_edit_respects_magnet_but_never_moves_music(cmd, magnet, i, frame, spans, source):
+    before = scored_project()
+    expected, index = tl.video_plan(before, cmd, str(i), frame, 30, magnet)
+    assert before == scored_project() and index == i
+    shots, music = tl.tracks(expected)
+    assert music == tl.tracks(before)[1]
+    assert tl.ranges(shots, 30) == spans
+    assert [(c["source_in"], c["source_out"]) for c in shots] == source
+    actual = deepcopy(expected)
+    if cmd == "split":
+        assert not tl.video_verified(expected, actual, 30)
+        tl.tracks(actual)[0][1]["clip_id"] = "sound"
+        assert not tl.video_verified(expected, actual, 30)
+        tl.tracks(actual)[0][1]["clip_id"] = "new"
+    assert tl.video_verified(expected, actual, 30)
+    for key, value in (("source_in", 2.1), ("file", "other.osv"), ("speed", 2)):
+        changed = deepcopy(actual)
+        tl.tracks(changed)[0][0][key] = value
+        assert not tl.video_verified(expected, changed, 30)
+    tl.tracks(actual)[1][0]["timeline"][1] -= 1/30
+    assert not tl.video_verified(expected, actual, 30)
+
+
+def test_scoped_edits_require_unambiguous_identity_and_an_interior_cut():
+    for cmd, clip_id, frame in [("split", "0", 135), ("split", "1", 135), ("split", "sound", 105),
+                                 ("trim_left", "0", 90.5), ("undo", "0", 120), ("trim_right", "", 120)]:
+        with pytest.raises(ValueError):
+            tl.video_plan(scored_project(), cmd, clip_id, frame, 30, False)
+    for setting, value in (("keyframes", [{"t": 2}]), ("speed", 2), ("effect", {"id": 2}),
+                           ("audio", {"separated": True}), ("transition_out", {"id": 3})):
+        before = scored_project()
+        tl.tracks(before)[0][0][setting] = value
+        with pytest.raises(ValueError):
+            tl.video_plan(before, "split", "0", 105, 30, True)
+    before = scored_project()
+    tl.tracks(before)[1][0]["audio"]["extracted"] = True
+    with pytest.raises(ValueError):
+        tl.video_plan(before, "split", "0", 105, 30, True)
+
+
+def test_scoped_preview_and_stale_magnet_do_not_select_or_edit(monkeypatch):
+    from unittest.mock import Mock
+    from dji360 import framing
+
+    data = scored_project()
+    player = SimpleNamespace(frame=lambda: 120, running=lambda: False, fps=30, scale=1)
+    select = Mock()
+    backup = Mock()
+    monkeypatch.setattr(tl, "Player", lambda st, pid: player)
+    monkeypatch.setattr(tl.draft, "load", lambda pid: (None, data))
+    monkeypatch.setattr(tl.draft, "summarize", lambda value: value)
+    monkeypatch.setattr(tl, "switches", lambda *a: (None, {"magnet": False}))
+    monkeypatch.setattr(framing, "select_ids", select)
+    monkeypatch.setattr(tl.draft, "backup", backup)
+    preview = tl.edit(None, 1, "trim_right", 120, clip_id="0", preview=True)
+    assert preview["tracks"] == [[(0, 120), (135, 255)], [(90, 240)]]
+    assert preview["magnet"] is False
+    with pytest.raises(gui.StudioError, match="magnet"):
+        tl.edit(None, 1, "trim_right", 120, clip_id="0", expected_magnet=True)
+    with pytest.raises(ValueError):
+        tl.edit(None, 1, "split", 120, expected_magnet=True)
+    with pytest.raises(ValueError):
+        tl.edit(None, 1, "undo", 120, preview=True)
+    select.assert_not_called()
+    backup.assert_not_called()

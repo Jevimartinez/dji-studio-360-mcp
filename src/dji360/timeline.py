@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from copy import deepcopy
 from typing import Literal
 
 from . import draft, gui, studio_ui as ui
@@ -116,13 +117,107 @@ def confirmed(cmd, old, new, frame, fps):
     return False
 
 
-def edit(st, pid, command, expected_frame):
+def video_plan(before, command, clip_id, frame, fps, magnet):
+    """Predict the native edit of one named video clip, including any main-track ripple."""
+    if not clip_id or command not in ("split", "trim_left", "trim_right") or type(frame) is not int:
+        raise ValueError("Provide a video clip ID and an integer split or trim frame")
+    rows = before["tracks"]
+    if not rows or before["markers"]:
+        raise ValueError("Use a video track without markers")
+    video = audio_track(before, rows[0]["id"])
+    if len(rows) == 2 and any(c.get("audio", {}).get("extracted", True) for c in rows[1]["clips"]):
+        raise ValueError("Use an independent soundtrack, not extracted audio")
+    clips = video["clips"]
+    ids = [c["clip_id"] for t in rows for c in t["clips"]]
+    if len(set(ids)) != len(ids) or not all(ids):
+        raise gui.StudioError("Expected unique clip IDs")
+    i, clip, start, end = clip_at({"tracks": [video]}, frame, fps)
+    if clip["clip_id"] != clip_id or frame == start:
+        raise ValueError("Place the playhead strictly inside the requested video clip")
+    if (clip.get("speed") != 1 or clip.get("speed_type") not in (0, 1)
+            or clip.get("keyframes") or clip.get("keyframe_groups")
+            or any(clip.get(k) for k in ("dashboard", "effect", "filter", "transition_out"))
+            or i and clips[i-1].get("transition_out")
+            or any(clip.get("audio", {}).get(k) for k in ("separated", "fade_in", "fade_out"))):
+        raise ValueError("Use a normal-speed shot without keyframes, linked effects, fades or transitions")
+    if not clip.get("file") or not clip["source_in"] < clip["source_out"]:
+        raise ValueError("Cannot verify the video source interval")
+    expected = deepcopy(before)
+    result = expected["tracks"][0]["clips"]
+    shot = result[i]
+    cut = round(frame/fps, 3)
+    source = round(shot["source_in"]+(frame-start)/fps, 3)
+    if not shot["source_in"] < source < shot["source_out"]:
+        raise ValueError("Cut inside the source interval")
+    if command == "split":
+        right = deepcopy(shot)
+        right.update(clip_id=None, source_in=source)
+        right["timeline"][0] = cut
+        shot["source_out"] = source
+        shot["timeline"][1] = cut
+        result.insert(i+1, right)
+    else:
+        if command == "trim_left":
+            shot["source_in"] = source
+            shot["timeline"][0] = cut
+        else:
+            shot["source_out"] = source
+            shot["timeline"][1] = cut
+        if magnet:
+            delta = frame-start if command == "trim_left" else end-frame
+            first_shifted = i if command == "trim_left" else i+1
+            for later in result[first_shifted:]:
+                later["timeline"] = [round((round(t*fps)-delta)/fps, 3) for t in later["timeline"]]
+    return expected, i
+
+
+def video_verified(expected, after, fps):
+    """Only permit Studio's new split ID and millisecond rounding on the video row."""
+    if (not after["tracks"] or len(after["tracks"][0]["clips"]) != len(expected["tracks"][0]["clips"])):
+        return False
+    actual = deepcopy(after)
+    ids = [c.get("clip_id") for track in actual["tracks"] for c in track["clips"]]
+    if not all(ids) or len(set(ids)) != len(ids):
+        return False
+    for want, got in zip(expected["tracks"][0]["clips"], actual["tracks"][0]["clips"]):
+        if want["clip_id"] is None:
+            got["clip_id"] = None
+        for key in ("timeline", "source_in", "source_out"):
+            if key not in got:
+                return False
+            a, b = (got[key], want[key]) if key == "timeline" else ([got[key]], [want[key]])
+            if len(a) != len(b) or any(abs(x-y) > .00101 or round(x*fps) != round(y*fps) for x, y in zip(a, b)):
+                return False
+            got[key] = want[key]
+    return actual == expected
+
+
+def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected_magnet=None):
     player = Player(st, pid)
     frame, fps = player.frame(), player.fps
     if player.running() or frame != expected_frame:
         raise gui.StudioError("Pause and check the current frame with dji_player before editing")
     old = draft.summarize(draft.load(pid)[1])
-    validate(command, old, frame, fps)
+    details = {}
+    if expected_magnet is not None and (clip_id is None or command not in ("trim_left", "trim_right")):
+        raise ValueError("Use expected_magnet with a targeted trim")
+    if clip_id is None:
+        if preview:
+            raise ValueError("Provide clip_id to preview a video split or trim")
+        validate(command, old, frame, fps)
+    else:
+        from . import framing
+
+        options_before = switches(st, player.scale)[1]
+        magnet = options_before["magnet"]
+        if expected_magnet is not None and magnet != expected_magnet:
+            raise gui.StudioError("The main track magnet changed. Check dji_timeline_options before trimming")
+        expected, index = video_plan(old, command, clip_id, frame, fps, magnet)
+        details = {"clip_id": clip_id, "magnet": magnet}
+        if preview:
+            return {**details, "command": command, "status": "preview", "at_frame": frame,
+                    "tracks": [ranges(row, fps) for row in tracks(expected)]}
+        framing.select_ids(st, pid, [clip_id], soundtrack=True)
     point = button(ui.controls(st), command)
     x, y = point
     d = round(10*player.scale)
@@ -136,6 +231,10 @@ def edit(st, pid, command, expected_frame):
         if (plus_area.getextrema()[1] < 160) != (command == "remove_marker"):
             raise gui.StudioError("Check selection. Studio distinguishes clip markers from timeline markers.")
     backup = str(draft.backup(pid))
+    if clip_id is not None:
+        selection = framing.select_ids(st, pid, None, soundtrack=True)
+        if selection["clip_ids"] != [clip_id] or switches(st, player.scale)[1] != options_before:
+            raise gui.StudioError(ui.STALE)
     player.check()
     if (player.running() or player.frame() != frame or button(ui.controls(st), command) != point
             or draft.summarize(draft.load(pid)[1]) != old):
@@ -150,9 +249,16 @@ def edit(st, pid, command, expected_frame):
             continue
         if new == old:
             continue
-        if ui.editor(st, pid) != player.state or not confirmed(command, old, new, frame, fps):
+        if ui.editor(st, pid) != player.state:
             break
-        return {"command": command, "status": "verified", "at_frame": frame, "backup": backup,
+        if clip_id is not None:
+            if not video_verified(expected, new, fps):
+                break
+            if command == "split":
+                details["clip_ids"] = [c["clip_id"] for c in new["tracks"][0]["clips"][index:index+2]]
+        elif not confirmed(command, old, new, frame, fps):
+            break
+        return {**details, "command": command, "status": "verified", "at_frame": frame, "backup": backup,
                 "markers": new["markers"], "tracks": [ranges(row, fps) for row in tracks(new)]}
     raise gui.StudioError(f"Unconfirmed {command}. Inspect Studio before retrying. Backup: {backup}")
 

@@ -42,7 +42,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
 | Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove a consecutive group while keeping at least one shot |
-| Timeline edits | `dji_timeline` | Split, trim, undo, redo, add or remove markers and Free View keyframes. Check saved ranges and marker scope. |
+| Timeline edits | `dji_timeline` | Preview and cut video over a soundtrack, undo, redo, add or remove markers and Free View keyframes. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
 | Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
@@ -134,6 +134,10 @@ Pass the same `group_id` to `dji_view` to edit a Camera View key. Studio display
 ### Editing at an exact frame
 
 Call `dji_player` with `command="pause"`, then `command="seek"` and either `seconds` or `frame`. Pass the reported frame as `expected_frame` to `dji_timeline`. Verify the result in `dji_read_project`. For example, split the only populated track one second into a 30 fps timeline with `{"project_id": 7, "command": "split", "expected_frame": 30}`.
+
+For a video cut over music, pass the target video `clip_id`, `expected_frame` and `command` (`split`, `trim_left` or `trim_right`). Use `preview=true` to see the planned track ranges in frames and the main track magnet state without changing the selection. For a trim, pass that state as `expected_magnet` when applying it. With the magnet on, Studio closes the gap and shifts later shots. With it off, the remaining video stays in place. The independent soundtrack keeps its timing in either case.
+
+Keep one video track and optionally one independent audio track fully visible at 100% Windows scaling. Use a normal-speed shot without view keys, linked effects, fades or transitions and a project without markers. Place the playhead strictly inside the shot. Studio selects the video by ID even if the music was previously selected. A verified split returns both video IDs in timeline order. Use `dji_audio_range` for a music cut.
 
 Use `dji_track_audio` with `project_id` and the track's `id` from `dji_read_project` as `track_id`. Omit `muted` to read the saved state and volume. Set it to `true` or `false` to change the track speaker. Show the start of the video track with all headers visible. With one soundtrack below the video, use 100% Windows scaling. The tool checks both speaker icons against the draft and verifies that the other track stays intact.
 

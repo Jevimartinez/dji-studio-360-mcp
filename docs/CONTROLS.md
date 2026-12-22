@@ -95,7 +95,15 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 | trim_right | Ranges [0,30], [30,210] |
 | trim_left | Ranges [0,60], [60,240] |
 
-The saved state check covers one populated video track for cuts and view keys. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
+Untargeted cuts and view keys require a single populated video track. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
+
+### Cutting video over music
+
+With a five-second WAV at [90, 240), a client selected the audio first and requested a preview of a video split at frame 105. The selection and saved timeline stayed unchanged. Applying the split created two MP4 segments at [0, 105) and [105, 135) and kept the MOV at [135, 255). With the magnet on, trimming the MP4 at 120 shifted the MOV to [120, 240). Without the magnet, a left trim of the MOV at 150 left a 15-frame gap. The saved audio track matched the original in each case.
+
+The 1080p export had 255 frames at 30 fps. At 64 × 36 grayscale, only frames 135–149 had mean brightness below 10 out of 255. The neighboring frames averaged 76 and 95. The decoded 48 kHz mono signal correlated above 0.99999 with the WAV during the gap (4.52–4.98 s) and after it (5.02–7.98 s). The client undid each edit and restored the magnet.
+
+A second project used MOV, OSV and MP4 clips and a local WAV at [224, 374). The connector split the OSV at 300, trimmed its left side at 240 and trimmed its right side at 300 in separate trials with the magnet enabled. The final MP4 moved to [952, 1042) for the left trim and [300, 390) for the right trim. The WAV stayed at [224, 374) throughout. The split preserved the original OSV source end even though its duration extended slightly past the last full frame.
 
 ### Copy and Paste Properties
 
@@ -933,7 +941,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Preferences | Project settings, global pages, both cache menus, the environment check and five persistent switches, three shortcut tabs and four profiles | Cache policy changes, path changes and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
-| Timeline | Playback, edits, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing | Other track headers and nonconsecutive selection |
+| Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |

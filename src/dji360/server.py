@@ -700,14 +700,17 @@ def dji_track_audio(project_id: int, track_id: str, muted: bool | None = None) -
 
 
 @tool
-def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int) -> str:
+def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
+                 clip_id: str | None = None, preview: bool = False, expected_magnet: bool | None = None) -> str:
     """Edit a paused Studio timeline at the exact frame reported by dji_player. Backs up before clicking.
-    Split and trim require one populated video track. Trims may shift later clips. Select the target
-    normal-speed Free View clip to change a view keyframe. Undo/redo act on Studio's latest history
+    For split, trim_left or trim_right, pass the target video clip_id to select it and verify all
+    tracks. Required with a separate soundtrack. Use preview=true with clip_id for planned ranges
+    and magnet state. Pass expected_magnet to guard a trim. Use normal speed, no markers, view keys, effects or transitions. With the
+    magnet on, trims shift later shots. Select the target Free View clip to change a view keyframe. Undo/redo act on Studio's latest history
     entry and require a change visible in dji_read_project. Returned track ranges use frames.
     """
     with gui.studio(launch=False) as st:
-        return _json(timeline.edit(st, project_id, command, expected_frame))
+        return _json(timeline.edit(st, project_id, command, expected_frame, clip_id, preview, expected_magnet))
 
 
 @tool

@@ -1336,13 +1336,24 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
 
 
 @tool
-def dji_export_queue(project_id: int, panel: Literal["active", "history", "close"] = "active",
-                     scroll: Literal[-1, 0, 1] = 0) -> list:
-    """Open or close Studio's native export task panel. Leave it open to view the returned crop.
+def dji_export_queue(project_id: int, panel: Literal["active", "history", "close", "cancel"] = "active",
+                     scroll: Literal[-1, 0, 1] = 0, job: int | None = None,
+                     expected_output: str | None = None, confirm: bool = False) -> list:
+    """Inspect Studio's export task panel or cancel an active job. Leave it open to view the returned crop.
     Scroll -1 for older or 1 for newer entries. At 100% Windows scaling the active tab includes
     visible_progress for readable rows, with a job ID when the output name matches uniquely.
-    Close the panel before editing. This tool never opens, cancels or clears an individual job.
+    Use panel="cancel" with the exact job ID and expected_output from dji_export_status.
+    The default previews the confirmation and dismisses it. Only pass confirm=true to stop the
+    sole active export and discard its partial output. Never removes completed jobs or clears history.
+    Close the panel before editing.
     """
+    if panel == "cancel":
+        if scroll:
+            raise ValueError("Cannot scroll during cancellation")
+        with gui.studio(launch=False) as st:
+            return [_json(export_queue.cancel(st, project_id, job, expected_output, confirm))]
+    if job is not None or expected_output is not None or confirm:
+        raise ValueError("Only panel=cancel accepts job, expected_output and confirm")
     with gui.studio(launch=False) as st:
         result, image = export_queue.show(st, project_id, panel, scroll)
     return [_json(result), _img(image)] if image is not None else [_json(result)]

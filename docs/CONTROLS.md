@@ -621,6 +621,12 @@ At 100% scaling the connector checked the percentage against both rows of the pr
 
 The Spanish build showed a trash icon during both kinds of export. Hovering over the thumbnail, progress bar and action area exposed no pause or resume buttons. The trash icon opened a removal confirmation. The job finished while the confirmation was visible.
 
+### Cancel a running export
+
+A fresh MCP connection matched a disposable 1080p job at 25%, opened the trash prompt and dismissed it with Cancel. The job remained active. A second request with the exact ID, output and `confirm=true` stopped the same export. Studio removed its job row and discarded the partial MP4. The 29 preceding jobs and the saved mixed track were unchanged.
+
+The connector checks the project source, job ID, output, progress row, trash icon, prompt and both labels. The active project must contain the first source recorded by Studio. This check alone does not establish project ownership, so the exact output path is also mandatory. Only one active job can be present. The connector never retries a confirmation. It reports a job that finishes during confirmation separately from a cancelled job.
+
 ### Export history by ID
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.

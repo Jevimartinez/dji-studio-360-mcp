@@ -1,4 +1,4 @@
-"""Show Studio's native task list without operating on a job."""
+"""Inspect Studio export tasks and cancel a uniquely verified active export."""
 from __future__ import annotations
 
 import re
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import ImageChops
 
-from . import gui, studio_ui as ui
+from . import draft, gui, studio_ui as ui
 
 
 def active_tab(image, tabs, box):
@@ -158,3 +158,109 @@ def show(st, pid, panel, scroll):
         if ui.identity(st) != state:
             raise gui.StudioError(ui.STALE)
     return report, image
+
+
+def checked_job(pid, job, expected_output):
+    """Match the live export to the request and a source on the active timeline."""
+    if type(job) is not int or not 1 <= job < 2**63 or not expected_output:
+        raise ValueError("Confirm the job ID and exact output from dji_export_status")
+    found = gui.export_jobs(job=job)
+    if (len(found) != 1 or found[0]["job"] != job or found[0]["status"] != "exporting"
+            or found[0]["output"] != expected_output or found[0].get("fragment_count", 1) != 1):
+        raise gui.StudioError("Expected the same active export and output path")
+    active = draft._db_rows("select id, firstSourcePath from composeList where state=1")
+    if len(active) != 1 or active[0][0] != job or not active[0][1]:
+        raise gui.StudioError("Expected a single active export")
+    project = draft.summarize(draft.load(pid)[1])
+    sources = {Path(c["file"]) for t in project["tracks"] for c in t["clips"] if c.get("file")}
+    if Path(active[0][1]) not in sources:
+        raise gui.StudioError("The export source does not match the open project")
+    return found[0]
+
+
+def trash_icon(image, row):
+    """Check the lid, both sides and bottom of the outlined trash icon."""
+    def bright(x, y):
+        return min(image.getpixel((x, row+y))[:3]) >= 150
+
+    return (image.size == (345, 422) and 105 <= row <= 381
+            and all(bright(x, 14) for x in range(300, 314))
+            and all(bright(x, 26) for x in range(302, 312))
+            and all(bright(302, y) and bright(311, y) and not bright(307, y) for y in range(19, 26)))
+
+
+def remove_prompt(st, pid, previous):
+    state = ui.identity(st)
+    dialogs = st.dialogs()
+    if (state[:-1] != previous[:-1] or state[3] != (pid,) or len(dialogs) != 2 or not gui._is_queue(dialogs[0])
+            or dialogs[1].ClassName != "QQuickPopupItem"):
+        raise gui.StudioError("Expected the export removal confirmation")
+    image = st.shot()
+    if st.rel(dialogs[1]) != (0, 0, *image.size):
+        raise gui.StudioError("Unexpected export confirmation overlay")
+    cx, cy = image.width//2, image.height//2
+    buttons = sorted(i["box"] for i, c in ui.controls(st) if i["role"] == "Button"
+                     and c.ClassName.startswith("IconTextButton_") and i["enabled"]
+                     and abs(ui.center(i["box"])[0]-cx) < 120 and abs(ui.center(i["box"])[1]-cy) < 80)
+    if (len(buttons) != 2 or any(abs(ui.center(b)[0]-cx-dx) > 2 or abs(ui.center(b)[1]-cy-33) > 2
+                                or b[2]-b[0] != 88 or b[3]-b[1] != 28 for b, dx in zip(buttons, (-52, 52)))):
+        raise gui.StudioError("Cannot verify both export confirmation buttons")
+    title = st.ocr((cx-121, cy-56, cx+121, cy+15), 3, image=image)
+    if not gui.matches("remove export", "".join(text for text, _ in title)):
+        raise gui.StudioError("Cannot verify the export removal message")
+    for box, label in zip(buttons, ("cancel still", "confirm still")):
+        lines = st.ocr(box, 3, image=image)
+        if len(lines) != 1 or not gui.matches(label, lines[0][0]):
+            raise gui.StudioError("Cannot verify the export confirmation labels")
+    if ui.identity(st) != state:
+        raise gui.StudioError(ui.STALE)
+    return state, buttons
+
+
+def cancel(st, pid, job, expected_output, confirm):
+    if type(confirm) is not bool:
+        raise ValueError("Confirm must be a boolean")
+    requested = checked_job(pid, job, expected_output)
+    report, _ = show(st, pid, "active", 0)
+    state, box, _, tab, image = inspect(st, pid)
+    items = progress(st, box, image)
+    if (report["box"] != box or tab != "active" or len(items) != 1 or items[0].get("job") != job
+            or items[0]["row"] != 107 or not trash_icon(image, 107)
+            or gui.norm_text(row_name(requested)) != items[0]["label"]):
+        raise gui.StudioError("Cannot verify a unique active export row and trash icon")
+    checked_job(pid, job, expected_output)
+    if ui.identity(st) != state:
+        raise gui.StudioError(ui.STALE)
+    st._send(state[2], box[0]+307, box[1]+127)
+    time.sleep(.65)
+    modal, buttons = remove_prompt(st, pid, state)
+    checked_job(pid, job, expected_output)
+    if ui.identity(st) != modal:
+        raise gui.StudioError(ui.STALE)
+    st._send(modal[2], *ui.center(buttons[int(confirm)]))
+    return check_cancel(st, pid, state, job, expected_output, confirm)
+
+
+def check_cancel(st, pid, state, job, expected_output, confirm):
+    """Studio removes an aborted job from composeList. Never retry confirmation."""
+    for _ in range(20):
+        time.sleep(.35)
+        current = ui.identity(st)
+        if current[:-1] != state[:-1]:
+            break
+        if current != state:
+            continue
+        jobs = gui.export_jobs(job=job)
+        if not jobs:
+            if confirm:
+                return {"job": job, "status": "cancelled", "output": expected_output,
+                        "local_file_available": gui._output_size(Path(expected_output)) is not None}
+            break
+        if jobs[0]["output"] != expected_output:
+            break
+        status = jobs[0]["status"]
+        if status == "done":
+            return {"job": job, "status": "finished_during_confirmation", "output": expected_output}
+        if not confirm and status == "exporting":
+            return {"job": job, "status": "preview", "output": expected_output}
+    raise gui.StudioError("Cancellation unconfirmed. Inspect the task list and job ID before retrying.")

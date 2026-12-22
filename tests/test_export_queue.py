@@ -77,3 +77,78 @@ def test_progress_matches_normalized_filename_only_when_unique(monkeypatch):
     assert export_queue.progress(st, box, image)[0]["job"] == 6
     lines.append(lines[0])
     assert not export_queue.progress(st, box, image)
+
+
+def test_cancel_requires_single_active_job_exact_output_and_project_source(monkeypatch):
+    item = {"job": 12, "status": "exporting", "output": "test.mp4"}
+    jobs = [(12, "source.osv")]
+    monkeypatch.setattr(gui, "export_jobs", lambda job: [item])
+    monkeypatch.setattr(gui.draft, "_db_rows", lambda query: jobs)
+    monkeypatch.setattr(gui.draft, "load", lambda pid: (None, None))
+    monkeypatch.setattr(gui.draft, "summarize", lambda doc: {"tracks": [{"clips": [{"file": "source.osv"}]}]})
+    assert export_queue.checked_job(1, 12, "test.mp4") == item
+    for job in (-1, True, None, 2**65):
+        with pytest.raises(ValueError):
+            export_queue.checked_job(1, job, "test.mp4")
+    with pytest.raises(gui.StudioError):
+        export_queue.checked_job(1, 12, "another.mp4")
+    with pytest.raises(gui.StudioError):
+        export_queue.checked_job(1, 13, "test.mp4")
+    jobs.append((2, "source.osv"))
+    with pytest.raises(gui.StudioError):
+        export_queue.checked_job(1, 12, "test.mp4")
+    jobs[:] = [(12, "different.osv")]
+    with pytest.raises(gui.StudioError):
+        export_queue.checked_job(1, 12, "test.mp4")
+    jobs[:] = [(12, "source.osv")]
+    item.update(status="done")
+    with pytest.raises(gui.StudioError):
+        export_queue.checked_job(1, 12, "test.mp4")
+
+
+def test_trash_icon_requires_the_entire_outline():
+    image = progress_image()
+    assert not export_queue.trash_icon(image, 107)
+    for box in [(300, 121, 314, 122), (302, 126, 303, 134), (311, 126, 312, 134), (302, 133, 312, 134)]:
+        image.paste("white", box)
+    assert export_queue.trash_icon(image, 107)
+    image.paste("white", (302, 126, 311, 134))
+    assert not export_queue.trash_icon(image, 107)
+
+
+@pytest.mark.parametrize("confirm,jobs,result", [
+    (True, [], "cancelled"),
+    (False, [], None),
+    (True, [{"status": "done", "output": "test.mp4"}], "finished_during_confirmation"),
+    (False, [{"status": "exporting", "output": "test.mp4"}], "preview"),
+    (True, [{"status": "exporting", "output": "test.mp4"}], None),
+    (False, [{"status": "exporting", "output": "new.mp4"}], None),
+])
+def test_cancel_result_requires_a_verified_transition(monkeypatch, confirm, jobs, result):
+    state = (10, 20, 30, (8,), (0, 0, 1000, 800), ((10, 10, 50, 50),))
+    monkeypatch.setattr(export_queue.ui, "identity", lambda st: state)
+    monkeypatch.setattr(export_queue.time, "sleep", lambda _: None)
+    monkeypatch.setattr(gui, "export_jobs", lambda job: jobs)
+    monkeypatch.setattr(gui, "_output_size", lambda path: None)
+    if result:
+        assert export_queue.check_cancel(None, 8, state, 12, "test.mp4", confirm)["status"] == result
+    else:
+        with pytest.raises(gui.StudioError, match="unconfirmed"):
+            export_queue.check_cancel(None, 8, state, 12, "test.mp4", confirm)
+
+
+def test_wrong_or_ambiguous_request_never_opens_a_prompt(monkeypatch):
+    from unittest.mock import Mock
+
+    st = Mock()
+    monkeypatch.setattr(export_queue, "checked_job", lambda *args: {"output": "Example.mp4"})
+    report = {"box": (20, 10, 365, 432)}
+    monkeypatch.setattr(export_queue, "show", lambda *args: (report, None))
+    monkeypatch.setattr(export_queue, "inspect", lambda *args: ((), report["box"], [], "active", None))
+    with pytest.raises(ValueError):
+        export_queue.cancel(st, 1, 2, "Example.mp4", "yes")
+    for rows in ([], [{"job": 5}], [{"job": 2}, {"job": 3}], [{"job": 2, "row": 201}]):
+        monkeypatch.setattr(export_queue, "progress", lambda *args: rows)
+        with pytest.raises(gui.StudioError):
+            export_queue.cancel(st, 1, 2, "Example.mp4", True)
+    st._send.assert_not_called()

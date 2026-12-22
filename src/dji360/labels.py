@@ -142,6 +142,7 @@ LABELS = {
     "pano still": ("Panoramic image", "Panoramic images", "Imagen panorámica"),
     "change folder": ("Change", "Cambiar"),
     "select folder": ("Select Folder", "Choose Folder", "Seleccionar carpeta"),
+    "remove export": ("Delete exported video?", "Delete export video?", "¿Eliminar el vídeo de exportación?"),
     "confirm still": ("Confirm", "Confirmar"),
     "cancel still": ("Cancel", "Cancelar"),
     "smart": ("Smart Tracking", "Intelligent Tracking", "Seguimiento inteligente", "智能跟随", "智能跟踪"),

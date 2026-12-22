@@ -372,6 +372,10 @@ The plus and minus share a button. The connector checks the graph cursor and sym
 
 The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing levels 10, 20, 40 and 55 respectively. Each test compared all fifteen levels. The maximum preset survived a disable/enable cycle. After Reset, a single Set request changed smooth to 8, mouth to -9 and head to 21, including the field under the footer. The `beauty` section in `dji_apply_color` copied those three settings to the second clip.
 
+## Camera View region keys
+
+On a vertical 30 fps OSV shot, the Spanish first-use tutorial added a type 3 region at frame 90. The toolbar diamond removed it. A fresh client added a region at frame 300, added another key at 330 and inserted a third at 315. Studio kept the region at seconds 7–13. A separate key at frame 30 created a region clipped to seconds 0–4. The connector distinguishes the region symbol, plus and minus at 100% scaling. It compares all other raw group nodes and retained keys after a change. Removing a key from a pair preserved the first key. Removing the final key of each region restored the original shot summary.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

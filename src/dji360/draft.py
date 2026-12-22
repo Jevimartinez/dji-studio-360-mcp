@@ -397,6 +397,8 @@ def summarize(doc: dict) -> dict:
                                    "source_in": ref.get("ss", 0) / 1e6, "source_out": ref.get("se", 0) / 1e6,
                                    "first": _kf_out(frames[0], sr[0]) if frames else None,
                                    "last": _kf_out(frames[-1], sr[0]) if frames else None})
+                    if group.get("type") == 3:
+                        groups[-1]["keyframes"] = [_kf_out(k, sr[0]) for k in frames]
                     if group.get("type") == 2:
                         # Dragging a green handle edits the active range, not the recorded samples.
                         start, stop = ref.get("ss", 0), ref.get("se", 0)

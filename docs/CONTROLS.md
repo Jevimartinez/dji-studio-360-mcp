@@ -644,6 +644,17 @@ Values are median displacements in pixels of image features between consecutive 
 
 At frame 60 the stdio client tested roll at 15 degrees, FOV at 72 degrees and distortion at 0.90. Zoom Minus reduced FOV by 6.5 degrees and distortion by 0.05. Zoom Plus increased FOV by 6.5 degrees with distortion already at 1. Undo restored all 240 original samples after each test.
 
+The four Manual Framing lens buttons also worked on a selected Smart Tracking group. Each row describes the pose at frame 60 of a 120-frame group. Studio shifted pitch, FOV and distortion across the path while keeping yaw, roll, sample timing and the second group intact. Undo restored the complete saved groups after each test.
+
+| Tracking lens | Pitch (degrees) | FOV (degrees) | Distortion |
+|---|---:|---:|---:|
+| `wide` | 0 | 60 | 0.6 |
+| `spherical_correction` | 0 | 80 | 0.2 |
+| `ultra_wide` | 0 | 78 | 0.5 |
+| `asteroid` | −90 | 138 | 1 |
+
+In two trials the first click left the icon gray and the saved samples unchanged. On the second click the icon turned red, sometimes before Studio finished saving. The connector checks the icon and the recorded data between attempts, then requires the requested values in the saved group.
+
 Studio sometimes ignored a two-pixel drag. Short inspector adjustments now engage the control and return to the requested position before release. The player requires at least four pixels of travel on one axis. After Undo, reselecting the shot refreshes the inspector. Each edit checks the exact frame, selection, sample timing, easing and the uniform shift of every recorded sample.
 
 ### Tracking handles

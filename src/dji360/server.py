@@ -1257,7 +1257,7 @@ def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_fra
     """Read or adjust the entire native Smart Tracking path containing expected_frame.
     Omit setting to read the pose at this frame and adjacent join deltas. Select a normal-speed
     Free View OSV and pause at 100% scaling. Use a whole-degree change from the displayed yaw,
-    pitch, roll or fov, or a 0.01 increment for distortion. Omit value for zoom_plus or zoom_minus.
+    pitch, roll or fov, or a 0.01 increment for distortion. Omit value for a lens preset or a zoom button.
     Preview checks the saved target without selecting or editing. Applying offsets the full group.
     """
     with gui.studio(launch=False) as st:

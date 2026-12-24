@@ -9,7 +9,8 @@ from typing import Literal
 from . import draft, framing, gui, native, player_drag, studio_ui as ui, timeline, tracking_range
 from .playback import Player
 
-Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "zoom_plus", "zoom_minus"]
+Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "zoom_plus", "zoom_minus",
+                  "asteroid", "ultra_wide", "wide", "spherical_correction"]
 CHANNELS = ("pitch", "yaw", "roll", "fov", "distortion")
 ANGLES = CHANNELS[:3]
 
@@ -131,6 +132,10 @@ def field_plan(sample, setting, value):
         if value is not None:
             raise ValueError("Omit value for a zoom button")
         return None, ("fov", "distortion")
+    if setting in framing.PRESETS:
+        if value is not None:
+            raise ValueError("Omit value for a lens preset")
+        return None, ("pitch", "fov", "distortion")
     if setting not in CHANNELS:
         raise ValueError("Choose a supported tracking field")
     return framing.delta(setting, value, view[setting]), (setting,)
@@ -144,10 +149,32 @@ def panel_point(st, setting, steps):
         raise gui.StudioError("Cannot identify the zoom and framing controls")
     if setting in ("zoom_plus", "zoom_minus"):
         return (x+(244 if setting == "zoom_plus" else 178), y+201), None
+    if setting in framing.PRESETS:
+        return (x+framing.PRESETS[setting][0], y+135), None
     dx, dy = framing.FIELDS[setting][:2]
     point = x+dx, y+dy
     end = ui.check_point((point[0]+steps, point[1]), st.shot().size)
     return point, end
+
+
+def preset_matches(sample, setting):
+    values = pose(sample)
+    return all(math.isclose(values[name], goal, abs_tol=.0001)
+               for name, goal in zip(("pitch", "fov", "distortion"), framing.PRESETS[setting][1:]))
+
+
+def select_preset(st, point, guard, saved_change):
+    # A click can be missed while the inspector refreshes. Stop as soon as the
+    # target icon turns red, even when the draft write has yet to complete.
+    x, y = point
+    for attempt in range(4):
+        if attempt:
+            guard()
+        st._send(st.hwnd, *point, hover=.04)
+        time.sleep(.8)
+        icon = st.shot().crop((x-14, y-14, x+14, y+14)).convert("RGB")
+        if saved_change() or sum(n for n, (r, g, _) in icon.getcolors(784) if r > 170 and g < 100) > 5:
+            break
 
 
 def scrub(st, point, end, setting, current):
@@ -190,7 +217,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     if drag is None:
         if setting is None or preview:
             return {**result, "status": "preview" if preview else "verified", "value": value}
-        if steps == 0:
+        if steps == 0 or (setting in framing.PRESETS and preset_matches(sample, setting)):
             return {**result, "status": "unchanged"}
     else:
         dx, dy = drag
@@ -222,7 +249,9 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         guard()
         if panel_point(st, setting, steps) != (point, end):
             raise gui.StudioError(ui.STALE)
-        if end is None:
+        if setting in framing.PRESETS:
+            select_preset(st, point, guard, lambda: native.originals(draft.load(pid)[1], groups) != old)
+        elif end is None:
             st._send(st.hwnd, *point, hover=.03)
         else:
             scrub(st, point, end, setting, result["view"][setting])
@@ -251,7 +280,10 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         changes = verified(before, after, idx, group_id, old, new, channels)
         if not changes or (drag is not None and not direction(changes, *drag)):
             break
-        view = displayed(new[group_id]["keyframes"][index])
+        key = new[group_id]["keyframes"][index]
+        view = displayed(key)
+        if setting in framing.PRESETS and not preset_matches(key, setting):
+            break
         if setting in CHANNELS and not math.isclose(view[setting], value, abs_tol=.0001):
             break
         if setting in ("zoom_plus", "zoom_minus") and changes["fov"]*(1 if setting == "zoom_plus" else -1) <= 0:

@@ -151,3 +151,41 @@ def test_preview_stale_playhead_and_short_drag_never_touch_selection(monkeypatch
         view.change(st, 1, "osv", "late", 33, "yaw", 19.2)
     select.assert_not_called()
     assert not st.mock_calls
+
+
+@pytest.mark.parametrize("name,pitch,fov,distortion", [
+    ("wide", 0, 60, .600000024),
+    ("ultra_wide", 0, 78, .5),
+    ("asteroid", -90.0000025, 138, 1),
+    ("spherical_correction", 0, 80, .199999988),
+])
+def test_presets_verify_three_channels_with_studio_precision(name, pitch, fov, distortion):
+    key = sample(1)
+    assert view.field_plan(key, name, None) == (None, ("pitch", "fov", "distortion"))
+    with pytest.raises(ValueError):
+        view.field_plan(key, name, fov)
+    key["v"] = [math.radians(pitch), .05, 0, fov, distortion]
+    assert view.preset_matches(key, name)
+    for i in [0, 3, 4]:
+        bad = deepcopy(key)
+        bad["v"][i] += .005
+        assert not view.preset_matches(bad, name)
+
+
+@pytest.mark.parametrize("hit,changed,clicks", [(2, False, 2), (0, True, 1), (0, False, 4)])
+def test_retry_presets_only_while_unconfirmed(monkeypatch, hit, changed, clicks):
+    st, guard = Mock(), Mock()
+    monkeypatch.setattr(view.time, "sleep", lambda _: None)
+    icon = st.shot.return_value.crop.return_value.convert.return_value
+    icon.getcolors.side_effect = [[(10, (255, 0, 0) if i == hit else (225, 225, 225))] for i in range(1, 5)]
+    view.select_preset(st, (110, 150), guard, lambda: changed)
+    assert st._send.call_count == clicks and guard.call_count == clicks-1
+
+
+def test_stale_selection_prevents_second_click(monkeypatch):
+    st = Mock()
+    monkeypatch.setattr(view.time, "sleep", lambda _: None)
+    st.shot.return_value.crop.return_value.convert.return_value.getcolors.return_value = []
+    with pytest.raises(view.gui.StudioError):
+        view.select_preset(st, (150, 150), Mock(side_effect=view.gui.StudioError("stale")), lambda: False)
+    st._send.assert_called_once()

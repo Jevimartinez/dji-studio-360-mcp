@@ -5,7 +5,7 @@ from copy import deepcopy
 import time
 from typing import Literal
 
-from . import draft, framing, gui, native, studio_ui as ui, timeline, tracking_range, tracking_view as view
+from . import draft, framing, gui, native, player_drag, studio_ui as ui, timeline, tracking_range, tracking_view as view
 from .playback import Player
 
 Action = Literal["read", "add", "remove", "adjust"]
@@ -73,7 +73,7 @@ def key_button(st, mode):
     return point
 
 
-def verified(before, after, idx, old, new, action, frame, fps, setting=None, value=None):
+def verified(before, after, idx, old, new, action, frame, fps, setting=None, value=None, drag=None):
     rows = timeline.tracks(after)
     if not rows or len(rows[0]) <= idx:
         return False
@@ -96,6 +96,11 @@ def verified(before, after, idx, old, new, action, frame, fps, setting=None, val
         return a is not None and b is None
     if not a or not b or dict(b, v=a["v"]) != a or a == b:
         return False
+    if action == "drag":
+        if not drag or max(map(abs, drag)) < 4:
+            return False
+        changes = view.uniform({"keyframes": [a]}, {"keyframes": [b]}, ("yaw", "pitch"))
+        return bool(changes and view.direction(changes, *drag))
     _, channels = view.field_plan(a, setting, value)
     if any(abs(x-y) > .00001 for name, x, y in zip(view.CHANNELS, a["v"], b["v"]) if name not in channels):
         return False
@@ -106,7 +111,7 @@ def verified(before, after, idx, old, new, action, frame, fps, setting=None, val
     return view.displayed(b)[setting] == value
 
 
-def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=None, preview=False):
+def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=None, preview=False, drag=None):
     if (action == "adjust") != (setting is not None) or (action != "adjust" and value is not None):
         raise ValueError("Provide a setting only for adjust")
     player = Player(st, pid)
@@ -120,12 +125,18 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     paths = native.originals(doc, groups)
     old = native.free_channel(doc, clip_id)
     key = at_frame(old, clip, frame, fps)
-    if action not in ("read", "add", "remove", "adjust") or (action == "add" and key) or (
-            action in ("remove", "adjust") and not key):
+    if action not in ("read", "add", "remove", "adjust", "drag") or (action == "add" and key) or (
+            action in ("remove", "adjust", "drag") and not key):
         raise ValueError("Check the manual key at this frame before editing")
     steps = view.field_plan(key, setting, value)[0] if setting else None
     info = {"clip_id": clip_id, "frame": frame, "gap": [start, stop], "action": action,
             "setting": setting, "view": view.displayed(key) if key else None}
+
+    if action == "drag":
+        if not drag or max(map(abs, drag)) < 4:
+            raise ValueError("Move at least four pixels to engage the Studio player drag")
+        player_drag.points(st.rel(st.by_id("playerOverlay")), st.player()[0], *drag)
+        info.update(mode="reframe", dx=drag[0], dy=drag[1])
 
     def guard(selected=True):
         player.check()
@@ -151,7 +162,9 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     mode = "remove" if key else "add"
     point = key_button(st, mode)
     backup = str(draft.backup(pid))
-    if action == "adjust":
+    if action == "drag":
+        player_drag.reframe(st, player, guard, *drag)
+    elif action == "adjust":
         field, end = view.panel_point(st, setting, steps, tracked=False)
         guard()
         if key_button(st, mode) != point or view.panel_point(st, setting, steps, tracked=False) != (field, end):
@@ -183,7 +196,7 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
             continue
         player.check()
         if (player.running() or player.frame() != frame or native.originals(saved, groups) != paths
-                or not verified(before, after, idx, old, new, action, frame, fps, setting, value)):
+                or not verified(before, after, idx, old, new, action, frame, fps, setting, value, drag)):
             break
         updated = at_frame(new, timeline.tracks(after)[0][idx], frame, fps)
         return {**info, "status": "verified", "previous_view": info["view"],

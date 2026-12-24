@@ -155,3 +155,35 @@ def test_indeterminate_red_diamond_is_not_a_delete_button():
     draw.point((12, 10), fill="#efa2ae")
     with pytest.raises(gui.StudioError):
         key.diamond(icon, (12, 12))
+
+
+def test_player_drag_changes_one_pose_with_the_requested_direction_and_no_lens_edits():
+    summary, old = timeline([3, 5])
+    new = deepcopy(old)
+    args = summary, summary, 0, old, new, "drag", 33, 10
+    keyframe = new["keyframes"][0]
+    keyframe["v"][1] += .2
+    keyframe["v"][0] -= .1
+    assert key.verified(*args, drag=(60, -20))
+    for delta in [(-60, -20), (60, 20), (1, -3), (0, 0), None]:
+        assert not key.verified(*args, drag=delta)
+    keyframe["v"][4] -= .1
+    assert not key.verified(*args, drag=(60, -20))
+    keyframe["v"][4] = 1.
+    new["keyframes"][1]["e"] = 1
+    assert not key.verified(*args, drag=(60, -20))
+
+
+def test_drag_without_group_id_is_scoped_to_the_gap_key(monkeypatch):
+    from dji360 import player_drag
+
+    before, _ = timeline([3, 5])
+    target(before)["type"] = "PanoramaVideo"
+    before["tracks"] = before["tracks"][:1]
+    monkeypatch.setattr(player_drag, "Player", lambda *_: Mock(fps=10))
+    monkeypatch.setattr(player_drag.draft, "load", lambda _: (None, before))
+    monkeypatch.setattr(player_drag.draft, "summarize", lambda doc: doc)
+    change = Mock()
+    monkeypatch.setattr(key, "change", change)
+    player_drag.change(None, 1, "test", "reframe", 33, 60, -20)
+    change.assert_called_once_with(None, 1, "test", 33, action="drag", drag=(60, -20))

@@ -259,15 +259,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         else:
             scrub(st, point, end, setting, result["view"][setting])
     else:
-        overlay = st.by_id("playerOverlay")
-        box = st.rel(overlay)
-        render, _ = st.player()
-        start, end = player_drag.points(box, render, dx, dy)
-        player_drag.mode(st, player, overlay, "reframe")
-        guard()
-        if st.rel(overlay) != box or st.player()[0] != render:
-            raise gui.StudioError(ui.STALE)
-        player_drag.drag(st, overlay, start, end)
+        player_drag.reframe(st, player, guard, dx, dy)
 
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:

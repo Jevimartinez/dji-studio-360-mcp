@@ -75,6 +75,18 @@ def points(box, render, dx, dy):
     return start, (start[0]+dx, start[1]+dy)
 
 
+def reframe(st, player, guard, dx, dy):
+    overlay = st.by_id("playerOverlay")
+    box = st.rel(overlay)
+    render, _ = st.player()
+    start, end = points(box, render, dx, dy)
+    mode(st, player, overlay, "reframe")
+    guard()
+    if st.rel(overlay) != box or st.player()[0] != render:
+        raise gui.StudioError(ui.STALE)
+    drag(st, overlay, start, end)
+
+
 def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     if group_id is not None:
         from . import tracking_view
@@ -84,6 +96,12 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
+    if action == "reframe":
+        from . import tracking_key
+
+        _, target, _, _ = timeline.clip_at({"tracks": [{"clips": framing.video_layer(old)}]}, frame, player.fps)
+        if target.get("keyframe_groups"):
+            return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
     idx, clip, left, _ = timeline.clip_at(old, frame, player.fps)
     clips = timeline.tracks(old)[0]
     overlay = st.by_id("playerOverlay")

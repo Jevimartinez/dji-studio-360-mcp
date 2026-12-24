@@ -845,7 +845,8 @@ def dji_guides(project_id: int, guide: guides.Guide | None = None, enabled: bool
 def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expected_frame: int,
                     dx: int = 0, dy: int = 0, group_id: str | None = None) -> str:
     """Choose the player globe mode and optionally drag from the center in pixels, right and down positive.
-    Reframe changes yaw/pitch on an existing Free View key. For an entire Smart Tracking range
+    Reframe changes yaw/pitch on an existing Free View key. For a manual key in a tracking gap,
+    omit group_id and move at least four pixels on one axis. For an entire Smart Tracking range
     pass its group_id and drag at least four pixels on an active sample in reframe mode.
     Translate moves the whole 16:9 image
     and can expose black borders. Select the shot and pause on expected_frame first.

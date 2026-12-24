@@ -685,6 +685,8 @@ Use the same disposable `ResetBench` copy as the full reset test with `uv run py
 
 At timeline zoom 46 the eight-second shot covered 1,866 pixels. The client moved the manual key at 100 to 96 and the key at 110 to 114, then restored both keys. The full Free View channel and both tracking groups matched the original values. Each drag stays inside the same untracked interval and checks the neighboring keys.
 
+Player drags at 100 and 110 moved just the targeted manual key. At 100 a drag of (+60, −20) pixels changed yaw from 1.1° to 14.7° and pitch from −0.8° to −6.4°. At 110 a drag of (−38, +22) changed yaw from 0.8° to −7.7° and pitch from −0.4° to 5.8°. Studio retained both paths and every other key. The connector refused the same operation at 105 without a key. At 60 a drag with the first group ID shifted that entire path uniformly while preserving the manual keys and second path. Undo after each gesture restored the original channels.
+
 ### Animation in a tracking gap
 
 In the gap [90, 120), the Manual Framing arrows navigated from frame 105 to 100, then 110 and back to 100. Both keys and all 240 recorded tracking samples stayed intact. The response identifies whether the arrow or the absolute player seek reached the destination. A disabled arrow at an end of the sequence cannot be used to step into a tracking path.

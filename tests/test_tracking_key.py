@@ -106,10 +106,10 @@ def test_channel_requires_an_unambiguous_free_view_link():
     shot = {"id": "clip", "__type__": "PanoramaVideo", "freedom_kfs_id": "channel"}
     ch = {"id": "channel", "__type__": "PanoramaViewKeyframes"}
     doc = {"data": {"nodes": [shot, ch]}}
-    assert key.channel(doc, "clip") is ch
+    assert key.native.free_channel(doc, "clip") is ch
     doc["data"]["nodes"].append(ch)
     with pytest.raises(gui.StudioError):
-        key.channel(doc, "clip")
+        key.native.free_channel(doc, "clip")
 
 
 def test_preview_only_and_refresh_stale_selection(monkeypatch):

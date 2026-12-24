@@ -16,10 +16,32 @@ def bounds(clip, group, fps):
     return tuple(left+round((group[key]-clip["source_in"])*fps) for key in ("source_in", "source_out"))
 
 
+def manual_frames(clip, fps):
+    """Keep Free View keys outside the active portions of all tracked paths."""
+    left, right = (round(t*fps) for t in clip["timeline"])
+    frames = [left+round(k["t"]*fps) for k in clip["keyframes"]]
+    if not frames:
+        return frames
+    limits = [bounds(clip, group, fps) for group in clip["keyframe_groups"]]
+    if (frames != sorted(set(frames)) or not left <= frames[0] <= frames[-1] < right
+            or any(a <= f < b for a, b in limits for f in frames)):
+        raise gui.StudioError("Manual keys must occupy distinct frames outside Smart Tracking")
+    return frames
+
+
+def manual_keys(doc, clip):
+    if not clip["keyframes"]:
+        return []
+    keys = native.free_channel(doc, clip["clip_id"]).get("keyframes", [])
+    if len(keys) != len(clip["keyframes"]):
+        raise gui.StudioError("Cannot verify all manual keys on the tracked shot")
+    return keys
+
+
 def plan(clip, group_id, edge, expected_frame, frame, fps):
     groups = clip.get("keyframe_groups", [])
     if (clip.get("view_mode") != "free view" or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
-            or clip["keyframes"] or not groups or any(g["type"] != 2 for g in groups)
+            or not groups or any(g["type"] != 2 for g in groups)
             or len({g["id"] for g in groups}) != len(groups)):
         raise ValueError("Use a normal-speed Free View OSV shot with only Smart Tracking ranges")
     hits = [g for g in groups if g["id"] == group_id]
@@ -38,6 +60,8 @@ def plan(clip, group_id, edge, expected_frame, frame, fps):
     high = left+round(group["last"]["t"]*fps)+1
     if not low <= a < b <= high or b-a < 2:
         raise ValueError("Keep at least two frames within the recorded tracking samples")
+    if any(a <= f < b for f in manual_frames(clip, fps)):
+        raise ValueError("A tracking range cannot cover a manual key")
     for other in groups:
         if other is group:
             continue
@@ -186,6 +210,7 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
     groups = clip["keyframe_groups"]
     old_nodes = native.originals(doc, groups)
+    manual = manual_keys(doc, clip)
     result = {"clip_id": clip_id, "edge": edge, "frame": frame}
     if limits == desired:
         return dict(result, status="unchanged", group=group)
@@ -195,7 +220,7 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         current = draft.load(pid)[1]
         boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [idx] or player.running() or draft.summarize(current) != before
-                or native.originals(current, groups) != old_nodes):
+                or native.originals(current, groups) != old_nodes or manual_keys(current, clip) != manual):
             raise gui.StudioError(ui.STALE)
         return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, limits, player.fps)
 
@@ -224,7 +249,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         if after == before:
             continue
         nodes = native.originals(saved, groups)
-        if verified(before, after, idx, group_id, edge, desired, player.fps, old_nodes, nodes):
+        if (verified(before, after, idx, group_id, edge, desired, player.fps, old_nodes, nodes)
+                and manual_keys(saved, clip) == manual):
             player.check()
             current = timeline.tracks(after)[0][idx]
             updated = next(g for g in current["keyframe_groups"] if g["id"] == group_id)

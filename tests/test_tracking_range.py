@@ -146,3 +146,33 @@ def test_fractional_zoom_requires_an_antialiased_left_border():
     draw.line((85, 216, 85, 281), fill=(30, 180, 90))
     with pytest.raises(gui.StudioError, match="outline"):
         ranges.shot_geometry(*args)
+
+
+def test_manual_keys_in_gaps_must_stay_outside_adjusted_tracking_ranges():
+    clip = shot()
+    clip["keyframes"] = [{"t": 3.333}, {"t": 3.667}]
+    assert ranges.manual_frames(clip, 30) == [190, 200]
+    assert ranges.plan(clip, "early", "end", 180, 190, 30)[2] == (90, 190)
+    with pytest.raises(ValueError, match="manual key"):
+        ranges.plan(clip, "early", "end", 180, 191, 30)
+    clip["keyframe_groups"][1]["first"] = {"t": 3.5}
+    with pytest.raises(ValueError, match="manual key"):
+        ranges.plan(clip, "late", "start", 210, 200, 30)
+    assert ranges.plan(clip, "late", "start", 210, 201, 30)[2] == (201, 330)
+
+
+@pytest.mark.parametrize("times", [[-.1], [1.2], [4], [8], [3.1, 3.1], [3.6, 3.1]])
+def test_manual_keys_must_be_ordered_distinct_and_in_a_gap(times):
+    clip = shot()
+    clip["keyframes"] = [{"t": t} for t in times]
+    with pytest.raises(gui.StudioError, match="Manual keys"):
+        ranges.manual_frames(clip, 30)
+
+
+def test_manual_keys_are_compared_at_full_precision(monkeypatch):
+    clip = dict(shot(), keyframes=[{"t": 3.333}], clip_id="osv")
+    saved = [{"p": 19333333, "v": [0., .123456789, 0., 60., 1.]}]
+    monkeypatch.setattr(ranges.native, "free_channel", lambda doc, cid: doc)
+    assert ranges.manual_keys({"keyframes": saved}, clip) == saved
+    with pytest.raises(gui.StudioError):
+        ranges.manual_keys({"keyframes": []}, clip)

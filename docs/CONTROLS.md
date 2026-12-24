@@ -675,7 +675,13 @@ Trimming the earlier group to frame 90 left frames 90–119 open before the next
 
 At frame 105 in the gap [90, 120), the Manual Framing diamond added a Free View key at 3.5 seconds. The client read the displayed yaw of 0.9 degrees, adjusted it to 2.9 degrees and removed the key. Both 120-sample groups, including the 30 hidden samples, stayed identical to their preflight copies. The original trimmed timeline matched after removal.
 
+At the same key the client changed pitch from −0.6 to 2.4 degrees, roll to 15 degrees, FOV to 72 degrees and distortion to 0.9. Zoom Minus stored FOV 53.5 and distortion 0.95. Zoom Plus stored 66.5 and 1. The four lens presets produced the same pitch, FOV and distortion values as the tracking lens table. Each test included Undo and a comparison of both complete group nodes.
+
 After Undo, Studio could show a minus even though the saved channel no longer contained a key. Reselecting the clip refreshed the indicator. A minus can appear on either a red or a white diamond. The connector checks the symbol and saved key separately.
+
+With manual keys at 100 and 110, the client changed yaw at 100 from the displayed 1.1 degrees to 3.1 degrees. It also corrected the first tracking path at frame 60, undid the correction and moved that group's end from 90 to 60 and back. Both manual keys matched their original full-precision values throughout the path edits. The connector refuses to extend a group over a manual key.
+
+Use the same disposable `ResetBench` copy as the full reset test with `uv run python tests/live_tracking.py --edit-scratch-project 123 --gap`. The test shortens the first group, adds two manual keys, checks the edits above, removes each key and restores the original tracking edge. It compares all 240 recorded samples and the saved project summary.
 
 ### Reset all tracked framing on a shot
 

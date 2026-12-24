@@ -11,17 +11,6 @@ from .playback import Player
 Action = Literal["read", "add", "remove", "adjust"]
 
 
-def channel(doc, clip_id):
-    nodes = doc["data"]["nodes"]
-    shots = [n for n in nodes if n.get("id") == clip_id and n.get("__type__") == "PanoramaVideo"]
-    if len(shots) == 1 and shots[0].get("freedom_kfs_id"):
-        channels = [n for n in nodes if n.get("id") == shots[0]["freedom_kfs_id"]
-                    and n.get("__type__") == "PanoramaViewKeyframes"]
-        if len(channels) == 1:
-            return channels[0]
-    raise gui.StudioError("Cannot identify the selected shot's Free View keys")
-
-
 def gap(clip, frame, fps):
     groups = clip.get("keyframe_groups", [])
     if (not groups or any(g.get("type") != 2 or not g.get("id") for g in groups)
@@ -123,9 +112,10 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     before = draft.summarize(doc)
     idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False)
     start, stop = gap(clip, frame, fps)
+    tracking_range.manual_frames(clip, fps)
     groups = clip["keyframe_groups"]
     paths = native.originals(doc, groups)
-    old = channel(doc, clip_id)
+    old = native.free_channel(doc, clip_id)
     key = at_frame(old, clip, frame, fps)
     if action not in ("read", "add", "remove", "adjust") or (action == "add" and key) or (
             action in ("remove", "adjust") and not key):
@@ -140,7 +130,7 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
                 or selected and framing.video_selection(st, before, 1)[1] != [idx]):
             raise gui.StudioError("Select the shot and pause on expected_frame at 100% Windows scaling")
         saved = draft.load(pid)[1]
-        if (draft.summarize(saved) != before or channel(saved, clip_id) != old
+        if (draft.summarize(saved) != before or native.free_channel(saved, clip_id) != old
                 or native.originals(saved, groups) != paths):
             raise gui.StudioError(ui.STALE)
 
@@ -164,7 +154,7 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
         if key_button(st, mode) != point or view.panel_point(st, setting, steps, tracked=False) != (field, end):
             raise gui.StudioError(ui.STALE)
         if setting in framing.PRESETS:
-            view.select_preset(st, field, guard, lambda: channel(draft.load(pid)[1], clip_id) != old)
+            view.select_preset(st, field, guard, lambda: native.free_channel(draft.load(pid)[1], clip_id) != old)
         elif end is None:
             st._send(st.hwnd, *field, hover=.03)
         else:
@@ -185,7 +175,7 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
         time.sleep(.4)
         saved = draft.load(pid)[1]
         after = draft.summarize(saved)
-        new = channel(saved, clip_id)
+        new = native.free_channel(saved, clip_id)
         if after == before and new == old:
             continue
         player.check()

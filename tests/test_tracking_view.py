@@ -210,3 +210,14 @@ def test_trimmed_group_preserves_motion_in_inactive_samples():
     assert view.verified(before, after, 1, "early", old, new, ("yaw",))["yaw"] == pytest.approx(2)
     new["early"]["source_end"] += 1
     assert not view.verified(before, after, 1, "early", old, new, ("yaw",))
+
+
+def test_reframe_with_a_manual_key_in_a_gap_only():
+    before, nodes = fixture()
+    clip = before["tracks"][0]["clips"][1]
+    clip["keyframe_groups"][0].update(source_out=1.2, active_samples=2)
+    clip["keyframes"] = [{"t": .2}]
+    assert view.target(before, nodes, "osv", "late", 34, 10)[3] == 1
+    clip["keyframes"] = [{"t": .3}]
+    with pytest.raises(gui.StudioError, match="Manual keys"):
+        view.target(before, nodes, "osv", "late", 34, 10)

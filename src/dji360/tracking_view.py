@@ -32,11 +32,12 @@ def target(before, nodes, clip_id, group_id, frame, fps):
     groups = clip.get("keyframe_groups", [])
     hits = [g for g in groups if tracking_range.bounds(clip, g, fps)[0] <= frame
             < tracking_range.bounds(clip, g, fps)[1]]
-    if (not clip_id or not group_id or clip["keyframes"] or clip.get("speed_type") == 3
+    if (not clip_id or not group_id or clip.get("speed_type") == 3
             or clip.get("speed") != 1 or any(g["type"] != 2 for g in groups)
             or len(groups) != len(nodes) or {g["id"] for g in groups} != nodes.keys()
             or len(hits) != 1 or hits[0]["id"] != group_id):
         raise gui.StudioError("Confirm the exact group at this frame on a normal-speed tracked shot")
+    tracking_range.manual_frames(clip, fps)
     group, = hits
     node = nodes[group_id]
     samples = node.get("keyframes", [])
@@ -209,6 +210,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     groups = shot.get("keyframe_groups", [])
     old = native.originals(doc, groups)
     idx, clip, group, index = target(before, old, clip_id, group_id, expected_frame, fps)
+    manual = tracking_range.manual_keys(doc, clip)
     sample = old[group_id]["keyframes"][index]
     steps, channels = field_plan(sample, setting, value)
     result = {"clip_id": clip_id, "group_id": group_id, "frame": expected_frame,
@@ -232,7 +234,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         player.check()
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
-                or native.originals(saved, groups) != old
+                or native.originals(saved, groups) != old or tracking_range.manual_keys(saved, clip) != manual
                 or selected and framing.video_selection(st, before, 1)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
@@ -279,7 +281,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         if before == after and new == old:
             continue
         changes = verified(before, after, idx, group_id, old, new, channels)
-        if not changes or (drag is not None and not direction(changes, *drag)):
+        if (not changes or tracking_range.manual_keys(saved, clip) != manual
+                or (drag is not None and not direction(changes, *drag))):
             break
         key = new[group_id]["keyframes"][index]
         view = displayed(key)

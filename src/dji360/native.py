@@ -137,6 +137,17 @@ def coverage(doc, clip, group, available, fps):
             "complete": (first, end) == (start, stop) and not missing and active == frames}
 
 
+def free_channel(doc, clip_id):
+    nodes = doc["data"]["nodes"]
+    shots = [n for n in nodes if n.get("id") == clip_id and n.get("__type__") == "PanoramaVideo"]
+    if len(shots) == 1 and shots[0].get("freedom_kfs_id"):
+        channels = [n for n in nodes if n.get("id") == shots[0]["freedom_kfs_id"]
+                    and n.get("__type__") == "PanoramaViewKeyframes"]
+        if len(channels) == 1:
+            return channels[0]
+    raise gui.StudioError("Cannot identify the selected shot's Free View keys")
+
+
 def originals(doc, groups):
     ids = {g["id"] for g in groups}
     nodes = [n for n in doc["data"]["nodes"] if n.get("id") in ids]

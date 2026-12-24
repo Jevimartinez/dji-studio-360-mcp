@@ -444,9 +444,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current code exposes 96 tools in the Studio profile and 110 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.36.0 exposes 96 tools in the Studio profile and 110 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.35.0 adds timed key moves, player reframing and navigation in tracking gaps. Animation previews report whether a curve changes one key, an entire recorded path or the full video track.
+Version 0.36.0 adds a guarded reset for all Camera View regions on one shot and preserves the playhead when selecting shots with blue region bars.
+
+Version 0.35.0 introduced timed key moves, player reframing and navigation in tracking gaps. Animation previews report whether a curve changes one key, an entire recorded path or the full video track.
 
 Version 0.34.0 introduced manual framing keys between Smart Tracking ranges and a preview of the full tracking reset. Applying the reset requires confirmation of the reviewed shot and paths.
 

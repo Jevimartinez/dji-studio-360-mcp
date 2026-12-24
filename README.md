@@ -435,9 +435,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current code exposes 94 tools in the Studio profile and 108 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.34.0 exposes 94 tools in the Studio profile and 108 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.33.0 adds native Smart Tracking adjustments in the inspector and player. It reads the saved pose and join deltas, preserves the recorded motion and checks the neighboring paths after each edit.
+Version 0.34.0 adds manual framing keys between Smart Tracking ranges and a preview of the full tracking reset. Applying the reset requires confirmation of the reviewed shot and paths.
+
+Version 0.33.0 introduced native Smart Tracking adjustments in the inspector and player. It reads the saved pose and join deltas, preserves the recorded motion and checks the neighboring paths after each edit.
 
 Version 0.32.0 introduced Home card inspection, draft folder selection, single-project recycling and recovery, and navigation to the USB connection guide. It also checks the recovery period and lists projects in Recently Deleted.
 

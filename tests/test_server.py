@@ -7,7 +7,7 @@ TOOLS = {"dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_
          "dji_compose", "dji_track_batch", "dji_finish_edit", "dji_music_beats", "dji_check_motion",
          "dji_doctor", "dji_verify_export", "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_tracking_range", "dji_remove_tracking", "dji_smart_track", "list_footage", "panorama_sheet", "find_moments", "track_subject", "preview_views", "preview_path",
          "render_draft", "dji_list_projects", "dji_read_project", "dji_write_timeline", "dji_screenshot",
-         "dji_home", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project", "dji_close_project", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status"}
+         "dji_home", "dji_recycle_project", "dji_restore_project", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project", "dji_close_project", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status"}
 
 
 def tools():

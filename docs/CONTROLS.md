@@ -931,7 +931,11 @@ Through MCP, the Spanish Home toolbar entered selection mode and checked two req
 
 ### Recently Deleted
 
-The Spanish Home grid opened Recently Deleted. Studio reported zero drafts and a 30-day retention notice. Both toolbar buttons were disabled. The MCP client confirmed the header twice, used the back arrow and verified the original grid and catalog. This test covers the empty bin.
+The Spanish Home grid opened Recently Deleted. Studio reported zero drafts and a 30-day retention notice. Both toolbar buttons were disabled. The MCP client confirmed the header twice, used the back arrow and verified the original grid and catalog. The empty bin had no recoverable drafts.
+
+In a separate test the client duplicated a closed three-shot test project, verified the Spanish confirmation for one draft and canceled. Home still listed the copy. A second call backed up the draft and confirmed the move. The active count fell by one, Recently Deleted showed one card and the read-only catalog contained the same ID with a deletion timestamp. The original project retained its data.
+
+A recovery preview checked the copy's name and 30 remaining days and returned Home. The confirmed call right-clicked that card and selected the upper Recover row. The count returned to zero and the original project and duplicate both matched their initial data. A second pass rejected a stale revision before recycling and rejected a recycling revision for recovery. Both valid confirmations succeeded again. The test did not use permanent deletion or Empty bin.
 
 ### Duplicate on Home
 
@@ -983,7 +987,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
-| Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, read an empty recycle bin and rename a closed project, open, close, project readback | Remaining Home card commands, sorting and recycle bin |
+| Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and the device connection page |
 | Preferences | Project settings, global pages, both cache menus, the environment check and five persistent switches, three shortcut tabs and four profiles | Cache policy changes, path changes and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |

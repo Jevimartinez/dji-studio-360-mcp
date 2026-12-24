@@ -100,30 +100,17 @@ def bin_page(st):
 
 
 def recently_deleted(st):
-    """Read the header and return to Home without touching the projects or toolbar."""
+    """Read the catalog and verify the bin count without touching any card."""
+    from . import recycle_bin
+
     state = ready(st)
     names = project_settings.names()
-
-    def locate():
-        image = st.shot()
-        count, toggle, _ = header(st, image, len(names))
-        if count is not None:
-            raise gui.StudioError("Cancel selection mode before opening Recently Deleted")
-        return bin_icon(image, toggle)
-
-    point = locate()
-    if locate() != point or ui.identity(st) != state:
-        raise gui.StudioError(ui.STALE)
-    st.click(*point)
-    time.sleep(.65)
-    report, back = bin_page(st)
-    if bin_page(st) != (report, back) or ui.identity(st) != state:
-        raise gui.StudioError(ui.STALE)
-    st.click(*back)
-    time.sleep(.65)
-    if ready(st) != state or project_settings.names() != names or locate() != point:
-        raise gui.StudioError("Cannot confirm return to the original Home grid")
-    return report
+    if header(st, st.shot(), len(names))[0] is not None:
+        raise gui.StudioError("Cancel selection mode before opening Recently Deleted")
+    prior = recycle_bin.deleted()
+    report, back = recycle_bin.enter(st, state, names, prior)
+    recycle_bin.leave(st, state, names, prior, back)
+    return {**report, "projects": [{"project_id": key, "name": value[0]} for key, value in prior.items()]}
 
 
 def selection(st, action, project_ids=None, expected_total=None):

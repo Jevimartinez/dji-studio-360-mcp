@@ -6,7 +6,7 @@ This is an unofficial Windows desktop integration. Run it as your normal user wi
 
 The review covered the Python modules, tool schemas, tests, installation metadata, lockfile and Windows workflow. The connector uses local subprocesses, SQLite, files, Windows OCR and window messages. The reviewed server does not include an upload or publishing operation. The MCP client receives tool results, which can include screenshots, paths, dates, previews and flight information. DJI Studio, the client, the OS and external codecs have their own permissions and network behavior.
 
-The locked dependency audit reported no known advisories for the 50 packages checked at review time. Repeat `uv audit --locked` after updates. The audit excludes installed programs such as DJI Studio and FFmpeg and cannot rule out unknown issues. Install both from trusted sources. Only put trusted directories on PATH. The optional DJI_STUDIO_EXE override must point to a trusted local installation.
+The initial audit at 0.7.0 found no advisories. See the [current dependency audit](#dependency-audit) for the open Pillow advisory. Repeat `uv audit --locked` after updates. The audit excludes installed programs such as DJI Studio and FFmpeg and cannot rule out unknown issues. Install both from trusted sources. Only put trusted directories on PATH. The optional DJI_STUDIO_EXE override must point to a trusted local installation.
 
 ## Findings and changes
 
@@ -43,9 +43,15 @@ A LUT import copies a trusted local 3D .cube into Studio's shared filter library
 
 Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.
 
+## Project folders and recovery
+
+The Home directory action can open Windows File Explorer. Verification reads the folder and selected paths in matching Explorer windows. Recently Deleted can expose private project names. Ask the owner before recycling a draft. The native confirmation and recovery menus were checked on Spanish Studio 1.2.46. Future versions may change the dialogs. Preview opens the native recycling confirmation and cancels. An unexpected dialog can require manual dismissal.
+
+The revision value identifies a specific draft, project and operation. It cannot grant permission. Recycling backs up the draft metadata locally. Studio can discard the recoverable copy after the retention period. Keep separate backups of source footage and project assets. The two dedicated tools never select permanent deletion or empty the bin.
+
 ## Dependency audit
 
-On 2026-12-22, `uv audit --locked` reported one advisory in 50 packages. [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) affects the pinned Pillow 13.0.0. Certain integer operations in ImageMath can crash a process. The advisory listed no patched release at audit time.
+On 2026-12-24, `uv audit --locked` reported one advisory in 50 packages. [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) affects the pinned Pillow 13.0.0. Certain integer operations in ImageMath can crash a process. The advisory listed no patched release at audit time.
 
 The connector does not use ImageMath. Its snapshot reader explicitly limits Pillow decoding to JPEG. Regression tests reject mislabeled PNG and TIFF files, and the test suite checks for either ImageMath module in the Python process at teardown. These checks cover exercised paths only. Keep the advisory visible in audits and update the lockfile when a corrected package is available.
 

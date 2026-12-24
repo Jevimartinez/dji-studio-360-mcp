@@ -20,6 +20,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 |---|---|---|
 | Installation | `dji_doctor` | Studio version, OCR language, media utilities and template |
 | Projects | `dji_list_projects`, `dji_open_project`, `dji_close_project` | Project ID and active editor tab |
+| Project recovery | `dji_recycle_project`, `dji_restore_project` | Preview a single move to Recently Deleted or recover a closed draft |
 | Home | `dji_home` | List visible cards, inspect the card menu, reveal a draft folder, manage multi-selection and rename a closed project |
 | Start an edit | `dji_create_project` | Create an empty project on Home and set its name and aspect ratio in Studio |
 | Start from a template | `dji_new_project` | Duplicate a closed template and clear the copy's draft |
@@ -99,7 +100,11 @@ Use `dji_home(action="card_menu", project_id=7, expected_name="Coast")` to read 
 
 On Spanish Home, read `dji_home(action="selection")` for the selection mode, selected count, catalog size and confirmed visible selected IDs. Use `action="select", project_ids=[7, 9]` to replace the current selection. Each ID must have a readable card. To select the whole catalog, including off-screen projects, use `action="select_all"` and pass the reported size as `expected_total`. Use `clear` to leave the checkboxes visible with no items selected, or `cancel` to exit selection mode. No selection action deletes a project.
 
-Call `dji_home(action="recently_deleted")` from the normal Spanish Home grid to read the recycle bin count and the retention period displayed by Studio. It returns to Home without restoring or permanently deleting anything.
+Call `dji_home(action="recently_deleted")` from the normal Spanish Home grid to read the recycle bin count, retention period and the catalog IDs and names of deleted projects. It returns to Home without changing the catalog.
+
+Only move a project to Recently Deleted with the owner's explicit permission. Keep the card visible and close all tabs. Call `dji_recycle_project` with `project_id` and `expected_name`. The preview opens the native confirmation, checks the single-draft recovery notice and presses Cancel. To apply, repeat with the returned `expected_revision` and `confirm=true`. The connector backs up the draft before confirming. **Studio can permanently remove the draft after 30 days.** Keep independent copies of source media.
+
+To undo this move, use `dji_restore_project` with the deleted project's ID and name. The preview checks the unique label and remaining days in Recently Deleted. Pass this new preview's `expected_revision` with `confirm=true` to choose Recover. Both commands were tested on Spanish Studio 1.2.46 at 100% scaling. They require a readable local draft. The connector checks the project data and both catalogs before reporting success.
 
 Close all project tabs. At 100% Windows scaling, call `dji_create_project(name="Coast", ratio="9:16")`. Studio opens its new editor immediately. The connector checks the new ID against the project list, confirms an empty timeline and uses Project Settings to name the project and set the ratio. Use the returned `project_id` with `dji_import_media` before closing. If creation is interrupted, check the project list before retrying.
 
@@ -413,7 +418,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.31.0 exposes 89 tools in the Studio profile and 103 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+The current code exposes 91 tools in the Studio profile and 105 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Version 0.31.0 adds native marker dragging and both context menu commands on the timeline ruler, video and independent audio clips. Preview the affected markers before clearing a clip or the ruler.
 

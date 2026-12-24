@@ -98,6 +98,8 @@ With all project tabs closed at 100% Windows scaling, use `dji_home()` to list v
 
 Use `dji_home(action="card_menu", project_id=7, expected_name="Coast")` to read and dismiss a closed project's menu. To open Windows File Explorer with that project's folder selected, use `action="directory"` with the same arguments. Both commands require a readable card with space below and to the right for the menu. The connector checks the selected folder and its parent through the Windows shell. It leaves Explorer open.
 
+Use `dji_home(action="device_check")` to check Studio's connection page and return to the original tab. The result `waiting_for_usb` means that Studio displays the camera power and USB transfer instructions. An unrecognized page reports `unverified`. Use `action="device"` to leave the page open or `action="projects"` for the grid. These commands do not initiate a connection or transfer any files.
+
 On Spanish Home, read `dji_home(action="selection")` for the selection mode, selected count, catalog size and confirmed visible selected IDs. Use `action="select", project_ids=[7, 9]` to replace the current selection. Each ID must have a readable card. To select the whole catalog, including off-screen projects, use `action="select_all"` and pass the reported size as `expected_total`. Use `clear` to leave the checkboxes visible with no items selected, or `cancel` to exit selection mode. No selection action deletes a project.
 
 Call `dji_home(action="recently_deleted")` from the normal Spanish Home grid to read the recycle bin count, retention period and the catalog IDs and names of deleted projects. It returns to Home without changing the catalog.

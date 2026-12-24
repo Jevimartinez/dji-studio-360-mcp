@@ -5,7 +5,7 @@ from typing import Literal
 
 from . import draft, gui, project_settings, studio_ui as ui
 
-Action = Literal["card_menu", "directory", "recently_deleted", "list", "rename", "selection", "select", "select_all", "clear", "cancel"]
+Action = Literal["device_check", "device", "projects", "card_menu", "directory", "recently_deleted", "list", "rename", "selection", "select", "select_all", "clear", "cancel"]
 
 
 def ready(st):
@@ -188,6 +188,12 @@ def home(st, action, project_id=None, expected_name=None, name=None, project_ids
         return selection(st, action, project_ids, expected_total)
     if project_ids is not None or expected_total is not None:
         raise ValueError("List and rename take no selection arguments")
+    if action in ("device_check", "device", "projects"):
+        from . import device
+
+        if any(v is not None for v in (project_id, expected_name, name)):
+            raise ValueError("Navigation takes no project arguments")
+        return device.navigate(st, action)
     if action in ("card_menu", "directory"):
         from . import home_card
 

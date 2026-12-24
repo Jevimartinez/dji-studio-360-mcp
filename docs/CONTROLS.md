@@ -925,6 +925,10 @@ On a catalog of 25 projects the connector returned 22 uniquely readable cards. I
 
 On Spanish Home a new disposable duplicate had four menu rows. The client matched Rename, Copy draft, Delete and Draft directory in order and dismissed the menu on the header strip. A second call chose Draft directory. Studio opened File Explorer on the local projects directory with exactly the requested numeric folder selected. The client checked the path and selection through the Windows shell and verified all catalog names and the original draft. It sends no input to Explorer.
 
+### Device connection
+
+On Spanish Home at 100% scaling, the stdio client verified the two navigation labels and active red icon, opened the device page, read the camera power and USB file transfer guide, then returned to the grid. A second check started and ended on the device tab. Both direct tab switches preserved the active catalog and the two test drafts. A connected camera was unavailable. The connector only reports the waiting guide when the instructions match.
+
 ### Home multi-selection
 
 Through MCP, the Spanish Home toolbar entered selection mode and checked two requested cards. The red checkmarks and the native counter matched. Replacing the selection with one ID unchecked the other card. Clear returned the counter to zero. Select All then reported 25 selected, including the three cards without confirmed names. Clear used Deselect All and Cancel returned to the normal grid. The catalog and both test drafts matched the initial reads. The connector does not click Delete.
@@ -987,7 +991,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 
 | Area | Live checks so far | Still to check |
 |---|---|---|
-| Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and the device connection page |
+| Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft, inspect the USB guide and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and connected-camera controls |
 | Preferences | Project settings, global pages, both cache menus, the environment check and five persistent switches, three shortcut tabs and four profiles | Cache policy changes, path changes and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import and application, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, custom LUT management, additional effect parameters, managing existing sports files and overlay layout |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |

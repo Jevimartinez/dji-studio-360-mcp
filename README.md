@@ -450,9 +450,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.36.0 exposes 96 tools in the Studio profile and 110 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.37.0 exposes 96 tools in the Studio profile and 110 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.36.0 adds a guarded reset for all Camera View regions on one shot and preserves the playhead when selecting shots with blue region bars.
+Version 0.37.0 adds Effects inspector readback and controls for Mosaic and B&W Film. A live scan matched all 81 entries across four effect categories, including B&W and B&W Film. The connector also handles stacked effect and dashboard badges on one shot.
+
+Version 0.36.0 introduced a guarded reset for all Camera View regions on one shot and preserves the playhead when selecting shots with blue region bars.
 
 Version 0.35.0 introduced timed key moves, player reframing and navigation in tracking gaps. Animation previews report whether a curve changes one key, an entire recorded path or the full video track.
 

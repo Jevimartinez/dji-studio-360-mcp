@@ -989,6 +989,14 @@ With Snow 01 and the General dashboard on the same OSV, Studio displayed three a
 
 The native test downloaded Snow 01 and 2x Horiz through Studio. Dropping an effect on an OSV shot added an EffectFilter linked to a Studio resource. The inspector's Effects switch disabled and re-enabled it without changing its ID. Replacing it assigned a different ID. The connector checks the complete timeline summary and waits for Studio's notification to clear. It refuses to apply a tile inferred only from adjacent labels.
 
+### Effects inspector
+
+Snow 01 and Blur 01 displayed the Effects switch and name with no parameter slider. Fisheye reported zero sliders through MCP. Vignette and Noise also had no numeric parameters in the saved EffectFilter. Mosaic exposed a slider, a numeric field, two stepper buttons and a reset arrow. The switch and the name were verified separately from each numeric change.
+
+On the Spanish build the field accepted 0.60, but typing 0.37 saved 0.30. The slider spans 92 pixels and skips eight hundredths. The client now sets 0.37 with the slider, increases to 0.38, decreases back to 0.37 and types 0.6 into the field. For 0.06 and 0.94 the client checked the intermediate slider values 0.07 and 0.93 before using the appropriate stepper. The upper endpoint saved 1.00. The circular arrow restored zero without removing the effect. Repeating reset at zero made no edit.
+
+To repeat, use an expendable project named EffectBench with a single eight-second Free View OSV shot at 30 fps. Apply Mosaic with its default value and pause at frame zero. Run `python tests/live_effects.py --edit-scratch-project ID` with that project's ID. It checks the timeline after each edit and ends with the original effect enabled at zero.
+
 The eight-second 2x Horiz render contained 240 H.264 frames at 1920 × 1080 and 30 fps. A local check sampled two frames per second in grayscale at 640 × 360. The mean absolute difference between corresponding pixels in the left and right halves was 0.16 on a 0–255 scale. The mean difference between the top and bottom halves was 124.31.
 
 ### Create Project on Home

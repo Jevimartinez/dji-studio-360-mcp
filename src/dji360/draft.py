@@ -330,6 +330,11 @@ def summarize(doc: dict) -> dict:
                           and effect.get("id") in resource.get("ref_nodes", []) and bool(resource.get("locator")))
                 item["effect"] = {"id": effect.get("id"), "preset": resource.get("locator"),
                                   "enabled": not effect.get("disable", False), "linked": linked}
+                params = effect.get("effect_params")
+                if isinstance(params, dict) and params and len(params) <= 32 and all(
+                        isinstance(k, str) and k.isascii() and k.isidentifier() and len(k) <= 64
+                        and type(v) in (float, int) and -1e9 <= v <= 1e9 for k, v in params.items()):
+                    item["effect"]["parameters"] = dict(params)
             if "AudioBasicFilter" in filt:
                 audio = filt["AudioBasicFilter"]
                 fade = filt.get("FadeFilter", {})

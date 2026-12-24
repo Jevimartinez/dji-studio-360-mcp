@@ -65,7 +65,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Custom LUTs | `dji_lut` | List, import and apply a local 3D .cube through the Filters panel |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
 | Video effects | `dji_effect_library` | Browse four categories, locate a preset and check its download badge |
-| Apply a video effect | `dji_effect` | Apply or replace a named effect and enable or disable it on one OSV shot |
+| Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust Mosaic on an OSV shot |
 | Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Read, clear or select one shot or consecutive shots on a visible OSV, MOV, MP4 or mixed video track |
@@ -334,6 +334,10 @@ The tool returns a screenshot and reports `download`, `no_badge` or `unknown` fo
 To apply an effect, pass the target `clip_id`, `action="apply"`, category and preset ID to `dji_effect`. For example, Snow 01 uses `category="basic"` and `preset="FT_Snow1"`. Use a paused OSV track with all shot headers visible at 100% Windows scaling. Only directly matched captions can be applied. Give explicit permission with `download=true` to let Studio fetch a missing resource.
 
 For an existing effect, pass `effect_id` from the saved clip's `effect.id`. Choose `action="disable"` or `"enable"` without a preset. To replace it, apply a different preset while the current effect is enabled and include its ID. Recheck the returned ID after replacement.
+
+Use `action="status"` with the project, clip and effect IDs to check the inspector name and slider count. The optional `control` field identifies a verified editable parameter. For **Mosaic** (`FT_Mosaic`), Studio stores the slider as `effect.parameters.blur`. Use `action="set"` with a `value` from 0 to 1 in steps of 0.01. The connector uses the numeric field for tenths and the slider for finer adjustments. To use the slider directly, choose `action="slider"`. Some values require one additional click on a stepper. Each change is checked against the saved effect before continuing. The response includes the number of edits, so a single request can create two Undo entries.
+
+Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to zero. Omit `value` for these three actions. Reset preserves the effect. The panel must be enabled. Only use the numeric controls when `status` reports a verified control.
 
 ### Add a native transition
 

@@ -307,14 +307,16 @@ def dji_effect_library(project_id: int, category: effects.Category = "basic", pr
 
 @tool
 def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: effects.Category | None = None,
-               preset: str | None = None, effect_id: str | None = None, download: bool = False) -> str:
-    """Apply, enable or disable a Studio effect on a visible OSV shot. Pause at 100% Windows scaling.
+               preset: str | None = None, effect_id: str | None = None, download: bool = False,
+               value: float | None = None) -> str:
+    """Inspect or edit a Studio effect on a visible OSV shot. Pause at 100% Windows scaling.
     For apply, specify category and preset from dji_effect_library. Use download=true only with permission.
-    To replace, enable or disable an existing effect, include its exact effect_id from dji_read_project.
-    Disabling preserves the effect on the clip. This tool does not delete a clip or remove its effect.
+    For an existing effect include its effect_id from dji_read_project. Use status to read the
+    inspector, enable or disable to toggle. On Mosaic use set or slider with value in 0..1,
+    increase or decrease for a 0.01 step, or reset to restore the default without removing the effect.
     """
     with gui.studio(launch=False) as st:
-        return _json(effects.change(st, project_id, clip_id, action, category, preset, effect_id, download))
+        return _json(effects.change(st, project_id, clip_id, action, category, preset, effect_id, download, value))
 
 
 @tool

@@ -81,6 +81,11 @@ def test_linked_effect_filter_survives_toggle():
         return draft.summarize({"data": {"nodes": nodes}})["tracks"][0]["clips"][0]["effect"]
 
     assert read() == {"id": "fx", "preset": "FT_Snow1", "enabled": True, "linked": True}
+    nodes[3]["effect_params"] = {"blur": .37}
+    assert read()["parameters"] == {"blur": .37}
+    for params in ({"blur": True}, {"name": "untrusted"}, {"blur": float("inf")}, ["x"], {"bad key": .4}):
+        nodes[3]["effect_params"] = params
+        assert "parameters" not in read()
     nodes[3]["disable"] = True
     assert not read()["enabled"] and read()["linked"]
     nodes[4]["ref_nodes"] = []

@@ -420,9 +420,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-The current code exposes 91 tools in the Studio profile and 105 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.32.0 exposes 91 tools in the Studio profile and 105 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.31.0 adds native marker dragging and both context menu commands on the timeline ruler, video and independent audio clips. Preview the affected markers before clearing a clip or the ruler.
+Version 0.32.0 adds Home card inspection, draft folder selection, single-project recycling and recovery, and navigation to the USB connection guide. It also checks the recovery period and lists projects in Recently Deleted.
+
+Version 0.31.0 introduced native marker dragging and both context menu commands on the timeline ruler, video and independent audio clips. Preview the affected markers before clearing a clip or the ruler.
 
 Version 0.30.0 introduced targeted video edits, video and audio clip markers, Free View keys, Camera View regions and Smart Tracking on mixed timelines with independent music. It also reads native cache menus and can preview or run Studio's compatibility check in Spanish.
 

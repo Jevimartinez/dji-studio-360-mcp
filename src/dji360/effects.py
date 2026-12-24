@@ -301,15 +301,16 @@ def locate(st, player, before, category, preset, download):
     return x, y, report["presets"]
 
 
-def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None, download=False, value=None):
+def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None, download=False, value=None,
+           parameter=None):
     if action in ("status", "set", "slider", "increase", "decrease", "reset"):
         from . import effect_controls
 
         if category is not None or preset is not None or download:
             raise ValueError("Omit the library options when using the Effects inspector")
-        return effect_controls.change(st, pid, clip_id, action, effect_id, value)
-    if value is not None:
-        raise ValueError("Supply value only for set or slider")
+        return effect_controls.change(st, pid, clip_id, action, effect_id, value, parameter)
+    if value is not None or parameter is not None:
+        raise ValueError("Supply parameter and value only for Effects inspector adjustments")
     before = draft.summarize(draft.load(pid)[1])
     idx, active = target(before, action, clip_id, effect_id, category, preset, download)
     player = Player(st, pid)

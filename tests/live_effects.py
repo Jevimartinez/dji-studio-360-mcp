@@ -1,4 +1,4 @@
-"""Exercise native Mosaic controls on a disposable eight-second EffectBench shot."""
+"""Exercise native Mosaic or B&W Film controls on a disposable eight-second EffectBench shot."""
 import argparse
 import asyncio
 import json
@@ -14,7 +14,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid):
+async def run(pid, film):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=180) as client:
@@ -33,21 +33,33 @@ async def run(pid):
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        preset = "FT_BlackWhiteFilm" if film else "FT_Mosaic"
+        defaults = {"strength": 1, "speed": .3} if film else {"blur": 0}
         check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
-              and clip.get("speed") == 1 and clip.get("effect", {}).get("preset") == "FT_Mosaic"
-              and clip["effect"]["enabled"] and clip["effect"]["parameters"] == {"blur": 0},
-              "Apply Mosaic at its default on an eight-second Free View shot")
+              and clip.get("speed") == 1 and clip.get("effect", {}).get("preset") == preset
+              and clip["effect"]["enabled"] and clip["effect"]["parameters"] == defaults,
+              "Apply the test effect at its defaults on an eight-second Free View shot")
         state = await call("dji_player")
         check(not state["playing"] and state["frame"] == 0, "Pause on frame zero")
         target = dict(clip_id=clip["clip_id"], effect_id=clip["effect"]["id"])
-        for action, value, want in [("status", None, 0), ("set", .37, .37), ("increase", None, .38),
-                                    ("decrease", None, .37), ("set", .6, .6), ("slider", .06, .06),
-                                    ("set", .94, .94), ("slider", 1, 1), ("reset", None, 0)]:
-            result = await call("dji_effect", action=action, value=value, **target)
-            check(result["status"] == "verified" and result["control"]["parameter"] == "blur",
-                  "Check the selected effect control")
+        if film:
+            cases = [("status", None, None, defaults), ("slider", "strength", .5, dict(defaults, strength=.5)),
+                     ("set", "speed", .6, {"strength": .5, "speed": .6}),
+                     ("decrease", "speed", None, {"strength": .5, "speed": .59}),
+                     ("increase", "strength", None, {"strength": .51, "speed": .59}),
+                     ("reset", "all", None, defaults)]
+        else:
+            cases = [(action, None, value, {"blur": want}) for action, value, want in
+                     [("status", None, 0), ("set", .37, .37), ("increase", None, .38),
+                      ("decrease", None, .37), ("set", .6, .6), ("slider", .06, .06),
+                      ("set", .94, .94), ("slider", 1, 1), ("reset", None, 0)]]
+        for action, parameter, value, want in cases:
+            result = await call("dji_effect", action=action, parameter=parameter, value=value, **target)
+            check(result["status"] == "verified"
+                  and [c["parameter"] for c in result["controls"]] == list(defaults),
+                  "Check the selected effect controls")
             expected = deepcopy(tracks)
-            expected[0]["clips"][0]["effect"]["parameters"]["blur"] = want
+            expected[0]["clips"][0]["effect"]["parameters"] = want
             saved = await call("dji_read_project")
             check(saved["tracks"] == expected and not saved["markers"], "Check the saved effect and timeline")
             print("Verified", action, want, flush=True)
@@ -56,4 +68,6 @@ async def run(pid):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    asyncio.run(run(parser.parse_args().edit_scratch_project))
+    parser.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
+    args = parser.parse_args()
+    asyncio.run(run(args.edit_scratch_project, args.film))

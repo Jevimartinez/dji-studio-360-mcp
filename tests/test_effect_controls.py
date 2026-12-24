@@ -51,10 +51,10 @@ def test_require_unique_effect_and_consistent_slider():
         with pytest.raises(gui.StudioError):
             ctl.node({"data": {"nodes": nodes}}, mosaic())
     row = {"box": (193, 168, 297, 180), "value": .5, "enabled": True}
-    assert ctl.slider_value(100, [row]) == .5
+    assert ctl.slider_values(100, [row], ["blur"]) == {"blur": .5}
     for rows in [[], [row, row], [dict(row, enabled=False)], [dict(row, box=(0, 0, 10, 10))]]:
         with pytest.raises(gui.StudioError):
-            ctl.slider_value(100, rows)
+            ctl.slider_values(100, rows, ["blur"])
 
 
 def test_every_hundredth_is_reachable_in_at_most_two_verified_edits():
@@ -102,6 +102,87 @@ def test_effect_inspector_requires_the_full_name_near_the_name_field():
     assert not ctl.name_visible(st, 100, "B&W Film")
     st.ocr.side_effect = [fragment, [("B&WFilm", (193, 132, 246, 145))]]
     assert ctl.name_visible(st, 100, "B&W Film")
+
+
+def film():
+    return dict(mosaic(), preset="FT_BlackWhiteFilm", parameters={"strength": .4, "speed": .1})
+
+
+def test_double_reset_is_explicit_and_preserves_every_other_field():
+    for parameter in (None, "speed", "strength"):
+        with pytest.raises(ValueError, match="every"):
+            ctl.desired(film(), "reset", None, parameter)
+    defaults = ctl.desired(film(), "reset", None, "all")
+    assert defaults == {"strength": 1, "speed": .3}
+    before = {"tracks": [{"clips": [{"effect": film()}]}]}
+    node = {"id": "fx", "effect_params": film()["parameters"]}
+    after = deepcopy(before)
+    after["tracks"][0]["clips"][0]["effect"]["parameters"] = defaults
+    assert ctl.verify(before, after, 0, node, dict(node, effect_params=defaults), "all", defaults)
+    assert not ctl.verify(before, after, 0, node, dict(node, effect_params=defaults), "strength", 1)
+
+
+def test_two_slider_effect_requires_an_explicit_recognized_row():
+    for key in ("all", "blur", None):
+        with pytest.raises(ValueError):
+            ctl.desired(film(), "set", .6, key)
+    assert ctl.desired(film(), "increase", None, "speed") == .11
+    assert ctl.desired(film(), "decrease", None, "strength") == .39
+    assert ctl.point(100, "slider", .5, 1) == (245, 210)
+    assert ctl.point(100, "reset", None, 1) == (367, 106)
+    rows = [dict(enabled=True, value=.4, box=(193, 168, 297, 180)),
+            dict(enabled=True, value=.1, box=(193, 204, 297, 216))]
+    config = ctl.PARAMETERS["FT_BlackWhiteFilm"]
+    assert ctl.slider_values(100, rows, config) == film()["parameters"]
+    with pytest.raises(gui.StudioError):
+        ctl.slider_values(100, rows[::-1], config)
+
+
+def test_label_order_matters_even_at_equal_parameter_values():
+    from unittest.mock import Mock
+
+    st = Mock()
+    strength, speed = [("Intensidad", ())], [("Velocidad", ())]
+    st.ocr.side_effect = [strength, speed]
+    ctl.check_labels(st, 100, ctl.PARAMETERS["FT_BlackWhiteFilm"])
+    st.ocr.side_effect = [speed, strength]
+    with pytest.raises(gui.StudioError):
+        ctl.check_labels(st, 100, ctl.PARAMETERS["FT_BlackWhiteFilm"])
+
+
+def test_stop_before_stepper_when_project_changes_after_slider(monkeypatch):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 0
+    before = {"tracks": [{"clips": [{"clip_id": "clip", "type": "PanoramaVideo", "effect": mosaic()}]}]}
+    node = {"id": "fx", "__type__": "EffectFilter", "effect_params": {"blur": .5}}
+    render = {"summary": before, "data": {"nodes": [node]}}
+    monkeypatch.setattr(ctl.draft, "load", lambda _: (None, deepcopy(render)))
+    monkeypatch.setattr(ctl.draft, "summarize", lambda doc: doc["summary"])
+    monkeypatch.setattr(ctl.draft, "backup", Mock(return_value="backup"))
+    monkeypatch.setattr(effects, "catalog", lambda _: [{"name": "Mosaic", "preset": "FT_Mosaic"}])
+    monkeypatch.setattr(ctl, "Player", lambda *a: player)
+    monkeypatch.setattr(ctl.framing, "select", Mock())
+    monkeypatch.setattr(ctl.framing, "video_selection", lambda *a: ([], [0]))
+    monkeypatch.setattr(ctl.ui, "inspector", Mock())
+    monkeypatch.setattr(ctl.time, "sleep", lambda _: None)
+
+    def click(*args, **kwargs):
+        node["effect_params"]["blur"] = .07
+        before["tracks"][0]["clips"][0]["effect"] = mosaic(.07)
+
+    def read_panel(*args):
+        if st._send.call_count:
+            before["markers"] = ["unexpected"]
+        return 100, [{"box": (193, 168, 297, 180), "value": node["effect_params"]["blur"], "enabled": True}]
+
+    st._send.side_effect = click
+    monkeypatch.setattr(ctl, "inspector", read_panel)
+    with pytest.raises(gui.StudioError, match="Studio changed"):
+        ctl.change(st, 1, "clip", "set", "fx", .06)
+    st._send.assert_called_once()
 
 
 def test_verify_only_blur_changed():

@@ -683,6 +683,8 @@ With manual keys at 100 and 110, the client changed yaw at 100 from the displaye
 
 Use the same disposable `ResetBench` copy as the full reset test with `uv run python tests/live_tracking.py --edit-scratch-project 123 --gap`. The test shortens the first group, adds two manual keys, checks the edits above, removes each key and restores the original tracking edge. It compares all 240 recorded samples and the saved project summary.
 
+At timeline zoom 46 the eight-second shot covered 1,866 pixels. The client moved the manual key at 100 to 96 and the key at 110 to 114, then restored both keys. The full Free View channel and both tracking groups matched the original values. Each drag stays inside the same untracked interval and checks the neighboring keys.
+
 ### Reset all tracked framing on a shot
 
 The circular arrow in Manual Framing removed both tracking groups in one edit. The stdio client tested it at frames 60 and 180 of a duplicate eight-second shot. Studio removed both group nodes and returned to a static pose with zero yaw, pitch and roll, a 60-degree FOV and distortion 1. Undo restored all 240 recorded samples and the original project summary. The separate Delete Smart Tracking button below the fields targets one group.

@@ -71,3 +71,32 @@ def test_selected_free_view_diamond_is_red_with_a_white_pencil():
     draw.rectangle((30, 30, 50, 55), fill="#f22443")
     with pytest.raises(gui.StudioError):
         move_key.diamond(image, 40, 40, free=True)
+
+
+def tracked_shot():
+    return dict(shot(), view_mode="free view", speed=1, keyframe_groups=[
+        {"type": 2, "id": "early", "source_in": 17, "source_out": 18},
+        {"type": 2, "id": "late", "source_in": 20, "source_out": 21}],
+        keyframes=[{"t": t} for t in [.5, 2.5, 3.5, 6]])
+
+
+def test_move_gap_key_uses_absolute_frame_and_original_channel_index():
+    clip = tracked_shot()
+    assert move_key.plan(clip, None, 165, 175, 30) == (None, (150, 210), 1, [105, 165, 195, 270])
+    assert move_key.plan(clip, None, 105, 110, 30)[1] == (90, 120)
+    assert move_key.plan(clip, None, 270, 250, 30)[1] == (240, 300)
+
+
+@pytest.mark.parametrize("old,new", [(105, 151), (165, 149), (195, 210), (195, 241), (270, 238), (165, 195)])
+def test_never_drag_a_manual_key_across_tracking_or_another_key(old, new):
+    with pytest.raises(ValueError):
+        move_key.plan(tracked_shot(), None, old, new, 30)
+
+
+def test_never_drag_key_on_top_of_an_active_tracking_sample():
+    clip = tracked_shot()
+    clip["keyframes"][1]["t"] = 1.5
+    with pytest.raises(gui.StudioError):
+        move_key.plan(clip, None, 135, 165, 30)
+    with pytest.raises(gui.StudioError):
+        move_key.plan(clip, None, 195, 185, 30)

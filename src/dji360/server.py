@@ -1230,7 +1230,7 @@ def dji_region_keyframe(project_id: int, clip_id: str, action: regions.Action, e
 def dji_move_keyframe(project_id: int, clip_id: str, expected_frame: int, frame: int,
                       group_id: str | None = None) -> str:
     """Drag one framing diamond from expected_frame to frame, both in timeline frames.
-    For Camera View supply its region group_id. For Free View use a shot without groups.
+    For Camera View supply its region group_id. Free View keys must stay in the same untracked interval.
     Pause, show the full normal-speed shot at 100% scaling and zoom in to separate the keys.
     Stay inside the shot or region without crossing neighboring keys. The playhead moves.
     """

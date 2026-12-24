@@ -4,7 +4,8 @@ from copy import deepcopy
 
 from . import clip_menu, draft, framing, gui, region_range, studio_ui as ui, timeline
 from .playback import Player
-from .tracking_range import shot_geometry
+from .tracking_key import gap
+from .tracking_range import manual_frames, shot_geometry
 
 
 def plan(clip, group_id, expected_frame, frame, fps):
@@ -16,9 +17,12 @@ def plan(clip, group_id, expected_frame, frame, fps):
         group, limits = region_range.region(clip, group_id, fps)
         keys = group["keyframes"]
     else:
-        if clip.get("view_mode") != "free view" or clip.get("keyframe_groups"):
-            raise ValueError("Use Free View without groups or supply a Camera View region ID")
+        if clip.get("view_mode") != "free view":
+            raise ValueError("Use Free View or supply a Camera View region ID")
         group, limits, keys = None, (first, last), clip["keyframes"]
+        if clip.get("keyframe_groups"):
+            limits = gap(clip, expected_frame, fps)
+            manual_frames(clip, fps)
     frames = [first+round(k["t"]*fps) for k in keys]
     if frames != sorted(set(frames)) or expected_frame not in frames:
         raise ValueError("Choose one existing key at expected_frame")

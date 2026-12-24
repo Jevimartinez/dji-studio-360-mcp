@@ -91,6 +91,19 @@ def test_buttons_and_numeric_field_use_separate_targets():
     assert ctl.steps("increase", .5, .51) == [("increase", .51)]
 
 
+def test_effect_inspector_requires_the_full_name_near_the_name_field():
+    from unittest.mock import Mock
+
+    st = Mock()
+    fragment = [("Film", (224, 132, 246, 145))]
+    st.ocr.return_value = fragment
+    assert not ctl.name_visible(st, 100, "B&W Film")
+    st.ocr.return_value = [("B&WFilm", (224, 132, 275, 145))]
+    assert not ctl.name_visible(st, 100, "B&W Film")
+    st.ocr.side_effect = [fragment, [("B&WFilm", (193, 132, 246, 145))]]
+    assert ctl.name_visible(st, 100, "B&W Film")
+
+
 def test_verify_only_blur_changed():
     old = {"tracks": [{"clips": [{"effect": mosaic(), "dashboard": {"id": "dash"}}]}]}
     node = {"id": "fx", "effect_params": {"blur": .5}, "layer": -1}

@@ -44,6 +44,17 @@ def icon_status(image, x, y):
     if (30 <= white <= 100 and sum(icon.crop((4, 10, 12, 14)).histogram()[150:]) >= 10
             and sum(icon.crop((6, 1, 10, 7)).histogram()[150:]) >= 6):
         return "download"
+    # On a dark thumbnail the arrow foot can be only one bright pixel tall.
+    # Require the stem, both diagonal wings, dark gaps and the entire foot.
+    if 24 <= white <= 60:
+        for foot in range(10, 14):
+            lit = [(x, foot) for x in range(4, 12)]
+            lit.extend((x, foot-y) for x in (7, 8) for y in range(3, 10))
+            lit.extend((x, foot-y) for x, y in ((4, 6), (5, 5), (6, 4), (9, 4), (10, 5), (11, 6)))
+            gaps = [(x, foot-y) for x in (5, 10) for y in (2, 7, 8)]
+            if (all(icon.getpixel(p) >= 145 for p in lit)
+                    and all(icon.getpixel(p) < 105 for p in gaps)):
+                return "download"
     return "unknown"
 
 
@@ -102,12 +113,31 @@ def fill_rows(items, boxes):
     return located
 
 
+def confirm_caption(st, image, name, x, y):
+    """Retry a full, isolated caption where Windows omitted a short label in the column."""
+    for left, top, width, height, zoom in ((-13, 80, 76, 29, 1.5), (-2, 76, 84, 33, 1.5), (-2, 75, 88, 33, 2)):
+        for dy in (0, 1, -1, 2, -2):
+            box = x+left, y+top+dy, x+left+width, y+top+height+dy
+            lines = st.ocr(box, zoom, image=image)
+            if len(lines) == 1:
+                word, r = lines[0]
+                if (abs(r[0]-x) <= 3 and abs(r[1]-y-87) <= 3 and r[2] <= x+84
+                        and gui.norm_text(name).casefold() == word.casefold()):
+                    return True
+    return False
+
+
 def page(st, items):
     image = st.shot()
     bottom = min(st.rel(st.by_id("playerOverlay"))[3]+48, image.height)
     columns = [st.ocr((x-3, 83, x+84, bottom), 3, image=image) for x in (141, 233, 325)]
     matched = visible(items, columns, bottom)
-    return image, fill_rows(items, matched), matched
+    located = fill_rows(items, matched)
+    for item in items:
+        key = item["preset"]
+        if key in located and key not in matched and confirm_caption(st, image, item["name"], *located[key]):
+            matched[key] = located[key]
+    return image, located, matched
 
 
 def browse(st, pid, category, preset=None):
@@ -126,16 +156,42 @@ def browse(st, pid, category, preset=None):
             break
     if len(hits) != 1:
         raise gui.StudioError("Expand Studio's effects list")
-    player.check()
-    st._send(st.hwnd, *ui.center(hits[0]), hover=.15)
-    time.sleep(1.05)
-    image, boxes, matched = page(st, items)
-    # Studio may still be populating the panel after the sidebar selection.
-    if len(boxes) < min(9, len(items)) or (preset and preset not in boxes):
-        time.sleep(.65)
+    for attempt in range(2):
+        if attempt:
+            # Returning from the inspector can leave the grid halfway through a
+            # collection. Reconfirm the sidebar before a second absolute click.
+            check(st, player, before)
+            lines = st.ocr((18, 88, 125, 365), scale)
+            refreshed = [r for t, r in lines if gui.matches("effect "+category, t)]
+            if (len(refreshed) != 1 or abs(ui.center(refreshed[0])[1]-y) > 6
+                    or any(abs(a-b) > 3 for a, b in zip(hits[0], refreshed[0]))):
+                raise gui.StudioError(ui.STALE)
+            hits = refreshed
+        player.check()
+        st._send(st.hwnd, *ui.center(hits[0]), hover=.15)
+        time.sleep(1.05)
         image, boxes, matched = page(st, items)
-    headings = st.ocr((133, 87, 230, 610), 3, image=image)
-    if not any(gui.matches("effect "+category, t) for t, _ in headings) or not boxes:
+        if len(boxes) < min(9, len(items)) or (preset and preset not in boxes):
+            time.sleep(.65)
+            image, boxes, matched = page(st, items)
+        # A selected category can ignore a second click while its first rows
+        # are above the viewport. Only scroll inside a positively matched grid.
+        for scroll in range(10):
+            headings = st.ocr((133, 87, 230, 610), 3, image=image)
+            if boxes and any(gui.matches("effect "+category, t) for t, _ in headings):
+                break
+            if len(matched) < 4 or scroll == 9:
+                break
+            check(st, player, before)
+            st.wheel(266, 370, 3)
+            time.sleep(.8)
+            image, updated, matched = page(st, items)
+            if updated == boxes:
+                break
+            boxes = updated
+        if boxes and any(gui.matches("effect "+category, t) for t, _ in headings):
+            break
+    else:
         raise gui.StudioError("Cannot identify the active Studio effect collection")
     if preset is not None:
         order = {a["preset"]: i for i, a in enumerate(items)}
@@ -234,6 +290,14 @@ def locate(st, player, before, category, preset, download):
                 break
         if not cached(preset):
             raise gui.StudioError("Studio has not finished downloading the effect")
+        # Populating the library can move a row after the download. Read its
+        # own caption again before the final independent check at drag time.
+        check(st, player, before)
+        _, _, direct = page(st, report["presets"])
+        if preset not in direct:
+            raise gui.StudioError("Cannot verify the downloaded effect caption")
+        left, top = direct[preset]
+        x, y = left+40, top+40
     return x, y, report["presets"]
 
 

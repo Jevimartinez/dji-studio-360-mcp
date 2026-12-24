@@ -66,6 +66,34 @@ def test_missing_caption_is_only_inferred_from_two_confirmed_neighbors():
     assert effects.caption("Blur 01", "Biur01")
 
 
+def test_dim_download_badge_needs_the_entire_arrow():
+    icon = Image.new("L", (16, 16), 36)
+    draw = ImageDraw.Draw(icon)
+    draw.line((4, 10, 11, 10), fill=162)
+    draw.rectangle((7, 1, 8, 7), fill=162)
+    assert effects.icon_status(icon, 8, 8) == "unknown"
+    draw.line((4, 4, 7, 7), fill=192)
+    draw.line((11, 4, 8, 7), fill=192)
+    assert effects.icon_status(icon, 8, 8) == "download"
+    draw.point((10, 3), fill=211)
+    assert effects.icon_status(icon, 8, 8) == "unknown"
+
+
+def test_recover_only_complete_captions_at_expected_position():
+    from unittest.mock import Mock
+
+    st, image = Mock(), object()
+    word = ("B&WFilm", (325, 280, 381, 290))
+    st.ocr.side_effect = lambda box, zoom, **kw: [word] if zoom == 2 else []
+    assert effects.confirm_caption(st, image, "B&W Film", 325, 193)
+    assert not effects.confirm_caption(st, image, "B&W", 325, 193)
+    for result in ([], [word, word], [("Film", word[1])], [("BOWFilm", word[1])],
+                   [("B&WFilm", (325, 392, 381, 403))], [("B&WFilm", (233, 280, 294, 290))]):
+        st.ocr.side_effect = None
+        st.ocr.return_value = result
+        assert not effects.confirm_caption(st, image, "B&W Film", 325, 193)
+
+
 def test_linked_effect_filter_survives_toggle():
     from dji360 import draft
 
@@ -137,6 +165,55 @@ def test_never_drag_inferred_tile_or_download_without_permission(monkeypatch):
         effects.locate(None, player, {}, "basic", "FT_Snow1", False)
     with pytest.raises(ValueError):
         effects.target(clip_state(), "apply", "clip", None, "basic", "id", True)
+
+
+@pytest.mark.parametrize("matched", [True, False])
+def test_refresh_position_after_download_requires_direct_caption(monkeypatch, matched):
+    from unittest.mock import Mock
+
+    item = {"preset": "FT_First", "center": [181, 168], "badge": "download", "identified_by": "caption"}
+    st, player = Mock(), Mock(pid=42)
+    monkeypatch.setattr(effects, "browse", lambda *args: ({"visible": [item], "presets": sample()}, None))
+    monkeypatch.setattr(effects, "cached", Mock(side_effect=[False, True, True]))
+    monkeypatch.setattr(effects, "check", Mock())
+    monkeypatch.setattr(effects.time, "sleep", lambda _: None)
+    boxes = {"FT_First": (141, 194)}
+    monkeypatch.setattr(effects, "page", lambda *args: (None, boxes, boxes if matched else {}))
+    if matched:
+        assert effects.locate(st, player, {}, "basic", "FT_First", True) == (181, 234, sample())
+    else:
+        with pytest.raises(gui.StudioError, match="caption"):
+            effects.locate(st, player, {}, "basic", "FT_First", True)
+    st._send.assert_called_once_with(st.hwnd, 207, 195, hover=.15)
+
+
+def test_find_category_heading_above_grid_without_trusting_wrong_rows(monkeypatch):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock()
+    items = sample()+[{"preset": "FT_"+k, "name": k} for k in ("Fourth", "Fifth", "Sixth")]
+    old_grid = {v["preset"]: (141+i%3*92, 94+i//3*112) for i, v in enumerate(items)}
+    new_grid = {key: (x, y+34) for key, (x, y) in old_grid.items()}
+    monkeypatch.setattr(effects.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(effects.draft, "summarize", lambda _: {})
+    monkeypatch.setattr(effects, "Player", lambda *args: player)
+    monkeypatch.setattr(effects.ui, "panel", Mock())
+    monkeypatch.setattr(effects, "catalog", lambda _: items)
+    monkeypatch.setattr(effects.time, "sleep", lambda _: None)
+    monkeypatch.setattr(effects, "check", Mock())
+    a, b = Image.new("RGB", (440, 820)), Image.new("RGB", (440, 820))
+    st.ocr.side_effect = lambda *args, **kw: [] if kw.get("image") is a else [("Básico", (30, 180, 90, 200))]
+    pages = Mock(side_effect=[(a, old_grid, old_grid), (b, new_grid, new_grid)])
+    monkeypatch.setattr(effects, "page", pages)
+    report, _ = effects.browse(st, 1, "basic")
+    st.wheel.assert_called_once_with(266, 370, 3)
+    assert report["visible"][0]["center"] == [181, 168]
+    st.wheel.reset_mock()
+    pages.side_effect = None
+    pages.return_value = (a, old_grid, {})
+    with pytest.raises(gui.StudioError, match="active Studio"):
+        effects.browse(st, 1, "basic")
+    st.wheel.assert_not_called()
 
 
 def test_only_read_effect_configs_in_studio_cache(tmp_path, monkeypatch):

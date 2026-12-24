@@ -53,11 +53,23 @@ def verify(before, after, idx, old_node, new_node, key, value):
     return expected == after and new_node == dict(old_node, effect_params=active["parameters"])
 
 
+def name_visible(st, right, name):
+    image = st.shot()
+    # Windows OCR can omit the entire B&W prefix in a wide column.
+    for left, top, width, height, zoom in ((88, 119, 194, 38, 3), (93, 125, 84, 29, 2),
+                                           (89, 124, 84, 29, 2.5), (80, 124, 84, 29, 3),
+                                           (88, 119, 194, 38, 2), (88, 119, 194, 38, 4)):
+        area = (right+left, top, right+left+width, top+height)
+        lines = st.ocr(area, zoom, image=image)
+        if len(lines) == 1 and effects.caption(name, lines[0][0]) and abs(lines[0][1][0]-right-93) <= 4:
+            return True
+    return False
+
+
 def inspector(st, active, name):
-    x, y = effects.switch(st, active)
+    x, _ = effects.switch(st, active)
     right = x-28
-    area = (right+88, 119, right+282, 157)
-    if not any(effects.caption(name, text) for scale in (3, 2, 4) for text, _ in st.ocr(area, scale)):
+    if not name_visible(st, right, name):
         raise gui.StudioError("Cannot verify the effect name in Studio")
     rows = [i for i, c in ui.controls(st) if i["role"] == "Slider" and i["box"][0] > right
             and c.ClassName.startswith("LightBaseSlider_")]

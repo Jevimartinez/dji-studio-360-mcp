@@ -574,6 +574,12 @@ The previous and next arrows navigated from frame 315 to 300 and back. At frame 
 
 At zoom 20, a direct click over the blue bar moved the playhead from 315 to 104. The connector now uses a selection rectangle for shots with regions. Clearing and reselecting the same shot at 315, 520 and 30 kept each requested frame, both regions and all four saved keys intact.
 
+### Reset all Camera View regions
+
+At frames 520 (outside both regions), 315 (on a key) and 307 (between keys), the circular arrow cleared both regions on the shot. Each preview listed the same four keys at 30, 300, 315 and 330. After confirmation, neither region remained in the saved project nodes. Undo recovered both original groups, all full-precision values and the original project summary after each test.
+
+To repeat, select the disposable NativeCreateBench shot described below and run `python tests/live_regions.py --edit-scratch-project ID --reset`. The reset test requires the complete shot to be visible. It does not drag the handles.
+
 ### Blue region handles
 
 On the same vertical Camera View shot, the connector moved both ends of each region independently. At 30 fps and zoom level 37 the full 952-frame shot occupied approximately 1,897 pixels.

@@ -96,6 +96,88 @@ def test_require_default_view_no_residual_nodes_and_no_other_edits():
     assert not reset.verified(before, after, 1, saved)
 
 
+def camera_fixture():
+    before, nodes = fixture()
+    clip = before["tracks"][0]["clips"][1]
+    clip["view_mode"] = "camera view"
+    for i, g in enumerate(clip["keyframe_groups"]):
+        g.update(type=3, samples=2, keyframes=[{"t": i}, {"t": i+.5}])
+        g.pop("active_samples")
+        nodes[g["id"]].update(type=3, keyframes=[{"p": (10+i)*1000000+offset, "v": [0.1]}
+                                               for offset in (0, 500000)])
+    return before, nodes
+
+
+def test_camera_reset_lists_absolute_times_and_checks_unrounded_poses():
+    before, nodes = camera_fixture()
+    idx, result = reset.region_plan(1, before, nodes, "test", 35, 10)
+    assert idx == 1 and result["scope"] == "all_regions_on_clip" and result["region_keys"] == 4
+    assert result["groups"] == [
+        dict(group_id="left", start_frame=20, end_frame=30, key_frames=[20, 25]),
+        dict(group_id="right", start_frame=30, end_frame=40, key_frames=[30, 35])]
+    nodes["left"]["keyframes"][0]["v"][0] += .00001
+    assert reset.region_plan(1, before, nodes, "test", 35, 10)[1]["expected_revision"] != result["expected_revision"]
+    after = deepcopy(before)
+    del after["tracks"][0]["clips"][1]["keyframe_groups"]
+    assert reset.verified(before, after, idx, {"data": {"nodes": []}})
+    assert not reset.verified(before, after, idx, {"data": {"nodes": [nodes["left"]]}})
+    after["tracks"][1]["clips"][0]["timeline"] = [0, 4]
+    assert not reset.verified(before, after, idx, {"data": {"nodes": []}})
+
+
+@pytest.mark.parametrize("problem", ["empty", "speed", "mode", "free_key", "type", "node_type", "missing",
+                                     "overlap", "count", "moved", "boundary", "duplicate", "wrong_clip"])
+def test_camera_reset_rejects_uncertain_scope(problem):
+    before, nodes = camera_fixture()
+    clip = before["tracks"][0]["clips"][1]
+    groups = clip["keyframe_groups"]
+    if problem == "empty":
+        groups.clear()
+        nodes.clear()
+    elif problem == "speed":
+        clip["speed"] = 2
+    elif problem == "mode":
+        clip["view_mode"] = "free view"
+    elif problem == "free_key":
+        clip["keyframes"].append({"t": 1})
+    elif problem == "type":
+        groups[0]["type"] = 2
+    elif problem == "node_type":
+        nodes["right"]["type"] = 2
+    elif problem == "missing":
+        del nodes["left"]
+    elif problem == "overlap":
+        groups[0]["source_out"] += .5
+    elif problem == "count":
+        groups[1]["samples"] += 1
+    elif problem == "moved":
+        nodes["right"]["keyframes"][1]["p"] += 100000
+    elif problem == "boundary":
+        groups[0]["source_out"] = 10.5
+    elif problem == "duplicate":
+        groups[1]["id"] = "left"
+    with pytest.raises(gui.StudioError):
+        reset.region_plan(1, before, nodes, "other" if problem == "wrong_clip" else "test", 35, 10)
+
+
+def test_camera_preview_and_stale_confirmation_never_click(monkeypatch):
+    st, player, _ = editor(monkeypatch)
+    before, nodes = camera_fixture()
+    player.fps = 10
+    player.frame.return_value = 35
+    monkeypatch.setattr(reset.draft, "load", lambda _: (None, {"data": {"nodes": list(nodes.values())}}))
+    monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(before))
+    preview = reset.change(st, 1, "test", 35, camera=True)
+    assert preview["status"] == "preview"
+    nodes["left"]["keyframes"][1]["v"][0] += .00001
+    for token in (None, preview["expected_revision"]):
+        with pytest.raises(ValueError, match="expected_revision"):
+            reset.change(st, 1, "test", 35, token, True, camera=True)
+    reset.ui.inspector.assert_not_called()
+    reset.draft.backup.assert_not_called()
+    st._send.assert_not_called()
+
+
 def test_check_arrow_before_reset():
     icon = Image.new("L", (19, 19), 32)
     assert not reset.arrow(icon)

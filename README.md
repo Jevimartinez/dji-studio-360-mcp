@@ -82,7 +82,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Image | `dji_image` | Select a stitching method, set deflicker and toggle chromatic, composition or spherical correction |
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |
 | Move a framing key | `dji_move_keyframe` | Slide one diamond to a different timeline frame and verify the full saved pose |
-| Camera View | `dji_region_keyframe`, `dji_region_range` | Create a region, add and remove individual keys, or resize the blue region |
+| Camera View | `dji_region_keyframe`, `dji_region_range`, `dji_reset_regions` | Create and resize regions, edit individual keys or preview and confirm a reset of all regions on the shot |
 | Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
 | Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
@@ -137,6 +137,8 @@ The copy references the same footage. Keep source files available at their exist
 ### Region keyframes in Camera View
 
 Select the normal-speed OSV shot, pause and call `dji_region_keyframe` with the project ID, clip ID, `expected_frame` and `action="add"`. Outside existing regions, Studio creates a new region around the key. To add or remove a key inside one, supply its `group_id` from the type 3 entry in `clip.keyframe_groups`. Read the group's `keyframes` for all key times in seconds relative to the shot start. Use `action="remove"` at the exact key. Removing the last key deletes that region. A first-use tutorial can cover the toolbar. Advancing the tutorial may change the timeline.
+
+**The Manual Framing reset arrow clears all Camera View regions on the selected shot**, even when the playhead is outside the blue regions. At 100% Windows scaling, select the normal-speed OSV shot and pause on it. Call `dji_reset_regions` with `project_id`, `clip_id` and `expected_frame`. Review the affected ranges and `key_frames` in absolute timeline frames. To remove them all, repeat with the returned `expected_revision` and `confirm=true`. The connector backs up the draft and checks that every listed group disappeared without other changes to the timeline summary. For a single key use `dji_region_keyframe` instead.
 
 To move a framing key in time, use `dji_move_keyframe` with the project ID, clip ID, the key's current timeline position as `expected_frame` and its destination as `frame`. Include the region's `group_id` in Camera View. Use a normal-speed shot and keep the key between its neighbors. On a tracked Free View shot, keep both positions inside the same gap between active ranges. The native drag moves the playhead. Keep both positions clear of range handles and other diamonds. The client checks every saved framing channel, including the full-precision pose and interpolation code.
 
@@ -442,7 +444,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.35.0 exposes 95 tools in the Studio profile and 109 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+The current code exposes 96 tools in the Studio profile and 110 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Version 0.35.0 adds timed key moves, player reframing and navigation in tracking gaps. Animation previews report whether a curve changes one key, an entire recorded path or the full video track.
 

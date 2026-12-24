@@ -15,7 +15,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid):
+async def run(pid, reset=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -40,6 +40,32 @@ async def run(pid):
               and [[round(k["t"]*30) for k in g["keyframes"]] for g in groups] == [[30], [300, 315, 330]],
               "Check the two native regions and all four key times on the test timeline")
         nodes = native.originals(draft.load(pid)[1], groups)
+        if reset:
+            # Studio rotates the draft path on autosave. Compare all saved content in the summary.
+            baseline = draft.summarize(draft.load(pid)[1])
+            check(baseline == {k: v for k, v in original.items() if k not in ("project", "draft")},
+                  "The project changed before the test")
+            state = await call("dji_player", project_id=pid)
+            check(not state["playing"], "Pause before resetting the test regions")
+            for frame in (520, 315, 307):
+                await call("dji_player", project_id=pid, command="seek", frame=frame)
+                args = dict(project_id=pid, clip_id=clip["clip_id"], expected_frame=frame)
+                preview = await call("dji_reset_regions", **args)
+                check(preview["status"] == "preview" and preview["region_keys"] == 4
+                      and [g["key_frames"] for g in preview["groups"]] == [[30], [300, 315, 330]]
+                      and native.originals(draft.load(pid)[1], groups) == nodes, "Unexpected reset scope")
+                result = await call("dji_reset_regions", **args, confirm=True,
+                                    expected_revision=preview["expected_revision"])
+                check(result["status"] == "verified" and result["removed_groups"] == 2, "Inspect reset")
+                await call("dji_timeline", project_id=pid, command="undo", expected_frame=frame)
+                saved = draft.load(pid)[1]
+                check(draft.summarize(saved) == baseline
+                      and native.originals(saved, groups) == nodes,
+                      "Check the restored regions and keys")
+                print("Verified reset and Undo", frame, flush=True)
+            await call("dji_player", project_id=pid, command="seek", frame=state["frame"])
+            return
+
         for index, edge, start, end in [(1, "end", 390, 360), (1, "start", 210, 240),
                                         (0, "end", 120, 150), (0, "start", 0, 15)]:
             for prev, frame in [(start, end), (end, start)]:
@@ -66,4 +92,6 @@ async def run(pid):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    asyncio.run(run(parser.parse_args().edit_scratch_project))
+    parser.add_argument("--reset", action="store_true", help="Test full region reset and Undo only")
+    args = parser.parse_args()
+    asyncio.run(run(args.edit_scratch_project, args.reset))

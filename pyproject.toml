@@ -16,6 +16,7 @@ dependencies = [
   "pillow",
   "pydantic>=2",
   "psutil",
+  "pywin32; sys_platform == 'win32'",
   "uiautomation",
   "winrt-runtime",
   "winrt-Windows.Media.Ocr",

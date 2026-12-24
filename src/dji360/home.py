@@ -5,7 +5,7 @@ from typing import Literal
 
 from . import draft, gui, project_settings, studio_ui as ui
 
-Action = Literal["recently_deleted", "list", "rename", "selection", "select", "select_all", "clear", "cancel"]
+Action = Literal["card_menu", "directory", "recently_deleted", "list", "rename", "selection", "select", "select_all", "clear", "cancel"]
 
 
 def ready(st):
@@ -201,6 +201,12 @@ def home(st, action, project_id=None, expected_name=None, name=None, project_ids
         return selection(st, action, project_ids, expected_total)
     if project_ids is not None or expected_total is not None:
         raise ValueError("List and rename take no selection arguments")
+    if action in ("card_menu", "directory"):
+        from . import home_card
+
+        if name is not None or project_id is None or not expected_name:
+            raise ValueError("Supply only project_id and expected_name for a card command")
+        return home_card.inspect(st, project_id, expected_name, action)
     if action in ("list", "recently_deleted"):
         if any(v is not None for v in (project_id, expected_name, name)):
             raise ValueError("Listing projects or checking the recycle bin takes no project or name")

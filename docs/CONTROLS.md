@@ -921,6 +921,10 @@ In a vertical Camera View project the client appended the same OSV at frame 765 
 
 On a catalog of 25 projects the connector returned 22 uniquely readable cards. It excluded uncertain labels. The Home rename menu opened an inline text editor with no accessible text value. Padding the selected text before OCR preserved a final letter that touched the dark background. A fresh MCP connection renamed one closed scratch project in both directions and verified a repeated name without typing. The full saved draft data and the other project names were unchanged. The original name was restored.
 
+### Home card menu and draft directory
+
+On Spanish Home a new disposable duplicate had four menu rows. The client matched Rename, Copy draft, Delete and Draft directory in order and dismissed the menu on the header strip. A second call chose Draft directory. Studio opened File Explorer on the local projects directory with exactly the requested numeric folder selected. The client checked the path and selection through the Windows shell and verified all catalog names and the original draft. It sends no input to Explorer.
+
 ### Home multi-selection
 
 Through MCP, the Spanish Home toolbar entered selection mode and checked two requested cards. The red checkmarks and the native counter matched. Replacing the selection with one ID unchecked the other card. Clear returned the counter to zero. Select All then reported 25 selected, including the three cards without confirmed names. Clear used Deselect All and Cancel returned to the normal grid. The catalog and both test drafts matched the initial reads. The connector does not click Delete.

@@ -20,7 +20,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 |---|---|---|
 | Installation | `dji_doctor` | Studio version, OCR language, media utilities and template |
 | Projects | `dji_list_projects`, `dji_open_project`, `dji_close_project` | Project ID and active editor tab |
-| Home | `dji_home` | List visible cards, manage multi-selection and rename a closed project |
+| Home | `dji_home` | List visible cards, inspect the card menu, reveal a draft folder, manage multi-selection and rename a closed project |
 | Start an edit | `dji_create_project` | Create an empty project on Home and set its name and aspect ratio in Studio |
 | Start from a template | `dji_new_project` | Duplicate a closed template and clear the copy's draft |
 | Startup | `dji_update_prompt`, `dji_recovery` | Postpone an update or recover a single project in Spanish Studio |
@@ -94,6 +94,8 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 ### Start with an empty editor
 
 With all project tabs closed at 100% Windows scaling, use `dji_home()` to list visible project cards. Only unambiguous labels that match the catalog after text normalization are returned. Use `dji_list_projects` for the full list. To rename a visible closed project, call `dji_home(action="rename", project_id=7, expected_name="Coast", name="CoastEdit")`. Studio must show the entire selected name in its inline editor. For long or unreadable names, open the project and use `dji_project_settings` instead.
+
+Use `dji_home(action="card_menu", project_id=7, expected_name="Coast")` to read and dismiss a closed project's menu. To open Windows File Explorer with that project's folder selected, use `action="directory"` with the same arguments. Both commands require a readable card with space below and to the right for the menu. The connector checks the selected folder and its parent through the Windows shell. It leaves Explorer open.
 
 On Spanish Home, read `dji_home(action="selection")` for the selection mode, selected count, catalog size and confirmed visible selected IDs. Use `action="select", project_ids=[7, 9]` to replace the current selection. Each ID must have a readable card. To select the whole catalog, including off-screen projects, use `action="select_all"` and pass the reported size as `expected_total`. Use `clear` to leave the checkboxes visible with no items selected, or `cancel` to exit selection mode. No selection action deletes a project.
 

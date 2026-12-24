@@ -158,6 +158,8 @@ LABELS = {
     "empty timeline": ("Drag and drop files here to start creating", "Arrastre y suelte el archivo aquí y comience a crear"),
     "create project": ("Create project", "New project", "Crear proyecto"),
     "duplicate": ("Duplicate", "Duplicate project", "Copy draft", "Copy project", "Copiar borrador", "复制草稿"),
+    "recycle draft": ("Delete", "Eliminar"),
+    "draft directory": ("Draft directory", "Draft folder", "Directorio de borradores"),
     "rename": ("Rename", "Renombrar", "重命名"),
     "video": ("Video", "Videos", "Vídeos", "视频"),
     "panorama": ("Panoramic video", "Panorama video", "360° video", "Vídeo panorámico", "全景视频"),

@@ -1302,6 +1302,8 @@ def dji_home(action: home.Action = "list", project_id: int | None = None,
     On Spanish Home, read selection or select a set of visible project_ids. Select replaces the selection.
     For select_all confirm expected_total, including off-screen projects. Clear leaves selection mode
     active with nothing selected. Cancel exits selection mode. No action deletes projects.
+    Use card_menu with project_id and expected_name to inspect a closed project's commands.
+    Directory takes the same arguments and opens File Explorer with that draft folder selected.
     Use recently_deleted for the recycle bin count and retention notice. Returns to Home.
     Close all tabs and use 100% Windows scaling. For rename pass project_id, expected_name and name.
     Unreadable or ambiguous labels are omitted. Use dji_list_projects for the full catalog.

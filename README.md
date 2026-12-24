@@ -162,7 +162,7 @@ For a group removal, call `dji_delete_clips` with all `clip_ids` in order, the c
 
 ### Framing a shot in Studio
 
-To inspect the current selection, call `dji_select_clip` with just `project_id`. Supply `clip_ids` in timeline order for consecutive shots, or `clip_ids=[]` to clear the selection. For a single shot, use `clip_id`. Pause with one visible video track. Group selection and clearing require 100% Windows scaling and empty space above the track. The connector checks the outlines, saved project and playhead after the gesture.
+To inspect the current selection, call `dji_select_clip` with just `project_id`. Supply `clip_ids` in timeline order for consecutive shots, or `clip_ids=[]` to clear the selection. For a single shot, use `clip_id`. Pause with one visible video track. Selecting a tracked shot, group selection and clearing require 100% Windows scaling and empty space above the track. The connector checks the outlines, saved project and playhead after the gesture.
 
 1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
 2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Pass `clip_id`, `expected_frame` and `command="add_keyframe"` or `"remove_keyframe"` for a targeted edit over music. Set `preview=true` to see the resulting `key_frames` in absolute timeline frames without changing selection. Keep the Video inspector scrolled to the top.

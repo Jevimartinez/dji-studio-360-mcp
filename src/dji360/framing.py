@@ -257,7 +257,10 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
             raise gui.StudioError(ui.STALE)
         if paired and desired and desired[0] >= len(clips):
             st.click(*points[desired[0]-len(clips)])
-        elif len(desired) == 1 and desired[0] not in active:
+        # Clicking the green tracking bar also seeks to the click. A marquee
+        # selects the shot without changing the frame or choosing a range.
+        elif (len(desired) == 1 and desired[0] not in active
+              and not any(g.get("type") == 2 for g in clips[desired[0]].get("keyframe_groups", []))):
             x, _, right, bottom = boxes[desired[0]]
             st.click((x+right)//2, bottom+round(21*player.scale))
         else:

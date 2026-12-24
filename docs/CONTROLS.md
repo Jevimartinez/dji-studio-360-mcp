@@ -235,6 +235,8 @@ With one local WAV below the three video clips, a second test read the selected 
 
 A click above the track moved the playhead. A drag across empty space cleared selection without seeking. Clicking a member of an existing group could leave the entire group selected, so the connector draws a selection rectangle around that member alone. The Studio window did not add a separate shot on a simulated Ctrl-click. Only consecutive ranges are accepted for group selection.
 
+On a shot with two adjacent Smart Tracking groups, a direct click inside the first green bar moved the playhead to 30. A marquee over the header selected the shot at 180, 120 and 60 without seeking. The stdio client verified the saved summary and all 240 tracking samples on each pass.
+
 ## Perspective selection
 
 The video inspector offers three modes. `dji_perspective` opens the dropdown, checks the three labels in order and verifies both the selected label and the saved mode. `dji_read_project` reads the active keyframe channel.

@@ -217,3 +217,34 @@ def test_verify_manual_pose_in_a_mixed_sequence_above_music():
     changed["keyframes"][1]["ease"] = 0
     after["tracks"][1]["clips"][0]["timeline"] = [2, 7]
     assert not f.view_change(old, after, 1, "yaw", 30, 30)
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_selecting_a_tracked_shot_avoids_seeking_on_the_green_bar(monkeypatch, tracked):
+    from unittest.mock import Mock
+    from PIL import Image
+
+    st = Mock()
+    st.shot.return_value = Image.new("RGB", (720, 480), (32, 32, 32))
+    shot = {"clip_id": "video", "type": "PanoramaVideo"}
+    if tracked:
+        shot["keyframe_groups"] = [{"type": 2}]
+    summary = {"tracks": [{"clips": [shot]}]}
+    player = Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 180
+    boxes = [(106, 250, 176, 264)]
+    monkeypatch.setattr(f, "Player", lambda *_: player)
+    monkeypatch.setattr(f.draft, "load", lambda _: (None, summary))
+    monkeypatch.setattr(f.draft, "summarize", lambda data: data)
+    monkeypatch.setattr(f, "selection", Mock(side_effect=[(boxes, []), (boxes, []), (boxes, [0])]))
+    monkeypatch.setattr(f.time, "sleep", lambda _: None)
+    drag = Mock()
+    monkeypatch.setattr(f.ui, "_drag", drag)
+    assert f.select_ids(st, 1, ["video"])["frame"] == 180
+    if tracked:
+        drag.assert_called_once_with(st, st.hwnd, (112, 223), (118, 270))
+        st.click.assert_not_called()
+    else:
+        drag.assert_not_called()
+        st.click.assert_called_once_with(141, 285)

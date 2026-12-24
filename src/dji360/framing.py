@@ -63,8 +63,9 @@ def video_headers(buttons, clips, scale):
         if clip["type"] not in ("VideoClip", "PanoramaVideo"):
             return []
         expected = 1 + int(clip["type"] == "PanoramaVideo")
-        if len(group) not in (expected, expected+1) or (len(group) == expected+1 and not (
-                clip.get("speed_type") == 3 or clip.get("speed", 1) != 1)):
+        badges = int(clip.get("speed_type") == 3 or clip.get("speed", 1) != 1)
+        badges += sum(bool(clip.get(field, {}).get("linked")) for field in ("effect", "dashboard"))
+        if not expected <= len(group) <= expected+badges:
             return []
     return [group[0] for group in headers]
 
@@ -93,6 +94,9 @@ def selection(st, clips, scale, *, allow_flat=False):
                and i["role"] == "Button" and i["box"][1] > bottom]
     if all(c["type"] == "PanoramaVideo" for c in clips):
         boxes = clip_headers(buttons, len(clips), scale)
+        if not boxes:
+            # Several linked badges can precede a single disabled source label.
+            boxes = video_headers(buttons, clips, scale)
     elif allow_flat:
         boxes = video_headers(buttons, clips, scale)
     else:

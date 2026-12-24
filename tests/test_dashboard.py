@@ -147,3 +147,16 @@ def test_reordered_activity_grid_uses_current_labels(monkeypatch):
     monkeypatch.setattr(dashboard, "metric_name", lambda *args: "date")
     with pytest.raises(gui.StudioError, match="Duplicate"):
         dashboard.grid_state(None, None, 0)
+
+
+def test_dashboard_badge_after_effect_must_belong_to_same_shot():
+    boxes = [(106, 1043, 164, 1057), (506, 1043, 564, 1057)]
+    first, second = (167, 1043, 254, 1057), (257, 1043, 414, 1057)
+    badges = dashboard.visible_badges
+    assert badges([second, first], boxes, 0, 960) == [first, second]
+    assert badges([second], boxes, 0, 960) == []
+    assert badges([first, second, second], boxes, 0, 960) == [first]
+    assert badges([first, second], boxes, 1, 960) == []
+    assert badges([first, second], boxes[:1], 0, 410) == [first]
+    assert badges([first, second], [boxes[0], (420, 1043, 478, 1057)], 0, 960) == [first]
+    assert badges([first, (257, 1044, 414, 1058)], boxes, 0, 960) == [first]

@@ -62,20 +62,42 @@ def switch(st):
     return None
 
 
+def visible_badges(buttons, boxes, idx, width):
+    """Follow contiguous badges up to the source name or the next shot."""
+    _, top, end, bottom = boxes[idx]
+    limit = boxes[idx+1][0]-22 if idx+1 < len(boxes) else width
+    badges = []
+    for _ in range(3):
+        hits = [b for b in buttons if b[1] == top and b[3] == bottom and b[0] == end+3 and b[2] <= limit]
+        if len(hits) != 1:
+            break
+        badges.append(hits[0])
+        end = hits[0][2]
+    return badges
+
+
 def open_panel(st, player, before, idx):
     if switch(st):
         return
     clips = timeline.tracks(before)[0]
     boxes, selected = framing.selection(st, clips, 1)
-    left, top, end, bottom = boxes[idx]
     if selected != [idx]:
         raise gui.StudioError(ui.STALE)
-    tags = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("IconTextButton_")
-            and i["role"] == "Button" and i["enabled"] and i["box"][:2] == (end+3, top)]
-    if len(tags) != 1 or not any(gui.matches("dashboard general", t) for t, _ in st.ocr(tags[0], 3)):
-        raise gui.StudioError("Open the dashboard inspector on the selected shot")
+
+    def locate():
+        buttons = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("IconTextButton_")
+                   and i["role"] == "Button" and i["enabled"]]
+        tags = [box for box in visible_badges(buttons, boxes, idx, st.shot().width)
+                if any(gui.matches("dashboard general", t) for t, _ in st.ocr(box, 3))]
+        if len(tags) != 1:
+            raise gui.StudioError("Show the General dashboard badge on the selected shot")
+        return ui.center(tags[0])
+
+    point = locate()
     filters.guard(st, player, before, idx)
-    st._send(st.hwnd, *ui.center(tags[0]), hover=.15)
+    if framing.selection(st, clips, 1) != (boxes, selected) or locate() != point:
+        raise gui.StudioError(ui.STALE)
+    st._send(st.hwnd, *point, hover=.15)
     time.sleep(.8)
     if not switch(st):
         raise gui.StudioError("Cannot verify the dashboard inspector")

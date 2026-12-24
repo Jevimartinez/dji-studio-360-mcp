@@ -109,6 +109,23 @@ def test_mixed_video_headers_require_one_source_per_clip_in_saved_order():
     assert video_headers([mov, view, source, mp4], [flat, osv, {"type": "TextClip"}], 1) == []
 
 
+def test_stacked_clip_badges_require_matching_features_and_a_source():
+    from dji360.framing import video_headers
+
+    group = [{"box": (left, 1043, right, 1057), "enabled": enabled} for left, right, enabled in
+             [(106, 164, True), (167, 254, True), (257, 414, True), (417, 590, False)]]
+    clip = {"type": "PanoramaVideo", "effect": {"linked": True}, "dashboard": {"linked": True}}
+    assert video_headers(group, [clip], 1) == [group[0]["box"]]
+    assert video_headers(group, [dict(clip, effect={"linked": False})], 1) == []
+    assert video_headers(group[:-1], [clip], 1) == []
+    assert video_headers(group, [clip, clip], 1) == []
+    assert video_headers(group, [clip], 1.25) == []
+    speed = {"box": (417, 1043, 500, 1057), "enabled": True}
+    source = {"box": (503, 1043, 676, 1057), "enabled": False}
+    assert video_headers(group[:3]+[speed, source], [clip], 1) == []
+    assert video_headers(group[:3]+[speed, source], [dict(clip, speed=2)], 1) == [group[0]["box"]]
+
+
 def test_constant_speed_pair_requires_matching_field_and_slider():
     from types import SimpleNamespace
 

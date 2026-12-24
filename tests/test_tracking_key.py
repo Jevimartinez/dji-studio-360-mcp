@@ -88,7 +88,8 @@ def test_change_only_the_requested_pose_channel():
 
 @pytest.mark.parametrize("color,center,expected", [("white", "#333333", "add"),
                                                    ("white", "#666666", "remove"),
-                                                   ("#f22443", "#efa2ae", "remove")])
+                                                   ("#f22443", "#efa2ae", "remove"),
+                                                   ("#f22443", "#efa2ae", "add")])
 def test_inspector_diamond_requires_the_expected_center(color, center, expected):
     icon = Image.new("RGB", (24, 24), "#202020")
     draw = ImageDraw.Draw(icon)
@@ -144,3 +145,13 @@ def test_preview_only_and_refresh_stale_selection(monkeypatch):
     key.ui.inspector.assert_not_called()
     key.draft.backup.assert_not_called()
     st._send.assert_not_called()
+
+
+def test_indeterminate_red_diamond_is_not_a_delete_button():
+    icon = Image.new("RGB", (24, 24), "#202020")
+    draw = ImageDraw.Draw(icon)
+    draw.polygon([(12, 6), (18, 12), (12, 18), (6, 12)], fill="#f22443")
+    draw.line((10, 11, 14, 11), fill="#efa2ae", width=2)
+    draw.point((12, 10), fill="#efa2ae")
+    with pytest.raises(gui.StudioError):
+        key.diamond(icon, (12, 12))

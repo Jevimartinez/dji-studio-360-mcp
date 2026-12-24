@@ -677,7 +677,7 @@ At frame 105 in the gap [90, 120), the Manual Framing diamond added a Free View 
 
 At the same key the client changed pitch from −0.6 to 2.4 degrees, roll to 15 degrees, FOV to 72 degrees and distortion to 0.9. Zoom Minus stored FOV 53.5 and distortion 0.95. Zoom Plus stored 66.5 and 1. The four lens presets produced the same pitch, FOV and distortion values as the tracking lens table. Each test included Undo and a comparison of both complete group nodes.
 
-After Undo, Studio could show a minus even though the saved channel no longer contained a key. Reselecting the clip refreshed the indicator. A minus can appear on either a red or a white diamond. The connector checks the symbol and saved key separately.
+After Undo, Studio could show a minus even though the saved channel no longer contained a key. Reselecting the clip refreshed the indicator. Both plus and minus can appear on either red or white diamonds. The connector checks the vertical stroke and saved key separately. Between the existing keys at frames 100 and 110, Studio showed a red plus at 105. The client inserted and removed a third key there. Both other keys and all 240 recorded tracking samples matched their earlier values.
 
 With manual keys at 100 and 110, the client changed yaw at 100 from the displayed 1.1 degrees to 3.1 degrees. It also corrected the first tracking path at frame 60, undid the correction and moved that group's end from 90 to 60 and back. Both manual keys matched their original full-precision values throughout the path edits. The connector refuses to extend a group over a manual key.
 

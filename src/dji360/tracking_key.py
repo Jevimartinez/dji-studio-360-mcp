@@ -47,16 +47,19 @@ def diamond(image, point):
     icon = image.crop((x-12, y-12, x+12, y+12)).convert("RGB")
     corners = [icon.getpixel(p) for p in [(12, 7), (15, 9), (12, 16), (8, 11), (16, 11)]]
     center = icon.getpixel((12, 11))
+    vertical = [icon.getpixel((12, row)) for row in (9, 10, 13, 14)]
     if all(min(rgb) > 180 for rgb in corners) and max(center) < 140:
         # A saved key can be white when the clip has just been reselected.
         # Distinguish the strokes of the plus and minus independently of hover.
-        vertical = [icon.getpixel((12, y)) for y in (9, 10, 13, 14)]
         if all(max(pixel) < 150 for pixel in vertical):
             return "add"
         if all(min(pixel) > 180 for pixel in vertical):
             return "remove"
     if all(r > 180 and g < 95 and b < 125 for r, g, b in corners) and min(center) > 115:
-        return "remove"
+        if all(min(pixel) > 115 for pixel in vertical):
+            return "add"
+        if all(r > 180 and g < 95 and b < 125 for r, g, b in vertical):
+            return "remove"
     raise gui.StudioError("Cannot verify the Manual Framing key button")
 
 

@@ -119,6 +119,12 @@ With the playhead parked at 900, the client cleared the two OSV markers at 270 a
 
 The second pass removed the general flag at 315, then just the second video flag at 480. Clearing the WAV markers at 250 and 350 preserved the first video flag at 270. Removing it restored the baseline. Both menu commands were verified on each of the three rows in Spanish Studio at 100% Windows scaling.
 
+### Dragging a marker
+
+At zoom 33 and 30 fps the client dragged a timeline flag from 450 to 315 and back, the OSV flag from 270 to 390 and back and the WAV flag from 350 to 290 and back. The tool checked the saved marker ID and owner, the new frame, the corresponding change in source time for clip markers, the other flags and both tracks. It used the playhead for snapping and restored the disabled snapping switch. Each return reproduced the original summary.
+
+A second OSV flag at 360 tested crossing a neighbor. Moving the first flag from 270 to 405 reordered the saved list. The flag at 360 kept its ID, time and owner. Moving the original flag back to 270 restored the initial order and all marker values.
+
 ### Free View over a soundtrack
 
 The mixed MOV, OSV and MP4 project kept its WAV at [224, 374). A preview planned one key at 240 without changing selection. The client added keys at 240 and 360, set the second yaw to 15 degrees and used the interval at 300 to change the outgoing interpolation from smooth to linear and back. Previous and Next reached 240 and 360. With 1,796 timeline pixels for the 952-frame OSV, the second diamond moved from 360 to 330 and back. Its pose and the other key stayed intact. The verifier compared the full saved key channels after substituting just the requested time. A targeted removal at 360 left only the first pose. Clearing the remaining key restored the starting static view. Switching back to Camera View reproduced the initial project summary.

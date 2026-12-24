@@ -122,3 +122,95 @@ def test_preview_never_opens_popup_and_confirm_rechecks_saved_markers(monkeypatc
         mm.change(st, 1, "one", "clear", preview["expected_ids"], True)
     backup.assert_called_once_with(1)
     right_click.assert_not_called()
+
+
+def move_fixture():
+    data = fixture()
+    for c in [c for t in data["tracks"] for c in t["clips"]]:
+        c.update(speed=1, speed_type=0)
+    data["markers"][3]["source_seconds"] = 2.5
+    data["markers"][5]["source_seconds"] = 3
+    return data
+
+
+@pytest.mark.parametrize("index,frame,kind", [(1, 150, "timeline"), (3, 240, "video"), (5, 135, "audio")])
+def test_move_preserves_the_original_marker_and_all_other_content(index, frame, kind):
+    old = move_fixture()
+    marker = old["markers"][index]
+    target, row, _, _ = mm.move_plan(old, marker["id"], round(marker["seconds"]*30), frame, 30)
+    assert target == marker and row == kind
+    new = move_fixture()
+    moved = new["markers"][index]
+    moved["seconds"] = frame/30
+    if kind != "timeline":
+        assert not mm.moved(old, new, marker, frame, 30)
+        moved["source_seconds"] += moved["seconds"]-marker["seconds"]
+    new["markers"].reverse()
+    assert mm.moved(old, new, marker, frame, 30)
+    assert not mm.moved(old, new, marker, frame+1, 30)
+    for field, value in (("id", "replacement"), ("name", "edited"), ("clip_id", "other")):
+        moved[field] = value
+        assert not mm.moved(old, new, marker, frame, 30)
+        if field in marker:
+            moved[field] = marker[field]
+        else:
+            del moved[field]
+    new["tracks"][1]["clips"][0]["timeline"] = [2, 9]
+    assert not mm.moved(old, new, marker, frame, 30)
+
+
+@pytest.mark.parametrize("key,expected,destination", [
+    ("one", 59, 120), ("one", 60, 90), ("one", 60, -1), ("one", 60, 360),
+    ("b1", 150, 119), ("b1", 150, 210), ("b1", 150, 360),
+    ("c1", 150, 59), ("c1", 150, 240), ("c1", 150, 150)])
+def test_move_checks_source_owner_frame_and_collision(key, expected, destination):
+    with pytest.raises(ValueError):
+        mm.move_plan(move_fixture(), key, expected, destination, 30)
+
+
+@pytest.mark.parametrize("setting,value", [("speed", 2), ("speed_type", 3)])
+def test_move_refuses_retimed_clips(setting, value):
+    data = move_fixture()
+    data["tracks"][0]["clips"][1][setting] = value
+    with pytest.raises(ValueError):
+        mm.move_plan(data, "b1", 150, 170, 30)
+
+
+def test_move_preview_never_seeks_or_changes_preferences(monkeypatch):
+    from unittest.mock import Mock
+
+    player = Mock(scale=1, fps=30)
+    player.running.return_value = False
+    monkeypatch.setattr(mm, "Player", lambda *_: player)
+    monkeypatch.setattr(mm.draft, "load", lambda _: (None, move_fixture()))
+    monkeypatch.setattr(mm.draft, "summarize", lambda data: data)
+    backup, options = Mock(), Mock()
+    monkeypatch.setattr(mm.draft, "backup", backup)
+    monkeypatch.setattr(mm.timeline, "options", options)
+    result = mm.move(None, 1, "b1", 150, 180, preview=True)
+    assert result["status"] == "preview" and result["row"] == "video" and result["clip_id"] == "b"
+    player.move.assert_not_called()
+    backup.assert_not_called()
+    options.assert_not_called()
+
+
+def test_interrupted_move_restores_snapping_without_retrying_gesture(monkeypatch):
+    from unittest.mock import Mock, call
+
+    player = Mock(scale=1, fps=30)
+    player.running.return_value = False
+    monkeypatch.setattr(mm, "Player", lambda *_: player)
+    monkeypatch.setattr(mm.draft, "load", lambda _: (None, move_fixture()))
+    monkeypatch.setattr(mm.draft, "summarize", lambda data: data)
+    monkeypatch.setattr(mm.draft, "backup", lambda _: "backup")
+    monkeypatch.setattr(mm, "position", lambda *_: ((234, 180), 264))
+    switches = Mock(side_effect=[(None, {"snapping": flag}) for flag in (False, True, True)])
+    options, drag = Mock(), Mock(side_effect=gui.StudioError("interrupted"))
+    monkeypatch.setattr(mm.timeline, "switches", switches)
+    monkeypatch.setattr(mm.timeline, "options", options)
+    monkeypatch.setattr(mm.ui, "_drag", drag)
+    st = Mock()
+    with pytest.raises(gui.StudioError, match="interrupted"):
+        mm.move(st, 1, "b1", 150, 180)
+    assert options.call_args_list == [call(st, 1, "snapping", True), call(st, 1, "snapping", False)]
+    drag.assert_called_once_with(st, st.hwnd, (234, 180), (264, 180))

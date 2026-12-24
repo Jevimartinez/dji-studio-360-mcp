@@ -123,6 +123,22 @@ def menu(lines, area, point, scope, action):
     return ui.center(lines[int(action == "clear")][1])
 
 
+def position(st, pid, player, before, frame, kind, frames, index):
+    video = framing.video_layer(before)
+    player.check()
+    boxes, _ = framing.selection(st, video, 1, allow_flat=True)
+    cursors = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("FrameIndicator_")
+               and i["role"] == "Button" and i["enabled"]]
+    if (len(cursors) != 1 or player.frame() != frame or player.running()
+            or draft.summarize(draft.load(pid)[1]) != before):
+        raise gui.StudioError(ui.STALE)
+    image = st.shot()
+    if kind == "audio":
+        timeline.check_pair(image, boxes[0][1], 1, before["tracks"])
+    point = locate(image, boxes, cursors[0], video, player.fps, frame, kind, frames, index)
+    return point, (cursors[0][0]+cursors[0][2])//2
+
+
 def change(st, pid, marker_id, action, expected_ids=None, confirm=False):
     player = Player(st, pid)
     frame = player.frame()
@@ -131,22 +147,11 @@ def change(st, pid, marker_id, action, expected_ids=None, confirm=False):
     before = draft.summarize(draft.load(pid)[1])
     target, affected, expected = plan(before, marker_id, action, expected_ids, confirm)
     kind, frames, index = row_markers(before, target, player.fps)
-    video = framing.video_layer(before)
     info = {"action": action, "row": kind, "clip_id": target.get("clip_id"), "frame": frame,
             "affected": affected, "expected_ids": [m["id"] for m in affected]}
 
     def guard():
-        player.check()
-        boxes, _ = framing.selection(st, video, 1, allow_flat=True)
-        cursors = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("FrameIndicator_")
-                   and i["role"] == "Button" and i["enabled"]]
-        if (len(cursors) != 1 or player.frame() != frame or player.running()
-                or draft.summarize(draft.load(pid)[1]) != before):
-            raise gui.StudioError(ui.STALE)
-        image = st.shot()
-        if kind == "audio":
-            timeline.check_pair(image, boxes[0][1], 1, before["tracks"])
-        return locate(image, boxes, cursors[0], video, player.fps, frame, kind, frames, index)
+        return position(st, pid, player, before, frame, kind, frames, index)[0]
 
     point = guard()
     if not confirm:
@@ -178,3 +183,99 @@ def change(st, pid, marker_id, action, expected_ids=None, confirm=False):
             return {**info, "status": "verified", "backup": backup, "markers": after["markers"]}
         break
     raise gui.StudioError(f"Unconfirmed marker removal. Inspect the saved markers. Backup: {backup}")
+
+
+def move_plan(before, marker_id, expected_frame, frame, fps):
+    target, _, _ = plan(before, marker_id, "remove", None, False)
+    kind, frames, i = row_markers(before, target, fps)
+    if (type(frame) is not int or type(expected_frame) is not int or frames[i] != expected_frame
+            or frame in frames or frame < 0):
+        raise ValueError("Check the marker frame and choose a different unoccupied destination on its row")
+    if kind == "timeline":
+        if frame >= max(end for row in timeline.tracks(before) for _, end in timeline.ranges(row, fps)):
+            raise ValueError("Keep the flag within the project")
+    else:
+        clip, = [c for row in timeline.tracks(before) for c in row if c["clip_id"] == target["clip_id"]]
+        start, stop = timeline.ranges([clip], fps)[0]
+        if (clip.get("speed") != 1 or clip.get("speed_type") not in (0, 1)
+                or "source_seconds" not in target or not start <= frame < stop):
+            raise ValueError("Keep the marker inside its original normal-speed clip")
+    return target, kind, frames, i
+
+
+def moved(before, after, target, frame, fps):
+    """Compare every marker by ID. Studio may sort the flags again after the drop."""
+    if dict(after, markers=before["markers"]) != before or len(after["markers"]) != len(before["markers"]):
+        return False
+    saved = {m["id"]: m for m in after["markers"]}
+    original = {m["id"]: m for m in before["markers"]}
+    if saved.keys() != original.keys():
+        return False
+    actual = saved[target["id"]]
+    seconds = actual["seconds"]
+    if seconds is None or round(seconds*fps) != frame:
+        return False
+    expected = dict(target, seconds=seconds)
+    if target["scope"] == "clip":
+        new_source = actual.get("source_seconds")
+        if new_source is None or abs(new_source-target["source_seconds"]-(seconds-target["seconds"])) > 2e-6:
+            return False
+        expected["source_seconds"] = new_source
+    original[target["id"]] = expected
+    return saved == original
+
+
+def move(st, pid, marker_id, expected_frame, frame, preview=False):
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause at 100% Windows scaling")
+    before = draft.summarize(draft.load(pid)[1])
+    target, kind, frames, index = move_plan(before, marker_id, expected_frame, frame, player.fps)
+    info = {"marker_id": marker_id, "row": kind, "clip_id": target.get("clip_id"),
+            "previous_frame": expected_frame, "frame": frame}
+    if preview:
+        return {**info, "status": "preview"}
+    backup = str(draft.backup(pid))
+    player.check()
+    if player.running() or draft.summarize(draft.load(pid)[1]) != before:
+        raise gui.StudioError(ui.STALE)
+    player.move(frame)
+
+    def geometry():
+        start, cursor = position(st, pid, player, before, frame, kind, frames, index)
+        scale = abs((cursor-start[0])/(frame-expected_frame))
+        if (scale < 1 or abs(cursor-start[0]) < 12
+                or any(abs(frame-f)*scale < 14 for f in frames if f != expected_frame)):
+            raise gui.StudioError("Zoom to at least one pixel per frame and separate the marker positions")
+        return start, (cursor, start[1])
+
+    points = geometry()
+    switches = timeline.switches(st, 1)[1]
+    try:
+        if not switches["snapping"]:
+            timeline.options(st, pid, "snapping", True)
+        if timeline.switches(st, 1)[1] != dict(switches, snapping=True) or geometry() != points:
+            raise gui.StudioError(ui.STALE)
+        ui._drag(st, st.hwnd, *points)
+        for _ in range(32):
+            time.sleep(.4)
+            try:
+                after = draft.summarize(draft.load(pid)[1])
+            except (OSError, ValueError):
+                continue
+            if after == before:
+                continue
+            player.check()
+            if player.running() or player.frame() != frame or not moved(before, after, target, frame, player.fps):
+                raise gui.StudioError(f"Unconfirmed marker position. Inspect the saved markers. Backup: {backup}")
+            break
+        else:
+            raise gui.StudioError(f"No saved marker move detected. Inspect the timeline. Backup: {backup}")
+    finally:
+        if not switches["snapping"]:
+            player.check()
+            if timeline.switches(st, 1)[1] == dict(switches, snapping=True):
+                timeline.options(st, pid, "snapping", False)
+    if timeline.switches(st, 1)[1] != switches or draft.summarize(draft.load(pid)[1]) != after:
+        raise gui.StudioError(f"Recheck the timeline and snapping state. Backup: {backup}")
+    return {**info, "status": "verified", "markers": after["markers"], "backup": backup}

@@ -1,0 +1,266 @@
+"""Reframe a native Smart Tracking path without replacing its recorded motion."""
+from __future__ import annotations
+
+from copy import deepcopy
+import math
+import time
+from typing import Literal
+
+from . import draft, framing, gui, native, player_drag, studio_ui as ui, timeline, tracking_range
+from .playback import Player
+
+Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "zoom_plus", "zoom_minus"]
+CHANNELS = ("pitch", "yaw", "roll", "fov", "distortion")
+ANGLES = CHANNELS[:3]
+
+
+def pose(sample):
+    values = sample.get("v", [])
+    if (not isinstance(values, list) or len(values) != 5
+            or not all(type(v) in (float, int) and math.isfinite(v) for v in values)):
+        raise gui.StudioError("Expected five finite tracking channels per sample")
+    return {name: math.degrees(v) if name in ANGLES else v for name, v in zip(CHANNELS, values)}
+
+
+def displayed(sample):
+    return {name: round(v, 2 if name == "distortion" else 1) for name, v in pose(sample).items()}
+
+
+def target(before, nodes, clip_id, group_id, frame, fps):
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False)
+    groups = clip.get("keyframe_groups", [])
+    hits = [g for g in groups if tracking_range.bounds(clip, g, fps)[0] <= frame
+            < tracking_range.bounds(clip, g, fps)[1]]
+    if (not clip_id or not group_id or clip["keyframes"] or clip.get("speed_type") == 3
+            or clip.get("speed") != 1 or any(g["type"] != 2 for g in groups)
+            or len(groups) != len(nodes) or {g["id"] for g in groups} != nodes.keys()
+            or len(hits) != 1 or hits[0]["id"] != group_id):
+        raise gui.StudioError("Confirm the exact group at this frame on a normal-speed tracked shot")
+    group, = hits
+    node = nodes[group_id]
+    samples = node.get("keyframes", [])
+    if (node.get("id") != group_id or len(samples) != group["samples"]
+            or any(type(k.get("p")) is not int for k in samples)):
+        raise gui.StudioError("Cannot verify recorded tracking samples")
+    for key in samples:
+        pose(key)
+    start, stop = tracking_range.bounds(clip, group, fps)
+    left = round(clip["timeline"][0]*fps)
+    low, high = (round(group[name]*1e6) for name in ("source_in", "source_out"))
+    positions = [left+round((k["p"]/1e6-clip["source_in"])*fps)
+                 for k in samples if low <= k["p"] < high]
+    if (len(positions) < 2 or len(positions) != stop-start or len(positions) != group["active_samples"]
+            or any(t != start+i for i, t in enumerate(positions))):
+        raise gui.StudioError("Expected one saved sample per active tracking frame")
+    matches = [i for i, k in enumerate(samples)
+               if left+round((k["p"]/1e6-clip["source_in"])*fps) == frame]
+    if len(matches) != 1:
+        raise gui.StudioError("Cannot identify the exact sample under the playhead")
+    return idx, clip, group, matches[0]
+
+
+def delta(a, b, channel):
+    change = b-a
+    if channel in ("yaw", "roll"):
+        change = (change+180) % 360-180
+    return change
+
+
+def uniform(old, new, channels):
+    """Reject altered sample times, edits outside the requested axes and nonuniform shifts."""
+    before, after = old["keyframes"], new["keyframes"]
+    if not before or len(before) != len(after) or dict(new, keyframes=before) != old:
+        return None
+    shifts = None
+    for a, b in zip(before, after):
+        if dict(b, v=a["v"]) != a:
+            return None
+        first, last = pose(a), pose(b)
+        changes = {name: delta(first[name], last[name], name) for name in CHANNELS}
+        if shifts is None:
+            shifts = changes
+        for name, change in changes.items():
+            tolerance = .0002 if name in ANGLES else .00001
+            if abs(change-(shifts[name] if name in channels else 0)) > tolerance:
+                return None
+    return shifts if any(abs(shifts[k]) > .0002 for k in channels) else None
+
+
+def verified(before, after, idx, group_id, old, new, channels):
+    if old.keys() != new.keys() or any(old[k] != new[k] for k in old if k != group_id):
+        return None
+    expected = deepcopy(before)
+    tracked = timeline.tracks(expected)[0][idx]
+    rows = timeline.tracks(after)
+    if not rows or idx >= len(rows[0]):
+        return None
+    actual = rows[0][idx].get("keyframe_groups", [])
+    groups = tracked["keyframe_groups"]
+    if len(actual) != len(groups):
+        return None
+    for group, current in zip(groups, actual):
+        if group["id"] == group_id:
+            for endpoint in ("first", "last", "active_first", "active_last"):
+                if endpoint in group and endpoint in current:
+                    old_pose, new_pose = group[endpoint], current[endpoint]
+                    if not old_pose or not new_pose:
+                        if old_pose != new_pose:
+                            return None
+                        continue
+                    for channel in CHANNELS:
+                        if channel in new_pose:
+                            old_pose[channel] = new_pose[channel]
+    if expected != after:
+        return None
+    return uniform(old[group_id], new[group_id], channels)
+
+
+def direction(changes, dx, dy):
+    # The player can consume the first couple of pixels as a click.
+    return all(distance*changes[key] > 0 for key, distance in (("yaw", dx), ("pitch", dy))
+               if abs(distance) >= 4)
+
+
+def field_plan(sample, setting, value):
+    view = displayed(sample)
+    if setting is None:
+        if value is not None:
+            raise ValueError("Provide a setting with value")
+        return None, ()
+    if setting in ("zoom_plus", "zoom_minus"):
+        if value is not None:
+            raise ValueError("Omit value for a zoom button")
+        return None, ("fov", "distortion")
+    if setting not in CHANNELS:
+        raise ValueError("Choose a supported tracking field")
+    return framing.delta(setting, value, view[setting]), (setting,)
+
+
+def panel_point(st, setting, steps):
+    x, y, _, _ = framing.switches(st)["rocksteady"]["box"]
+    if not native._find(st, (x+42, y+392, x+269, y+429), "remove smart"):
+        raise gui.StudioError("Cannot verify Smart Tracking in the Video inspector")
+    if not any(t.lower() == "zoom" for t, _ in st.ocr((x, y+183, x+95, y+216), 3)):
+        raise gui.StudioError("Cannot identify the zoom and framing controls")
+    if setting in ("zoom_plus", "zoom_minus"):
+        return (x+(244 if setting == "zoom_plus" else 178), y+201), None
+    dx, dy = framing.FIELDS[setting][:2]
+    point = x+dx, y+dy
+    end = ui.check_point((point[0]+steps, point[1]), st.shot().size)
+    return point, end
+
+
+def scrub(st, point, end, setting, current):
+    # A two-pixel move can be treated as a click. Engage the scrubber first,
+    # then finish at the intended value within the same mouse gesture.
+    if abs(end[0]-point[0]) >= 8:
+        ui._drag(st, st.hwnd, point, end)
+        return
+    _, _, low, high, unit = framing.FIELDS[setting]
+    step = 8 if end[0] > point[0] else -8
+    if not low <= current+step*unit <= high:
+        step = -step
+    far = ui.check_point((point[0]+step, point[1]), st.shot().size)
+
+    def settle(_):
+        time.sleep(.15)
+        yield end[0]
+        time.sleep(.3)
+
+    ui._drag(st, st.hwnd, point, far, refine_x=settle)
+
+
+def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None, preview=False, drag=None):
+    player = Player(st, pid)
+    fps = player.fps
+    if player.running() or player.frame() != expected_frame or player.scale != 1:
+        raise gui.StudioError("Pause on the expected tracking frame at 100% Windows scaling")
+    doc = draft.load(pid)[1]
+    before = draft.summarize(doc)
+    _, shot = native.tracking_target(before, expected_frame, fps, clip_id, expected_frame, False)
+    groups = shot.get("keyframe_groups", [])
+    old = native.originals(doc, groups)
+    idx, clip, group, index = target(before, old, clip_id, group_id, expected_frame, fps)
+    sample = old[group_id]["keyframes"][index]
+    steps, channels = field_plan(sample, setting, value)
+    result = {"clip_id": clip_id, "group_id": group_id, "frame": expected_frame,
+              "range": tracking_range.bounds(clip, group, fps), "setting": setting,
+              "view": displayed(sample), "joins": native.tracking_joins(clip, fps),
+              "recorded_samples": group["samples"], "active_samples": group["active_samples"]}
+    if drag is None:
+        if setting is None or preview:
+            return {**result, "status": "preview" if preview else "verified", "value": value}
+        if steps == 0:
+            return {**result, "status": "unchanged"}
+    else:
+        dx, dy = drag
+        channels = ("yaw", "pitch")
+        result.update(mode="reframe", dx=dx, dy=dy)
+        if max(abs(dx), abs(dy)) < 4:
+            raise ValueError("Move at least four pixels to engage the Studio player drag")
+        player_drag.points(st.rel(st.by_id("playerOverlay")), st.player()[0], dx, dy)
+
+    def guard(selected=True):
+        player.check()
+        saved = draft.load(pid)[1]
+        if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
+                or native.originals(saved, groups) != old
+                or selected and framing.video_selection(st, before, 1)[1] != [idx]):
+            raise gui.StudioError(ui.STALE)
+
+    # After Undo, Studio can display the previous pose even after a seek.
+    # Clearing and reselecting the shot refreshes the inspector at the requested frame.
+    guard()
+    framing.select_ids(st, pid, [], soundtrack=True)
+    guard(False)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    ui.inspector(st, pid, "video")
+    guard()
+    backup = str(draft.backup(pid))
+    if drag is None:
+        point, end = panel_point(st, setting, steps)
+        guard()
+        if panel_point(st, setting, steps) != (point, end):
+            raise gui.StudioError(ui.STALE)
+        if end is None:
+            st._send(st.hwnd, *point, hover=.03)
+        else:
+            scrub(st, point, end, setting, result["view"][setting])
+    else:
+        overlay = st.by_id("playerOverlay")
+        box = st.rel(overlay)
+        render, _ = st.player()
+        start, end = player_drag.points(box, render, dx, dy)
+        player_drag.mode(st, player, overlay, "reframe")
+        guard()
+        if st.rel(overlay) != box or st.player()[0] != render:
+            raise gui.StudioError(ui.STALE)
+        player_drag.drag(st, overlay, start, end)
+
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline:
+        time.sleep(.45)
+        try:
+            saved = draft.load(pid)[1]
+            after = draft.summarize(saved)
+            new = native.originals(saved, groups)
+        except (OSError, ValueError):
+            continue
+        if before == after and new == old:
+            continue
+        changes = verified(before, after, idx, group_id, old, new, channels)
+        if not changes or (drag is not None and not direction(changes, *drag)):
+            break
+        view = displayed(new[group_id]["keyframes"][index])
+        if setting in CHANNELS and not math.isclose(view[setting], value, abs_tol=.0001):
+            break
+        if setting in ("zoom_plus", "zoom_minus") and changes["fov"]*(1 if setting == "zoom_plus" else -1) <= 0:
+            break
+        player.check()
+        if player.running() or player.frame() != expected_frame:
+            break
+        updated = timeline.tracks(after)[0][idx]
+        return {**result, "status": "verified", "previous_view": result["view"], "view": view,
+                "delta": {k: round(changes[k], 5) for k in channels},
+                "joins": native.tracking_joins(updated, fps), "backup": backup}
+    raise gui.StudioError(f"Unconfirmed tracking adjustment. Read the saved path before retrying. Backup: {backup}")

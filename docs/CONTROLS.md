@@ -630,11 +630,27 @@ On that same shot, the client returned to frame zero, confirmed the existing gro
 
 The native preview at frames 117, 119, 120 and 122 showed a visible framing change at the join. The saved yaw changed by -1.95 degrees and pitch by +1.43 degrees between frames 119 and 120. The connector returns the adjacent pose changes with their timeline frame. It does not smooth the native paths.
 
+### Adjust a recorded path
+
+On the same two ranges, the client selected the shot without seeking. At frame 120 it changed the second group's displayed yaw from 0.7 to 2.7 and pitch from -0.2 to -1.2. The join changed to +0.06 degrees yaw and +0.46 degrees pitch. Dragging four pixels upward in the player moved pitch by -0.62205 degrees across the second path. The final join was +0.06 degrees yaw and -0.16 degrees pitch. The first 120 samples were unchanged throughout. Three native Undo actions restored both groups and the saved project summary.
+
+| Viewer measurement at 1234 × 694 | Frames 117–118 | 118–119 | 119–120 (join) | 120–121 | 121–122 |
+|---|---:|---:|---:|---:|---:|
+| Original | 0.55 | 0.55 | 12.71 | 1.91 | 1.22 |
+| After yaw and pitch | 0.55 | 0.55 | 3.16 | 1.90 | 1.22 |
+| After player drag | 0.55 | 0.55 | 0.69 | 1.91 | 1.21 |
+
+Values are median displacements in pixels of image features between consecutive native previews. Pyramidal Lucas–Kanade flow with a forward/backward error below one pixel retained 868, 891 and 900 features at the join respectively. These measurements apply to this scene and preview size. The connector reports pose changes and leaves the choice of correction to the caller.
+
+At frame 60 the stdio client tested roll at 15 degrees, FOV at 72 degrees and distortion at 0.90. Zoom Minus reduced FOV by 6.5 degrees and distortion by 0.05. Zoom Plus increased FOV by 6.5 degrees with distortion already at 1. Undo restored all 240 original samples after each test.
+
+Studio sometimes ignored a two-pixel drag. Short inspector adjustments now engage the control and return to the requested position before release. The player requires at least four pixels of travel on one axis. After Undo, reselecting the shot refreshes the inspector. Each edit checks the exact frame, selection, sample timing, easing and the uniform shift of every recorded sample.
+
 ### Tracking handles
 
 Selecting a green range expanded its highlight to the full height of the timeline shot. The client confirmed this selection and the shot's white border before dragging. On a 30 fps shot, the later group's start moved from frame 120 to 150 and back. The earlier group's exclusive end moved from frame 120 to 90 and back. Both groups kept all 120 recorded samples. The active count changed to 90 and returned to 120. The connector checks the exact stored edge and every recorded key in both groups. The first group's start moved from frame 0 to 30 and back. The last group's end moved from 240 to 210 and back. Both outer handles responded five pixels inside the expanded green selection. The video stayed at eight seconds with the same source range. A two-pixel playhead can overlap the last frame. Check for the vertical line above the outline before accepting the partly covered border. Short drags and ambiguous handles just inside a clip boundary are refused.
 
-To repeat all eight drags, use a disposable project named `MotionBench` with one normal-speed eight-second Free View OSV at 30 fps. Track frames 120–239 first, then 0–119. Use a single visible track without markers or separate keys, show the full shot at 50 pixels per second and pause. Open only that project. Run `uv run python tests/live_tracking.py --edit-scratch-project 123` with its ID. The script edits the timeline and compares the complete saved group nodes after each round trip. Check the last backup if a drag fails.
+To repeat all eight drags, use a disposable project named `MotionBench` with one normal-speed eight-second Free View OSV at 30 fps. Track frames 120–239 first, then 0–119. Use a single visible track without markers or separate keys, show the full shot at 50 pixels per second and pause. Open only that project. Run `uv run python tests/live_tracking.py --edit-scratch-project 123` with its ID. The script edits the timeline and compares the complete saved group nodes after each round trip. Check the last backup if a drag fails. Use the same command with `--reframe` to test a two-degree yaw change and a four-pixel player drag on the later group. The test undoes each change and compares all samples before continuing.
 
 ### Retrack an interval
 
@@ -1000,7 +1016,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
-| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles and retracking a gap | In-place correction and continuity across joins |
+| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer | Retargeting inside a pass, adjustments after trimming and continuity across separate shots |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

@@ -65,7 +65,23 @@ def drag(st, overlay, start, end):
         gui._user32.PostMessageW(hwnd, 0x202, 0, (y<<16) | x)
 
 
-def change(st, pid, clip_id, action, frame, dx, dy):
+def points(box, render, dx, dy):
+    x, y = ui.center(render)
+    width, height = render[2]-render[0], render[3]-render[1]
+    if abs(dx) > width*.4 or abs(dy) > height*.4 or not (
+            box[0] <= render[0] < render[2] <= box[2] and box[1] <= render[1] < render[3] <= box[3]):
+        raise ValueError("Use a centered visible player and distances within 40 percent of its dimensions")
+    start = (x-box[0], y-box[1])
+    return start, (start[0]+dx, start[1]+dy)
+
+
+def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
+    if group_id is not None:
+        from . import tracking_view
+
+        if action != "reframe":
+            raise ValueError("Use reframe to adjust a Smart Tracking group")
+        return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
     idx, clip, left, _ = timeline.clip_at(old, frame, player.fps)
@@ -88,12 +104,8 @@ def change(st, pid, clip_id, action, frame, dx, dy):
     elif "transform" not in clip or old["ratio"] != [16, 9]:
         raise ValueError("Translate requires a 16:9 canvas with an existing transform")
     render, _ = st.player()
-    x, y = ui.center(render)
+    start, end = points(box, render, dx, dy)
     width, height = render[2]-render[0], render[3]-render[1]
-    if abs(dx) > width*.4 or abs(dy) > height*.4 or not (
-            box[0] <= render[0] < render[2] <= box[2] and box[1] <= render[1] < render[3] <= box[3]):
-        raise ValueError("Use a centered visible player and distances within 40 percent of its dimensions")
-    start = (x-box[0], y-box[1])
     mode(st, player, overlay, action)
     result = {"mode": action, "frame": frame, "clip_id": clip_id, "width": width, "height": height}
     if not dx and not dy:
@@ -102,7 +114,7 @@ def change(st, pid, clip_id, action, frame, dx, dy):
     guard()
     if st.player()[0] != render:
         raise gui.StudioError(ui.STALE)
-    drag(st, overlay, start, (start[0]+dx, start[1]+dy))
+    drag(st, overlay, start, end)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.45)

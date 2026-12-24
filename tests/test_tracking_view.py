@@ -1,0 +1,153 @@
+from copy import deepcopy
+import math
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from dji360 import gui, player_drag, tracking_view as view
+
+
+def sample(i):
+    return {"p": 1000000+100000*i, "e": 3, "v": [0.002*i, 0.1*i, 0, 60., .75]}
+
+
+def fixture():
+    groups = [{"type": 2, "id": gid, "source_in": a, "source_out": a+.3,
+               "active_samples": 3, "samples": 3, "first": {"yaw": 17.2, "t": 0.3}, "last": {}}
+              for gid, a in [("early", 1.), ("late", 1.3)]]
+    clip = {"clip_id": "osv", "type": "PanoramaVideo", "view_mode": "free view", "speed": 1,
+            "timeline": [3., 3.6], "source_in": 1., "keyframes": [], "keyframe_groups": groups}
+    before = {"tracks": [{"type": 1, "id": "shot", "clips": [
+        {"type": "VideoClip", "clip_id": "flat", "timeline": [0, 3]}, clip]},
+        {"type": 2, "id": "wav", "clips": [{"type": "AudioClip", "clip_id": "music",
+                                             "audio": {"extracted": False}, "timeline": [0, 4]}]}]}
+    nodes = {k: {"id": k, "keyframes": [sample(i) for i in indices]}
+             for k, indices in [("early", range(3)), ("late", range(3, 6))]}
+    return before, nodes
+
+
+def test_identify_the_exact_tracking_sample_at_a_shared_boundary():
+    before, nodes = fixture()
+    idx, _, group, pos = view.target(before, nodes, "osv", "late", 33, 10)
+    assert (idx, group["id"], pos) == (1, "late", 0)
+    assert view.target(before, nodes, "osv", "early", 32, 10)[3] == 2
+    for gid, f in [("early", 33), ("late", 32), ("late", 36), ("missing", 30)]:
+        with pytest.raises(gui.StudioError):
+            view.target(before, nodes, "osv", gid, f, 10)
+    nodes["late"]["keyframes"][1]["p"] = 1300000
+    with pytest.raises(gui.StudioError):
+        view.target(before, nodes, "osv", "late", 33, 10)
+
+
+def test_field_steps_use_the_displayed_pose():
+    key = sample(3)
+    assert view.field_plan(key, "yaw", 19.2) == (2, ("yaw",))
+    assert view.field_plan(key, "distortion", .65) == (-10, ("distortion",))
+    assert view.field_plan(key, "zoom_minus", None) == (None, ("fov", "distortion"))
+    for control, value in [("pitch", 120), ("yaw", 17.27), ("zoom_plus", 1), (None, 1)]:
+        with pytest.raises(ValueError):
+            view.field_plan(key, control, value)
+
+
+def test_full_path_and_neighbors_must_be_preserved():
+    before, old = fixture()
+    after, new = deepcopy(before), deepcopy(old)
+    for k in new["late"]["keyframes"]:
+        k["v"][1] += math.radians(3)
+    after["tracks"][0]["clips"][1]["keyframe_groups"][1]["first"]["yaw"] = 20.2
+    assert view.verified(before, after, 1, "late", old, new, ("yaw",))["yaw"] == pytest.approx(3)
+    assert not view.verified(before, after, 1, "late", old, new, ("pitch",))
+    for group, field in [("early", "v"), ("late", "p"), ("late", "v"), ("late", "e")]:
+        bad = deepcopy(new)
+        k = bad[group]["keyframes"][1]
+        if field == "v":
+            k["v"][1] += .004
+        else:
+            k[field] += 1
+        assert not view.verified(before, after, 1, "late", old, bad, ("yaw",))
+    bad = deepcopy(after)
+    bad["tracks"][0]["clips"][1]["keyframe_groups"][1]["first"]["t"] += .1
+    assert not view.verified(before, bad, 1, "late", old, new, ("yaw",))
+    after["tracks"][1]["clips"][0]["timeline"] = [0, 3.9]
+    assert not view.verified(before, after, 1, "late", old, new, ("yaw",))
+
+
+def test_wraparound_and_invalid_samples():
+    assert view.delta(179, -178, "yaw") == 3
+    assert view.delta(-179, 178, "roll") == -3
+    with pytest.raises(gui.StudioError):
+        view.pose({"v": [1., 2., float("nan"), 60, .75]})
+    with pytest.raises(gui.StudioError):
+        view.pose({"v": []})
+
+
+@pytest.mark.parametrize("steps,current,first", [(2, 0, 8), (-1, 0, -8), (2, 177, -8), (-1, -178, 8)])
+def test_short_scrub_finishes_at_the_requested_value_before_release(monkeypatch, steps, current, first):
+    st = Mock()
+    st.shot.return_value = SimpleNamespace(size=(1200, 800))
+    drag = Mock()
+    monkeypatch.setattr(view.ui, "_drag", drag)
+    monkeypatch.setattr(view.time, "sleep", lambda _: None)
+    view.scrub(st, (310, 420), (310+steps, 420), "yaw", current)
+    assert drag.call_count == 1
+    assert drag.call_args.args[-1] == (310+first, 420)
+    assert list(drag.call_args.kwargs["refine_x"](310+first)) == [310+steps]
+
+
+def test_tracking_group_is_never_translated_as_a_whole_video():
+    with pytest.raises(ValueError):
+        player_drag.change(None, 1, "osv", "translate", 45, 50, 20, "late")
+    with pytest.raises(ValueError):
+        player_drag.points((90, 90, 1000, 600), (100, 100, 900, 500), 500, 0)
+
+
+@pytest.mark.parametrize("invalid", [None, [], [False, 1, 0, 60., .5], [0, "0", 0, 60., .5]])
+def test_invalid_sample_away_from_playhead_blocks_edit(invalid):
+    before, nodes = fixture()
+    nodes["late"]["keyframes"][-1]["v"] = invalid
+    with pytest.raises(gui.StudioError):
+        view.target(before, nodes, "osv", "late", 33, 10)
+
+
+def test_wrong_group_mapping_and_sample_count_are_refused():
+    before, nodes = fixture()
+    with pytest.raises(gui.StudioError):
+        view.target(before, {"late": nodes["late"], "other": nodes["early"]}, "osv", "late", 33, 10)
+    nodes["late"]["keyframes"].pop()
+    with pytest.raises(gui.StudioError):
+        view.target(before, nodes, "osv", "late", 33, 10)
+
+
+def test_drag_must_follow_the_requested_direction():
+    shifts = {"yaw": 13.6, "pitch": -5.6}
+    assert view.direction(shifts, 60, -20)
+    assert view.direction({"yaw": 0, "pitch": -.62}, 0, -4)
+    assert not view.direction(shifts, 60, 20)
+    assert not view.direction(shifts, -4, 0)
+    assert not view.direction({"yaw": 0, "pitch": -.62}, 4, -4)
+
+
+def test_preview_stale_playhead_and_short_drag_never_touch_selection(monkeypatch):
+    before, nodes = fixture()
+    clip = before["tracks"][0]["clips"][1]
+    clip["keyframe_groups"][0]["last"] = {}
+    player, st = Mock(fps=10, scale=1), Mock()
+    player.frame.return_value = 33
+    player.running.return_value = False
+    monkeypatch.setattr(view, "Player", lambda *args: player)
+    monkeypatch.setattr(view.draft, "load", lambda pid: (None, before))
+    monkeypatch.setattr(view.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(view.native, "originals", lambda *_: nodes)
+    select = Mock()
+    monkeypatch.setattr(view.framing, "select_ids", select)
+    result = view.change(st, 1, "osv", "late", 33, "yaw", 19.2, preview=True)
+    assert result["status"] == "preview" and result["view"]["yaw"] == 17.2
+    for distance in [0, 1, -2, 3]:
+        with pytest.raises(ValueError, match="four pixels"):
+            view.change(st, 1, "osv", "late", 33, drag=(0, distance))
+    player.frame.return_value = 34
+    with pytest.raises(gui.StudioError):
+        view.change(st, 1, "osv", "late", 33, "yaw", 19.2)
+    select.assert_not_called()
+    assert not st.mock_calls

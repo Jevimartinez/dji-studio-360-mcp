@@ -1,4 +1,4 @@
-"""Exercise four tracking handles on a disposable eight-second MotionBench fixture."""
+"""Exercise tracking handles or reframe a recorded path on a disposable eight-second MotionBench fixture."""
 import argparse
 import asyncio
 import json
@@ -15,7 +15,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid):
+async def run(pid, reframe=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -39,6 +39,33 @@ async def run(pid):
               and all(g["type"] == 2 and g["samples"] == g["active_samples"] == 120 for g in groups),
               "Use two four-second tracked ranges on one normal-speed shot")
         nodes = native.originals(draft.load(pid)[1], groups)
+        if reframe:
+            player = await call("dji_player", project_id=pid)
+            check(not player["playing"], "Pause before the test")
+            await call("dji_select_clip", project_id=pid, clip_ids=[])
+            await call("dji_player", project_id=pid, command="seek", frame=120)
+            selected = await call("dji_select_clip", project_id=pid, clip_id=clip["clip_id"])
+            check(selected["frame"] == 120, "Unexpected seek while selecting the shot")
+            args = dict(project_id=pid, clip_id=clip["clip_id"], group_id=groups[1]["id"], expected_frame=120)
+            view = (await call("dji_tracking_view", **args))["view"]
+            yaw = round(view["yaw"] + (2 if view["yaw"] <= 178 else -2), 1)
+            change = dict(**args, setting="yaw", value=yaw)
+            plan = await call("dji_tracking_view", **change, preview=True)
+            check(plan["status"] == "preview" and native.originals(draft.load(pid)[1], groups) == nodes,
+                  "Unexpected change during preview")
+            for tool, params in [("dji_tracking_view", change),
+                                 ("dji_player_drag", dict(**args, mode="reframe", dy=-4))]:
+                result = await call(tool, **params)
+                saved = native.originals(draft.load(pid)[1], groups)
+                check(result["status"] == "verified" and saved[groups[0]["id"]] == nodes[groups[0]["id"]]
+                      and saved[groups[1]["id"]] != nodes[groups[1]["id"]], "Inspect the changed path")
+                undo = await call("dji_timeline", project_id=pid, command="undo", expected_frame=120)
+                restored = await call("dji_read_project", project_id=pid)
+                check(undo["status"] == "verified" and restored["tracks"] == tracks and not restored["markers"]
+                      and native.originals(draft.load(pid)[1], groups) == nodes, "Inspect the restored paths")
+                print("Verified", tool, "and Undo at the join", flush=True)
+            await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
+            return
         for index, edge, start, end in [(0, "start", 0, 30), (0, "end", 120, 90),
                                         (1, "start", 120, 150), (1, "end", 240, 210)]:
             for prev, frame, count in [(start, end, 90), (end, start, 120)]:
@@ -55,4 +82,6 @@ async def run(pid):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    asyncio.run(run(parser.parse_args().edit_scratch_project))
+    parser.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
+    args = parser.parse_args()
+    asyncio.run(run(args.edit_scratch_project, args.reframe))

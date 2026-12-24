@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_range, transitions, wheels
+from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_range, tracking_view, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ Read saved projects with dji_read_project. Use Studio for rendering and retiming
 STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_home", "dji_recycle_project", "dji_restore_project", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
-    "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_tracking_range", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
+    "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_tracking_range", "dji_tracking_view", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_audio_range", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline", "dji_marker_menu", "dji_move_marker",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
@@ -843,13 +843,15 @@ def dji_guides(project_id: int, guide: guides.Guide | None = None, enabled: bool
 
 @tool
 def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expected_frame: int,
-                    dx: int = 0, dy: int = 0) -> str:
+                    dx: int = 0, dy: int = 0, group_id: str | None = None) -> str:
     """Choose the player globe mode and optionally drag from the center in pixels, right and down positive.
-    Reframe changes yaw/pitch on an existing Free View key. Translate moves the whole 16:9 image
+    Reframe changes yaw/pitch on an existing Free View key. For an entire Smart Tracking range
+    pass its group_id and drag at least four pixels on an active sample in reframe mode.
+    Translate moves the whole 16:9 image
     and can expose black borders. Select the shot and pause on expected_frame first.
     """
     with gui.studio(launch=False) as st:
-        return _json(player_drag.change(st, project_id, clip_id, mode, expected_frame, dx, dy))
+        return _json(player_drag.change(st, project_id, clip_id, mode, expected_frame, dx, dy, group_id))
 
 
 @tool
@@ -1246,6 +1248,20 @@ def dji_region_range(project_id: int, clip_id: str, group_id: str, edge: trackin
     """
     with gui.studio(launch=False) as st:
         return _json(region_range.change(st, project_id, clip_id, group_id, edge, expected_frame, frame))
+
+
+@tool
+def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_frame: int,
+                      setting: tracking_view.Setting | None = None, value: float | None = None,
+                      preview: bool = False) -> str:
+    """Read or adjust the entire native Smart Tracking path containing expected_frame.
+    Omit setting to read the pose at this frame and adjacent join deltas. Select a normal-speed
+    Free View OSV and pause at 100% scaling. Use a whole-degree change from the displayed yaw,
+    pitch, roll or fov, or a 0.01 increment for distortion. Omit value for zoom_plus or zoom_minus.
+    Preview checks the saved target without selecting or editing. Applying offsets the full group.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(tracking_view.change(st, project_id, clip_id, group_id, expected_frame, setting, value, preview))
 
 
 @tool

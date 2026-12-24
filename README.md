@@ -42,7 +42,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
 | Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove a consecutive group while keeping at least one shot |
-| Timeline edits | `dji_timeline` | Preview and cut video over a soundtrack, undo, redo, add or remove markers and Free View keyframes. |
+| Timeline edits | `dji_timeline`, `dji_marker_menu` | Preview and cut video over a soundtrack, undo, redo, add or remove markers and Free View keyframes. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
 | Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
@@ -144,6 +144,8 @@ Use `dji_track_audio` with `project_id` and the track's `id` from `dji_read_proj
 Trimming may move later clips. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.
 
 For `add_marker` and `remove_marker`, supply `clip_id` for one normal-speed video or independent audio clip. Use `marker_scope="timeline"` without a clip ID to clear selection and place a project marker. Both options support `preview=true` without changing the selection. Omit both to use Studio's current selection. Pause at the desired `expected_frame` and avoid overlapping markers. Clip markers report their source seconds and their timeline position. A marker on a speed curve can have an unknown timeline position, which prevents marker edits.
+
+To remove a flag away from the playhead, preview `dji_marker_menu` with its `marker_id` from `dji_read_project`. Use `action="remove"` for one flag or `action="clear"` for all markers on the same clip or on the timeline ruler. Inspect `affected`, then repeat with the exact `expected_ids` and `confirm=true`. Keep the timeline visible from zero at 100% scaling, with the playhead away from the target. Zoom in if adjacent flags touch. The tool checks both menu labels and requires all other markers, tracks and the playhead frame to stay unchanged.
 
 For a group removal, call `dji_delete_clips` with all `clip_ids` in order, the consecutive subset `remove_ids` and `close_gap` matching the current magnet. The default preview returns the surviving IDs and their time ranges in seconds without changing the selection. Pass `confirm=true` to back up the project and apply the native command. Keep at least one video clip and avoid markers and transitions touching the group. Source media remains on disk.
 
@@ -407,7 +409,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.30.0 exposes 87 tools in the Studio profile and 101 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+The current code exposes 88 tools in the Studio profile and 102 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Version 0.30.0 adds targeted video edits, video and audio clip markers, Free View keys, Camera View regions and Smart Tracking on mixed timelines with independent music. It also reads native cache menus and can preview or run Studio's compatibility check in Spanish.
 

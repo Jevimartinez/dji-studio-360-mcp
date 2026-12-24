@@ -111,6 +111,14 @@ The MCP client previewed and added three markers where an OSV overlapped an inde
 
 To repeat, use the three-shot InsertBench fixture with an independent WAV at [224, 374), no markers and both tracks fully visible. Run `python tests/live_mixed.py --edit-scratch-project ID --markers` on this disposable project.
 
+### Marker context menus
+
+Right-clicking a blue flag on the ruler opened a two-row menu. The lower row cleared all timeline markers. On either picture or audio, the lower row referred to the current clip. The connector matches each flag to the saved order and position on its own row, checks the popup location and reads both captions. Confirmation requires the exact marker IDs from the preview.
+
+With the playhead parked at 900, the client cleared the two OSV markers at 270 and 480. The general markers at 315 and 630 and the WAV marker at 350 survived. The client removed just the WAV marker, then cleared both timeline markers. A fresh read matched the original project and the playhead stayed at 900.
+
+The second pass removed the general flag at 315, then just the second video flag at 480. Clearing the WAV markers at 250 and 350 preserved the first video flag at 270. Removing it restored the baseline. Both menu commands were verified on each of the three rows in Spanish Studio at 100% Windows scaling.
+
 ### Free View over a soundtrack
 
 The mixed MOV, OSV and MP4 project kept its WAV at [224, 374). A preview planned one key at 240 without changing selection. The client added keys at 240 and 360, set the second yaw to 15 degrees and used the interval at 300 to change the outgoing interpolation from smooth to linear and back. Previous and Next reached 240 and 360. With 1,796 timeline pixels for the 952-frame OSV, the second diamond moved from 360 to 330 and back. Its pose and the other key stayed intact. The verifier compared the full saved key channels after substituting just the requested time. A targeted removal at 360 left only the first pose. Clearing the remaining key restored the starting static view. Switching back to Camera View reproduced the initial project summary.

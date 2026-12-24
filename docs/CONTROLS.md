@@ -698,6 +698,8 @@ In the gap [90, 120), the Manual Framing arrows navigated from frame 105 to 100,
 | 115 | 110 to 120 | Manual key at 110 | Only its outgoing easing code changed |
 | 105 | Apply to all from the Linear interval | Entire single-shot project | Both manual keys and all 240 tracking samples stored code 1 |
 
+After removing both manual keys, a Linear preview at 105 reported the interval from frame 89 to 120 and all 120 samples of the earlier path. Studio changed all 120 codes to 1. The later path stayed intact. Undo restored the complete pair of paths.
+
 At frame 105 the client tested all seven commands. The first manual key stored 0 for None, 3 for Smooth, 8 for Fast In Slow Out, 7 for Slow In Fast Out, 37 for Fast In Fast Out, 9 for Slow In Slow Out and 1 for Linear. Every other key, pose and tracking sample stayed intact in the individual interval tests.
 
 To repeat the three Linear tests and Apply to all, start with the disposable ResetBench copy described below. Trim the first tracking end to 90 and insert manual keys at 100 and 110. Use Smooth on both keys and both paths. Run `uv run python tests/live_tracking.py --edit-scratch-project 123 --animation` with that copy's ID. The test undoes its changes and compares the complete saved paths, keys and project summary.

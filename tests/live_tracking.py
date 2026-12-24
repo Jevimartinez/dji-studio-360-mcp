@@ -15,6 +15,49 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
+async def animation_cycle(call, pid, clip, groups, nodes):
+    """Check the three possible curve owners around two manual keys."""
+    player = await call("dji_player", project_id=pid)
+    check(not player["playing"], "Pause before the test")
+    args = dict(project_id=pid, clip_id=clip["clip_id"])
+    manual = native.free_channel(draft.load(pid)[1], clip["clip_id"])
+    summary = draft.summarize(draft.load(pid)[1])
+    check([round(k["t"]*30) for k in clip["keyframes"]] == [100, 110]
+          and all(k.get("e") == 3 for n in [manual, *nodes.values()] for k in n["keyframes"]),
+          "Use two manual keys and Smooth on all recorded samples")
+    await call("dji_select_clip", **args)
+
+    async def curve(frame, command, scope, keys, samples):
+        await call("dji_player", project_id=pid, command="seek", frame=frame)
+        target = dict(**args, expected_frame=frame, command=command)
+        plan = await call("dji_tracking_animation", **target)
+        check(plan["status"] == "preview" and plan["scope"] == scope
+              and (plan["manual_keys"], plan["recorded_samples"]) == (keys, samples), "Check the curve scope")
+        changed = await call("dji_tracking_animation", **target, expected_revision=plan["expected_revision"],
+                             confirm=True)
+        check(changed["status"] == "verified", "Check the saved curve")
+        print("Verified", frame, command, scope, flush=True)
+
+    def check_restored():
+        saved = draft.load(pid)[1]
+        check(native.originals(saved, groups) == nodes and native.free_channel(saved, clip["clip_id"]) == manual
+              and draft.summarize(saved) == summary, "The original keys or paths changed")
+
+    for frame, scope, keys, samples in [(95, "tracking_group", 0, 120), (115, "manual_key", 1, 0),
+                                         (105, "manual_key", 1, 0)]:
+        await curve(frame, "linear", scope, keys, samples)
+        if frame == 105:
+            await curve(frame, "apply_all", "all_clips", 2, 240)
+            saved = draft.load(pid)[1]
+            channels = [native.free_channel(saved, clip["clip_id"]), *native.originals(saved, groups).values()]
+            check(all(k.get("e") == 1 for n in channels for k in n["keyframes"]), "Check Apply to all")
+            await call("dji_timeline", project_id=pid, command="undo", expected_frame=frame)
+        await call("dji_timeline", project_id=pid, command="undo", expected_frame=frame)
+        check_restored()
+    await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
+    print("Verified the original curves, manual keys and tracking samples", flush=True)
+
+
 async def gap_keys(call, pid, clip, groups, nodes, original):
     """Shorten the first path, edit two manual keys and restore the handle."""
     player = await call("dji_player", project_id=pid)
@@ -74,7 +117,7 @@ async def gap_keys(call, pid, clip, groups, nodes, original):
     print("Verified the original project and all tracking samples", flush=True)
 
 
-async def run(pid, reframe=False, reset=False, gap=False):
+async def run(pid, reframe=False, reset=False, gap=False, animation=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -85,7 +128,7 @@ async def run(pid, reframe=False, reset=False, gap=False):
 
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
-        name = "ResetBench" if reset or gap else "MotionBench"
+        name = "ResetBench" if reset or gap or animation else "MotionBench"
         check(opened == [(pid, name)], f"Open only the scratch project named {name}")
         original = await call("dji_read_project", project_id=pid)
         tracks = original["tracks"]
@@ -93,6 +136,13 @@ async def run(pid, reframe=False, reset=False, gap=False):
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
         groups = sorted(clip.get("keyframe_groups", []), key=lambda g: g["source_in"])
+        if animation:
+            check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8] and clip.get("speed") == 1
+                  and [tracking_range.bounds(clip, g, 30) for g in groups] == [(0, 90), (120, 240)]
+                  and all(g["type"] == 2 and g["samples"] == 120 for g in groups),
+                  "Use a trimmed first path and two keys inside the 30-frame gap")
+            await animation_cycle(call, pid, clip, groups, native.originals(draft.load(pid)[1], groups))
+            return
         check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
               and clip.get("speed") == 1 and not clip.get("keyframes")
               and [tracking_range.bounds(clip, group, 30) for group in groups] == [(0, 120), (120, 240)]
@@ -166,8 +216,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--animation", action="store_true", help="Test curves on a prepared gap with two keys")
     mode.add_argument("--gap", action="store_true", help="Exercise two manual keys between tracking groups")
     mode.add_argument("--reset", action="store_true", help="Reset both tracking paths and verify Undo")
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap))
+    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation))

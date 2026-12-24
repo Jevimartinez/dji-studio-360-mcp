@@ -685,6 +685,23 @@ Use the same disposable `ResetBench` copy as the full reset test with `uv run py
 
 At timeline zoom 46 the eight-second shot covered 1,866 pixels. The client moved the manual key at 100 to 96 and the key at 110 to 114, then restored both keys. The full Free View channel and both tracking groups matched the original values. Each drag stays inside the same untracked interval and checks the neighboring keys.
 
+### Animation in a tracking gap
+
+In the gap [90, 120), the Manual Framing arrows navigated from frame 105 to 100, then 110 and back to 100. Both keys and all 240 recorded tracking samples stayed intact. The response identifies whether the arrow or the absolute player seek reached the destination. A disabled arrow at an end of the sequence cannot be used to step into a tracking path.
+
+| Playhead | Interval | Scope of a Linear edit | Verified change |
+|---:|---|---|---|
+| 95 | 89 to 100 | Earlier tracking group | All 120 easing codes changed from 3 to 1, including 30 hidden by the trim |
+| 105 | 100 to 110 | Manual key at 100 | Only its outgoing easing code changed |
+| 115 | 110 to 120 | Manual key at 110 | Only its outgoing easing code changed |
+| 105 | Apply to all from the Linear interval | Entire single-shot project | Both manual keys and all 240 tracking samples stored code 1 |
+
+At frame 105 the client tested all seven commands. The first manual key stored 0 for None, 3 for Smooth, 8 for Fast In Slow Out, 7 for Slow In Fast Out, 37 for Fast In Fast Out, 9 for Slow In Slow Out and 1 for Linear. Every other key, pose and tracking sample stayed intact in the individual interval tests.
+
+To repeat the three Linear tests and Apply to all, start with the disposable ResetBench copy described below. Trim the first tracking end to 90 and insert manual keys at 100 and 110. Use Smooth on both keys and both paths. Run `uv run python tests/live_tracking.py --edit-scratch-project 123 --animation` with that copy's ID. The test undoes its changes and compares the complete saved paths, keys and project summary.
+
+The preview is tied to the project, frame, command, summary and full-precision framing channels. The connector compares every framing channel against the expected result and checks the rest of the saved summary. Apply to all also requires the highlighted tile to match the saved curve. The single-shot test does not establish how a different Studio version will handle multiple tracked shots.
+
 ### Reset all tracked framing on a shot
 
 The circular arrow in Manual Framing removed both tracking groups in one edit. The stdio client tested it at frames 60 and 180 of a duplicate eight-second shot. Studio removed both group nodes and returned to a static pose with zero yaw, pitch and roll, a 60-degree FOV and distortion 1. Undo restored all 240 recorded samples and the original project summary. The separate Delete Smart Tracking button below the fields targets one group.
@@ -1053,7 +1070,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
-| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys and a full framing reset | Retargeting inside a pass and continuity across separate shots |
+| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Retargeting inside a pass and continuity across separate shots |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

@@ -570,6 +570,10 @@ In the same region the client used `dji_view` at frame 315 to change yaw, pitch,
 
 The previous and next arrows navigated from frame 315 to 300 and back. At frame 307 all seven animation choices saved the expected outgoing code on the key at 300. Returning to Smooth restored the original shot summary. The connector refuses Apply All for regions.
 
+### Selecting a Camera View shot
+
+At zoom 20, a direct click over the blue bar moved the playhead from 315 to 104. The connector now uses a selection rectangle for shots with regions. Clearing and reselecting the same shot at 315, 520 and 30 kept each requested frame, both regions and all four saved keys intact.
+
 ### Blue region handles
 
 On the same vertical Camera View shot, the connector moved both ends of each region independently. At 30 fps and zoom level 37 the full 952-frame shot occupied approximately 1,897 pixels.

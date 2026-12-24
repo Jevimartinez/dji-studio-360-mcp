@@ -1,4 +1,4 @@
-"""Exercise tracking handles or reframe a recorded path on a disposable eight-second MotionBench fixture."""
+"""Exercise tracking handles, reframing or reset on a disposable eight-second test fixture."""
 import argparse
 import asyncio
 import json
@@ -15,7 +15,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, reframe=False):
+async def run(pid, reframe=False, reset=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -26,7 +26,8 @@ async def run(pid, reframe=False):
 
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
-        check(opened == [(pid, "MotionBench")], "Open only the scratch project named MotionBench")
+        name = "ResetBench" if reset else "MotionBench"
+        check(opened == [(pid, name)], f"Open only the scratch project named {name}")
         original = await call("dji_read_project", project_id=pid)
         tracks = original["tracks"]
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
@@ -39,14 +40,37 @@ async def run(pid, reframe=False):
               and all(g["type"] == 2 and g["samples"] == g["active_samples"] == 120 for g in groups),
               "Use two four-second tracked ranges on one normal-speed shot")
         nodes = native.originals(draft.load(pid)[1], groups)
-        if reframe:
+        if reframe or reset:
             player = await call("dji_player", project_id=pid)
             check(not player["playing"], "Pause before the test")
             await call("dji_select_clip", project_id=pid, clip_ids=[])
             await call("dji_player", project_id=pid, command="seek", frame=120)
             selected = await call("dji_select_clip", project_id=pid, clip_id=clip["clip_id"])
             check(selected["frame"] == 120, "Unexpected seek while selecting the shot")
-            args = dict(project_id=pid, clip_id=clip["clip_id"], group_id=groups[1]["id"], expected_frame=120)
+
+            async def undo_at_join():
+                undo = await call("dji_timeline", project_id=pid, command="undo", expected_frame=120)
+                restored = await call("dji_read_project", project_id=pid)
+                check(undo["status"] == "verified" and restored["tracks"] == tracks and not restored["markers"]
+                      and native.originals(draft.load(pid)[1], groups) == nodes, "Inspect the restored paths")
+
+            args = dict(project_id=pid, clip_id=clip["clip_id"], expected_frame=120)
+            if reset:
+                plan = await call("dji_reset_tracking", **args)
+                check(plan["status"] == "preview" and plan["recorded_samples"] == 240
+                      and {p["group_id"] for p in plan["groups"]} == nodes.keys()
+                      and native.originals(draft.load(pid)[1], groups) == nodes, "Unexpected reset preview")
+                result = await call("dji_reset_tracking", **args, expected_revision=plan["expected_revision"],
+                                    confirm=True)
+                check(result["status"] == "verified" and result["removed_groups"] == 2,
+                      "Check the reset result before continuing")
+                saved = draft.load(pid)[1]
+                check(not any(n.get("id") in nodes for n in saved["data"]["nodes"]), "Found a residual group")
+                await undo_at_join()
+                await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
+                print("Verified reset and Undo at the join", flush=True)
+                return
+            args["group_id"] = groups[1]["id"]
             view = (await call("dji_tracking_view", **args))["view"]
             yaw = round(view["yaw"] + (2 if view["yaw"] <= 178 else -2), 1)
             change = dict(**args, setting="yaw", value=yaw)
@@ -59,10 +83,7 @@ async def run(pid, reframe=False):
                 saved = native.originals(draft.load(pid)[1], groups)
                 check(result["status"] == "verified" and saved[groups[0]["id"]] == nodes[groups[0]["id"]]
                       and saved[groups[1]["id"]] != nodes[groups[1]["id"]], "Inspect the changed path")
-                undo = await call("dji_timeline", project_id=pid, command="undo", expected_frame=120)
-                restored = await call("dji_read_project", project_id=pid)
-                check(undo["status"] == "verified" and restored["tracks"] == tracks and not restored["markers"]
-                      and native.originals(draft.load(pid)[1], groups) == nodes, "Inspect the restored paths")
+                await undo_at_join()
                 print("Verified", tool, "and Undo at the join", flush=True)
             await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
             return
@@ -82,6 +103,8 @@ async def run(pid, reframe=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    parser.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reset", action="store_true", help="Reset both tracking paths and verify Undo")
+    mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.reframe))
+    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset))

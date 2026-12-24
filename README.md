@@ -90,6 +90,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking view | `dji_tracking_view`, `dji_player_drag` | Read a pose, adjust a whole Smart Tracking path in the inspector or viewer and check the joins |
 | Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
+| Reset tracking | `dji_reset_tracking` | Preview every affected group and confirm the Manual Framing reset on one shot |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
 | Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
 
@@ -248,7 +249,9 @@ The project reader distinguishes `samples` (the full recorded path) from `active
 
 Studio can replace the framing key and disable Beauty. The tool reports the key counts and any Beauty change. If Beauty is active with nonzero values, explicitly disable it before tracking. Use the backup if you need to recover the exact original framing.
 
-To remove tracking, pause inside the target range and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. The tool checks which group contains that frame. With multiple groups it selects the center of the green block at 100% Windows scaling, checks the highlight and reports the new playhead position as `selection_frame`. Keep the entire shot visible. The tool checks all remaining paths after deletion. Removing the last group leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
+To remove **one tracking group**, pause inside the target range and pass the saved group ID, clip ID and expected frame to `dji_remove_tracking`. The tool checks which group contains that frame. With multiple groups it selects the center of the green block at 100% Windows scaling, checks the highlight and reports the new playhead position as `selection_frame`. Keep the entire shot visible. The tool checks all remaining paths after deletion. Removing the last group leaves a static camera view. It can re-enable Beauty, so deletion requires zero Beauty levels. Check the returned view before reframing.
+
+**The circular arrow in Manual Framing removes every tracking group on the selected shot**, including recorded samples hidden by a trim. For that action, select the normal-speed Free View OSV shot, pause on the shot at 100% Windows scaling and call `dji_reset_tracking` with `project_id`, `clip_id` and `expected_frame`. Review the returned ranges, active counts and total recorded samples. Only when the full reset is intended, repeat the call with the returned `expected_revision` and `confirm=true`. The connector backs up the project and checks that all groups disappeared and the view returned to the default static pose. Changing the clip, playhead, trim or recorded motion invalidates the preview.
 
 ### Browse local footage
 
@@ -427,7 +430,7 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.33.0 exposes 92 tools in the Studio profile and 106 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+The current code exposes 93 tools in the Studio profile and 107 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
 Version 0.33.0 adds native Smart Tracking adjustments in the inspector and player. It reads the saved pose and join deltas, preserves the recorded motion and checks the neighboring paths after each edit.
 

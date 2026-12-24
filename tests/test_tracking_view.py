@@ -189,3 +189,24 @@ def test_stale_selection_prevents_second_click(monkeypatch):
     with pytest.raises(view.gui.StudioError):
         view.select_preset(st, (150, 150), Mock(side_effect=view.gui.StudioError("stale")), lambda: False)
     st._send.assert_called_once()
+
+
+def test_trimmed_group_preserves_motion_in_inactive_samples():
+    before, old = fixture()
+    group = before["tracks"][0]["clips"][1]["keyframe_groups"][0]
+    group.update(source_out=1.2, active_samples=2, first={"t": 0, "yaw": 0}, last={"t": .2, "yaw": 11.46},
+                 active_first={"t": 0, "yaw": 0}, active_last={"t": .1, "yaw": 5.73})
+    old["early"]["source_end"] = 1200000
+    assert view.target(before, old, "osv", "early", 31, 10)[3] == 1
+    with pytest.raises(gui.StudioError):
+        view.target(before, old, "osv", "early", 32, 10)
+    after, new = deepcopy(before), deepcopy(old)
+    for endpoint in ("first", "last", "active_first", "active_last"):
+        after["tracks"][0]["clips"][1]["keyframe_groups"][0][endpoint]["yaw"] += 2
+    for sample_key in new["early"]["keyframes"][:2]:
+        sample_key["v"][1] += math.radians(2)
+    assert not view.verified(before, after, 1, "early", old, new, ("yaw",))
+    new["early"]["keyframes"][2]["v"][1] += math.radians(2)
+    assert view.verified(before, after, 1, "early", old, new, ("yaw",))["yaw"] == pytest.approx(2)
+    new["early"]["source_end"] += 1
+    assert not view.verified(before, after, 1, "early", old, new, ("yaw",))

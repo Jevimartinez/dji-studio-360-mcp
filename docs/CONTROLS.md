@@ -671,6 +671,12 @@ The first end handle moved from 120 to 90. The group kept 120 samples with 90 ac
 
 Trimming the earlier group to frame 90 left frames 90–119 open before the next group at 120. The client confirmed the playhead and the two existing group IDs. It rejected an expected end of 119 without editing. With 120 confirmed, a new target box on the same roof produced a third group with 30 distinct samples. Both prior group nodes matched their preflight copies, including the inactive samples in the first group. The first join changed yaw by 0.33 degrees. The second changed it by -2.46 degrees. Player frames 89, 90, 119 and 120 showed a visible jump at the second join. The tool reports the change. It cannot correct that jump automatically.
 
+### Manual keys in an untracked interval
+
+At frame 105 in the gap [90, 120), the Manual Framing diamond added a Free View key at 3.5 seconds. The client read the displayed yaw of 0.9 degrees, adjusted it to 2.9 degrees and removed the key. Both 120-sample groups, including the 30 hidden samples, stayed identical to their preflight copies. The original trimmed timeline matched after removal.
+
+After Undo, Studio could show a minus even though the saved channel no longer contained a key. Reselecting the clip refreshed the indicator. A minus can appear on either a red or a white diamond. The connector checks the symbol and saved key separately.
+
 ### Reset all tracked framing on a shot
 
 The circular arrow in Manual Framing removed both tracking groups in one edit. The stdio client tested it at frames 60 and 180 of a duplicate eight-second shot. Studio removed both group nodes and returned to a static pose with zero yaw, pitch and roll, a 60-degree FOV and distortion 1. Undo restored all 240 recorded samples and the original project summary. The separate Delete Smart Tracking button below the fields targets one group.
@@ -1039,7 +1045,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection and clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
-| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming and a full framing reset | Retargeting inside a pass and continuity across separate shots |
+| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys and a full framing reset | Retargeting inside a pass and continuity across separate shots |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

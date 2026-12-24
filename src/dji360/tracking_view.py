@@ -141,9 +141,10 @@ def field_plan(sample, setting, value):
     return framing.delta(setting, value, view[setting]), (setting,)
 
 
-def panel_point(st, setting, steps):
+def panel_point(st, setting, steps, *, tracked=True):
     x, y, _, _ = framing.switches(st)["rocksteady"]["box"]
-    if not native._find(st, (x+42, y+392, x+269, y+429), "remove smart"):
+    left, label = (42, "remove smart") if tracked else (66, "smart")
+    if not native._find(st, (x+left, y+392, x+269, y+429), label):
         raise gui.StudioError("Cannot verify Smart Tracking in the Video inspector")
     if not any(t.lower() == "zoom" for t, _ in st.ocr((x, y+183, x+95, y+216), 3)):
         raise gui.StudioError("Cannot identify the zoom and framing controls")

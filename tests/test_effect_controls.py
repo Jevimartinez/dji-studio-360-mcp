@@ -199,7 +199,7 @@ def test_stop_before_stepper_when_project_changes_after_slider(monkeypatch):
 
     st._send.side_effect = click
     monkeypatch.setattr(ctl, "inspector", read_panel)
-    with pytest.raises(gui.StudioError, match="Studio changed"):
+    with pytest.raises(gui.StudioError, match=r"Studio changed.*blur=0.07.*Backup"):
         ctl.change(st, 1, "clip", "set", "fx", .06)
     st._send.assert_called_once()
 
@@ -332,3 +332,47 @@ def test_film_frame_order_must_match_at_equal_defaults(installed):
     with pytest.raises(ValueError):
         ctl.desired(active, "set", .6, "horizontal")
     assert ctl.desired(active, "increase", None, "horizon") == .56
+
+
+def test_rolling_film_has_its_own_speed_domain(installed):
+    path, data = installed("FT_RollingFilm", speed=5)
+    assert not ctl.configuration("FT_RollingFilm")
+    row = data["filter"]["parameters"][0]
+    row.update(minimum=1, maximum=10)
+    path.write_text(json.dumps(data))
+    assert ctl.configuration("FT_RollingFilm") == {"speed": 5}
+    active = dict(film(), preset="FT_RollingFilm", parameters={"speed": 5})
+    assert ctl.desired(active, "increase", None) == 5.01
+    assert ctl.desired(active, "reset", None) == 5
+    for goal in [.99, 10.01, 2.001]:
+        with pytest.raises(ValueError):
+            ctl.desired(active, "set", goal)
+    for start, action in [(1, "decrease"), (10, "increase")]:
+        with pytest.raises(ValueError):
+            ctl.desired(dict(active, parameters={"speed": start}), action, None)
+    with pytest.raises(ValueError):
+        ctl.desired(film(), "set", 5, "speed")
+    row.update(minimum=0, maximum=1, default=.6)
+    path.write_text(json.dumps(data))
+    assert not ctl.configuration("FT_RollingFilm")
+
+
+def test_rolling_film_reaches_all_901_hundredths_on_92_pixels():
+    limits = (1, 10)
+    assert ctl.steps("set", 5, 8.4, limits) == [("set", 8.4)]
+    assert ctl.steps("slider", 5, 4.25, limits) == [("slider", 4.23), ("increase", 4.24), ("increase", 4.25)]
+    for start in [1, 4.23, 5, 10]:
+        for n in range(100, 1001):
+            goal, current = n/100, start
+            plan = ctl.steps("slider", start, goal, limits)
+            assert len(plan) <= 6
+            for method, want in plan:
+                if method == "slider":
+                    x, y = ctl.point(100, method, want, limits=limits)
+                    assert 199 <= x <= 291 and y == 174
+                    current = round(1+(x-199)*9/92, 2)
+                else:
+                    assert method in ("increase", "decrease")
+                    current = round(current+(.01 if method == "increase" else -.01), 2)
+                assert 1 <= current == want <= 10
+            assert current == goal

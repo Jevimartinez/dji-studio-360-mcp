@@ -352,7 +352,8 @@ def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: 
     For apply, specify category and preset from dji_effect_library. Use download=true only with permission.
     For an existing effect include its effect_id from dji_read_project. Use status to read the
     inspector, enable or disable to toggle. Choose a parameter from status.controls and use set or slider
-    with value in 0..1, or increase/decrease by 0.01. For example, Soft light uses strength.
+    within that control's min and max, or increase/decrease by 0.01. Rolling film 01 speed uses 1..10.
+    A precise target may need up to five extra steps, each creating a separate Undo entry.
     Reset restores all defaults without removing the effect. For multiple rows specify parameter="all"
     to confirm every change. Omit parameter on status.
     """

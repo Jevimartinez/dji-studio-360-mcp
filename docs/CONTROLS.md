@@ -863,6 +863,10 @@ The test project contained an MP4 and two OSVs. Filtering to images or favorites
 
 The local grid's context menu includes a file manager action and a removal command. The tool requires the favorite action in the middle row, a unique filename, the tile selection outline and a verified menu layout. It uses Studio's task panel to keep the overlay interactive and checks the favorite state again after a change. The scratch test marked an OSV, repeated the request without toggling it off, then unmarked it.
 
+### Window responsiveness
+
+During an effect edit the Studio process remained running with an unresponsive window. The saved project retained the intermediate slider value. The read-only window probe reported false, and a fresh connection stopped before UI Automation. A responsive window can still become busy after a check. Always read the saved values before retrying a partial change.
+
 ### Native transitions
 
 The Basic library displayed ten tiles. Each downloaded through Studio and produced a linked transition of 0.9 seconds at a cut between two OSV shots. The test read back each asset, then removed the effect or undid the edit and compared both shots with the baseline.
@@ -1030,6 +1034,8 @@ Bubbles Zoom exposed Speed before Strength. With Speed at 0.70 the client adjust
 Burst used Strength and Speed in that order. The client set `style_factor` to 0.50 and `speed` to 0.40, then verified that Reset restored 0.60 and 0.30. To repeat the row checks for these four effects, apply one at its defaults on the fixture below. Run `python tests/live_effects.py --edit-scratch-project ID --installed FT_ShootingExtract`, substituting `FT_BubbleZoom`, `FT_BacklightFocus` or `FT_SoftLight` as appropriate.
 
 Videotape displayed Speed, Horizontal and Vertical. The `--installed FT_OldVhs` test checked saved values of 0.41, 0.52 and 0.63 one by one before resetting all three to 0.33, 0.45 and 0.40. Film frame 02 displayed only Horizontal and Vertical with both starting at 0.55. A separate stdio run changed the first to 0.43 and the second to 0.68, then reset both. These two effects use `horizon` for the Horizontal row. The connector checks the label order even when both numbers match.
+
+Rolling film 01 stored speeds from 1.00 to 10.00. The numeric field saved 8.40 for both 8.4 and 8.42. The center slider pixel gave 5.50. Through MCP the client reached 1.00 and 10.00, stepped down to 9.99 and up to 10.00 and used the field to save 8.40. On a request for 4.25 Studio stopped responding after the slider saved 4.23. The single-project recovery prompt restored the same summary. After reopening, the client resumed at 4.23, verified both stepper edits to 4.25 and reset to 5.00. Error messages now include the last saved numeric parameters when the effect ID and keys can still be checked.
 
 To repeat the Mosaic test, use an expendable project named EffectBench with a single eight-second Free View OSV shot at 30 fps. Apply Mosaic with its default value and pause at frame zero. Run `python tests/live_effects.py --edit-scratch-project ID` with that project's ID. It checks the timeline after each edit and ends with the original effect enabled at zero. For B&W Film, start with that effect at its defaults and add `--film` to the same command.
 

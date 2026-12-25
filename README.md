@@ -351,7 +351,7 @@ For an existing effect, pass `effect_id` from the saved clip's `effect.id`. Choo
 
 When browsing `dji_effect_library`, look for `installed_parameters` on entries in `presets`. This optional list comes from Studio's local effect configuration. It describes recognized numeric rows, including their order, limits and defaults. Missing metadata can mean an uncached resource or an unfamiliar layout. The list alone does not establish that the controls are editable.
 
-Use `action="status"` with the project, clip and effect IDs to check the inspector name and slider count. The optional `controls` list identifies verified editable parameters and their ranges. For **Mosaic** (`FT_Mosaic`), Studio stores the slider as `effect.parameters.blur`. Use `action="set"` with a `value` from 0 to 1 in steps of 0.01. The connector uses the numeric field for tenths and the slider for finer adjustments. To use the slider directly, choose `action="slider"`. Some values require one additional click on a stepper. Each change is checked against the saved effect before continuing. The response includes the number of edits, so a single request can create two Undo entries.
+Use `action="status"` with the project, clip and effect IDs to check the inspector name and slider count. The optional `controls` list identifies verified editable parameters and their ranges. For **Mosaic** (`FT_Mosaic`), Studio stores the slider as `effect.parameters.blur`. Use `action="set"` with a `value` from 0 to 1 in steps of 0.01. The connector uses the numeric field for tenths and the slider for finer adjustments. To use the slider directly, choose `action="slider"`. Some values require one additional click on a stepper. Each change is checked against the saved effect before continuing. The response includes the number of edits, so a single request can create multiple Undo entries.
 
 Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to zero. Omit `value` for these three actions. Reset preserves the effect. The panel must be enabled. Only use the numeric controls when `status` reports a verified control.
 
@@ -360,6 +360,8 @@ Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to 
 **Bubbles Zoom** (`FT_BubbleZoom`) uses `speed` then `strength`. **Burst** (`FT_ShootingExtract`) uses `style_factor` then `speed`. Use the parameter name in `controls` to change a specific row. Use `reset` with `parameter="all"` to restore both defaults.
 
 **Film frame 02** (`FT_Film02`) has Horizontal (`horizon`) and Vertical (`vertical`). **Videotape** (`FT_OldVhs`) adds `speed` above those rows. For example, set `action="slider"`, `parameter="vertical"` and `value=0.63` to change only the bottom slider. Both effects are in Retro.
+
+**Rolling film 01** (`FT_RollingFilm`) uses a wider `speed` range of 1.00 to 10.00. Read `min`, `max` and `step` from the applied effect's `controls`. For example, the slider reaches 4.23, then two presses of the up arrow reach 4.25. A precise target can need up to five extra steps. Each is verified separately. Reset restores 5.00.
 
 **B&W Film** (`category="retro"`, `preset="FT_BlackWhiteFilm"`) has two parameters. Choose `parameter="strength"` or `parameter="speed"` with the same numeric actions. The speed setting controls the effect on this shot. It leaves the timeline duration unchanged. The reset arrow restores both strength (1.00) and speed (0.30), so use `action="reset"` with `parameter="all"` only when both should change. Use `set` for one default. Basic's **B&W** (`FT_TurnToBW`) is a separate effect with no parameter slider.
 
@@ -473,6 +475,8 @@ codex mcp get dji360
 ```
 
 For long batches, set `tool_timeout_sec = 1200` under `[mcp_servers.dji360]` in the Codex configuration. Start a new Codex session and ask it to call `dji_doctor` and `dji_list_projects`. Check the detected version and project list before writing. To disconnect, run `codex mcp remove dji360`. Other stdio clients can launch the same executable directly.
+
+Check `dji_doctor.window_responsive` when Studio appears frozen. A running process can have an unresponsive main window. False means Studio failed a bounded message check. A null result means no window was available to check. Wait for the editor and use `dji_read_project` to see which edits persisted before retrying. The connector does not automatically restart the editor.
 
 After updating a checkout, reconnect the MCP server so the client reloads its tool list. In `dji_doctor`, compare `connector.loaded_version` with `connector.installed_version` and check `connector.profile` and `connector.tool_count`. An editable installation can gain new tools between version bumps. Check the count even when the version strings match.
 

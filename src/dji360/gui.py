@@ -35,6 +35,9 @@ _user32.GetWindowDC.restype = w.HDC
 _user32.GetWindowDC.argtypes = [w.HWND]
 _user32.ReleaseDC.argtypes = [w.HWND, w.HDC]
 _user32.PrintWindow.argtypes = [w.HWND, w.HDC, w.UINT]
+_user32.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT,
+                                        ctypes.POINTER(ctypes.c_size_t)]
+_user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
 _user32.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 _user32.ScreenToClient.argtypes = [w.HWND, ctypes.POINTER(w.POINT)]
 _user32.FindWindowExW.restype = w.HWND
@@ -92,6 +95,22 @@ def _find_hwnd() -> int | None:
 
     _user32.EnumWindows(cb, 0)
     return max(found)[1] if found else None
+
+
+NOT_RESPONDING = ("DJI Studio did not respond. Wait for the editor and read the saved project "
+                  "before retrying an edit.")
+
+
+def responsive(hwnd):
+    """Probe the message loop with WM_NULL, without invoking UI Automation or sending input."""
+    result = ctypes.c_size_t()
+    # SMTO_BLOCK | SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT
+    return bool(_user32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x23, 1500, ctypes.byref(result)))
+
+
+def require_response(hwnd):
+    if not responsive(hwnd):
+        raise StudioError(NOT_RESPONDING)
 
 
 def dialog_handles(pid):
@@ -178,6 +197,7 @@ class Studio:
 
     @staticmethod
     def _capture(hwnd: int) -> Image.Image:
+        require_response(hwnd)
         box = w.RECT()
         _user32.GetWindowRect(hwnd, ctypes.byref(box))
         W, H = box.right - box.left, box.bottom - box.top
@@ -239,6 +259,7 @@ class Studio:
 
     # -- accessibility
     def root(self):
+        require_response(self.hwnd)
         return uia.ControlFromHandle(self.hwnd)
 
     def children(self) -> list:
@@ -290,6 +311,7 @@ class Studio:
 
     def _send(self, hwnd: int, x: int, y: int, down: int = 0x0201, up: int = 0x0202, key: int = 1,
               hover: float = 0.08) -> None:
+        require_response(hwnd)
         x0, y0, _, _ = self.rect()
         p = w.POINT(x0 + int(x), y0 + int(y))
         _user32.ScreenToClient(hwnd, ctypes.byref(p))
@@ -394,6 +416,7 @@ def studio(launch: bool = True, *, allow_fullscreen=False):
             time.sleep(5)
         if hwnd is None:
             raise StudioError("DJI Studio is not running")
+        require_response(hwnd)
         window = Studio(hwnd)
         # UI Automation still lists the hidden timeline and toolbar under the full-screen player.
         if not allow_fullscreen and window.fullscreen_overlay() is not None:

@@ -12,6 +12,7 @@ from . import draft, install, media
 
 def doctor() -> dict:
     from winrt.windows.media.ocr import OcrEngine
+    from . import gui
 
     result = {"studio": install.version(), "running": draft.studio_running(),
               "executable_found": install.exe() is not None, "lut_found": install.dlogm_lut() is not None,
@@ -19,6 +20,10 @@ def doctor() -> dict:
               "ocr_languages": [lang.language_tag for lang in OcrEngine.available_recognizer_languages],
               "ffmpeg": Path(media.FFMPEG).is_file(), "ffprobe": Path(media.FFPROBE).is_file()}
     issues = []
+    hwnd = gui._find_hwnd() if result["running"] else None
+    result["window_responsive"] = gui.responsive(hwnd) if hwnd else None
+    if result["window_responsive"] is False:
+        issues.append(gui.NOT_RESPONDING)
     if not result["executable_found"]:
         issues.append("Install DJI Studio or set DJI_STUDIO_EXE.")
     if not result["ocr_languages"]:

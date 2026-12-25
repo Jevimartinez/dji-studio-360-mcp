@@ -13,10 +13,15 @@ LABELS = {"strength": ("strength", "intensity", "intensidad"), "speed": ("speed"
           "horizon": ("horizontal", "horizon"), "vertical": ("vertical",)}
 
 
+def bounds(preset, key):
+    # Allow wider ranges only after checking the field, slider and arrows in Studio.
+    return (1, 10) if (preset, key) == ("FT_RollingFilm", "speed") else (0, 1)
+
+
 def configuration(preset):
     """Keep the installed order. Require every control to have a checked UI mapping."""
     rows = effects.parameter_info(preset)
-    if not rows or any((row["min"], row["max"]) != (0, 1) for row in rows):
+    if not rows or any((row["min"], row["max"]) != bounds(preset, row["parameter"]) for row in rows):
         return {}
     if preset == "FT_Mosaic" and [row["parameter"] for row in rows] == ["blur"]:
         return {"blur": rows[0]["default"]}
@@ -56,15 +61,19 @@ def desired(active, action, value, parameter=None, *, config=None):
     if not active["enabled"]:
         raise ValueError("Enable the effect before editing its parameters")
     params = active.get("parameters", {})
-    if set(params) != set(config) or any(
-            not 0 <= v <= 1 or not math.isclose(v, round(v, 2), rel_tol=0, abs_tol=1e-12) for v in params.values()):
+    if set(params) != set(config):
         raise gui.StudioError("Unexpected saved effect parameters")
+    for name, v in params.items():
+        low, high = bounds(active["preset"], name)
+        if not low <= v <= high or not math.isclose(v, round(v, 2), rel_tol=0, abs_tol=1e-12):
+            raise gui.StudioError("Unexpected saved effect parameters")
     if action == "reset":
         return dict(config) if key == "all" else config[key]
     if action in ("increase", "decrease"):
         value = round(params[key]+(.01 if action == "increase" else -.01), 2)
-    if type(value) not in (int, float) or not 0 <= value <= 1 or round(value, 2) != value:
-        raise ValueError("Choose a value from 0 to 1 in steps of 0.01")
+    low, high = bounds(active["preset"], key)
+    if type(value) not in (int, float) or not low <= value <= high or round(value, 2) != value:
+        raise ValueError(f"Choose a value from {low} to {high} in steps of 0.01")
     return value
 
 
@@ -141,7 +150,12 @@ def check_labels(st, right, config):
             raise gui.StudioError("Check the order of the Effects parameter labels")
 
 
-def point(right, action, value, index=0):
+def position(value, limits):
+    low, high = limits
+    return round((value-low)*92/(high-low))
+
+
+def point(right, action, value, index=0, limits=(0, 1)):
     if action == "reset":
         return right+267, 106
     y = 174+36*index
@@ -149,20 +163,36 @@ def point(right, action, value, index=0):
         return right+271, y+(-6 if action == "increase" else 6)
     if action == "set":
         return right+237, y
-    return right+99+round(value*92), y
+    return right+99+position(value, limits), y
 
 
-def steps(action, current, goal):
-    """The text field truncates after tenths. The 92-pixel slider skips eight hundredths."""
+def steps(action, current, goal, limits=(0, 1)):
+    """Studio truncates typed values to tenths. Refine the closest slider pixel with the arrows."""
     if math.isclose(goal, current, rel_tol=0, abs_tol=1e-12):
         return []
     if action not in ("set", "slider") or (action == "set" and round(goal, 1) == goal):
         return [(action, goal)]
-    snapped = round(round(goal*92)/92, 2)
-    if snapped == goal:
-        return [("slider", goal)]
-    coarse = [] if math.isclose(snapped, current, rel_tol=0, abs_tol=1e-12) else [("slider", snapped)]
-    return coarse+[("increase" if goal > snapped else "decrease", goal)]
+    low, high = limits
+    snapped = round(low+position(goal, limits)*(high-low)/92, 2)
+    offset = round((goal-snapped)*100)
+    method = "increase" if offset > 0 else "decrease"
+    sign = 1 if offset > 0 else -1
+    edits = [] if math.isclose(snapped, current, rel_tol=0, abs_tol=1e-12) else [("slider", snapped)]
+    edits.extend((method, round(snapped+sign*i/100, 2)) for i in range(1, abs(offset)+1))
+    return edits
+
+
+def saved_progress(pid, active):
+    """Report only a matching effect's saved numeric values after a partial change."""
+    try:
+        doc = draft.load(pid)[1]
+        params = node(doc, active)["effect_params"]
+        if (isinstance(params, dict) and set(params) == set(active["parameters"])
+                and all(type(v) in (float, int) and math.isfinite(v) for v in params.values())):
+            return ", ".join(f"{key}={params[key]:.2f}" for key in active["parameters"])
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError, OverflowError):
+        pass
+    return "unavailable"
 
 
 def change(st, pid, clip_id, action, effect_id, value, parameter=None):
@@ -205,8 +235,10 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
         check_labels(st, right, config)
         if slider_values(right, rows, config) != active["parameters"]:
             raise gui.StudioError("The Effects sliders differ from the saved parameters")
-        result["controls"] = [{"parameter": key, "min": 0, "max": 1, "step": .01, "default": default}
-                              for key, default in config.items()]
+        result["controls"] = []
+        for key, default in config.items():
+            low, high = bounds(active["preset"], key)
+            result["controls"].append({"parameter": key, "min": low, "max": high, "step": .01, "default": default})
         if len(config) == 1:
             result["control"] = result["controls"][0]
     if action == "status":
@@ -214,6 +246,7 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
     if "controls" not in result:
         raise gui.StudioError("Cannot identify the selected effect control")
     key = choose(config, action, parameter)
+    limits = bounds(active["preset"], key)
     if key == "all":
         index = 0
         current = active["parameters"]
@@ -222,44 +255,49 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
     else:
         index = list(config).index(key)
         current = active["parameters"][key]
-        edits = steps(action, current, goal)
+        edits = steps(action, current, goal, limits)
     if not edits:
         return dict(result, status="unchanged", edits=0)
     backup = str(draft.backup(pid))
-    for method, wanted in edits:
-        x, y = point(right, method, wanted, index)
-        for _ in range(2):
-            unchanged()
-            check_labels(st, right, config)
-            if inspector(st, active, name) != (right, rows):
-                raise gui.StudioError(ui.STALE)
-            if method == "reset" and not arrow(st.shot().crop((x-9, y-9, x+10, y+10))):
-                raise gui.StudioError("Cannot verify the Effects reset arrow")
-            if method == "set":
-                image_controls.enter_number(st, pid, (x, y), f"{wanted:.1f}", 1)
-            else:
-                st._send(st.hwnd, x, y, hover=.15)
-            time.sleep(1)
-            guard()
-            if method != "reset" or inspector(st, active, name) != (right, rows):
+    try:
+        for method, wanted in edits:
+            x, y = point(right, method, wanted, index, limits)
+            for _ in range(2):
+                unchanged()
+                check_labels(st, right, config)
+                if inspector(st, active, name) != (right, rows):
+                    raise gui.StudioError(ui.STALE)
+                if method == "reset" and not arrow(st.shot().crop((x-9, y-9, x+10, y+10))):
+                    raise gui.StudioError("Cannot verify the Effects reset arrow")
+                if method == "set":
+                    image_controls.enter_number(st, pid, (x, y), f"{wanted:.1f}", 1)
+                else:
+                    st._send(st.hwnd, x, y, hover=.15)
+                time.sleep(1)
+                guard()
+                if method != "reset" or inspector(st, active, name) != (right, rows):
+                    break
+            deadline = time.monotonic()+18
+            while time.monotonic() < deadline:
+                time.sleep(.45)
+                saved = draft.load(pid)[1]
+                after = draft.summarize(saved)
+                if after == before:
+                    continue
+                guard()
+                observed, updated = inspector(st, active, name)
+                new_node = node(saved, active)
+                saved_params = new_node.get("effect_params")
+                if (observed != right or slider_values(right, updated, config) != saved_params
+                        or not verify(before, after, idx, old_node, new_node, key, wanted)):
+                    raise gui.StudioError(f"Unexpected change during {method}.")
+                before, old_node, rows = after, new_node, updated
                 break
-        deadline = time.monotonic()+18
-        while time.monotonic() < deadline:
-            time.sleep(.45)
-            saved = draft.load(pid)[1]
-            after = draft.summarize(saved)
-            if after == before:
-                continue
-            guard()
-            observed, updated = inspector(st, active, name)
-            new_node = node(saved, active)
-            saved_params = new_node.get("effect_params")
-            if (observed != right or slider_values(right, updated, config) != saved_params
-                    or not verify(before, after, idx, old_node, new_node, key, wanted)):
-                raise gui.StudioError(f"Unexpected change during {method}. Check the saved effect. Backup: {backup}")
-            before, old_node, rows = after, new_node, updated
-            break
-        else:
-            raise gui.StudioError(f"Unconfirmed effect parameter. Check Studio before retrying. Backup: {backup}")
+            else:
+                raise gui.StudioError("Unconfirmed effect parameter.")
+    except Exception as exc:
+        saved = saved_progress(pid, active)
+        raise gui.StudioError(f"{exc} Saved effect values: {saved}. Check dji_read_project before retrying. "
+                              f"Backup: {backup}") from exc
     return dict(result, status="verified", previous_value=current, backup=backup, edits=len(edits),
                 effect=timeline.tracks(before)[0][idx]["effect"])

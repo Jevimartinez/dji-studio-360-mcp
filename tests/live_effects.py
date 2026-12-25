@@ -22,6 +22,7 @@ CASES = {
     "FT_ShootingExtract": ("retro", {"style_factor": .6, "speed": .3}),
     "FT_Film02": ("retro", {"horizon": .55, "vertical": .55}),
     "FT_OldVhs": ("retro", {"speed": .33, "horizon": .45, "vertical": .4}),
+    "FT_RollingFilm": ("retro", {"speed": 5}),
 }
 
 
@@ -44,7 +45,7 @@ async def installed_pass(call, tracks, clip, preset):
     check(current["controls"] == [dict(row, step=.01) for row in rows], "Check inspector order and ranges")
     expected = deepcopy(tracks)
     for i, key in enumerate(defaults):
-        value = (.41, .52, .63)[i]
+        value = 4.25 if preset == "FT_RollingFilm" else (.41, .52, .63)[i]
         result = await call("dji_effect", action="slider", parameter=key, value=value, **args)
         actual = result["effect"]["parameters"][key]
         check(abs(actual-value) < 1e-12, f"Unexpected {key} value")

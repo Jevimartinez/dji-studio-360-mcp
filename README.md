@@ -93,7 +93,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Curves in tracking gaps | `dji_tracking_animation` | Navigate manual keys or preview and confirm a curve for a key, a recorded path or the entire Free View track |
 | Manual keys in tracking gaps | `dji_tracking_keyframe` | Read, add, adjust or remove an individual framing key outside active tracking ranges |
 | Reset tracking | `dji_reset_tracking` | Preview every affected group and confirm the Manual Framing reset on one shot |
-| Tracking | `dji_smart_track`, `dji_remove_tracking` | Track multiple ranges of one OSV shot, inspect joins or remove a confirmed range |
+| Tracking | `dji_smart_track`, `dji_remove_tracking` | Preview a target box, set speed multiplier tracking, track multiple ranges, inspect joins or remove a confirmed range |
 | Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
 
 ### Start with an empty editor
@@ -238,6 +238,10 @@ Use a visible video track with OSV shots and optionally flat MOV or MP4 clips. A
 Pause on an untracked, normal-speed Free View shot with at most one framing key. Select the shot with `dji_select_clip` and call `dji_smart_track` with the project ID to see the player.
 
 Use the returned `clip.clip_id` and `frame` as `clip_id` and `expected_frame` on the next call. Both are required for tracks with multiple shots. Pass a normalized `box=[left,top,right,bottom]` measured in the player image. Check the saved source range and number of samples in `dji_read_project` before retrying.
+
+With a target box, set `preview_box=true` to draw it in Studio, check the native speed multiplier option, restore its starting value and press Cancel. A successful preview returns `cancelled=true`. Pass `speed_multiplier=true` or `false` to test a specific checkbox state. Omit it to keep the current setting. Without `preview_box=true`, a box starts tracking and Studio can remember the option for future passes. Check `previous_speed_multiplier` in the response. A null `speed_multiplier` means the connector could not identify the option. Explicit changes require a recognized control.
+
+The checkbox is part of Smart Tracking. On the tested normal-speed shot it left the clip rate and duration unchanged. Use `dji_speed` to retime a shot.
 
 To track another interval in the same shot, pause on an untracked frame and preview again. Pass `clip_id`, `expected_frame` and `expected_groups` containing every existing Smart Tracking ID from `clip.keyframe_groups` in saved order. This requires a normal-speed shot without separate framing keys or camera movement templates. The verified workflow tracks the later interval first and fills the earlier gap second. The server compares all saved samples of existing groups and returns only the new group under `groups`. The `joins` list reports frame numbers and changes in framing between adjacent groups. Review the frames before and after each join, since Studio can leave a visible jump.
 

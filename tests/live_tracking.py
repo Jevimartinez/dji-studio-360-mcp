@@ -7,7 +7,7 @@ import sys
 
 from mcp import Client, StdioServerParameters
 
-from dji360 import draft, native, tracking_range
+from dji360 import draft, gui, native, tracking_range
 
 
 def check(ok, message):
@@ -117,6 +117,35 @@ async def gap_keys(call, pid, clip, groups, nodes, original):
     print("Verified the original project and all tracking samples", flush=True)
 
 
+async def preview_target(call, pid, original):
+    """Use the tracking gap on the right of a split without starting another pass."""
+    clips = original["tracks"][0]["clips"]
+    check([c["timeline"] for c in clips] == [[0, 2], [2, 8]] and original["fps"] == [30, 1]
+          and len(original["tracks"]) == 1 and not original["markers"], "Use the split test project")
+    right = clips[1]
+    groups = native.paths_on_track(original)
+    paths = native.originals(draft.load(pid)[1], groups)
+    jobs = gui.export_jobs(100)
+    check(len(paths) == 3 and native.available_range(right, 60, 30) ==
+          {"start_frame": 60, "end_frame": 120, "frames": 60}, "Leave only frames 60 through 119 open")
+    await call("dji_player", project_id=pid, command="seek", frame=60)
+    await call("dji_select_clip", project_id=pid, clip_id=right["clip_id"])
+    args = dict(project_id=pid, clip_id=right["clip_id"], expected_frame=60, expected_end_frame=120,
+                expected_groups=[g["id"] for g in right["keyframe_groups"]],
+                box=[.422, .735, .507, .873], preview_box=True)
+    initial = None
+    for want in (True, False):
+        result = await call("dji_smart_track", **args, speed_multiplier=want)
+        if initial is None:
+            initial = result["previous_speed_multiplier"]
+        check(result["status"] == "preview" and result["cancelled"] and result["speed_multiplier"] is want
+              and result["previous_speed_multiplier"] is initial and result["frame"] == 60,
+              "Check speed multiplier and Cancel")
+        check(await call("dji_read_project", project_id=pid) == original and gui.export_jobs(100) == jobs
+              and native.originals(draft.load(pid)[1], groups) == paths, "Check the queue, project and paths")
+        print("Verified target preview and Cancel", want, flush=True)
+
+
 async def split_cycle(call, pid, clip, groups, nodes):
     player = await call("dji_player", project_id=pid)
     check(not player["playing"], "Pause before the test")
@@ -153,7 +182,7 @@ async def split_cycle(call, pid, clip, groups, nodes):
     await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
 
 
-async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False):
+async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False, preview_box=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -165,10 +194,13 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
         name = "ResetBench" if reset or gap or animation else "MotionBench"
-        if split:
+        if split or preview_box:
             name = "TrackCutBench"
         check(opened == [(pid, name)], f"Open only the scratch project named {name}")
         original = await call("dji_read_project", project_id=pid)
+        if preview_box:
+            await preview_target(call, pid, original)
+            return
         tracks = original["tracks"]
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
@@ -257,10 +289,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preview-box", action="store_true", help="Test the tracking checkbox and Cancel")
     mode.add_argument("--split", action="store_true", help="Split through both paths and Undo after each cut")
     mode.add_argument("--animation", action="store_true", help="Test curves on a prepared gap with two keys")
     mode.add_argument("--gap", action="store_true", help="Exercise two manual keys between tracking groups")
     mode.add_argument("--reset", action="store_true", help="Reset both tracking paths and verify Undo")
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split))
+    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split, args.preview_box))

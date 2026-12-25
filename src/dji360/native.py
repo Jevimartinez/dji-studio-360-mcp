@@ -327,8 +327,11 @@ def tracked(old, new, idx, interval=None):
 
 
 def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_groups=None,
-                expected_end_frame=None):
+                expected_end_frame=None, speed_multiplier=None, preview_box=False):
     """Preview or track the selected shot, guarding the playhead and neighboring clips."""
+    from . import tracking_cut, tracking_prompt
+
+    tracking_prompt.validate(box, speed_multiplier, preview_box)
     player_state = Player(st, pid)
     position = player_state.frame()
     if player_state.running():
@@ -341,7 +344,6 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     if box is not None or expected_end_frame is not None:
         confirm_range(available, expected_end_frame)
     frame, image = st.player()
-    from . import tracking_cut
 
     protected = paths_on_track(old)
     preserved = originals(original, protected)
@@ -393,6 +395,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         st._send(st.hwnd, *button)
         time.sleep(0.8)
         _guard(st, pid)
+
     def guard():
         _guard(st, pid)
         current = draft.load(pid)[1]
@@ -412,9 +415,27 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     start = _find(st, bar, "start", contrast=True)
     if not start or st.overlay() != overlay:
         raise gui.StudioError("Cannot verify Start Tracking. Check the box in Studio.")
-    guard()
-    if queue and [st.rel(d) for d in st.dialogs() if gui._is_queue(d)] != [queue]:
-        raise gui.StudioError(ui.STALE)
+
+    def prompt_guard():
+        guard()
+        if queue and [st.rel(d) for d in st.dialogs() if gui._is_queue(d)] != [queue]:
+            raise gui.StudioError(ui.STALE)
+
+    settings = tracking_prompt.configure(st, bar, overlay, start, speed_multiplier, preview_box, prompt_guard)
+    if preview_box:
+        tracking_prompt.cancel(st, bar, overlay, start, prompt_guard)
+        player_state.check()
+        saved = draft.load(pid)[1]
+        if (draft.summarize(saved) != old or originals(saved, protected) != preserved
+                or player_state.frame() != position or player_state.running()):
+            raise gui.StudioError(f"Check the project after the tracking preview. Backup: {backup}")
+        return {**settings, "status": "preview", "clip_id": clip["clip_id"], "frame": position,
+                "available_range": available, "box": box, "cancelled": True}, image
+    prompt_guard()
+    if settings["speed_multiplier"] is not None:
+        checked = tracking_prompt.option(st, bar, overlay)
+        if checked is None or checked[1] != settings["speed_multiplier"]:
+            raise gui.StudioError("The speed multiplier changed before Start Tracking")
     if _find(st, bar, "start", contrast=True) != start or st.overlay() != overlay:
         raise gui.StudioError(ui.STALE)
     st._send(overlay, *start)
@@ -437,13 +458,13 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         if groups:
             after = timeline.tracks(new)[0][idx]
             report = coverage(saved, after, groups[0], available, player_state.fps)
-            return {"status": "saved" if report["complete"] else "partial", "coverage": report,
+            return {**settings, "status": "saved" if report["complete"] else "partial", "coverage": report,
                     "clip_id": clip["clip_id"], "frame": position,
                     "backup": backup, "groups": groups, "joins": tracking_joins(after, player_state.fps),
                     "cut_joins": tracking_cut.joins(new, idx, originals(saved, paths_on_track(new)), player_state.fps),
                     "beauty_changes": beauty_changes(old, new),
                     "keys_before": len(clip["keyframes"]), "keys_after": len(after["keyframes"])}, st.player()[1]
-    return {"status": "unconfirmed", "backup": backup, "next": "Check dji_read_project before retrying"}, image
+    return {**settings, "status": "unconfirmed", "backup": backup, "next": "Check dji_read_project before retrying"}, image
 
 
 def removal_target(summary, frame, fps, clip_id, group_id):

@@ -23,8 +23,11 @@ def configuration(preset):
     rows = effects.parameter_info(preset)
     if not rows or any((row["min"], row["max"]) != bounds(preset, row["parameter"]) for row in rows):
         return {}
-    if preset == "FT_Mosaic" and [row["parameter"] for row in rows] == ["blur"]:
-        return {"blur": rows[0]["default"]}
+    single = {"FT_Mosaic": "blur", "FT_FocusV2": "blurSize"}.get(preset)
+    if single:
+        if [row["parameter"] for row in rows] != [single]:
+            return {}
+        return {single: rows[0]["default"]}
     if any(effects.TITLES[row["parameter"]].casefold() not in LABELS for row in rows):
         return {}
     return {row["parameter"]: row["default"] for row in rows}
@@ -139,15 +142,20 @@ def slider_values(right, rows, config):
 
 
 def check_labels(st, right, config):
-    if list(config) == ["blur"]:
-        # Studio shows a truncated internal identifier for the single Mosaic row.
-        return
     image = st.shot()
     for i, key in enumerate(config):
         y = 174+36*i
         lines = st.ocr((right+14, y-19, right+90, y+20), 3, image=image)
-        if len(lines) != 1 or lines[0][0].casefold() not in LABELS[effects.TITLES[key].casefold()]:
-            raise gui.StudioError("Check the order of the Effects parameter labels")
+        label = lines[0][0].casefold() if len(lines) == 1 else ""
+        if key in ("blur", "blurSize"):
+            # This build shows the same truncated internal string for both effects.
+            # Require the exact effect name, one slider and the preset-specific key.
+            if len(config) == 1 and label.replace("_", "").replace("…", "...") in (
+                    "pccuteff...", effects.TITLES[key].casefold()):
+                continue
+        elif label in LABELS[effects.TITLES[key].casefold()]:
+            continue
+        raise gui.StudioError("Check the order of the Effects parameter labels")
 
 
 def position(value, limits):

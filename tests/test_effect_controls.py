@@ -197,6 +197,7 @@ def test_stop_before_stepper_when_project_changes_after_slider(monkeypatch):
             before["markers"] = ["unexpected"]
         return 100, [{"box": (193, 168, 297, 180), "value": node["effect_params"]["blur"], "enabled": True}]
 
+    st.ocr.return_value = [("pccut_eff...", ())]
     st._send.side_effect = click
     monkeypatch.setattr(ctl, "inspector", read_panel)
     with pytest.raises(gui.StudioError, match=r"Studio changed.*blur=0.07.*Backup"):
@@ -376,3 +377,37 @@ def test_rolling_film_reaches_all_901_hundredths_on_92_pixels():
                     current = round(current+(.01 if method == "increase" else -.01), 2)
                 assert 1 <= current == want <= 10
             assert current == goal
+
+
+def test_focus_legacy_slug_is_scoped_to_its_own_resource(installed):
+    path, data = installed("FT_FocusV2", blurSize=1)
+    data["filter"]["slug"] = "FT_Focus02"
+    path.write_text(json.dumps(data))
+    assert ctl.configuration("FT_FocusV2") == {"blurSize": 1}
+    active = dict(mosaic(), preset="FT_FocusV2", parameters={"blurSize": .4})
+    assert ctl.desired(active, "reset", None) == 1
+    with pytest.raises(ValueError):
+        ctl.desired(active, "set", .6, "blur")
+    data["filter"]["slug"] = "FT_Mosaic"
+    path.write_text(json.dumps(data))
+    assert not ctl.configuration("FT_FocusV2")
+    path, data = installed("FT_Other", blurSize=1)
+    data["filter"]["slug"] = "FT_Focus02"
+    path.write_text(json.dumps(data))
+    assert not effects.parameter_info("FT_Other")
+
+
+def test_internal_blur_label_only_accepted_for_one_blur_control():
+    from unittest.mock import Mock
+
+    screen = Mock()
+    for title in ("pccut_eff...", "pccuteff..."):
+        screen.ocr.return_value = [(title, ())]
+        ctl.check_labels(screen, 100, {"blurSize": 1})
+        ctl.check_labels(screen, 100, {"blur": 0})
+        for config in ({"strength": 1}, {"blurSize": 1, "speed": .3}):
+            with pytest.raises(gui.StudioError):
+                ctl.check_labels(screen, 100, config)
+    screen.ocr.return_value = [("Other", ())]
+    with pytest.raises(gui.StudioError):
+        ctl.check_labels(screen, 100, {"blurSize": 1})

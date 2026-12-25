@@ -23,6 +23,7 @@ CASES = {
     "FT_Film02": ("retro", {"horizon": .55, "vertical": .55}),
     "FT_OldVhs": ("retro", {"speed": .33, "horizon": .45, "vertical": .4}),
     "FT_RollingFilm": ("retro", {"speed": 5}),
+    "FT_FocusV2": ("basic", {"blurSize": 1}),
 }
 
 

@@ -355,6 +355,8 @@ Use `action="status"` with the project, clip and effect IDs to check the inspect
 
 Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to zero. Omit `value` for these three actions. Reset preserves the effect. The panel must be enabled. Only use the numeric controls when `status` reports a verified control.
 
+**Focus** (`FT_FocusV2`) uses `parameter="blurSize"` with a default of 1.00. The Spanish editor shows the same truncated label for Focus and Mosaic. The connector checks the preset, name, control count and stored parameter to distinguish them.
+
 **Soft light** (`FT_SoftLight`) and **Backlight** (`FT_BacklightFocus`) both show an intensity slider. Their saved keys are `strength` and `style_factor`, respectively. The reset arrow restores 0.80 for Soft light and 0.60 for Backlight. Use the exact parameter returned by `status`, or omit it on a single-row effect.
 
 **Bubbles Zoom** (`FT_BubbleZoom`) uses `speed` then `strength`. **Burst** (`FT_ShootingExtract`) uses `style_factor` then `speed`. Use the parameter name in `controls` to change a specific row. Use `reset` with `parameter="all"` to restore both defaults.

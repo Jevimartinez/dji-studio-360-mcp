@@ -290,7 +290,7 @@ def browse(st, pid, category, preset=None):
     return {"category": category, "presets": items, "visible": result}, image.crop((8, 80, 434, 818))
 
 
-Parameter = Literal["blur", "strength", "style_factor", "speed", "horizon", "vertical", "all"]
+Parameter = Literal["blur", "blurSize", "strength", "style_factor", "speed", "horizon", "vertical", "all"]
 Action = Literal["apply", "enable", "disable", "status", "set", "slider", "increase", "decrease", "reset"]
 
 
@@ -321,7 +321,9 @@ def parameter_info(preset):
             or type(data.get("version")) is not int or data["version"] != 0):
         return []
     spec = data.get("filter")
-    if not isinstance(spec, dict) or spec.get("slug") != preset:
+    # The installed Focus resource uses a legacy slug inside its V2 directory.
+    expected = "FT_Focus02" if preset == "FT_FocusV2" else preset
+    if not isinstance(spec, dict) or spec.get("slug") != expected:
         return []
     rows = spec.get("parameters")
     if not isinstance(rows, list) or not 1 <= len(rows) <= 6:

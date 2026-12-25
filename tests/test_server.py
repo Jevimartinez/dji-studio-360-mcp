@@ -52,7 +52,7 @@ def test_favorite_effects_are_for_inspection_only(monkeypatch):
     assert "favorites" in str(schema["dji_effect_library"].input_schema["properties"]["category"])
     assert "favorites" not in str(schema["dji_effect"].input_schema["properties"]["category"])
     parameters = str(schema["dji_effect"].input_schema["properties"]["parameter"])
-    for key in ("style_factor", "strength", "speed", "blur", "horizon", "vertical", "all"):
+    for key in ("style_factor", "strength", "speed", "blur", "blurSize", "horizon", "vertical", "all"):
         assert key in parameters
     studio = Mock()
     monkeypatch.setattr(server.gui, "studio", studio)

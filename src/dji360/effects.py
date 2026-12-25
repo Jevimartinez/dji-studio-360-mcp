@@ -284,6 +284,9 @@ def browse(st, pid, category, preset=None):
             result.append(dict(item, badge=icon_status(image, x+66, y+67), identified_by=identified,
                                cached=cached(item["preset"]), center=[x+40, y+40]))
     check(st, player, before)
+    for item in items:
+        if info := parameter_info(item["preset"]):
+            item["installed_parameters"] = info
     return {"category": category, "presets": items, "visible": result}, image.crop((8, 80, 434, 818))
 
 
@@ -295,6 +298,50 @@ def cached(preset):
         raise ValueError("Invalid Studio effect ID")
     config = draft.DJI_ROOT / "effect" / preset / "config.json"
     return config.is_file() and config.resolve() == config.absolute()
+
+
+# Only accept local numeric metadata. Never open a resource's input or script.
+TITLES = {"strength": "Strength", "style_factor": "Strength", "speed": "Speed",
+          "blur": "Blur", "blurSize": "BlurSize", "horizon": "Horizon", "vertical": "Vertical"}
+
+
+def parameter_info(preset):
+    """Report a complete ordered set of recognized numeric rows, or no rows."""
+    try:
+        if not cached(preset):
+            return []
+        path = draft.DJI_ROOT / "effect" / preset / "config.json"
+        if path.stat().st_size > 65536:
+            return []
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, RecursionError, OSError):
+        return []
+    if (not isinstance(data, dict) or data.get("objectType") != "filter"
+            or type(data.get("version")) is not int or data["version"] != 0):
+        return []
+    spec = data.get("filter")
+    if not isinstance(spec, dict) or spec.get("slug") != preset:
+        return []
+    rows = spec.get("parameters")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 6:
+        return []
+    result = []
+    used = set()
+    for row in rows:
+        if (not isinstance(row, dict) or row.get("type") != "float"
+                or type(row.get("mutable")) is not int or row["mutable"] != 1):
+            return []
+        key = row.get("identifier")
+        if (not isinstance(key, str) or key not in TITLES or row.get("title") != TITLES[key]
+                or TITLES[key] in used):
+            return []
+        low, high, default = (row.get(k) for k in ("minimum", "maximum", "default"))
+        if (not all(type(v) in (int, float) and -10000 <= v <= 10000 and round(v, 2) == v
+                    for v in (low, high, default)) or low >= high or not low <= default <= high):
+            return []
+        used.add(TITLES[key])
+        result.append({"parameter": key, "min": low, "max": high, "default": default})
+    return result
 
 
 def target(before, action, clip_id, effect_id, category, preset, download):
@@ -328,9 +375,11 @@ def verified(before, after, idx, action, preset):
     return old is not None and new == dict(old, enabled=action == "enable")
 
 
-def switch(st, active):
+def switch(st, active, controls=None):
     right = st.rel(st.by_id("playerOverlay"))[2]
-    switches = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox" and i["enabled"]
+    if controls is None:
+        controls = ui.controls(st)
+    switches = [i for i, _ in controls if i["role"] == "CheckBox" and i["enabled"]
                 and gui.matches("effects", i.get("name", "")) and i["box"][:2] == (right+21, 97)]
     if len(switches) != 1 or switches[0].get("checked") != active["enabled"]:
         raise gui.StudioError("The Effects switch does not match the saved clip")

@@ -1023,6 +1023,12 @@ On the Spanish build the field accepted 0.60, but typing 0.37 saved 0.30. The sl
 
 B&W Film showed Strength and Speed in that order. Moving Strength to 0.50 left Speed at 0.30. The Speed slider reached 1.00 and 0.00 without changing Strength. Through MCP the numeric field set Speed to 0.60, its down arrow set 0.59 and the up arrow on Strength set 0.51. The connector checked both labels, both slider values, the raw effect and the timeline after each edit. A reset with `parameter="all"` restored Strength to 1.00 and Speed to 0.30.
 
+The installed Soft light configuration and the Spanish inspector agreed on a single intensity slider at 0.80. Through stdio the slider reached 0.37, both steppers moved one hundredth each way, the field saved 0.60 and the reset arrow restored 0.80. Backlight used the same label but stored `style_factor`. Its slider changed 0.60 to 0.40 and reset restored the initial summary.
+
+Bubbles Zoom exposed Speed before Strength. With Speed at 0.70 the client adjusted Strength to 0.31, then used Reset to restore 0.30 and 1.00. Studio serialized Speed as 0.7000000000000001. The connector tolerates rounding differences up to 1e-12 on the requested value while requiring all untouched fields to match exactly.
+
+Burst used Strength and Speed in that order. The client set `style_factor` to 0.50 and `speed` to 0.40, then verified that Reset restored 0.60 and 0.30. To repeat the row checks for these four effects, apply one at its defaults on the fixture below. Run `python tests/live_effects.py --edit-scratch-project ID --installed FT_ShootingExtract`, substituting `FT_BubbleZoom`, `FT_BacklightFocus` or `FT_SoftLight` as appropriate.
+
 To repeat the Mosaic test, use an expendable project named EffectBench with a single eight-second Free View OSV shot at 30 fps. Apply Mosaic with its default value and pause at frame zero. Run `python tests/live_effects.py --edit-scratch-project ID` with that project's ID. It checks the timeline after each edit and ends with the original effect enabled at zero. For B&W Film, start with that effect at its defaults and add `--film` to the same command.
 
 The eight-second 2x Horiz render contained 240 H.264 frames at 1920 × 1080 and 30 fps. A local check sampled two frames per second in grayscale at 640 × 360. The mean absolute difference between corresponding pixels in the left and right halves was 0.16 on a 0–255 scale. The mean difference between the top and bottom halves was 124.31.

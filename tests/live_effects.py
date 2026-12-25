@@ -1,4 +1,4 @@
-"""Exercise native Mosaic or B&W Film controls on a disposable eight-second EffectBench shot."""
+"""Exercise native effects and library controls on a disposable eight-second EffectBench shot."""
 import argparse
 import asyncio
 import json
@@ -14,7 +14,51 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, film, preview=False, favorites=False):
+# Values and order observed in the desktop inspector, independent of the cache parser.
+CASES = {
+    "FT_SoftLight": ("light", {"strength": .8}),
+    "FT_BacklightFocus": ("light", {"style_factor": .6}),
+    "FT_BubbleZoom": ("light", {"speed": .3, "strength": 1}),
+    "FT_ShootingExtract": ("retro", {"style_factor": .6, "speed": .3}),
+}
+
+
+async def installed_pass(call, tracks, clip, preset):
+    """Check the selected effect, each row in isolation and the joint reset."""
+    category, defaults = CASES[preset]
+    active = clip.get("effect", {})
+    check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8] and clip.get("speed") == 1
+          and active.get("preset") == preset and active.get("enabled") and active.get("parameters") == defaults,
+          "Apply the chosen effect at its defaults to the disposable shot")
+    state = await call("dji_player")
+    check(not state["playing"] and state["frame"] == 0, "Pause on frame zero")
+    report = await call("dji_effect_library", category=category)
+    entry, = [item for item in report["presets"] if item["preset"] == preset]
+    rows = entry["installed_parameters"]
+    check([(row["parameter"], row["default"]) for row in rows] == list(defaults.items()),
+          "Installed settings differ from the fixture")
+    args = dict(clip_id=clip["clip_id"], effect_id=active["id"])
+    current = await call("dji_effect", action="status", **args)
+    check(current["controls"] == [dict(row, step=.01) for row in rows], "Check inspector order and ranges")
+    expected = deepcopy(tracks)
+    for i, key in enumerate(defaults):
+        value = (.41, .52, .63)[i]
+        result = await call("dji_effect", action="slider", parameter=key, value=value, **args)
+        actual = result["effect"]["parameters"][key]
+        check(abs(actual-value) < 1e-12, f"Unexpected {key} value")
+        expected[0]["clips"][0]["effect"]["parameters"][key] = actual
+        saved = await call("dji_read_project")
+        check(result["status"] == "verified" and saved["tracks"] == expected and not saved["markers"],
+              f"Check the {key} slider and other parameters")
+    result = await call("dji_effect", action="reset", parameter="all" if len(defaults) > 1 else None, **args)
+    saved = await call("dji_read_project")
+    state = await call("dji_player")
+    check(result["status"] == "verified" and saved["tracks"] == tracks and not saved["markers"]
+          and state["frame"] == 0 and not state["playing"], "Check the restored effect and player")
+    print("Verified", preset, list(defaults), flush=True)
+
+
+async def run(pid, film, preview=False, favorites=False, installed=None):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=180) as client:
@@ -33,6 +77,9 @@ async def run(pid, film, preview=False, favorites=False):
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        if installed:
+            await installed_pass(call, tracks, clip, installed)
+            return
         if favorites:
             state = await call("dji_player")
             check(not state["playing"], "Pause the timeline")
@@ -111,5 +158,6 @@ if __name__ == "__main__":
     mode.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
     mode.add_argument("--preview", action="store_true", help="Preview three installed effects without applying them")
     mode.add_argument("--favorites", action="store_true", help="Inspect Favorites and reopen two categories")
+    mode.add_argument("--installed", choices=CASES, help="Check all rows of an applied effect at its defaults")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites))
+    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites, args.installed))

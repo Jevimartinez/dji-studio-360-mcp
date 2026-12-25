@@ -321,7 +321,8 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
     """Browse Studio's effects at 100% Windows scaling. Pause the player first.
     Use favorites for a panel image only. A null empty flag means the contents are unconfirmed.
     Select basic, split, light or retro. Optionally scroll to the exact preset ID returned in that category.
-    Returns the cached catalog, visible tiles and a panel image. For preview=true, give a cached
+    Returns the catalog, visible tiles and a panel image. The installed_parameters field describes local metadata.
+    Use dji_effect status on an applied effect to verify editable controls. For preview=true, give a cached
     preset and show the timeline playhead. Plays Studio's sample and returns a frame and the restored
     timeline position. To download one preset without applying it, pass download=true with permission
     and omit preview. The resource stays in Studio's cache. No insertion.
@@ -346,14 +347,14 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
 @tool
 def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: effects.Category | None = None,
                preset: str | None = None, effect_id: str | None = None, download: bool = False,
-               value: float | None = None, parameter: Literal["blur", "strength", "speed", "all"] | None = None) -> str:
+               value: float | None = None, parameter: Literal["blur", "strength", "style_factor", "speed", "all"] | None = None) -> str:
     """Inspect or edit a Studio effect on a visible OSV shot. Pause at 100% Windows scaling.
     For apply, specify category and preset from dji_effect_library. Use download=true only with permission.
     For an existing effect include its effect_id from dji_read_project. Use status to read the
-    inspector, enable or disable to toggle. For Mosaic (blur) or B&W Film (strength or speed)
-    choose parameter and use set or slider with value in 0..1, or increase/decrease by 0.01.
-    Reset restores all defaults without removing the effect. For B&W Film specify parameter="all"
-    to confirm both changes. Omit parameter on status.
+    inspector, enable or disable to toggle. Choose a parameter from status.controls and use set or slider
+    with value in 0..1, or increase/decrease by 0.01. For example, Soft light uses strength.
+    Reset restores all defaults without removing the effect. For multiple rows specify parameter="all"
+    to confirm every change. Omit parameter on status.
     """
     with gui.studio(launch=False) as st:
         return _json(effects.change(st, project_id, clip_id, action, category, preset, effect_id, download, value, parameter))

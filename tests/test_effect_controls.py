@@ -1,8 +1,27 @@
 from copy import deepcopy
+import json
 
 import pytest
 
 from dji360 import effect_controls as ctl, effects, gui
+
+
+@pytest.fixture(autouse=True)
+def installed(tmp_path, monkeypatch):
+    monkeypatch.setattr(ctl.draft, "DJI_ROOT", tmp_path)
+
+    def write(preset, **defaults):
+        path = tmp_path / "effect" / preset / "config.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rows = [dict(identifier=key, title=effects.TITLES[key], minimum=0, maximum=1, default=value,
+                     mutable=1, type="float") for key, value in defaults.items()]
+        data = dict(objectType="filter", version=0, filter=dict(slug=preset, parameters=rows))
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path, data
+
+    write("FT_Mosaic", blur=0)
+    write("FT_BlackWhiteFilm", strength=1, speed=.3)
+    return write
 
 
 def mosaic(value=.5):
@@ -132,7 +151,7 @@ def test_two_slider_effect_requires_an_explicit_recognized_row():
     assert ctl.point(100, "reset", None, 1) == (367, 106)
     rows = [dict(enabled=True, value=.4, box=(193, 168, 297, 180)),
             dict(enabled=True, value=.1, box=(193, 204, 297, 216))]
-    config = ctl.PARAMETERS["FT_BlackWhiteFilm"]
+    config = ctl.configuration("FT_BlackWhiteFilm")
     assert ctl.slider_values(100, rows, config) == film()["parameters"]
     with pytest.raises(gui.StudioError):
         ctl.slider_values(100, rows[::-1], config)
@@ -144,10 +163,10 @@ def test_label_order_matters_even_at_equal_parameter_values():
     st = Mock()
     strength, speed = [("Intensidad", ())], [("Velocidad", ())]
     st.ocr.side_effect = [strength, speed]
-    ctl.check_labels(st, 100, ctl.PARAMETERS["FT_BlackWhiteFilm"])
+    ctl.check_labels(st, 100, ctl.configuration("FT_BlackWhiteFilm"))
     st.ocr.side_effect = [speed, strength]
     with pytest.raises(gui.StudioError):
-        ctl.check_labels(st, 100, ctl.PARAMETERS["FT_BlackWhiteFilm"])
+        ctl.check_labels(st, 100, ctl.configuration("FT_BlackWhiteFilm"))
 
 
 def test_stop_before_stepper_when_project_changes_after_slider(monkeypatch):
@@ -196,3 +215,84 @@ def test_verify_only_blur_changed():
     assert not ctl.verify(old, new, 0, node, changed, "blur", .41)
     new["tracks"][0]["clips"][0]["dashboard"]["id"] = "other"
     assert not ctl.verify(old, new, 0, node, changed, "blur", .4)
+
+
+def test_light_and_retro_use_their_own_identifiers_order_and_defaults(installed):
+    installed("FT_SoftLight", strength=.8)
+    installed("FT_BacklightFocus", style_factor=.6)
+    installed("FT_ShootingExtract", style_factor=.6, speed=.3)
+    installed("FT_BubbleZoom", speed=.3, strength=1)
+    assert ctl.configuration("FT_SoftLight") == {"strength": .8}
+    assert ctl.configuration("FT_BacklightFocus") == {"style_factor": .6}
+    assert list(ctl.configuration("FT_BubbleZoom")) == ["speed", "strength"]
+    active = dict(film(), preset="FT_ShootingExtract", parameters={"style_factor": .1, "speed": .4})
+    assert ctl.desired(active, "reset", None, "all") == {"style_factor": .6, "speed": .3}
+    with pytest.raises(ValueError):
+        ctl.desired(active, "set", .5, "strength")
+    assert ctl.desired(active, "decrease", None, "style_factor") == .09
+
+
+def test_parameter_info_never_includes_scripts_or_resource_links(installed):
+    path, data = installed("FT_SoftLight", strength=.8)
+    data["filter"].update(input="filter.xjs", resource_url="https://example.invalid", service="test")
+    path.write_text(json.dumps(data))
+    assert effects.parameter_info("FT_SoftLight") == [
+        {"parameter": "strength", "min": 0, "max": 1, "default": .8}]
+    data["filter"]["slug"] = "FT_Film"
+    path.write_text(json.dumps(data))
+    assert not effects.parameter_info("FT_SoftLight")
+    for content in [b"{}", b"null", b"[1]", b"broken", bytes([255]), bytes(65537)]:
+        path.write_bytes(content)
+        assert not effects.parameter_info("FT_SoftLight")
+    assert not effects.parameter_info("FT_../escape")
+
+
+@pytest.mark.parametrize("bad", [
+    {"minimum": True}, {"maximum": -1}, {"default": False}, {"default": 1.01}, {"mutable": 0},
+    {"identifier": []}, {"identifier": "unknown"}, {"title": "Speed"}, {"default": .123},
+    {"type": "string"}, {"default": float("nan")}, {"maximum": float("inf")},
+    {"identifier": "speed", "title": "Speed"},
+])
+def test_reject_incomplete_or_ambiguous_controls(installed, bad):
+    path, data = installed("FT_Test", strength=.8, speed=.3)
+    data["filter"]["parameters"][0].update(bad)
+    path.write_text(json.dumps(data))
+    assert not effects.parameter_info("FT_Test")
+    assert not ctl.configuration("FT_Test")
+
+
+def test_unknown_range_does_not_drive_normalized_controls(installed):
+    path, data = installed("FT_Test", speed=.5)
+    data["filter"]["parameters"][0].update(minimum=1, maximum=100, default=50)
+    path.write_text(json.dumps(data))
+    assert effects.parameter_info("FT_Test")[0]["max"] == 100
+    assert not ctl.configuration("FT_Test")
+
+
+def test_even_one_strength_label_must_match():
+    from unittest.mock import Mock
+
+    screen = Mock()
+    screen.ocr.return_value = [("Intensidad", ())]
+    ctl.check_labels(screen, 100, {"style_factor": .6})
+    screen.ocr.return_value = [("Speed", ())]
+    with pytest.raises(gui.StudioError):
+        ctl.check_labels(screen, 100, {"strength": .8})
+
+
+def test_only_requested_value_allows_numeric_roundoff():
+    before = {"tracks": [{"clips": [{"effect": film()}]}]}
+    node = {"id": "fx", "effect_params": film()["parameters"]}
+    updated = {"strength": .4, "speed": .7000000000000001}
+    after = deepcopy(before)
+    after["tracks"][0]["clips"][0]["effect"]["parameters"] = updated
+    new_node = dict(node, effect_params=updated)
+    assert ctl.verify(before, after, 0, node, new_node, "speed", .7)
+    assert ctl.verify(before, after, 0, node, new_node, "all", {"strength": .4, "speed": .7})
+    assert not ctl.verify(before, after, 0, node, new_node, "all", {"speed": .7})
+    updated["strength"] = .4000000000000001
+    assert not ctl.verify(before, after, 0, node, new_node, "speed", .7)
+    updated["strength"] = .4
+    for wrong in (.70001, .71, False, "0.70", None):
+        updated["speed"] = wrong
+        assert not ctl.verify(before, after, 0, node, new_node, "speed", .7)

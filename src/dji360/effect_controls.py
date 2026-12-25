@@ -9,9 +9,19 @@ from . import draft, effects, framing, gui, image_controls, studio_ui as ui, tim
 from .playback import Player
 from .tracking_reset import arrow
 
-# Insertion order is the vertical order in Studio's inspector.
-PARAMETERS = {"FT_Mosaic": {"blur": 0.0}, "FT_BlackWhiteFilm": {"strength": 1.0, "speed": .3}}
 LABELS = {"strength": ("strength", "intensity", "intensidad"), "speed": ("speed", "velocidad")}
+
+
+def configuration(preset):
+    """Keep the installed order. Require every control to have a checked UI mapping."""
+    rows = effects.parameter_info(preset)
+    if not rows or any((row["min"], row["max"]) != (0, 1) for row in rows):
+        return {}
+    if preset == "FT_Mosaic" and [row["parameter"] for row in rows] == ["blur"]:
+        return {"blur": rows[0]["default"]}
+    if any(effects.TITLES[row["parameter"]].casefold() not in LABELS for row in rows):
+        return {}
+    return {row["parameter"]: row["default"] for row in rows}
 
 
 def choose(config, action, parameter):
@@ -32,12 +42,13 @@ def choose(config, action, parameter):
     return parameter
 
 
-def desired(active, action, value, parameter=None):
+def desired(active, action, value, parameter=None, *, config=None):
     if action not in ("status", "set", "slider", "increase", "decrease", "reset"):
         raise ValueError("Unknown Effects inspector action")
     if (action in ("set", "slider")) != (value is not None):
         raise ValueError("Supply value only for set or slider")
-    config = PARAMETERS.get(active["preset"])
+    if config is None:
+        config = configuration(active["preset"])
     key = choose(config, action, parameter)
     if action == "status":
         return None
@@ -45,7 +56,7 @@ def desired(active, action, value, parameter=None):
         raise ValueError("Enable the effect before editing its parameters")
     params = active.get("parameters", {})
     if set(params) != set(config) or any(
-            not 0 <= v <= 1 or not math.isclose(v, round(v, 2), abs_tol=1e-6) for v in params.values()):
+            not 0 <= v <= 1 or not math.isclose(v, round(v, 2), rel_tol=0, abs_tol=1e-12) for v in params.values()):
         raise gui.StudioError("Unexpected saved effect parameters")
     if action == "reset":
         return dict(config) if key == "all" else config[key]
@@ -66,10 +77,17 @@ def node(doc, active):
 def verify(before, after, idx, old_node, new_node, key, value):
     expected = deepcopy(before)
     active = timeline.tracks(expected)[0][idx]["effect"]
-    if key == "all":
-        active["parameters"] = value
-    else:
-        active["parameters"][key] = value
+    # Studio can serialize 70 hundredths as 0.7000000000000001. Accept this only
+    # on the controls we targeted. Every other parameter must match exactly.
+    saved = new_node.get("effect_params")
+    goals = value if key == "all" else {key: value}
+    if not isinstance(saved, dict) or not goals or (key == "all" and set(goals) != set(active["parameters"])):
+        return False
+    for name, goal in goals.items():
+        if (name not in active["parameters"] or type(saved.get(name)) not in (int, float)
+                or not math.isclose(saved[name], goal, rel_tol=0, abs_tol=1e-12)):
+            return False
+        active["parameters"][name] = saved[name]
     return expected == after and new_node == dict(old_node, effect_params=active["parameters"])
 
 
@@ -87,11 +105,12 @@ def name_visible(st, right, name):
 
 
 def inspector(st, active, name):
-    x, _ = effects.switch(st, active)
+    controls = ui.controls(st)
+    x, _ = effects.switch(st, active, controls)
     right = x-28
     if not name_visible(st, right, name):
         raise gui.StudioError("Cannot verify the effect name in Studio")
-    rows = [i for i, c in ui.controls(st) if i["role"] == "Slider" and i["box"][0] > right
+    rows = [i for i, c in controls if i["role"] == "Slider" and i["box"][0] > right
             and c.ClassName.startswith("LightBaseSlider_")]
     return right, rows
 
@@ -110,13 +129,14 @@ def slider_values(right, rows, config):
 
 
 def check_labels(st, right, config):
-    if len(config) == 1:
+    if list(config) == ["blur"]:
+        # Studio shows a truncated internal identifier for the single Mosaic row.
         return
     image = st.shot()
     for i, key in enumerate(config):
         y = 174+36*i
         lines = st.ocr((right+14, y-19, right+90, y+20), 3, image=image)
-        if len(lines) != 1 or lines[0][0].casefold() not in LABELS[key]:
+        if len(lines) != 1 or lines[0][0].casefold() not in LABELS[effects.TITLES[key].casefold()]:
             raise gui.StudioError("Check the order of the Effects parameter labels")
 
 
@@ -133,14 +153,14 @@ def point(right, action, value, index=0):
 
 def steps(action, current, goal):
     """The text field truncates after tenths. The 92-pixel slider skips eight hundredths."""
-    if math.isclose(goal, current, abs_tol=1e-6):
+    if math.isclose(goal, current, rel_tol=0, abs_tol=1e-12):
         return []
     if action not in ("set", "slider") or (action == "set" and round(goal, 1) == goal):
         return [(action, goal)]
     snapped = round(round(goal*92)/92, 2)
     if snapped == goal:
         return [("slider", goal)]
-    coarse = [] if math.isclose(snapped, current, abs_tol=1e-6) else [("slider", snapped)]
+    coarse = [] if math.isclose(snapped, current, rel_tol=0, abs_tol=1e-12) else [("slider", snapped)]
     return coarse+[("increase" if goal > snapped else "decrease", goal)]
 
 
@@ -149,7 +169,8 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
     before = draft.summarize(doc)
     idx, active = effects.target(before, "enable", clip_id, effect_id, None, None, False)
     old_node = node(doc, active)
-    goal = desired(active, action, value, parameter)
+    config = configuration(active["preset"])
+    goal = desired(active, action, value, parameter, config=config)
     names = {row["name"] for cat in effects.CATEGORIES for row in effects.catalog(cat)
              if row["preset"] == active["preset"]}
     if len(names) != 1:
@@ -168,16 +189,17 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
     def unchanged():
         guard()
         saved = draft.load(pid)[1]
-        if draft.summarize(saved) != before or node(saved, active) != old_node:
+        if (draft.summarize(saved) != before or node(saved, active) != old_node
+                or list(configuration(active["preset"]).items()) != list(config.items())):
             raise gui.StudioError(ui.STALE)
 
-    framing.select(st, pid, clip_id)
+    if framing.video_selection(st, before, 1)[1] != [idx]:
+        framing.select(st, pid, clip_id)
     unchanged()
     ui.inspector(st, pid, "effects")
     right, rows = inspector(st, active, name)
     unchanged()
     result = {"clip_id": clip_id, "effect": active, "name": name, "sliders": len(rows)}
-    config = PARAMETERS.get(active["preset"])
     if config and active["enabled"] and set(active.get("parameters", {})) == set(config):
         check_labels(st, right, config)
         if slider_values(right, rows, config) != active["parameters"]:
@@ -194,7 +216,8 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
     if key == "all":
         index = 0
         current = active["parameters"]
-        edits = [] if current == goal else [("reset", goal)]
+        at_defaults = all(math.isclose(current[k], v, rel_tol=0, abs_tol=1e-12) for k, v in goal.items())
+        edits = [] if at_defaults else [("reset", goal)]
     else:
         index = list(config).index(key)
         current = active["parameters"][key]

@@ -216,6 +216,71 @@ def test_find_category_heading_above_grid_without_trusting_wrong_rows(monkeypatc
     st.wheel.assert_not_called()
 
 
+def test_preview_needs_installed_effect_and_selected_border(monkeypatch):
+    monkeypatch.setattr(effects, "cached", lambda _: False)
+    for preset in [None, "FT_Missing"]:
+        with pytest.raises(ValueError):
+            effects.preview(None, 1, "basic", preset)
+    red = (242, 36, 67)
+    im = Image.new("RGB", (120, 120), (32, 32, 32))
+    draw = ImageDraw.Draw(im)
+    assert not effects.outlined(im, 60, 60)
+    draw.rectangle((20, 20, 99, 99), outline=red, width=2)
+    assert effects.outlined(im, 60, 60)
+    assert not effects.outlined(im, 61, 60)
+    assert effects.selected_sample(im, 60, 62)
+    assert not effects.selected_sample(im, 60, 64)
+    assert not effects.outlined(im, 2, 60)
+    draw.line((28, 98, 91, 98), fill=(127, 19, 35))
+    assert effects.selected_sample(im, 60, 62)
+    draw.rectangle((20, 20, 99, 99), fill=red)
+    assert not effects.outlined(im, 60, 60)
+
+
+def test_shifted_sample_requires_red_frame_and_its_own_caption():
+    from unittest.mock import Mock
+
+    st = Mock()
+    image = Image.new("RGB", (434, 818), (31, 32, 33))
+    ImageDraw.Draw(image).rectangle((325, 192, 404, 271), outline=(242, 36, 67), width=2)
+    st.ocr.return_value = [("B&WFilm", (326, 280, 382, 290))]
+    assert effects.sample_row(st, image, 365, 168, "B&W Film") in (231, 232, 233)
+    assert effects.sample_row(st, image, 365, 168, "B&W") is None
+    assert effects.sample_row(st, image, 273, 168, "B&W Film") is None
+    assert effects.sample_row(st, image, 365, 344, "B&W Film") is None
+
+
+def test_failed_effect_capture_returns_to_same_project_only(monkeypatch):
+    from unittest.mock import Mock
+    from dji360 import playback
+
+    st, player = Mock(), Mock(scale=1, state="editor")
+    player.running.return_value = False
+    player.frame.return_value = 61
+    st.rel.return_value = (181, 874, 190, 1259)
+    st.shot.return_value = Image.new("RGB", (2275, 1280))
+    st.player.side_effect = gui.StudioError("capture failed")
+    monkeypatch.setattr(effects, "Player", lambda *args: player)
+    monkeypatch.setattr(effects, "cached", lambda *_: True)
+    monkeypatch.setattr(effects.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(effects.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(effects, "locate", lambda *args: (273, 168, [{"preset": "FT_Snow1", "name": "Snow 01"}]))
+    monkeypatch.setattr(effects, "check", Mock())
+    monkeypatch.setattr(effects, "page", lambda *args: (st.shot(), {}, {"FT_Snow1": (233, 128)}))
+    monkeypatch.setattr(effects.ui, "editor", Mock(return_value="editor"))
+    monkeypatch.setattr(effects.time, "sleep", Mock())
+    monkeypatch.setattr(playback, "return_to_timeline", Mock())
+    for changed in [False, True]:
+        player.indicator.IsEnabled = False
+        player.frame.side_effect = [61, 61, 61, 0, 3]
+        player.running.side_effect = [False, True]
+        monkeypatch.setattr(effects, "selected_sample", Mock(side_effect=[False, True, True, True]))
+        effects.ui.editor.side_effect = ["editor"]*3+["other" if changed else "editor"]
+        with pytest.raises(gui.StudioError, match="capture failed"):
+            effects.preview(st, 1, "basic", "FT_Snow1")
+    playback.return_to_timeline.assert_called_once_with(st, 1)
+
+
 def test_only_read_effect_configs_in_studio_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(effects.draft, "DJI_ROOT", tmp_path)
     assert not effects.cached("FT_Test")

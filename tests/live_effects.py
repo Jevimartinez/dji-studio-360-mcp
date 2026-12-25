@@ -14,7 +14,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, film):
+async def run(pid, film, preview=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=180) as client:
@@ -33,6 +33,25 @@ async def run(pid, film):
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        if preview:
+            state = await call("dji_player")
+            check(not state["playing"] and state["end_frame"] == 240, "Pause on an eight-second timeline")
+            for frame, category, preset in [(61, "basic", "FT_Snow1"), (120, "split", "FT_SplitScreenLeftRight"),
+                                            (0, "retro", "FT_BlackWhiteFilm")]:
+                await call("dji_player", command="seek", frame=frame)
+                result = await client.call_tool("dji_effect_library", dict(project_id=pid, category=category,
+                                                                          preset=preset, preview=True))
+                check(not result.is_error and len(result.content) == 2 and result.content[1].type == "image",
+                      "Check the installed effect and sample capture")
+                info = json.loads(result.content[0].text)
+                player = await call("dji_player")
+                saved = await call("dji_read_project")
+                check(info["status"] == "verified" and info["preset"] == preset and info["sample_frame"] > 0
+                      and info["timeline_frame"] == frame == player["frame"] and not player["playing"]
+                      and saved["tracks"] == tracks and not saved["markers"], "Check the restored timeline")
+                print("Verified sample", preset, frame, flush=True)
+            await call("dji_player", command="seek", frame=state["frame"])
+            return
         preset = "FT_BlackWhiteFilm" if film else "FT_Mosaic"
         defaults = {"strength": 1, "speed": .3} if film else {"blur": 0}
         check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
@@ -68,6 +87,8 @@ async def run(pid, film):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    parser.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
+    mode.add_argument("--preview", action="store_true", help="Preview three installed effects without applying them")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.film))
+    asyncio.run(run(args.edit_scratch_project, args.film, args.preview))

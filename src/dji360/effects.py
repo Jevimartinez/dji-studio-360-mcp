@@ -115,7 +115,8 @@ def fill_rows(items, boxes):
 
 def confirm_caption(st, image, name, x, y):
     """Retry a full, isolated caption where Windows omitted a short label in the column."""
-    for left, top, width, height, zoom in ((-13, 80, 76, 29, 1.5), (-2, 76, 84, 33, 1.5), (-2, 75, 88, 33, 2)):
+    for left, top, width, height, zoom in ((0, 82, 84, 24, 2), (-13, 80, 76, 29, 1.5),
+                                           (-2, 76, 84, 33, 1.5), (-2, 75, 88, 33, 2)):
         for dy in (0, 1, -1, 2, -2):
             box = x+left, y+top+dy, x+left+width, y+top+height+dy
             lines = st.ocr(box, zoom, image=image)
@@ -299,6 +300,101 @@ def locate(st, player, before, category, preset, download):
         left, top = direct[preset]
         x, y = left+40, top+40
     return x, y, report["presets"]
+
+
+def outlined(image, x, y):
+    """Studio marks the selected sample with a red border on all four sides."""
+    if not (40 <= x <= image.width-40 and 40 <= y <= image.height-40):
+        return False
+
+    def red(a, b):
+        r, g, blue = image.getpixel((x+a, y+b))[:3]
+        return abs(r-242) < 15 and abs(g-36) < 15 and abs(blue-67) < 15
+
+    for side, outer in ((-39, -40), (38, 39)):
+        # The lower edge can be antialiased to a single solid line.
+        if (max(sum(red(i, row) for i in range(-32, 32)) for row in (side, outer)) < 60
+                or sum(red(side, i) for i in range(-32, 32)) < 60):
+            return False
+    return sum(red(i, 0) for i in range(-32, 32)) < 60
+
+
+def selected_sample(image, x, y):
+    # The caption baseline can be up to three pixels off the actual tile.
+    return any(outlined(image, x, y+offset) for offset in (0, -1, 1, -2, 2))
+
+
+def sample_row(st, image, x, y, name):
+    if selected_sample(image, x, y):
+        return y
+    # Studio may reposition the last collection when playback begins.
+    # Stay in the same column and require the complete caption again.
+    for row in range(max(123, y-80), min(image.height-67, y+81)):
+        r, g, b = image.getpixel((x-15, row-39))[:3]
+        if (abs(r-242) < 15 and abs(g-36) < 15 and abs(b-67) < 15 and outlined(image, x, row)
+                and confirm_caption(st, image, name, x-40, row-40)):
+            return row
+    return None
+
+
+def preview(st, pid, category, preset):
+    """Play one cached sample and return to exactly the same timeline position."""
+    from . import playback
+
+    if not preset or not cached(preset):
+        raise ValueError("Choose an installed effect ID. Preview does not download assets.")
+    player = Player(st, pid)
+    if player.scale != 1 or player.running() or player.indicator is None:
+        raise gui.StudioError("Pause and show the timeline playhead at 100% Windows scaling")
+    before = draft.summarize(draft.load(pid)[1])
+    origin = player.frame()
+    x, y, items = locate(st, player, before, category, preset, False)
+    name, = [item["name"] for item in items if item["preset"] == preset]
+    check(st, player, before)
+    image, _, matched = page(st, items)
+    handle = st.rel(player.indicator)
+    # Validate that the same handle can be clicked to leave preview.
+    playback.ruler_position(handle, image.size)
+    if (matched.get(preset) != (x-40, y-40) or not cached(preset)
+            or player.frame() != origin or selected_sample(image, x, y)):
+        raise gui.StudioError(ui.STALE)
+    check(st, player, before)
+    st._send(st.hwnd, x, y, hover=.15)
+    try:
+        previous = None
+        for _ in range(35):
+            time.sleep(.12)
+            if ui.editor(st, pid) != player.state:
+                raise gui.StudioError(ui.STALE)
+            pos = None if player.indicator.IsEnabled else sample_row(st, st.shot(), x, y, name)
+            if pos is None:
+                previous = None
+                continue
+            y = pos
+            current = player.frame()
+            if previous is not None and current > previous and player.running():
+                break
+            previous = current
+        else:
+            raise gui.StudioError("Cannot verify playback of the selected effect")
+        if st.rel(player.indicator) != handle or draft.summarize(draft.load(pid)[1]) != before:
+            raise gui.StudioError(ui.STALE)
+        time.sleep(.45)
+        _, sample = st.player()
+        sample_frame = player.frame()
+        if (player.indicator.IsEnabled or not selected_sample(st.shot(), x, y)
+                or sample.convert("L").getextrema()[1] < 5):
+            raise gui.StudioError("Check Studio's effect preview and render window")
+    finally:
+        if (ui.editor(st, pid) == player.state and not player.indicator.IsEnabled
+                and st.rel(player.indicator) == handle and draft.summarize(draft.load(pid)[1]) == before):
+            playback.return_to_timeline(st, pid)
+
+    restored = Player(st, pid)
+    if (restored.frame() != origin or restored.running() or draft.summarize(draft.load(pid)[1]) != before):
+        raise gui.StudioError("Check the timeline after leaving the effect preview")
+    return {"status": "verified", "category": category, "preset": preset, "sample_frame": sample_frame,
+            "timeline_frame": origin}, sample
 
 
 def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None, download=False, value=None,

@@ -84,7 +84,11 @@ def ruler_point(controls, size):
     indicators = [i for i, c in controls if c.ClassName.startswith("FrameIndicator_")]
     if len(indicators) != 1 or indicators[0]["role"] != "Button" or indicators[0]["enabled"]:
         raise gui.StudioError("Cannot verify the inactive timeline playhead")
-    left, top, right, bottom = indicators[0]["box"]
+    return ruler_position(indicators[0]["box"], size)
+
+
+def ruler_position(box, size):
+    left, top, right, bottom = box
     width, height = size
     x = (left+right)//2
     if not (right-left == 9 and 82 <= x < width-10 and height-600 <= top <= height-150

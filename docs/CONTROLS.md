@@ -995,6 +995,12 @@ With Snow 01 and the General dashboard on the same OSV, Studio displayed three a
 
 The native test downloaded Snow 01 and 2x Horiz through Studio. Dropping an effect on an OSV shot added an EffectFilter linked to a Studio resource. The inspector's Effects switch disabled and re-enabled it without changing its ID. Replacing it assigned a different ID. The connector checks the complete timeline summary and waits for Studio's notification to clear. It refuses to apply a tile inferred only from adjacent labels.
 
+### Effect samples
+
+With the timeline paused at frames 61, 120 and 0, the client opened Snow 01, 2x Horiz and B&W Film respectively. Each test required the selected tile outline, an inactive playhead and a moving sample counter. On B&W Film the lower edge of the selection had one solid red line. The MCP returned a player image and verified the original timeline frame and project summary after leaving each preview.
+
+To repeat, use the EffectBench shot described below with those three resources already installed. Run `python tests/live_effects.py --edit-scratch-project ID --preview`. It restores the initial player position after the checks.
+
 ### Effects inspector
 
 Snow 01 and Blur 01 displayed the Effects switch and name with no parameter slider. Fisheye reported zero sliders through MCP. Vignette and Noise also had no numeric parameters in the saved EffectFilter. Mosaic exposed a slider, a numeric field, two stepper buttons and a reset arrow. The switch and the name were verified separately from each numeric change.

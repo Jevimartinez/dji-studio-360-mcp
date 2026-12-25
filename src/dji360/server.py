@@ -463,7 +463,9 @@ def dji_transition(project_id: int, action: transitions.Action = "list", left_cl
     Favorites opens the Favorites page. Download requires one preset, permission and download=true.
     For a cut, pass both adjacent clip IDs. Add accepts a preset and optional download with user consent.
     Preview requires a cached preset, both clip IDs and the playhead at the empty cut. Returns a sample image.
-    Select, duration (0.1 to 1.5 seconds in tenths), reset (0.9s), remove and apply_all need transition_out.id.
+    Select, duration, slider, increase, decrease, reset (0.9s), remove and apply_all need transition_out.id.
+    Duration and slider take seconds from 0.1 to 1.5 in tenths. Increase and decrease step by 0.1.
+    Slider needs two shots at least 1.5s long.
     Apply_all replaces other cuts. Confirm all clip_ids and all existing transition_ids in timeline order.
     Check dji_read_project before retrying an unconfirmed change.
     """

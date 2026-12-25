@@ -285,3 +285,91 @@ def test_preview_returns_to_same_timeline_only(monkeypatch, failure):
     else:
         leave.assert_called_once_with(st, 1)
         restored.move.assert_called_once_with(90)
+
+
+def test_duration_buttons_and_slider_bounds():
+    clips = project(True)["tracks"][0]["clips"]
+    current = clips[0]["transition_out"]
+    assert tr.duration_goal("increase", current, None, clips) == 1
+    assert tr.duration_goal("decrease", current, None, clips) == .8
+    for cmd, seconds in (("increase", 1.5), ("decrease", .1)):
+        with pytest.raises(ValueError):
+            tr.duration_goal(cmd, dict(current, seconds=seconds), None, clips)
+        with pytest.raises(ValueError):
+            tr.change(None, 1, cmd, seconds=.5)
+    for bad in (.15, 2, None, float("nan")):
+        with pytest.raises(ValueError):
+            tr.change(None, 1, "slider", seconds=bad)
+    clips[1]["timeline"] = [3, 3.8]
+    assert tr.duration_goal("duration", current, .6, clips) == .6
+    for cmd, value in (("slider", .6), ("duration", 1), ("reset", None)):
+        with pytest.raises(ValueError):
+            tr.duration_goal(cmd, current, value, clips)
+
+
+def test_duration_slider_and_arrow_need_visual_confirmation():
+    im = Image.new("L", (300, 210))
+    pen = ImageDraw.Draw(im)
+    pen.line((146, 172, 155, 172), 220)
+    assert tr.duration_point(im, 0, "slider", .9, .6) == (131, 175)
+    assert tr.slider_x(.1) == 96 and tr.slider_x(1.5) == 193
+    with pytest.raises(gui.StudioError):
+        tr.duration_point(im, 0, "slider", 1.1, .6)
+    for method, tip, arm, point in (("increase", 168, 169, 169), ("decrease", 181, 180, 181)):
+        with pytest.raises(gui.StudioError):
+            tr.duration_point(im, 0, method, .9, .8)
+        pen.point([(271, tip), (272, tip), (270, arm), (273, arm)], 220)
+        assert tr.duration_point(im, 0, method, .9, .8) == (272, point)
+        pen.point((271, arm), 220)
+        with pytest.raises(gui.StudioError):
+            tr.duration_point(im, 0, method, .9, .8)
+
+
+@pytest.mark.parametrize("state", ["saved", "pending", "unchanged"])
+def test_step_is_never_repeated_while_saving(monkeypatch, state):
+    from unittest.mock import Mock
+
+    screen, player = Mock(), Mock()
+    screen.dialogs.return_value = screen.overlay.return_value = None
+    screen.rel.return_value = (0, 0, 1000, 700)
+    before = project(True)
+    clips = before["tracks"][0]["clips"]
+    monkeypatch.setattr(tr.time, "sleep", Mock())
+    monkeypatch.setattr(tr, "check", Mock())
+    monkeypatch.setattr(tr, "duration_point", lambda *a: (1272, 169))
+    monkeypatch.setattr(tr, "summary", lambda pid: {} if state == "saved" else before)
+    monkeypatch.setattr(tr, "inspector", lambda *a: None if state == "pending" else object())
+    tr.press_duration(screen, clips, 0, player, clips[0]["transition_out"], before, "increase", 1)
+    assert screen._send.call_count == (2 if state == "unchanged" else 1)
+
+
+def test_narrow_transition_needs_more_zoom_before_clicking(monkeypatch):
+    from unittest.mock import Mock
+
+    clips = project(True)["tracks"][0]["clips"]
+    player = Mock(scale=1)
+    boxes = [(107, 100, 160, 120), (259, 100, 310, 120)]
+    monkeypatch.setattr(tr.framing, "selection", lambda *a: (boxes, []))
+    with pytest.raises(gui.StudioError, match="dji_zoom"):
+        tr.cut(None, clips, 0, player, .1)
+    assert tr.cut(None, clips, 0, player, .6) == (237, 100, [])
+    boxes[1] = (726, 100, 778, 120)
+    assert tr.cut(None, clips, 0, player, .1) == (704, 100, [])
+
+
+def test_wide_transition_requires_two_sides_and_exact_extent():
+    im = Image.new("L", (420, 120), 50)
+    pen = ImageDraw.Draw(im)
+    pen.rectangle((56, 31, 365, 101), outline=255, width=2)
+    assert tr.wide_outline(im, 210, 34, 310)
+    assert not tr.wide_outline(im, 210, 34, 295)
+    assert not tr.wide_outline(im, 210, 34, 38)
+    assert not tr.wide_outline(im, 210, 34, 420)
+    pen.line((365, 31, 410, 31), fill=255)
+    assert not tr.wide_outline(im, 210, 34, 310)
+    pen.line((366, 31, 410, 31), fill=50)
+    pen.rectangle((55, 37, 59, 90), fill=50)
+    assert not tr.wide_outline(im, 210, 34, 310)
+    im = Image.new("L", (420, 120), 50)
+    ImageDraw.Draw(im).rectangle((210, 31, 415, 101), outline=255, width=2)
+    assert not tr.wide_outline(im, 210, 34, 310)

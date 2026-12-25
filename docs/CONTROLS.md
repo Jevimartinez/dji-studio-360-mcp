@@ -888,6 +888,8 @@ Through stdio, `dji_transition` listed all ten cached presets, added Zoom In 01,
 
 With three consecutive three-second shots, Apply to all copied Slide Right 01 and its duration to the second cut. Repeating the operation with a changed duration replaced the destination ID. The stdio test checked both cuts at 0.6 seconds and reset only the first to 0.9 seconds. Studio's reset icon updated the inspector immediately but the saved duration remained stale until another edit. The connector uses the numeric duration field for a verified reset.
 
+At timeline zoom 20, a 0.1-second transition was too narrow to reselect. At zoom 45 the same cut exposed a selectable tile. The new width check asks for more zoom before shortening below 20 pixels. At that magnification the upper border of a 1.5-second transition crosses the next clip header. The connector checks the sides of the transition against its duration before accepting that outline. With Zoom In 01, the stdio client verified both step arrows at 0.1 and 0.2 seconds, a slider change to 1.5, steps to 1.4 and back to 1.5, a slider change to 0.6 and reset to 0.9. The original project summary matched after removal.
+
 To repeat the single-cut smoke test, cache Zoom In 01, fit the two-shot EditBench fixture in view, then run `python tests/live_studio.py --edit-scratch-project ID --transitions`. The test edits the disposable project and compares the final tracks with the originals.
 
 ### Project settings

@@ -75,6 +75,10 @@ async def transition_pass(call, pid, clips):
     await call("dji_transition", **args, action="select")
     changed = await call("dji_transition", **args, action="duration", seconds=.6)
     check(changed["transition_out"] == dict(effect, seconds=.6), "Duration did not persist")
+    for action, expected in (("increase", .7), ("decrease", .6), ("slider", .8)):
+        params = {"seconds": expected} if action == "slider" else {}
+        changed = await call("dji_transition", **args, action=action, **params)
+        check(changed["transition_out"] == dict(effect, seconds=expected), f"Incorrect {action} duration")
     reset = await call("dji_transition", **args, action="reset")
     check(reset["transition_out"] == effect, "Unexpected reset result")
     removed = await call("dji_transition", **args, action="remove")

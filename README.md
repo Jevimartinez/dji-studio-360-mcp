@@ -367,6 +367,8 @@ Call `dji_transition` with `action="favorites"` to open Favorites and check for 
 
 To compare transitions before adding one, seek to the cut with `dji_player`. Call `dji_transition` with `action="preview"`, both adjacent clip IDs and one installed preset. The response includes a JPEG from Studio's preview. The connector checks playback, leaves the sample and verifies the timeline frame and saved project summary. No download is requested.
 
+Use `increase` or `decrease` to step by 0.1 seconds. Use `slider` with `seconds` for the native slider on two shots of at least 1.5 seconds each. The numeric field and slider accept tenths from 0.1 to 1.5 seconds, within both shots. Increase timeline magnification with `dji_zoom` if a short transition would occupy less than 20 pixels. Keep the shot headers visible.
+
 Use `reset` to restore 0.9 seconds. For three or more contiguous shots, `apply_all` copies the selected effect and duration to every cut, replacing existing transitions. Also pass `clip_ids` for the whole track and `transition_ids` for every existing effect, both in timeline order. Refresh the IDs after the edit.
 
 Studio's native transitions are separate from the extended profile's camera moves. If a change is unconfirmed, read the project and check the cut before retrying.

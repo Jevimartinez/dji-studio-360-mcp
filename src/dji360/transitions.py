@@ -16,7 +16,8 @@ LABELS = ("slide", "slide", "zoomout", "stretchright", "stretchleft",
 RESOURCES = ("TR_ShotMoveLeftN", "TR_ShotMoveUpN", "TR_ShotZoomOutN", "TR_StretchOffRightN",
              "TR_StretchOffLeftN", "TR_ShotMoveRotationRightN", "TR_ShotZoomInN",
              "TR_ShotMoveRightN", "TR_ShotMoveDownN", "TR_ShotMoveRotationLeftN")
-Action = Literal["list", "favorites", "retry", "download", "preview", "add", "select", "duration", "remove", "reset", "apply_all"]
+Action = Literal["list", "favorites", "retry", "download", "preview", "add", "select",
+                 "duration", "slider", "increase", "decrease", "remove", "reset", "apply_all"]
 
 
 def catalog(lines, image):
@@ -201,28 +202,59 @@ def outlined(image, x, top):
     return all(sum(gray.getpixel((u, v)) > 200 for u in range(21)) >= 8 for v in (0, 70))
 
 
-def cut(st, clips, idx, player):
+def wide_outline(image, x, top, width):
+    """Distinguish a transition crossing the next header from a selected shot."""
+    half = round(width/2)
+    if half < 40 or x-half < 12 or x+half+12 >= image.width:
+        return False
+    band = image.crop((x-half-12, top-3, x+half+13, top+68)).convert("L")
+    for edge, sign in ((12, -1), (12+2*half, 1)):
+        if not any(all(band.getpixel((u, v)) > 200 for v in range(5, 65))
+                   for u in range(edge-3, edge+4)):
+            return False
+        for row in (0, 70):
+            if (any(band.getpixel((edge-sign*d, row)) < 185 for d in range(7, 16))
+                    or any(band.getpixel((edge+sign*d, row)) > 170 for d in range(7, 12))):
+                return False
+    return True
+
+
+def cut(st, clips, idx, player, seconds=None):
     if player.scale != 1:
         raise gui.StudioError("Set Windows scaling to 100%")
     boxes, active = framing.selection(st, clips, player.scale)
     x, top, _, _ = boxes[idx+1]
     if x-boxes[idx][0] < 85:
         raise gui.StudioError("Zoom in to separate the two clip headers")
+    if seconds is not None:
+        start, end = clips[idx]["timeline"]
+        if end <= start or (x-boxes[idx][0])*seconds < 20*(end-start):
+            raise gui.StudioError("Use dji_zoom to show at least 20 pixels of transition duration "
+                                  "while keeping both clip headers visible")
     return x-22, top, active
 
 
 def inspector(st, clips, idx, player, transition):
     x, top, active = cut(st, clips, idx, player)
-    if (active or not outlined(st.shot(), x, top)
-            or transition["resource"] not in RESOURCES):
+    image = st.shot()
+    if not outlined(image, x, top) or transition["resource"] not in RESOURCES:
         return None
+    if active:
+        # A long white top edge can fool the ordinary clip selection detector.
+        if active != [idx+1]:
+            return None
+        boxes, still_active = framing.selection(st, clips, player.scale)
+        start, end = clips[idx]["timeline"]
+        if (still_active != active or end <= start or boxes[idx+1][:2] != (x+22, top)
+                or not wide_outline(image, x, top, (x+22-boxes[idx][0])*transition["seconds"]/(end-start))):
+            return None
     left = st.rel(st.by_id("playerOverlay"))[2]
     items = [(i, c) for i, c in ui.controls(st) if i["enabled"] and i["box"][0] > left
              and 65 < i["box"][1] < 390 and i["role"] in ("Edit", "Slider")]
     fields = [c for i, c in items if i["role"] == "Edit" and i["box"][0]-left == 216
               and i["box"][1] == 163 and i.get("value") == f'{transition["seconds"]:.1f}s']
-    sliders = [i for i, _ in items if i["role"] == "Slider" and i["box"][0]-left == 90
-               and i["box"][1] == 169 and i.get("value") == transition["seconds"]]
+    sliders = [i for i, _ in items if i["role"] == "Slider" and i["box"] == (left+90, 169, left+199, 181)
+               and i.get("value") == transition["seconds"]]
     if len(fields) != 1 or len(sliders) != 1 or len(items) != 2:
         return None
     lines = st.ocr((left+10, 37, left+295, 204), 3)
@@ -248,7 +280,7 @@ def select(st, clips, idx, player, transition, before):
         if field is not None:
             return field
         if offset is not None:
-            x, top, _ = cut(st, clips, idx, player)
+            x, top, _ = cut(st, clips, idx, player, transition["seconds"])
             st.click(x+offset, top+32)
             time.sleep(.65)
     raise gui.StudioError("Cannot verify the transition outline and duration inspector")
@@ -333,6 +365,59 @@ def preview(st, player, before, idx, preset):
             "timeline_frame": origin}, image
 
 
+def duration_goal(action, current, seconds, clips):
+    if current["resource"] not in RESOURCES:
+        raise ValueError("Choose a known Basic transition")
+    if action == "reset":
+        # The reset icon can change the display without saving until the next unrelated edit.
+        seconds = .9
+    elif action in ("increase", "decrease"):
+        seconds = round(current["seconds"] + (.1 if action == "increase" else -.1), 1)
+    limit = min(b-a for a, b in (c["timeline"] for c in clips))
+    if not .1 <= seconds <= 1.5 or seconds > limit:
+        raise ValueError("Choose a duration within both clips and the 0.1 to 1.5 second range")
+    if action == "slider" and limit < 1.5:
+        raise ValueError("Use duration for shots shorter than the full slider range")
+    return seconds
+
+
+def slider_x(seconds):
+    return 96 + round((seconds-.1)*97/1.4)
+
+
+def duration_point(image, left, method, current, seconds):
+    gray = image.crop((left, 160, left+285, 190)).convert("L")
+    if method == "slider":
+        knob = [x for x in range(89, 200) if gray.getpixel((x, 12)) > 180]
+        if not 8 <= len(knob) <= 13 or any(abs(x-slider_x(current)) > 7 for x in knob):
+            raise gui.StudioError("Cannot verify the transition duration slider")
+        return left+slider_x(seconds), 175
+    y = 169 if method == "increase" else 181
+    # Match the tip and both arms of the small chevron, including the dark gap.
+    tip, arms = (8, 9) if method == "increase" else (21, 20)
+    if (any(gray.getpixel((x, row)) < 165 for x, row in ((271, tip), (272, tip), (270, arms), (273, arms)))
+            or any(gray.getpixel((x, arms)) > 140 for x in (271, 272))):
+        raise gui.StudioError("Cannot verify the transition duration arrow")
+    return left+272, y
+
+
+def press_duration(st, clips, idx, player, current, before, method, seconds):
+    origin = player.frame()
+    for attempt in range(2):
+        # The first click may only wake the control. Never repeat a pending save.
+        if attempt:
+            if (summary(player.pid) != before or st.dialogs() or st.overlay()
+                    or inspector(st, clips, idx, player, current) is None):
+                return
+        left = st.rel(st.by_id("playerOverlay"))[2]
+        point = duration_point(st.shot(), left, method, current["seconds"], seconds)
+        check(player, before)
+        if player.frame() != origin:
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *point, hover=.16)
+        time.sleep(1.3)
+
+
 def validate(action, left, right, preset, transition_id, seconds, download):
     if action not in get_args(Action):
         raise ValueError("Unknown transition command")
@@ -348,11 +433,11 @@ def validate(action, left, right, preset, transition_id, seconds, download):
             raise ValueError("Choose a Basic transition preset")
     elif preset is not None or download:
         raise ValueError("Only add, preview and download accept a preset")
-    if action == "duration":
+    if action in ("duration", "slider"):
         if seconds is None or not .1 <= seconds <= 1.5 or round(seconds, 1) != seconds:
             raise ValueError("Use 0.1 to 1.5 seconds in tenths")
     elif seconds is not None:
-        raise ValueError("Use duration separately to adjust the length")
+        raise ValueError("Use duration or slider separately to adjust the length")
 
 
 def validate_all(clips, ids, existing, source):
@@ -450,21 +535,18 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
     result = {"left_clip_id": left, "right_clip_id": right, "transition_out": current}
     if action == "apply_all":
         validate_all(clips, clip_ids, transition_ids, current)
-    if action == "reset":
-        if current["resource"] not in RESOURCES:
-            raise ValueError("Use reset only on a known Basic transition")
-        # The reset icon can change the display without saving until the next unrelated edit.
-        action, seconds = "duration", .9
-    cut(st, clips, idx, player)
+    method = action
+    if action in ("duration", "slider", "increase", "decrease", "reset"):
+        seconds = duration_goal(action, current, seconds, clips[idx:idx+2])
+        action = "duration"
+    required = seconds if action == "duration" else current["seconds"] if current else None
+    cut(st, clips, idx, player, required)
     if action == "preview":
         return preview(st, player, before, idx, preset)
     if action == "add":
         item = tile(st, player, before, preset, download)
         framing.select(st, pid, left)
     else:
-        if action == "duration" and seconds > min(b-a for a, b in
-                                                  (c["timeline"] for c in clips[idx:idx+2])):
-            raise ValueError("Choose a duration within both clips")
         select(st, clips, idx, player, current, before)
         if action == "apply_all":
             return apply_all(st, player, clips, idx, before, result)
@@ -488,7 +570,9 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
         check(player, before)
         if field is None:
             raise gui.StudioError(ui.STALE)
-        if action == "duration":
+        if method in ("slider", "increase", "decrease"):
+            press_duration(st, clips, idx, player, current, before, method, seconds)
+        elif action == "duration":
             ui.enter(st, field, f"{seconds:.1f}")
         else:
             if field.HasKeyboardFocus or st.overlay():

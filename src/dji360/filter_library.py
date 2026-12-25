@@ -77,20 +77,31 @@ def grid(st, image, category, start_y, bottom, only=None):
 
 
 def scroll_origin(st, image, category, bottom):
-    """Use at least two unambiguous rows to measure the offset after a scroll."""
-    codes = ROWS[category]
+    """Measure the first tile from multiple rows, including neighboring categories."""
+    # Studio scrolls all categories in one continuous grid. After visiting Aerial,
+    # even a highlighted short section can be entirely above the viewport.
+    positions = {}
+    top = 0
+    for name, codes in ROWS.items():
+        positions[name] = top
+        top += 112*((len(codes)+2)//3)+43
     offsets = []
     for col in range(3):
         x = 141+92*col
         for t, box in st.ocr((x-3, 82, x+84, bottom), 3, image=image):
             if abs(box[0]-x) > 5:
                 continue
-            hits = [i for i in range(col, len(codes), 3) if match(codes[i], t)]
+            hits = [(name, positions[name]+112*(i//3)) for name, codes in ROWS.items()
+                    for i in range(col, len(codes), 3) if match(codes[i], t)]
             if len(hits) == 1:
-                offsets.append((hits[0]//3, box[1]-87-112*(hits[0]//3)))
-    if len({r for r, _ in offsets}) < 2:
+                name, row = hits[0]
+                offsets.append((name, row, box[1]-87-row+positions[category]))
+    direct = [item for item in offsets if item[0] == category]
+    if len({r for _, r, _ in direct}) >= 2:
+        offsets = direct
+    if len({r for _, r, _ in offsets}) < 2:
         raise gui.StudioError("Cannot confirm the filter scroll position")
-    ys = sorted(y for _, y in offsets)
+    ys = sorted(y for _, _, y in offsets)
     if max(ys)-min(ys) > 6:
         raise gui.StudioError("Conflicting filter grid offsets")
     return ys[len(ys)//2]
@@ -139,27 +150,27 @@ def browse(st, pid, category, preset=None):
         raise gui.StudioError("Cannot confirm the selected filter category")
     visible = []
     if category != "lut":
-        row = ROWS[category].index(preset)//3 if preset else None
+        row = ROWS[category].index(preset)//3 if preset else 0
         for attempt in range(6):
             if attempt:
                 time.sleep(.85)
                 image = st.shot()
             # Studio can restore a previous scroll position, even on a fresh page visit.
-            words = st.ocr((133, 91, 285, 123), 3, image=image)
-            if any(gui.matches("filters "+category, t) for t, _ in words):
+            try:
+                # Even with its heading visible the last category can settle seven
+                # pixels higher, enough to misread most of the download arrows.
+                start_y = scroll_origin(st, image, category, bottom)
+            except gui.StudioError:
+                words = st.ocr((133, 82, 285, 123), 3, image=image)
+                if not any(gui.matches("filters "+category, t) for t, _ in words):
+                    continue
                 start_y = 123
-            else:
-                try:
-                    start_y = scroll_origin(st, image, category, bottom)
-                except gui.StudioError:
-                    continue
-            if row is not None:
-                delta = scroll_step(start_y+112*row, bottom)
-                if delta:
-                    if attempt < 5:
-                        check(st, player, old)
-                        st.wheel(250, min(450, bottom-80), delta)
-                    continue
+            delta = scroll_step(start_y+112*row, bottom)
+            if delta:
+                if attempt < 5:
+                    check(st, player, old)
+                    st.wheel(250, min(450, bottom-80), delta)
+                continue
             visible = grid(st, image, category, start_y, bottom)
             if visible and (preset is None or any(a["preset"] == preset for a in visible)):
                 break
@@ -243,6 +254,84 @@ def locate(st, player, before, category, preset, download):
     if item["badge"] != "no_badge" or not assets:
         raise gui.StudioError("Cannot confirm this filter is available locally")
     return point, assets
+
+
+def render_delta(reference, frame):
+    """Measure 8-bit RGB differences on two captures with matching geometry."""
+    from PIL import ImageChops, ImageStat
+
+    delta = ImageStat.Stat(ImageChops.difference(reference, frame))
+    return max(upper for _, upper in delta.extrema), max(delta.mean)
+
+
+def same_render(peak, mean):
+    # Studio can round some channels differently when redrawing a paused OSV.
+    return peak <= 2 and mean <= .01
+
+
+def preview(st, pid, category, preset):
+    """Preview a filter on the current frame and verify that Studio restores the pixels."""
+    if not preset or preset == "-" or preset not in ROWS.get(category, []):
+        raise ValueError("Choose one installed filter in the requested category")
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause at 100% Windows scaling")
+    before = filters.read(pid)
+    origin = player.frame()
+    point, resources = locate(st, player, before, category, preset, False)
+
+    def guard():
+        check(st, player, before)
+        if player.frame() != origin:
+            raise gui.StudioError(ui.STALE)
+
+    guard()
+    if (tile(st, category, preset, point) != "no_badge" or not resources.issubset(cache())
+            or effects.selected_sample(st.shot(), *point)):
+        raise gui.StudioError(ui.STALE)
+    box, original = st.player()
+    if original.convert("L").getextrema()[1] < 5:
+        raise gui.StudioError("Choose a visible frame to compare the filter")
+    guard()
+    st._send(st.hwnd, *point, hover=.15)
+    try:
+        for _ in range(12):
+            time.sleep(.15)
+            guard()
+            if not effects.selected_sample(st.shot(), *point):
+                continue
+            current, image = st.player()
+            if current != box or image.size != original.size:
+                raise gui.StudioError(ui.STALE)
+            if (image.convert("L").getextrema()[1] >= 5
+                    and render_delta(original, image)[1] > .1):
+                break
+        else:
+            raise gui.StudioError("Cannot verify a visible filter preview")
+    finally:
+        # Clicking the category can hide the outline while leaving the color
+        # preview active when the grid scrolls. Leave the entire panel instead.
+        guard()
+        ui.panel(st, pid, "media")
+        player.check()
+        if player.frame() != origin or player.running() or filters.read(pid) != before:
+            raise gui.StudioError(ui.STALE)
+        ui.panel(st, pid, "filters")
+        for _ in range(12):
+            time.sleep(.15)
+            guard()
+            current, restored = st.player()
+            if current != box or restored.size != original.size:
+                raise gui.StudioError(ui.STALE)
+            peak, mean = render_delta(original, restored)
+            if same_render(peak, mean) and not effects.selected_sample(st.shot(), *point):
+                break
+        else:
+            raise gui.StudioError(f"Check the player after leaving the filter preview "
+                                  f"(maximum channel delta {peak}, largest channel mean {mean:.6f})")
+    return {"category": category, "preset": preset, "timeline_frame": origin,
+            "status": "verified", "restored": True, "exact_pixels": peak == 0,
+            "max_channel_delta": peak, "max_mean_channel_delta": round(mean, 6)}, image
 
 
 def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):

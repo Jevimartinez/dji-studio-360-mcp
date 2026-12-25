@@ -15,7 +15,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, category, presets, download):
+async def run(pid, category, presets, download, preview=False, scan=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=240) as client:
@@ -37,11 +37,41 @@ async def run(pid, category, presets, download):
               and clip.get("speed") == 1, "Use an eight-second Free View shot without filters or keys")
         state = await call("dji_player", project_id=pid)
         check(not state["playing"] and state["frame"] == 0, "Pause on frame zero")
+        if scan:
+            # Start on Aerial. Studio can retain its scroll offset across sidebar clicks.
+            await call("dji_filter_library", project_id=pid, category="aerial", preset="A01")
+            for name in CATEGORIES[:-1]:
+                expected = set(ROWS[name])-{"-"}
+                found = {}
+                for target in (None, ROWS[name][-1], ROWS[name][0]):
+                    page = await call("dji_filter_library", project_id=pid, category=name, preset=target)
+                    found.update({item["preset"]: item["badge"] for item in page["visible"]})
+                    if set(found) == expected:
+                        break
+                print(name, len(found), "missing", sorted(expected-set(found)), flush=True)
+                check(set(found) == expected, "Review the missing filter captions")
+            player = await call("dji_player", project_id=pid)
+            saved = await call("dji_read_project", project_id=pid)
+            check(player["frame"] == 0 and not player["playing"] and saved["tracks"] == tracks
+                  and not saved["markers"], "Check the unchanged timeline")
+            return
         check(all(code in ROWS[category] and code != "-" for code in presets), "Check the selected presets")
         for code in presets:
             params = dict(project_id=pid, category=category, preset=code)
             listing = await call("dji_filter_library", **params)
             check(code in [i["preset"] for i in listing["visible"]], "Missing caption")
+            if preview:
+                result = await client.call_tool("dji_filter_library", dict(params, preview=True))
+                check(not result.is_error and len(result.content) == 2 and result.content[1].type == "image",
+                      "Check the installed filter and preview image")
+                info = json.loads(result.content[0].text)
+                player = await call("dji_player", project_id=pid)
+                saved = await call("dji_read_project", project_id=pid)
+                check(info["status"] == "verified" and info["preset"] == code and info["restored"]
+                      and info["timeline_frame"] == player["frame"] == 0 and not player["playing"]
+                      and saved["tracks"] == tracks and not saved["markers"], "Check the restored filter preview")
+                print("Verified preview", category, code, flush=True)
+                continue
             result = await call("dji_apply_filter", **params, clip_id=clip["clip_id"], download=download)
             check(result["status"] == "verified" and match(code, result["name_ocr"]), "Check the inspector")
             saved = await call("dji_read_project", project_id=pid)
@@ -56,7 +86,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     parser.add_argument("--category", choices=CATEGORIES[:-1], default="aerial")
-    parser.add_argument("--preset", action="append", required=True)
-    parser.add_argument("--download", action="store_true", help="Allow Studio to download the chosen presets")
+    parser.add_argument("--preset", action="append")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--scan", action="store_true", help="Check all filter captions without applying presets")
+    mode.add_argument("--preview", action="store_true", help="Preview installed filters without applying them")
+    mode.add_argument("--download", action="store_true", help="Allow Studio to download the chosen presets")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.category, args.preset, args.download))
+    if bool(args.preset) == args.scan:
+        parser.error("Choose either --scan or at least one --preset")
+    asyncio.run(run(args.edit_scratch_project, args.category, args.preset, args.download, args.preview, args.scan))

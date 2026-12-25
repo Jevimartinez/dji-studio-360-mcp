@@ -1067,9 +1067,19 @@ The native Duplicate command copied a closed eight-second OSV project and preser
 
 On the Spanish UI, the connector opened the LUT page and visited Pro, Urban, Nature, Portrait, Retro, Food, Film, Night, Texture, Black & White and Aerial. It matched 131 preset captions across the grid, including the last rows of Texture and Aerial after scrolling. The third Retro tile shows only an ellipsis. It has no selectable code. Caption matching alone does not establish that a preset can be applied.
 
+With the library at the end of Aerial, Studio sometimes left a highlighted category 549 pixels above its normal position. The first repeat scan recognized 73 captions. After measuring the offset from at least two rows across the continuous grid and checking each tile again, a fresh MCP scan found all 131 codes across eleven categories. Run `python tests/live_filters.py --edit-scratch-project ID --scan` on the fixture below. It checks captions without applying or downloading presets.
+
 The live MCP check rejected an unapproved download of A02, then let Studio fetch it with explicit permission. A02 saved as FT_StyleAir06. A01 saved as FT_StyleAir08. Both resource names differ from the displayed numbers. The client verified a new filter, replacement in both directions and a no-op on an already selected preset. The other captions have not all been applied.
 
 To repeat a single add and undo, open only a disposable project named EffectBench with one unfiltered eight-second 30 fps Free View OSV shot, pause at frame zero and run `python tests/live_filters.py --edit-scratch-project ID --category aerial --preset A01` in the project environment. Replace ID with the scratch ID. Add `--download` only if you intend to fetch the selected asset through Studio.
+
+### Filter previews
+
+Opening the last category with its heading visible placed the first tile at y=116 instead of y=123. Measuring the caption rows recovered 16 download arrows and both installed filters on that page. A01 and A02 previewed directly on the paused shot. The playhead stayed enabled. Reselecting the same category removed the outline but could leave the preview active after a scroll. The connector switches to Media and back to Filters to clear the preview and verifies the player image.
+
+The client previewed A01 at frames 0 and 145 and A02 at frame 73. The timeline summary stayed identical. Some redraws were pixel-identical and others differed by up to two 8-bit levels in individual channels. In a three-call MCP run starting at the bottom of the grid the largest mean channel difference after restoration was 0.002941. Repeated seeks without any filter also reached a peak of two levels and a channel mean of 0.002942. An earlier check failed at frame 73, so treat an unconfirmed restoration as a reason to inspect the player. The tool rejects a peak above 2 or a channel mean above 0.01. During preview at least one channel must change by more than 0.1 on average, with the selected tile outlined.
+
+On the EffectBench fixture with both presets already installed, run `python tests/live_filters.py --edit-scratch-project ID --category aerial --preset A01 --preset A02 --preview` to check both previews at frame zero.
 
 ### Local LUTs
 

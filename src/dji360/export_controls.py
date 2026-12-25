@@ -354,7 +354,7 @@ MAX_BATCH = 100
 def validate_method(individual, clip_id, panorama, watermark, clip_ids=None):
     if clip_ids is not None:
         if clip_id is not None or individual is not None or not 2 <= len(clip_ids) <= MAX_BATCH:
-            raise ValueError(f"Pass clip_ids alone for a group of 2 to {MAX_BATCH} consecutive shots")
+            raise ValueError(f"Pass clip_ids alone for a group of 2 to {MAX_BATCH} shots in timeline order")
         if panorama or watermark:
             raise ValueError("Selected clips require regular video without a watermark")
     if individual is not None and clip_id is not None:
@@ -363,11 +363,10 @@ def validate_method(individual, clip_id, panorama, watermark, clip_ids=None):
         raise ValueError("Use regular video without a watermark for individual clips")
 
 
-def batch_plan(summary, clip_ids=None):
+def video_plan(summary):
     rows = timeline.tracks(summary)
-    if (len(rows) != 1 or (clip_ids is None and len(rows[0]) > MAX_BATCH)
-            or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in rows[0])):
-        raise gui.StudioError(f"Use one populated track of up to {MAX_BATCH} video clips")
+    if len(rows) != 1 or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in rows[0]):
+        raise gui.StudioError("Use one populated video track")
     plan = []
     end = 0
     for clip in rows[0]:
@@ -378,8 +377,15 @@ def batch_plan(summary, clip_ids=None):
         end = stop
     if len({c["clip_id"] for c in plan}) != len(plan):
         raise gui.StudioError("Ambiguous clip IDs in export")
+    return plan
+
+
+def batch_plan(summary, clip_ids=None):
+    plan = video_plan(summary)
     if clip_ids is not None:
-        return [plan[i] for i in framing.selection_indices(rows[0], clip_ids)]
+        return [plan[i] for i in framing.selection_indices(plan, clip_ids)]
+    if len(plan) > MAX_BATCH:
+        raise gui.StudioError(f"Choose up to {MAX_BATCH} video clips")
     return plan
 
 

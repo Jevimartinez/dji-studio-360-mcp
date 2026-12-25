@@ -9,7 +9,7 @@ from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
-from dji360 import clip_menu, draft, studio_ui as ui
+from dji360 import clip_menu, draft, gui, studio_ui as ui
 
 
 def check(ok, message):
@@ -66,6 +66,19 @@ async def run(pid, options):
                       and result["status"] == "verified" and result["markers"] == saved["markers"]
                       and dict(saved, markers=[]) == original, "Check marker ownership and all tracks")
                 print("Verified", command, frame, flush=True)
+            return
+        if options.separate_export_preview:
+            frame = (await call("player"))["frame"]
+            queue = gui.export_jobs(100)
+            ids = [c["clip_id"] for c in clips[::2]]
+            result = await call("export_settings", clip_ids=ids)
+            check(result["range"] == "separate_selections" and result["status"] == "preview"
+                  and result["timeline_seconds"] == 7
+                  and [(p["clip_ids"], p["timeline_seconds"]) for p in result["previews"]]
+                  == [([ids[0]], 4), ([ids[1]], 3)], "Check both selected export previews")
+            check(gui.export_jobs(100) == queue and (await call("player"))["frame"] == frame
+                  and draft.summarize(draft.load(pid)[1]) == original, "Queue, frame or draft changed")
+            print("Verified separate selected clips without submitting any jobs")
             return
         if options.zoom_only:
             frame = (await call("player"))["frame"]
@@ -200,6 +213,7 @@ if __name__ == "__main__":
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
+    group.add_argument("--separate-export-preview", action="store_true", help="Preview the MOV and MP4 only")
     group.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
     args = parser.parse_args()
     asyncio.run(run(args.edit_scratch_project, args))

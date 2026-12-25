@@ -1088,7 +1088,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  ten_bit: bool | None = None, watermark: bool | None = None,
                  noise_priority: str | None = None, watermark_position: str | None = None,
                  individual_clips: bool = False, bitrate_mbps: int | None = None,
-                 clip_ids: list[str] | None = None) -> dict:
+                 clip_ids: list[str] | None = None, expected_project=None) -> dict:
     from . import export_controls
 
     export_controls.validate_format(resolution, fps)
@@ -1107,6 +1107,8 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         raise StudioError("The active project could not be verified")
     from_menu = clip_id is not None or clip_ids is not None
     old = draft.summarize(draft.load(pid)[1]) if individual_clips or from_menu else None
+    if expected_project is not None and old != expected_project:
+        raise StudioError("The timeline changed between selected export jobs")
     selected = export_controls.open_scope(st, pid, old, clip_id, clip_ids, individual_clips)
     try:
         _activate_export(st)

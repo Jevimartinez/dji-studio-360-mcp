@@ -836,6 +836,8 @@ With two consecutive clips selected, opening the context menu on the first clip 
 
 Exporting shots 2 and 3 created exactly two 1080p MP4s, with 952 and 90 frames. The encoded video packets matched the corresponding outputs of the complete three-shot batch byte for byte. The saved project stayed unchanged.
 
+A separate stdio run requested shots 1 and 3. Studio previewed 4 and 3 seconds at 1080p30, leaving the queue unchanged. The two native submissions created two folders with one MP4 each. The files contained 120 and 90 frames. The 31.733-second middle shot was excluded and the saved project matched its starting summary. To repeat the preview on InsertBench, use `python tests/live_mixed.py --edit-scratch-project ID --separate-export-preview`.
+
 ### Cancel a running export
 
 A fresh MCP connection matched a disposable 1080p job at 25%, opened the trash prompt and dismissed it with Cancel. The job remained active. A second request with the exact ID, output and `confirm=true` stopped the same export. Studio removed its job row and discarded the partial MP4. The 29 preceding jobs and the saved mixed track were unchanged.
@@ -1165,6 +1167,6 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Retargeting inside a pass and continuity across separate shots |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shot and batch rendering, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

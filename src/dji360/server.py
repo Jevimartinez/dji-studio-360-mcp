@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, wheels
+from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_queue, export_runs, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -1541,16 +1541,22 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
 
     Pause with just this project open. Omit clip_id for the full timeline, or select a video clip
     by ID on one visible track. The latter leaves that clip selected. Estimates are Studio's UI text.
-    Use clip_ids for 2–100 consecutive shots in timeline order instead of clip_id or individual_clips.
+    Use clip_ids for 2–100 shots in timeline order instead of clip_id or individual_clips.
+    Separated selections return one preview per consecutive group. Pause with the requested tab open.
     Set individual_clips=true for one MP4 per shot, false for a single file or omit to read the current method.
     Try resolution 720P/1080P/2.7K/4K (4K/6K/8K for panorama) and fps 24/25/30/48/50/60.
     Try bitrate low, recommended or high, or bitrate_mbps for the native custom slider at 100% scaling.
     Preview panorama, noise reduction, ten-bit color and watermark settings. Restore them before closing.
     """
+    options = dict(clip_id=clip_id, noise_reduction=noise_reduction, watermark=watermark, ten_bit=ten_bit,
+                   panorama=panorama, noise_priority=noise_priority, watermark_position=watermark_position,
+                   individual_clips=individual_clips, bitrate=bitrate, bitrate_mbps=bitrate_mbps,
+                   resolution=resolution, fps=fps)
     with gui.studio(launch=False) as st:
-        return _json(export_controls.inspect(st, project_id, clip_id, noise_reduction, watermark, ten_bit,
-                                             panorama, noise_priority, watermark_position, individual_clips,
-                                             bitrate, bitrate_mbps, resolution, fps, clip_ids))
+        report = export_runs.separate(st, project_id, clip_ids, options)
+        if report is None:
+            report = export_controls.inspect(st, project_id, **options, clip_ids=clip_ids)
+        return _json(report)
 
 
 @tool
@@ -1568,7 +1574,9 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     bitrate. Use bitrate_mbps alone for an exact custom slider value at 100% Windows scaling.
     Pass clip_id for one video clip on a visible OSV, MOV, MP4 or mixed track. Studio creates a folder
     and includes only video and filters in this mode. Omit clip_id for the project.
-    Use clip_ids for 2–100 consecutive shots on one visible track in timeline order at 100% scaling.
+    Use clip_ids for 2–100 shots on one visible track in timeline order at 100% scaling. For separated
+    selections pause with the tab open. Studio creates one job per consecutive group, with numbered
+    folder names. Read jobs and check unconfirmed submissions before retrying. Wait time is shared.
     This creates one MP4 per selected clip. Omit clip_id and individual_clips, use regular video without a watermark.
     Set individual_clips=true for one MP4 per shot on one video track (up to 100 clips).
     Omit clip_id and use regular video without a watermark for this mode.
@@ -1580,18 +1588,17 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     """
     if not 0 <= wait_seconds <= 3600:
         raise ValueError("wait_seconds must be between 0 and 3600")
+    options = dict(name=name, panorama=panorama, resolution=resolution, fps=fps, bitrate=bitrate,
+                   clip_id=clip_id, noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
+                   noise_priority=noise_priority, watermark_position=watermark_position,
+                   individual_clips=individual_clips, bitrate_mbps=bitrate_mbps)
     with gui.studio() as st:
-        job = gui.start_export(st, project_id, name, panorama, resolution, fps, bitrate, clip_id=clip_id,
-                               noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
-                               noise_priority=noise_priority, watermark_position=watermark_position,
-                               individual_clips=individual_clips, bitrate_mbps=bitrate_mbps, clip_ids=clip_ids)
-    done = gui.wait_export(job["job"], wait_seconds)
-    if done.get("status") == "done":
-        try:
-            done["verification"] = diagnostics.verify_job({**job, **done}, panorama, ten_bit)
-        except Exception as exc:
-            done["verification"] = {"issues": [f"Export finished but could not be verified: {exc}"]}
-    return _json({**job, **done})
+        report = export_runs.separate(st, project_id, clip_ids, options, submit=True)
+        if report is None:
+            job = gui.start_export(st, project_id, **options, clip_ids=clip_ids)
+    if report is not None:
+        return _json(export_runs.finish_runs(report, wait_seconds, ten_bit))
+    return _json(export_runs.finish(job, wait_seconds, panorama, ten_bit))
 
 
 @tool

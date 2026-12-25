@@ -290,3 +290,80 @@ def test_only_read_effect_configs_in_studio_cache(tmp_path, monkeypatch):
     assert effects.cached("FT_Test")
     with pytest.raises(ValueError):
         effects.cached("FT_../other")
+
+
+@pytest.fixture
+def favorites_panel(monkeypatch):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock()
+    monkeypatch.setattr(effects.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(effects.draft, "summarize", lambda _: {})
+    monkeypatch.setattr(effects, "Player", lambda *args: player)
+    monkeypatch.setattr(effects.ui, "panel", Mock())
+    monkeypatch.setattr(effects.time, "sleep", lambda _: None)
+    monkeypatch.setattr(effects, "check", Mock())
+    player.frame.return_value = 61
+    active = Image.new("RGB", (440, 820))
+    ImageDraw.Draw(active).rectangle((37, 106, 52, 110), fill=(242, 36, 67))
+    inactive = Image.new("RGB", (440, 820))
+    st.shot.return_value = active
+    rows = {
+        86: [("Favori...", (37, 105, 80, 117))],
+        132: [("Efecto...v", (36, 149, 99, 160))],
+        90: [("Nofavoritos", (246, 477, 317, 487))],
+        88: [],
+    }
+    st.ocr.side_effect = lambda box, zoom, **kw: rows[box[1]]
+    return st, player, rows, active, inactive
+
+
+def test_favorites_opens_once_and_requires_a_positive_empty_message(favorites_panel):
+    st, _, rows, active, inactive = favorites_panel
+    st.shot.side_effect = [inactive, inactive, active, active]
+    result, image = effects.favorites(st, 1)
+    assert result == {"category": "favorites", "status": "verified", "timeline_frame": 61, "empty": True}
+    assert image.size == (426, 738)
+    st.shot.side_effect = None
+    for lines in ([], [("No favorites", (135, 107, 210, 117))], rows[90] + [("Snow", (150, 100, 175, 112))]):
+        rows[90] = lines
+        assert effects.favorites(st, 1)[0]["empty"] is None
+    st._send.assert_called_once_with(st.hwnd, 58, 111, hover=.15)
+
+
+def test_favorites_refuses_an_unconfirmed_selection_or_changed_frame(favorites_panel):
+    st, player, rows, active, inactive = favorites_panel
+    st.shot.return_value = inactive
+    with pytest.raises(gui.StudioError, match="did not select"):
+        effects.favorites(st, 1)
+    st._send.reset_mock()
+    st.shot.side_effect = [inactive, active]
+    with pytest.raises(gui.StudioError):
+        effects.favorites(st, 1)
+    st.shot.side_effect = None
+    st.shot.return_value = active
+    player.frame.side_effect = [61, 62]
+    with pytest.raises(gui.StudioError):
+        effects.favorites(st, 1)
+    player.frame.side_effect = None
+    rows[86] *= 2
+    with pytest.raises(gui.StudioError):
+        effects.favorites(st, 1)
+    st._send.assert_not_called()
+
+
+def test_category_reopens_only_from_verified_favorites(favorites_panel):
+    st, player, rows, active, inactive = favorites_panel
+    st.shot.return_value = inactive
+    with pytest.raises(gui.StudioError):
+        effects.category_button(st, player, {}, "basic", 190)
+    st.shot.return_value = active
+    rows[132] = [("Efecto...A", (36, 149, 99, 160))]
+    with pytest.raises(gui.StudioError):
+        effects.category_button(st, player, {}, "basic", 190)
+    st._send.assert_not_called()
+    rows[132] = [("Efecto...v", (36, 149, 99, 160))]
+    box = (36, 185, 72, 196)
+    st._send.side_effect = lambda *a, **kw: rows[88].append(("Básico", box))
+    assert effects.category_button(st, player, {}, "basic", 190) == (box, 4)
+    st._send.assert_called_once_with(st.hwnd, 67, 154, hover=.15)

@@ -64,7 +64,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
 | Custom LUTs | `dji_lut` | List, import and apply a local 3D .cube through the Filters panel |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
-| Video effects | `dji_effect_library` | Browse four categories, check download badges and preview installed effects |
+| Video effects | `dji_effect_library` | Browse four categories and Favorites, check download badges and preview installed effects |
 | Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust Mosaic or B&W Film on an OSV shot |
 | Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
@@ -328,6 +328,8 @@ To copy an enabled filter and its strength, select the source with `dji_select_c
 ### Find a video effect
 
 Use `dji_effect_library` with the open project ID and `category="basic"`, `"split"`, `"light"` or `"retro"`. The result includes the category catalog and a separate list of visible tiles. Use the same category and pass a `preset` from the catalog to scroll to its tile. When OCR misses a caption, the tool can identify its position from both neighboring tiles. These entries have `identified_by="row_only"` and require visual confirmation. Other unmatched entries are omitted from the visible list.
+
+Use `category="favorites"` on a paused timeline to inspect Studio's effect Favorites panel. The tool returns a screenshot and the original frame. The `empty` field is true only when Studio displays its empty message. A null value means the contents are unknown. Open a regular category to expand the list again. Adding or removing effect favorites is still pending.
 
 For a native preview, pause the timeline, show the playhead at 100% Windows scaling and pass `preview=true` with the category and a cached preset. Studio plays a temporary sample. The tool returns a sample image and the original `timeline_frame` after switching back. The `sample_frame` is the preview counter, independent of the edit. The preview does not apply or download an effect. If a library preview is left open, use `dji_player(command="timeline")`.
 

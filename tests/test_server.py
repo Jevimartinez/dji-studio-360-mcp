@@ -42,3 +42,18 @@ def test_doctor_counts_loaded_tools_and_flags_a_stale_process(monkeypatch):
         }
     monkeypatch.setattr(server, "version", lambda _: "new-install")
     assert "Reconnect" in json.loads(server.dji_doctor())["issues"][0]
+
+
+def test_favorite_effects_are_for_inspection_only(monkeypatch):
+    import pytest
+    from unittest.mock import Mock
+
+    schema = tools()
+    assert "favorites" in str(schema["dji_effect_library"].input_schema["properties"]["category"])
+    assert "favorites" not in str(schema["dji_effect"].input_schema["properties"]["category"])
+    studio = Mock()
+    monkeypatch.setattr(server.gui, "studio", studio)
+    for extra in ({"preview": True}, {"preset": "FT_Snow1"}):
+        with pytest.raises(server.ToolError, match="panel inspection"):
+            server.dji_effect_library(1, "favorites", **extra)
+    studio.assert_not_called()

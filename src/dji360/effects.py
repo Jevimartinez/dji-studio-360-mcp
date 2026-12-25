@@ -11,6 +11,7 @@ from . import clip_menu, draft, framing, gui, labels, studio_ui as ui, timeline
 from .playback import Player
 
 Category = Literal["basic", "split", "light", "retro"]
+LibraryCategory = Literal[Category, "favorites"]
 CATEGORIES = get_args(Category)
 
 
@@ -141,6 +142,75 @@ def page(st, items):
     return image, located, matched
 
 
+def sidebar_button(st, image, label, y):
+    area = (18, 86, 120, 128) if y == 110 else (18, 132, 125, 179)
+    lines = st.ocr(area, 3, image=image)
+    if len(lines) == 1:
+        name, box = lines[0]
+        if (gui.matches(label, name) and abs(box[0]-36) <= 5 and box[2] <= 110
+                and abs(ui.center(box)[1]-y) <= 4):
+            return ui.center(box)
+    raise gui.StudioError("Cannot identify the Effects sidebar button")
+
+
+def favorites_selected(image):
+    # The label turns red when Studio collapses the other categories.
+    pixels = (image.getpixel((x, y))[:3] for y in range(102, 119) for x in range(35, 82))
+    return sum(r >= 170 and g < 80 and b < 100 for r, g, b in pixels) >= 30
+
+
+def favorites(st, pid):
+    before = draft.summarize(draft.load(pid)[1])
+    player = Player(st, pid)
+    ui.panel(st, pid, "effects")
+    check(st, player, before)
+    origin = player.frame()
+    image = st.shot()
+    point = sidebar_button(st, image, "effect favorites", 110)
+    if not favorites_selected(image):
+        check(st, player, before)
+        current = st.shot()
+        if (point != sidebar_button(st, current, "effect favorites", 110)
+                or favorites_selected(current) or player.frame() != origin):
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(1)
+        image = st.shot()
+    sidebar_button(st, image, "effect favorites", 110)
+    if not favorites_selected(image):
+        raise gui.StudioError("Studio did not select effect favorites")
+    lines = st.ocr((133, 90, 429, 600), 3, image=image)
+    empty = (len(lines) == 1 and gui.matches("no effect favorites", lines[0][0])
+             and abs(ui.center(lines[0][1])[0]-281) <= 10)
+    check(st, player, before)
+    if player.frame() != origin or not favorites_selected(st.shot()):
+        raise gui.StudioError(ui.STALE)
+    return {"category": "favorites", "status": "verified", "timeline_frame": origin,
+            "empty": True if empty else None}, image.crop((8, 80, 434, 818))
+
+
+def category_button(st, player, before, category, y):
+    for attempt in range(2):
+        for scale in (4, 3, 2):
+            lines = st.ocr((18, 88, 125, 365), scale)
+            hits = [r for t, r in lines if abs(ui.center(r)[1]-y) <= 6 and gui.matches("effect "+category, t)]
+            if len(hits) == 1:
+                return hits[0], scale
+        if attempt:
+            break
+        check(st, player, before)
+        image = st.shot()
+        if not favorites_selected(image):
+            break
+        sidebar_button(st, image, "effect favorites", 110)
+        point = sidebar_button(st, image, "collapsed effects", 154)
+        player.check()
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(1)
+        check(st, player, before)
+    raise gui.StudioError("Expand Studio's effects list")
+
+
 def browse(st, pid, category, preset=None):
     before = draft.summarize(draft.load(pid)[1])
     player = Player(st, pid)
@@ -150,13 +220,7 @@ def browse(st, pid, category, preset=None):
     if preset is not None and not any(a["preset"] == preset for a in items):
         raise ValueError("Choose a preset from the current effect category")
     y = 190+36*CATEGORIES.index(category)
-    for scale in (4, 3, 2):
-        lines = st.ocr((18, 88, 125, 365), scale)
-        hits = [r for t, r in lines if abs(ui.center(r)[1]-y) <= 6 and gui.matches("effect "+category, t)]
-        if len(hits) == 1:
-            break
-    if len(hits) != 1:
-        raise gui.StudioError("Expand Studio's effects list")
+    button, scale = category_button(st, player, before, category, y)
     for attempt in range(2):
         if attempt:
             # Returning from the inspector can leave the grid halfway through a
@@ -165,11 +229,11 @@ def browse(st, pid, category, preset=None):
             lines = st.ocr((18, 88, 125, 365), scale)
             refreshed = [r for t, r in lines if gui.matches("effect "+category, t)]
             if (len(refreshed) != 1 or abs(ui.center(refreshed[0])[1]-y) > 6
-                    or any(abs(a-b) > 3 for a, b in zip(hits[0], refreshed[0]))):
+                    or any(abs(a-b) > 3 for a, b in zip(button, refreshed[0]))):
                 raise gui.StudioError(ui.STALE)
-            hits = refreshed
+            button = refreshed[0]
         player.check()
-        st._send(st.hwnd, *ui.center(hits[0]), hover=.15)
+        st._send(st.hwnd, *ui.center(button), hover=.15)
         time.sleep(1.05)
         image, boxes, matched = page(st, items)
         if len(boxes) < min(9, len(items)) or (preset and preset not in boxes):

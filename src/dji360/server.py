@@ -294,17 +294,22 @@ def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
 
 
 @tool
-def dji_effect_library(project_id: int, category: effects.Category = "basic", preset: str | None = None,
+def dji_effect_library(project_id: int, category: effects.LibraryCategory = "basic", preset: str | None = None,
                        preview: bool = False) -> list:
-    """Browse Studio's effects at 100% Windows scaling. Pause and expand the Effects library.
+    """Browse Studio's effects at 100% Windows scaling. Pause the player first.
+    Use favorites for a panel image only. A null empty flag means the contents are unconfirmed.
     Select basic, split, light or retro. Optionally scroll to the exact preset ID returned in that category.
     Returns the cached catalog, visible tiles and a panel image. For preview=true, give a cached
     preset and show the timeline playhead. Plays Studio's sample and returns a frame and the restored
     timeline position. No download or insertion.
     Check row_only positions visually. Their own captions could not be verified.
     """
+    if category == "favorites" and (preview or preset is not None):
+        raise ValueError("Favorites supports panel inspection only")
     with gui.studio(launch=False) as st:
-        if preview:
+        if category == "favorites":
+            result, image = effects.favorites(st, project_id)
+        elif preview:
             result, image = effects.preview(st, project_id, category, preset)
         else:
             result, image = effects.browse(st, project_id, category, preset)

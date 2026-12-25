@@ -14,7 +14,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, film, preview=False):
+async def run(pid, film, preview=False, favorites=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=180) as client:
@@ -33,6 +33,26 @@ async def run(pid, film, preview=False):
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        if favorites:
+            state = await call("dji_player")
+            check(not state["playing"], "Pause the timeline")
+            for category in ("favorites", "favorites", "basic", "favorites", "split"):
+                result = await client.call_tool("dji_effect_library", dict(project_id=pid, category=category))
+                check(not result.is_error and len(result.content) == 2 and result.content[1].type == "image",
+                      "Expected a library panel image")
+                info = json.loads(result.content[0].text)
+                check(info["category"] == category, "Unexpected category")
+                if category == "favorites":
+                    check(info["status"] == "verified" and info["timeline_frame"] == state["frame"],
+                          "Check the selected Favorites tab")
+                else:
+                    check(info["visible"] and info["presets"], "Expected an expanded effects category")
+                player = await call("dji_player")
+                saved = await call("dji_read_project")
+                check(player["frame"] == state["frame"] and not player["playing"]
+                      and saved["tracks"] == tracks and not saved["markers"], "Check the unchanged timeline")
+                print("Verified", category, info.get("empty", len(info.get("visible", []))), flush=True)
+            return
         if preview:
             state = await call("dji_player")
             check(not state["playing"] and state["end_frame"] == 240, "Pause on an eight-second timeline")
@@ -90,5 +110,6 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
     mode.add_argument("--preview", action="store_true", help="Preview three installed effects without applying them")
+    mode.add_argument("--favorites", action="store_true", help="Inspect Favorites and reopen two categories")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.film, args.preview))
+    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites))

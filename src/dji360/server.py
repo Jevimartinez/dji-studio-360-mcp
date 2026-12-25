@@ -459,7 +459,9 @@ def dji_transition(project_id: int, action: transitions.Action = "list", left_cl
                    transition_id: str | None = None, seconds: float | None = None, download: bool = False,
                    clip_ids: list[str] | None = None, transition_ids: list[str] | None = None) -> str:
     """List Basic transitions or edit a cut on a fully visible, paused OSV track at 100% scaling.
-    Pass both adjacent clip IDs. Add accepts a preset and optional download with user consent.
+    List reports the network notice and cached presets. Retry asks Studio to reload after a network error.
+    Favorites opens the Favorites page. Download requires one preset, permission and download=true.
+    For a cut, pass both adjacent clip IDs. Add accepts a preset and optional download with user consent.
     Select, duration (0.1 to 1.5 seconds in tenths), reset (0.9s), remove and apply_all need transition_out.id.
     Apply_all replaces other cuts. Confirm all clip_ids and all existing transition_ids in timeline order.
     Check dji_read_project before retrying an unconfirmed change.

@@ -55,8 +55,15 @@ async def transition_pass(call, pid, clips):
     a, b = clips
     check(not any(c.get("transition_out") for c in clips), "Start without transitions")
     args = {"project_id": pid, "left_clip_id": a["clip_id"], "right_clip_id": b["clip_id"]}
-    items = (await call("dji_transition", project_id=pid))["presets"]
+    favorites = await call("dji_transition", project_id=pid, action="favorites")
+    check(favorites["category"] == "favorites", "Cannot open Favorites")
+    library = await call("dji_transition", project_id=pid)
+    items = library["presets"]
+    check(library["timeline_frame"] == favorites["timeline_frame"], "Library moved the playhead")
     check(items["zoom_in_01"]["ready"], "Download Zoom In 01 in Studio before this test")
+    cached = await call("dji_transition", project_id=pid, action="download", preset="zoom_in_01", download=True)
+    check(cached["status"] == "unchanged" and cached["timeline_frame"] == library["timeline_frame"],
+          "Unexpected download or playhead change")
     effect = (await call("dji_transition", **args, action="add", preset="zoom_in_01"))["transition_out"]
     check(effect["resource"] == "TR_ShotZoomInN" and effect["linked"], "Unexpected effect")
     args["transition_id"] = effect["id"]

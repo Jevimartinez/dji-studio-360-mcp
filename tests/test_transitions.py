@@ -137,3 +137,92 @@ def test_apply_all_requires_exact_source_and_unique_copies():
 def test_single_cut_rejects_bulk_confirmation():
     with pytest.raises(ValueError):
         tr.change(None, 1, "reset", clip_ids=["A", "B"])
+
+
+NOTICE = ("Error de red, Reintentar", (215, 450, 349, 462))
+
+
+def test_network_notice_is_optional_and_must_be_unique():
+    lines = [("Basic", (141, 98))]
+    assert tr.split_notice(lines) == (lines, None)
+    clean, box = tr.split_notice(lines + [NOTICE])
+    assert clean == lines and box == NOTICE[1]
+    with pytest.raises(gui.StudioError):
+        tr.catalog(clean, Image.new("L", (435, 600)))
+    for bad in ([NOTICE, NOTICE], [(NOTICE[0], (215, 415, 349, 428))]):
+        with pytest.raises(gui.StudioError):
+            tr.split_notice(bad)
+
+
+def test_retry_link_must_be_red_and_inside_the_message():
+    image = Image.new("RGB", (435, 600))
+    words = [("Reintentar", (296, 451, 349, 460))]
+    screen = type("Screen", (), {"ocr": lambda *a, **kw: words})()
+    with pytest.raises(gui.StudioError):
+        tr.retry_point(screen, image, NOTICE[1])
+    ImageDraw.Draw(image).rectangle(words[0][1], "red")
+    assert tr.retry_point(screen, image, NOTICE[1]) == (322, 455)
+    words *= 2
+    with pytest.raises(gui.StudioError):
+        tr.retry_point(screen, image, NOTICE[1])
+    words[:] = [("Retry", (296, 451, 332, 460))]
+    with pytest.raises(gui.StudioError):
+        tr.retry_point(screen, image, NOTICE[1])
+
+
+@pytest.mark.parametrize("action,kw", [
+    ("retry", dict(transition_id="a")), ("favorites", dict(left="a")),
+    ("retry", dict(download=True)), ("download", dict(preset="slide_left")),
+    ("download", dict(download=True)), ("download", dict(preset="bad", download=True)),
+    ("download", dict(preset="slide_left", download=True, right="b")),
+])
+def test_library_rejects_cut_arguments_and_implicit_downloads(action, kw):
+    with pytest.raises(ValueError):
+        tr.change(None, 1, action, **kw)
+
+
+def test_download_requires_consistent_badge_and_cache(monkeypatch):
+    item = {"ready": False, "download": (207, 195)}
+    pending = {"slide_left": item}
+    ready = {"slide_left": dict(item, ready=True)}
+    clicks = []
+    screen = type("Screen", (), {"click": lambda self, *xy: clicks.append(xy)})()
+    player = type("Player", (), {"pid": 1})()
+    monkeypatch.setattr(tr, "check", lambda *a: None)
+    monkeypatch.setattr(tr.time, "sleep", lambda t: None)
+    monkeypatch.setattr(tr, "open_basic", lambda *a: (pending, None, None))
+    monkeypatch.setattr(tr, "library", lambda *a: ready)
+    monkeypatch.setattr(tr, "cached", lambda name: bool(clicks))
+    with pytest.raises(ValueError):
+        tr.tile(screen, player, {}, "slide_left", False)
+    with pytest.raises(gui.StudioError):
+        tr.tile(screen, player, {}, "slide_left", True)
+    assert not clicks
+    monkeypatch.setattr(tr, "library", lambda *a: ready if clicks else pending)
+    assert tr.tile(screen, player, {}, "slide_left", True)["ready"]
+    assert clicks == [(207, 195)]
+    monkeypatch.setattr(tr, "cached", lambda name: False)
+    monkeypatch.setattr(tr, "open_basic", lambda *a: (ready, None, None))
+    with pytest.raises(gui.StudioError):
+        tr.tile(screen, player, {}, "slide_left", True)
+    assert clicks == [(207, 195)]
+
+
+def test_retry_checks_notice_again_before_click(monkeypatch):
+    player = type("Player", (), {"pid": 1, "frame": lambda self: 42})()
+    clicks = []
+    screen = type("Screen", (), {"hwnd": 1, "_send": lambda self, h, *xy, **kw: clicks.append(xy)})()
+    monkeypatch.setattr(tr.time, "sleep", lambda t: None)
+    monkeypatch.setattr(tr, "check", lambda *a: None)
+    monkeypatch.setattr(tr, "retry_point", lambda *a: (322, 455))
+    offline, online = ({}, NOTICE[1], None), ({}, None, None)
+    monkeypatch.setattr(tr, "open_basic", lambda *a: offline)
+    monkeypatch.setattr(tr, "read_library", lambda *a: online)
+    with pytest.raises(gui.StudioError):
+        tr.browse(screen, player, {}, "retry")
+    assert not clicks
+    monkeypatch.setattr(tr, "read_library", lambda *a: online if clicks else offline)
+    assert not tr.browse(screen, player, {}, "retry")["network_notice"]
+    monkeypatch.setattr(tr, "open_basic", lambda *a: online)
+    assert tr.browse(screen, player, {}, "retry")["status"] == "unchanged"
+    assert clicks == [(322, 455)]

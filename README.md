@@ -66,7 +66,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
 | Video effects | `dji_effect_library` | Browse four categories and Favorites, download individual effects and preview installed effects |
 | Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust Mosaic or B&W Film on an OSV shot |
-| Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
+| Native transitions | `dji_transition` | Browse ten Basic presets and Favorites, retry, download, add, select, adjust duration, reset, apply to all or remove |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Read, clear or select one shot or consecutive shots on a visible OSV, MOV, MP4 or mixed video track |
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
@@ -354,6 +354,10 @@ Use `action="status"` with the project, clip and effect IDs to check the inspect
 Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to zero. Omit `value` for these three actions. Reset preserves the effect. The panel must be enabled. Only use the numeric controls when `status` reports a verified control.
 
 **B&W Film** (`category="retro"`, `preset="FT_BlackWhiteFilm"`) has two parameters. Choose `parameter="strength"` or `parameter="speed"` with the same numeric actions. The speed setting controls the effect on this shot. It leaves the timeline duration unchanged. The reset arrow restores both strength (1.00) and speed (0.30), so use `action="reset"` with `parameter="all"` only when both should change. Use `set` for one default. Basic's **B&W** (`FT_TurnToBW`) is a separate effect with no parameter slider.
+
+### Browse and download native transitions
+
+Call `dji_transition` with `action="favorites"` to open Favorites and check for the empty state. Use `list` to return to Basic. If Studio displays a network error over a readable grid, `network_notice` is true. Cached presets remain available. Use `retry` to press the red Retry link if present. With permission, use `action="download"`, `preset="slide_left"` and `download=true` to fetch one preset without editing a cut. The connector checks the tile and the local resource configuration. Clicking the tile itself in Studio can edit a nearby cut.
 
 ### Add a native transition
 

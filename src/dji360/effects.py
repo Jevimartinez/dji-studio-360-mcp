@@ -150,7 +150,7 @@ def sidebar_button(st, image, label, y):
         if (gui.matches(label, name) and abs(box[0]-36) <= 5 and box[2] <= 110
                 and abs(ui.center(box)[1]-y) <= 4):
             return ui.center(box)
-    raise gui.StudioError("Cannot identify the Effects sidebar button")
+    raise gui.StudioError("Cannot identify the library sidebar button")
 
 
 def favorites_selected(image):
@@ -163,12 +163,16 @@ def favorites(st, pid):
     before = draft.summarize(draft.load(pid)[1])
     player = Player(st, pid)
     ui.panel(st, pid, "effects")
-    check(st, player, before)
+    return favorites_page(st, player, lambda: check(st, player, before))
+
+
+def favorites_page(st, player, guard):
+    guard()
     origin = player.frame()
     image = st.shot()
     point = sidebar_button(st, image, "effect favorites", 110)
     if not favorites_selected(image):
-        check(st, player, before)
+        guard()
         current = st.shot()
         if (point != sidebar_button(st, current, "effect favorites", 110)
                 or favorites_selected(current) or player.frame() != origin):
@@ -178,11 +182,11 @@ def favorites(st, pid):
         image = st.shot()
     sidebar_button(st, image, "effect favorites", 110)
     if not favorites_selected(image):
-        raise gui.StudioError("Studio did not select effect favorites")
+        raise gui.StudioError("Studio did not select Favorites")
     lines = st.ocr((133, 90, 429, 600), 3, image=image)
     empty = (len(lines) == 1 and gui.matches("no effect favorites", lines[0][0])
              and abs(ui.center(lines[0][1])[0]-281) <= 10)
-    check(st, player, before)
+    guard()
     if player.frame() != origin or not favorites_selected(st.shot()):
         raise gui.StudioError(ui.STALE)
     return {"category": "favorites", "status": "verified", "timeline_frame": origin,

@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import draft, framing, gui, studio_ui as ui, timeline
+from . import draft, effects, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 Preset = Literal["slide_left", "slide_up", "zoom_out", "stretch_right", "stretch_left",
@@ -16,7 +16,7 @@ LABELS = ("slide", "slide", "zoomout", "stretchright", "stretchleft",
 RESOURCES = ("TR_ShotMoveLeftN", "TR_ShotMoveUpN", "TR_ShotZoomOutN", "TR_StretchOffRightN",
              "TR_StretchOffLeftN", "TR_ShotMoveRotationRightN", "TR_ShotZoomInN",
              "TR_ShotMoveRightN", "TR_ShotMoveDownN", "TR_ShotMoveRotationLeftN")
-Action = Literal["list", "add", "select", "duration", "remove", "reset", "apply_all"]
+Action = Literal["list", "favorites", "retry", "download", "add", "select", "duration", "remove", "reset", "apply_all"]
 
 
 def catalog(lines, image):
@@ -43,18 +43,116 @@ def catalog(lines, image):
     return result
 
 
-def library(st, pid):
+def split_notice(lines):
+    """Exclude only the known network status line, keeping every tile caption mandatory."""
+    notices = [(title, box) for title, box in lines if gui.matches("transition network", title)]
+    if not notices:
+        return lines, None
+    if len(notices) != 1:
+        raise gui.StudioError("Ambiguous transition network status")
+    _, (left, top, right, bottom) = notices[0]
+    if not (195 <= left < 255 and 448 <= top <= 454 and 315 <= right < 375 and 457 <= bottom <= 466):
+        raise gui.StudioError("Unexpected transition network notice position")
+    return [line for line in lines if line != notices[0]], notices[0][1]
+
+
+def retry_point(st, image, notice):
+    x, y, right, bottom = notice
+    words = st.ocr((135, 90, 423, 584), 3, image=image, words=True)
+    buttons = [box for word, box in words if gui.matches("transition retry", word)]
+    if len(buttons) == 1:
+        a, b, c, d = buttons[0]
+        if (x+50 <= a < c <= right+2 and y-2 <= b < d <= bottom+2 and abs(c-right) <= 3
+                and sum(r > 160 and g < 100 and blue < 120 for r, g, blue in
+                        (image.getpixel((u, v))[:3] for u in range(a, c) for v in range(b, d))) >= 25):
+            return ui.center(buttons[0])
+    raise gui.StudioError("Cannot verify the transition Retry button")
+
+
+def cached(preset):
+    resource = RESOURCES[NAMES.index(preset)]
+    config = draft.DJI_ROOT / "transition" / resource / "config.json"
+    return config.is_file() and config.resolve() == config.absolute()
+
+
+def panel_state(st, pid):
     state = ui.editor(st, pid)
     tabs = [i for i, _ in ui.controls(st) if i.get("panel") == "transitions" and i.get("selected")]
     overlay = st.by_id("playerOverlay")
     if (overlay is None or len(tabs) != 1 or tabs[0]["box"] != (290, 38, 312, 79)
             or st.rel(overlay)[0] < 420 or st.s != .4):
         raise gui.StudioError("Expected the expanded transition library at 100% Windows scaling")
+    return state
+
+
+def read_library(st, pid):
+    state = panel_state(st, pid)
     image = st.shot()
-    result = catalog(st.ocr((135, 90, 423, 584), 3, image=image), image)
+    lines, notice = split_notice(st.ocr((135, 90, 423, 584), 3, image=image))
+    result = catalog(lines, image)
     if ui.editor(st, pid) != state:
         raise gui.StudioError(ui.STALE)
-    return result
+    return result, notice, image
+
+
+def library(st, pid):
+    return read_library(st, pid)[0]
+
+
+def open_basic(st, player, before):
+    pid = player.pid
+    ui.panel(st, pid, "transitions")
+    panel_state(st, pid)
+    check(player, before)
+    image = st.shot()
+    if effects.favorites_selected(image):
+        effects.sidebar_button(st, image, "effect favorites", 110)
+        point = effects.sidebar_button(st, image, "collapsed transitions", 154)
+        check(player, before)
+        panel_state(st, pid)
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(1)
+    check(player, before)
+    return read_library(st, pid)
+
+
+def browse(st, player, before, action):
+    pid = player.pid
+    origin = player.frame()
+    if action == "favorites":
+        ui.panel(st, pid, "transitions")
+
+        def guard():
+            panel_state(st, pid)
+            check(player, before)
+
+        report, _ = effects.favorites_page(st, player, guard)
+        return report
+    items, notice, image = open_basic(st, player, before)
+    if action == "retry" and notice:
+        point = retry_point(st, image, notice)
+        current, current_notice, image = read_library(st, pid)
+        if (current != items or current_notice != notice or retry_point(st, image, notice) != point
+                or player.frame() != origin):
+            raise gui.StudioError(ui.STALE)
+        check(player, before)
+        st._send(st.hwnd, *point, hover=.15)
+        for _ in range(12):
+            time.sleep(.5)
+            check(player, before)
+            items, pending, _ = read_library(st, pid)
+            if not pending:
+                break
+        else:
+            raise gui.StudioError("Studio still reports a network error. Cached transitions remain available.")
+    check(player, before)
+    if player.frame() != origin:
+        raise gui.StudioError(ui.STALE)
+    return {"presets": {k: {"ready": i["ready"] and cached(k), "resource": r}
+                        for (k, i), r in zip(items.items(), RESOURCES)},
+            "network_notice": bool(notice and action != "retry"),
+            "status": "unchanged" if action == "retry" and not notice else "verified",
+            "timeline_frame": origin}
 
 
 def target(summary, left, right, action, transition_id):
@@ -156,12 +254,15 @@ def select(st, clips, idx, player, transition, before):
     raise gui.StudioError("Cannot verify the transition outline and duration inspector")
 
 
-def tile(st, pid, preset, download):
-    ui.panel(st, pid, "transitions")
-    item = library(st, pid)[preset]
+def tile(st, player, before, preset, download):
+    pid = player.pid
+    item = open_basic(st, player, before)[0][preset]
     if not item["ready"]:
         if not download:
             raise ValueError("This preset needs a download. Request download=true with permission")
+        if library(st, pid)[preset] != item or cached(preset):
+            raise gui.StudioError(ui.STALE)
+        check(player, before)
         st.click(*item["download"])
         for _ in range(8):
             time.sleep(2.5)
@@ -169,23 +270,27 @@ def tile(st, pid, preset, download):
                 item = library(st, pid)[preset]
             except gui.StudioError:
                 continue
-            if item["ready"]:
+            if item["ready"] and cached(preset):
                 break
-        if not item["ready"]:
-            raise gui.StudioError("Studio did not confirm the requested download")
+    if not item["ready"] or not cached(preset):
+        raise gui.StudioError("Studio did not confirm the requested transition in its cache")
+    check(player, before)
     return item
 
 
 def validate(action, left, right, preset, transition_id, seconds, download):
     if action not in get_args(Action):
         raise ValueError("Unknown transition command")
-    if action == "list" and any(v is not None for v in (left, right, transition_id)):
-        raise ValueError("List takes no clip or transition IDs")
-    if action == "add":
+    if action in ("list", "favorites", "retry", "download") and any(
+            v is not None for v in (left, right, transition_id)):
+        raise ValueError("Library commands take no clip or transition IDs")
+    if action == "download" and not download:
+        raise ValueError("Confirm the download with download=true")
+    if action in ("add", "download"):
         if preset not in NAMES:
             raise ValueError("Choose a Basic transition preset")
     elif preset is not None or download:
-        raise ValueError("Only add accepts a preset and optional download")
+        raise ValueError("Only add and download accept a preset")
     if action == "duration":
         if seconds is None or not .1 <= seconds <= 1.5 or round(seconds, 1) != seconds:
             raise ValueError("Use 0.1 to 1.5 seconds in tenths")
@@ -272,12 +377,17 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
     player = Player(st, pid)
     if player.running():
         raise gui.StudioError("Pause Studio before using transitions")
-    if action == "list":
-        ui.panel(st, pid, "transitions")
-        items = library(st, pid)
-        return {"presets": {k: {"ready": i["ready"], "resource": r}
-                            for (k, i), r in zip(items.items(), RESOURCES)}}
     before = summary(pid)
+    if action in ("list", "retry", "favorites"):
+        return browse(st, player, before, action)
+    if action == "download":
+        origin = player.frame()
+        installed = cached(preset)
+        tile(st, player, before, preset, True)
+        if player.frame() != origin:
+            raise gui.StudioError(ui.STALE)
+        return {"status": "unchanged" if installed else "verified", "preset": preset,
+                "resource": RESOURCES[NAMES.index(preset)], "timeline_frame": origin}
     idx, current = target(before, left, right, action, transition_id)
     clips = timeline.tracks(before)[0]
     result = {"left_clip_id": left, "right_clip_id": right, "transition_out": current}
@@ -290,7 +400,7 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
         action, seconds = "duration", .9
     cut(st, clips, idx, player)
     if action == "add":
-        item = tile(st, pid, preset, download)
+        item = tile(st, player, before, preset, download)
         framing.select(st, pid, left)
     else:
         if action == "duration" and seconds > min(b-a for a, b in

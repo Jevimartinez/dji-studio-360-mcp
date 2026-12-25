@@ -880,6 +880,8 @@ The Basic library displayed ten tiles. Each downloaded through Studio and produc
 | `slide_down_01` | TR_ShotMoveDownN |
 | `roll_left_01` | TR_ShotMoveRotationLeftN |
 
+A network error over the Basic grid used to hide all ten cached transitions from the connector. Pressing the red Retry link in the Spanish editor cleared the message. Replaying both captures verified the complete grid and located the link only on the error screen. A fresh stdio session opened empty Favorites twice, returned to Basic each time, checked all ten cache entries and verified that Retry without a notice and Download on an installed preset left the playhead and project unchanged. The standalone missing-preset path was simulated because all ten assets were already installed.
+
 Through stdio, `dji_transition` listed all ten cached presets, added Zoom In 01, selected it, changed its duration to 0.6 seconds and removed it. A fresh project read matched the original tracks. The separate Zoom Out experiment verified undo and redo of a duration change. The tool checks the full three-column layout because OCR can lose the arrows in names.
 
 With three consecutive three-second shots, Apply to all copied Slide Right 01 and its duration to the second cut. Repeating the operation with a changed duration replaced the destination ID. The stdio test checked both cuts at 0.6 seconds and reset only the first to 0.9 seconds. Studio's reset icon updated the inspector immediately but the saved duration remained stale until another edit. The connector uses the numeric duration field for a verified reset.

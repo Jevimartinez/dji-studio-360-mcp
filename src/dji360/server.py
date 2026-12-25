@@ -248,15 +248,20 @@ def dji_dashboard_alignment(project_id: int, clip_id: str, dashboard_id: str,
 
 @tool
 def dji_filter_library(project_id: int, category: filter_library.Category = "aerial",
-                       preset: str | None = None, preview: bool = False) -> list:
+                       preset: str | None = None, preview: bool = False, download: bool = False) -> list:
     """Open one Studio filter category or the LUT page at 100% scaling. Pause playback first.
     Pass a preset code to locate its visible tile. Returns the expected codes for this Studio version,
     the matched visible captions and a screenshot. With preview=true and an installed preset,
     returns the filtered frame after verifying that Studio restored the original player image.
-    No download or saved filter edit.
+    To fetch one filter into Studio's shared cache without applying it, pass download=true only with
+    permission. Supply category and preset and omit preview. No saved filter edit.
     """
+    if preview and download:
+        raise ValueError("Download and preview are separate filter operations")
     with gui.studio(launch=False) as st:
-        if preview:
+        if download:
+            result, image = filter_library.download_filter(st, project_id, category, preset)
+        elif preview:
             result, image = filter_library.preview(st, project_id, category, preset)
         else:
             result, image = filter_library.browse(st, project_id, category, preset)

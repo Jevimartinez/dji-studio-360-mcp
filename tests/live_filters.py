@@ -15,7 +15,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, category, presets, download, preview=False, scan=False):
+async def run(pid, category, presets, download, preview=False, scan=False, download_only=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=240) as client:
@@ -60,6 +60,19 @@ async def run(pid, category, presets, download, preview=False, scan=False):
             params = dict(project_id=pid, category=category, preset=code)
             listing = await call("dji_filter_library", **params)
             check(code in [i["preset"] for i in listing["visible"]], "Missing caption")
+            if download_only:
+                item, = [i for i in listing["visible"] if i["preset"] == code]
+                want = "verified" if item["badge"] == "download" else "unchanged"
+                for expected in (want, "unchanged"):
+                    info = await call("dji_filter_library", **params, download=True)
+                    player = await call("dji_player", project_id=pid)
+                    saved = await call("dji_read_project", project_id=pid)
+                    check(info["status"] == expected and info["preset"] == code
+                          and ("resource" in info) == (expected == "verified")
+                          and info["timeline_frame"] == player["frame"] == 0 and not player["playing"]
+                          and saved["tracks"] == tracks and not saved["markers"], "Check the download and timeline")
+                    print("Download", category, code, info["status"], flush=True)
+                continue
             if preview:
                 result = await client.call_tool("dji_filter_library", dict(params, preview=True))
                 check(not result.is_error and len(result.content) == 2 and result.content[1].type == "image",
@@ -90,8 +103,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--scan", action="store_true", help="Check all filter captions without applying presets")
     mode.add_argument("--preview", action="store_true", help="Preview installed filters without applying them")
+    mode.add_argument("--download-only", action="store_true", help="Download and check again without applying")
     mode.add_argument("--download", action="store_true", help="Allow Studio to download the chosen presets")
     args = parser.parse_args()
     if bool(args.preset) == args.scan:
         parser.error("Choose either --scan or at least one --preset")
-    asyncio.run(run(args.edit_scratch_project, args.category, args.preset, args.download, args.preview, args.scan))
+    asyncio.run(run(args.edit_scratch_project, args.category, args.preset, args.download,
+                    args.preview, args.scan, args.download_only))

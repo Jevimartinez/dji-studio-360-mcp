@@ -222,3 +222,66 @@ def test_preview_requires_change_and_full_restoration(preview_setup):
     with pytest.raises(gui.StudioError, match="after leaving"):
         library.preview(st, 1, "aerial", "A01")
     assert library.ui.panel.call_count == 2
+
+
+@pytest.mark.parametrize("category,preset", [("lut", "A01"), ("aerial", None), ("retro", "-"), ("urban", "A01")])
+def test_download_requires_one_known_filter(category, preset):
+    with pytest.raises(ValueError):
+        library.download_filter(None, 1, category, preset)
+
+
+@pytest.mark.parametrize("stale", ["badge", "cache", "frame", "multiple", "removed", "unknown", None])
+def test_standalone_download_checks_cache_and_timeline(monkeypatch, stale):
+    from unittest.mock import Mock
+    from PIL import Image
+
+    st, player = Mock(), Mock(scale=1, pid=42)
+    player.running.return_value = False
+    player.frame.side_effect = [0, 1 if stale == "frame" else 0]
+    st.rel.return_value = (434, 0, 1978, 774)
+    st.shot.return_value = Image.new("RGB", (440, 824))
+    monkeypatch.setattr(library, "Player", lambda *args: player)
+    monkeypatch.setattr(library.filters, "read", lambda pid: project())
+    monkeypatch.setattr(library, "check", Mock())
+    monkeypatch.setattr(library.time, "sleep", Mock())
+    item = {"preset": "BW01", "center": [181, 317], "badge": "download"}
+    monkeypatch.setattr(library, "browse", lambda *a: ({"visible": [item]}, None))
+    assets = {"FT_A"}
+    after = {"FT_B"} if stale == "removed" else assets | {"FT_B"}
+    if stale == "multiple":
+        after.add("FT_C")
+    monkeypatch.setattr(library, "cache", Mock(side_effect=[
+        assets, assets, after if stale == "cache" else assets, after, after]))
+    monkeypatch.setattr(library, "tile", Mock(side_effect=[
+        "no_badge" if stale == "badge" else "download", "no_badge", "unknown" if stale == "unknown" else "no_badge"]))
+    if stale:
+        with pytest.raises(gui.StudioError):
+            library.download_filter(st, 42, "black_white", "BW01")
+    else:
+        info, image = library.download_filter(st, 42, "black_white", "BW01")
+        assert info == {"category": "black_white", "preset": "BW01", "timeline_frame": 0,
+                        "resource": "FT_B", "status": "verified"}
+        assert image.size == (426, 742)
+    if stale in ("cache", "badge"):
+        st._send.assert_not_called()
+    else:
+        st._send.assert_called_once_with(st.hwnd, 207, 344, hover=.15)
+
+
+def test_repeat_download_does_not_infer_a_resource_id(monkeypatch):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1, pid=42)
+    player.running.return_value = False
+    player.frame.return_value = 61
+    st.rel.return_value = (434, 0, 1978, 774)
+    monkeypatch.setattr(library, "Player", lambda *args: player)
+    monkeypatch.setattr(library.filters, "read", lambda pid: project())
+    monkeypatch.setattr(library, "check", Mock())
+    monkeypatch.setattr(library, "cache", lambda: {"FT_A", "FT_B"})
+    monkeypatch.setattr(library, "tile", lambda *a: "no_badge")
+    item = {"preset": "BW01", "center": [181, 317], "badge": "no_badge"}
+    monkeypatch.setattr(library, "browse", lambda *a: ({"visible": [item]}, None))
+    info, _ = library.download_filter(st, 42, "black_white", "BW01")
+    assert info["status"] == "unchanged" and "resource" not in info
+    st._send.assert_not_called()

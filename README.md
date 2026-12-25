@@ -60,7 +60,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
 | Sports dashboard | `dji_dashboard` | Add Studio's General dashboard and check or change its available indicators |
-| Filter library | `dji_filter_library` | Browse 11 categories, preview installed filters on a paused frame or open the LUT page |
+| Filter library | `dji_filter_library` | Browse 11 categories, download individual filters, preview a paused frame or open the LUT page |
 | Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
 | Custom LUTs | `dji_lut` | List, import and apply a local 3D .cube through the Filters panel |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
@@ -318,6 +318,8 @@ For `action="apply"`, supply the `lut_id`, target `clip_id` and current enabled 
 ### Adjust a filter
 
 Call `dji_filter_library(project_id=22, category="aerial", preset="A01")` with your own open project ID. The result separates the preset list for this version from the tiles actually recognized on screen and includes a screenshot. Omit the preset to inspect a category or choose `category="lut"` to open the LUT page. Browsing does not download assets. The library lists 131 distinct captions. Studio displays only an ellipsis for one more Retro tile, which the connector skips.
+
+To download one filter separately, use `dji_filter_library` with its category, preset and `download=true` only with permission. For example, BW01 uses `category="black_white"` and `preset="BW01"`. Studio keeps the resource in its shared cache. The MCP returns the resource ID only when it verifies a single new cache entry. If the tile already has no arrow and the cache stays unchanged, it reports `unchanged`. Use a separate call to preview or apply it.
 
 To try an installed filter on the current frame, pass `preview=true` with its category and preset. Use a paused, visible shot at 100% Windows scaling. Studio displays the filter temporarily. The MCP returns the filtered image after checking that Studio has cleared the selection, the timeline is unchanged and the original frame has returned. `exact_pixels` reports a pixel-for-pixel match. The tool also reports the maximum channel difference and the largest per-channel mean difference on a 0–255 scale. It rejects a restoration above 2 or 0.01 respectively. Near-black frames and previews with too little visible change can fail verification.
 

@@ -1073,6 +1073,12 @@ The live MCP check rejected an unapproved download of A02, then let Studio fetch
 
 To repeat a single add and undo, open only a disposable project named EffectBench with one unfiltered eight-second 30 fps Free View OSV shot, pause at frame zero and run `python tests/live_filters.py --edit-scratch-project ID --category aerial --preset A01` in the project environment. Replace ID with the scratch ID. Add `--download` only if you intend to fetch the selected asset through Studio.
 
+### Filter download button
+
+The client opened Black & White, verified the BW01 caption and arrow, then downloaded BW01 through Studio without dropping it on a shot. The one new configuration was FT_StyleStyle. On a repeat request the arrow was gone, the cache stayed unchanged and the client did not infer a resource ID. A separate preview restored frame zero with a maximum channel difference of one level. The project summary stayed unchanged throughout.
+
+With permission to add the filter to the shared cache, run `python tests/live_filters.py --edit-scratch-project ID --category black_white --preset BW01 --download-only` to check the button and repeated request.
+
 ### Filter previews
 
 Opening the last category with its heading visible placed the first tile at y=116 instead of y=123. Measuring the caption rows recovered 16 download arrows and both installed filters on that page. A01 and A02 previewed directly on the paused shot. The playhead stayed enabled. Reselecting the same category removed the outline but could leave the preview active after a scroll. The connector switches to Media and back to Filters to clear the preview and verifies the player image.

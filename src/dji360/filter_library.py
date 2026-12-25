@@ -239,8 +239,9 @@ def locate(st, player, before, category, preset, download):
         if not download:
             raise ValueError("This filter requires a Studio download. Use download=true with permission.")
         check(st, player, before)
-        if tile(st, category, preset, point) != "download":
+        if tile(st, category, preset, point) != "download" or cache() != assets:
             raise gui.StudioError(ui.STALE)
+        check(st, player, before)
         st._send(st.hwnd, point[0]+26, point[1]+27, hover=.15)
         for _ in range(25):
             time.sleep(1)
@@ -254,6 +255,35 @@ def locate(st, player, before, category, preset, download):
     if item["badge"] != "no_badge" or not assets:
         raise gui.StudioError("Cannot confirm this filter is available locally")
     return point, assets
+
+
+def download_filter(st, pid, category, preset):
+    """Press one download arrow without previewing or applying the filter."""
+    if not preset or preset == "-" or preset not in ROWS.get(category, []):
+        raise ValueError("Choose one filter preset and its category to download")
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause at 100% Windows scaling")
+    before = filters.read(pid)
+    origin = player.frame()
+    assets = cache()
+    point, resources = locate(st, player, before, category, preset, True)
+    check(st, player, before)
+    if tile(st, category, preset, point) != "no_badge":
+        raise gui.StudioError("Cannot verify that Studio cleared the filter download icon")
+    installed = cache()
+    added = installed-assets
+    if (not assets <= installed or len(added) > 1 or resources != (added or assets)
+            or player.frame() != origin):
+        raise gui.StudioError("Check the installed filter and timeline before retrying")
+    check(st, player, before)
+    bottom = st.rel(st.by_id("playerOverlay"))[3]+48
+    report = {"category": category, "preset": preset, "timeline_frame": origin,
+              "status": "verified" if added else "unchanged"}
+    # A preset's on-screen number does not identify its Studio resource.
+    if added:
+        report["resource"], = added
+    return report, st.shot().crop((8, 80, 434, bottom))
 
 
 def render_delta(reference, frame):

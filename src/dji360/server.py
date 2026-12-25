@@ -873,7 +873,7 @@ def dji_display(project_id: int, quality: display.Quality | None = None, ratio: 
 def dji_player(project_id: int, command: playback.Command = "status", frame: int | None = None,
                seconds: float | None = None) -> str:
     """Control Studio timeline playback. Pause before moving. Seek by zero-based frame or seconds.
-    Use timeline to exit a source preview at 100% Windows scaling. Check the returned frame.
+    Use timeline to exit a source or library preview at 100% Windows scaling. Check the returned frame.
     Step takes a signed frame count. Cut navigation uses saved boundaries across all tracks.
     End is the exclusive endpoint. Use step -1 there to see the last frame.
     """

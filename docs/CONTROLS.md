@@ -26,6 +26,10 @@ Navigation reads all saved clip edges including audio. Pause before seeking. For
 
 Importing another OSV opened the source player. Clicking the inactive playhead on the ruler returned to the 765-frame timeline at the end. With the playhead at the start, the MCP command `dji_player(command="timeline")` returned frame zero after clicking a source tile. A second call returned the same state. The connector checks which Studio render window is visible before allowing timeline navigation.
 
+### Return from an effect preview
+
+Clicking Snow 01 temporarily switched the eight-second player to a three-second sample. Both used the same render window. The disabled timeline playhead remained at frame 60 while the sample played to frame 90. A fresh MCP connection refused a seek in the sample. Calling `dji_player(command="timeline")` clicked the inactive playhead and waited for it to be enabled again. Studio returned to frame 60 with the original 240-frame timeline. Playback, pause and another timeline command then preserved the saved project.
+
 ### Player settings
 
 Call `dji_display` on a paused timeline without optional arguments to read both menu selections. Each read opens the menus and checks the selection marks. Supply one of `quality` and `ratio` to change it.

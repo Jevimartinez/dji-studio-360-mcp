@@ -93,13 +93,23 @@ def ruler_point(controls, size):
     return x, top+5
 
 
+def indicator(controls):
+    hits = [c for i, c in controls if c.ClassName.startswith("FrameIndicator_") and i["role"] == "Button"]
+    if len(hits) > 1:
+        raise gui.StudioError("Cannot identify a unique timeline playhead")
+    return hits[0] if hits else None
+
+
 def return_to_timeline(st, pid):
     state = ui.editor(st, pid)
     players = visible_players(st)
     if players == ["editor_render"]:
-        return
-    if players != ["mediaPreview_render"] or st.s != .4:
-        raise gui.StudioError("Use a single source preview at 100% Windows scaling")
+        # Library previews reuse editor_render but disable the timeline playhead.
+        handle = indicator(ui.controls(st))
+        if handle is None or handle.IsEnabled:
+            return
+    if players not in (["mediaPreview_render"], ["editor_render"]) or st.s != .4:
+        raise gui.StudioError("Use a single preview at 100% Windows scaling")
     before = draft.summarize(draft.load(pid)[1])
     timing(before)
     size = st.shot().size
@@ -113,6 +123,9 @@ def return_to_timeline(st, pid):
         if ui.editor(st, pid) != state:
             raise gui.StudioError(ui.STALE)
         if visible_players(st) == ["editor_render"]:
+            handle = indicator(ui.controls(st))
+            if handle is None or not handle.IsEnabled:
+                continue
             if draft.summarize(draft.load(pid)[1]) != before:
                 raise gui.StudioError(ui.STALE)
             return
@@ -125,7 +138,9 @@ class Player:
         self.state = ui.editor(st, pid)
         self.scale = st.s / 0.4  # Studio.s is relative to 240 DPI.
         self.fps, self.edges = timing(draft.summarize(draft.load(pid)[1]))
-        sliders = [c for i, c in ui.controls(st) if i["enabled"] and i["role"] == "Slider"
+        controls = ui.controls(st)
+        self.indicator = indicator(controls)
+        sliders = [c for i, c in controls if i["enabled"] and i["role"] == "Slider"
                    and c.ClassName.startswith("PlayerSlider_")]
         if len(sliders) != 1:
             raise gui.StudioError("Cannot locate the timeline slider")
@@ -140,8 +155,9 @@ class Player:
         if (ui.editor(self.st, self.pid) != self.state or self.st.rel(self.slider) != self.box
                 or not self.slider.IsEnabled or self.slider.IsOffscreen):
             raise gui.StudioError(ui.STALE)
-        if visible_players(self.st) != ["editor_render"]:
-            raise gui.StudioError("Use dji_player with command=timeline to leave source preview")
+        if (visible_players(self.st) != ["editor_render"]
+                or self.indicator is not None and not self.indicator.IsEnabled):
+            raise gui.StudioError("Use dji_player with command=timeline to leave the source or library preview")
 
     def frame(self):
         return round(self.range.Value)

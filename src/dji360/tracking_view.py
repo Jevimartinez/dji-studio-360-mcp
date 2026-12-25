@@ -159,6 +159,12 @@ def panel_point(st, setting, steps, *, tracked=True):
     return point, end
 
 
+def pose_matches(sample, goal):
+    current = pose(sample)
+    return (isinstance(goal, dict) and current.keys() == goal.keys()
+            and all(abs(delta(current[k], value, k)) < .0002 for k, value in goal.items()))
+
+
 def preset_matches(sample, setting):
     values = pose(sample)
     return all(math.isclose(values[name], goal, abs_tol=.0001)

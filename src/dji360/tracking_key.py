@@ -96,6 +96,8 @@ def verified(before, after, idx, old, new, action, frame, fps, setting=None, val
         return a is not None and b is None
     if not a or not b or dict(b, v=a["v"]) != a or a == b:
         return False
+    if action == "angle":
+        return view.pose_matches(b, value)
     if action == "drag":
         if not drag or max(map(abs, drag)) < 4:
             return False

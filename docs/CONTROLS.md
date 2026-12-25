@@ -44,6 +44,21 @@ The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The f
 
 Studio reuses the same accessibility ID for all five overlays. Switch back to single view before operating controls that rely on the player bounds, including the inspector and drag tools.
 
+### Choose an auxiliary angle
+
+The four side overlays share an accessibility ID. The connector pairs each visible rendering window with the corresponding overlay by process, bounds and order. The preview captures only the requested side image. Confirming uses one short drag inside that overlay. A simple click sometimes had no effect. Studio took more than two seconds to save some edits.
+
+| Pane from top | Saved yaw | Pitch and roll | FOV | Distortion |
+|---|---:|---:|---:|---:|
+| 1 | 0° | 0° | 60° | 0.6 |
+| 2 | 180° | 0° | 60° | 0.6 |
+| 3 | −90° | 0° | 60° | 0.6 |
+| 4 | +90° | 0° | 60° | 0.6 |
+
+The stdio client tested every pane at frame 120 of the two-range tracking fixture. Each preview returned one native thumbnail and left the project intact. The verifier checked the requested angle, the uniform shift of the second group's 120 samples and the untouched first group. Returning to single view and using Undo restored all 240 samples each time. Run `python tests/live_tracking.py --edit-scratch-project ID --angles` on the disposable TrackCutBench fixture to repeat the checks.
+
+A separate test added a manual key at frame 60 of an untracked shot and chose pane 3. Studio saved yaw −90° and distortion 0.6 while preserving its time and easing. A second request with a fresh preview returned `unchanged`. Undo restored the previous key, then a second Undo removed the temporary key and restored the starting project.
+
 ### Full-screen player
 
 `dji_fullscreen` has its own transport in the native overlay. Live checks entered from the paused first frame, rejected an attempt to control the hidden editor, sought to frames 90, 135 and 0, then started playback. Studio reported frame 22 while playing and frame 47 after pausing. Seeking back to 0 and exiting restored the paused timeline. Escape is sent to Studio's window only.
@@ -1212,7 +1227,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft, inspect the USB guide and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and connected-camera controls |
 | Preferences | Project settings, global pages, both cache menus, the environment check and five persistent switches, three shortcut tabs and four profiles | Cache policy changes, path changes and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movements, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import, preview, application, rename and removal, General dashboard, FIT sources and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, additional effect parameters, managing existing sports files and overlay layout |
-| Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities | Auxiliary view gestures |
+| Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking and manual framing | Additional camera modes and multi-view layouts |
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |

@@ -1,0 +1,122 @@
+from copy import deepcopy
+import math
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from dji360 import gui, multiview, multiview_angle as angle
+
+PANES = [(100, y, 344, y+137) for y in (100, 242, 384, 526)]
+
+
+def test_overlays_are_matched_to_renderers_by_position(monkeypatch):
+    controls = [SimpleNamespace(Name="multiView_"+kind, NativeWindowHandle=10*i+j, ProcessId=123,
+                                AutomationId="playerOverlay" if kind == "overlay" else "", box=box)
+                for i, box in enumerate(PANES) for j, kind in enumerate(("overlay", "render"), 1)]
+    st = SimpleNamespace(children=lambda: controls[::-1], rel=lambda c: c.box)
+    player = SimpleNamespace(state=(0, 123))
+    monkeypatch.setattr(multiview, "inspect", lambda *_: ([], PANES))
+    monkeypatch.setattr(gui._user32, "IsWindowVisible", lambda _: True)
+    assert multiview.pane_windows(st, player) == [(box, 10*i+1, 10*i+2) for i, box in enumerate(PANES)]
+    for name, value in [("Name", "editor_overlay"), ("ProcessId", 1), ("AutomationId", ""),
+                        ("box", PANES[2]), ("NativeWindowHandle", 2)]:
+        old = getattr(controls[0], name)
+        setattr(controls[0], name, value)
+        with pytest.raises(gui.StudioError):
+            multiview.pane_windows(st, player)
+        setattr(controls[0], name, old)
+
+
+def fixture(tracked):
+    clip = dict(type="PanoramaVideo", view_mode="free view", clip_id="osv", timeline=[0, .3],
+                speed=1, source_in=1., keyframes=[], keyframe_groups=[])
+    samples = [dict(p=1000000+100000*i, e=3, v=[0, .1*i, 0, 60., 1.]) for i in range(3)]
+    channel = dict(id="channel", keyframes=[])
+    paths = {}
+    if tracked:
+        clip["keyframe_groups"] = [dict(id="track", type=2, source_in=1., source_out=1.3,
+                                        samples=3, active_samples=3)]
+        paths["track"] = dict(id="track", keyframes=samples)
+    else:
+        clip["keyframes"] = [dict(t=i/10) for i in range(3)]
+        channel["keyframes"] = samples
+    return {"tracks": [{"type": 1, "clips": [clip]}]}, paths, channel
+
+
+def plan(original, pane=1, group="track"):
+    return angle.plan(7, original, "osv", group, 0, 10, pane, PANES)[1]
+
+
+@pytest.mark.parametrize("pane,yaw", [(1, 0), (2, 180), (3, -90), (4, 90)])
+def test_whole_path_verification_and_yaw_wrap(pane, yaw):
+    original = fixture(True)
+    result = plan(original, pane)
+    assert result["scope"] == "whole_tracking_group" and not result["already_set"]
+    updated = deepcopy(original)
+    for k in updated[1]["track"]["keyframes"]:
+        k["v"][1] += math.radians(yaw if yaw != 180 else -180)
+        k["v"][4] = .6
+    assert angle.verified(original, updated, 0, result, 10)
+    assert plan(updated, pane)["already_set"]
+    updated[1]["track"]["keyframes"][2]["v"][1] += .2
+    assert not angle.verified(original, updated, 0, result, 10)
+
+
+def test_manual_key_checks_neighbor_and_interpolation():
+    original = fixture(False)
+    result = plan(original, 3, None)
+    assert result["scope"] == "manual_key"
+    updated = deepcopy(original)
+    key, second, _ = updated[2]["keyframes"]
+    key["v"] = [0., -math.pi/2, 0., 60., .6]
+    assert angle.verified(original, updated, 0, result, 10)
+    key["e"] = 5
+    assert not angle.verified(original, updated, 0, result, 10)
+    key["e"] = 3
+    second["p"] += 1
+    assert not angle.verified(original, updated, 0, result, 10)
+
+
+def test_guard_group_identity_and_lens_limits():
+    original = fixture(True)
+    for group in (None, "other"):
+        with pytest.raises(gui.StudioError):
+            plan(original, group=group)
+    original[1]["track"]["keyframes"][-1]["v"][4] = .1
+    with pytest.raises(gui.StudioError, match="limits"):
+        plan(original)
+
+
+@pytest.mark.parametrize("pane", [False, 0, 5, 1.5])
+def test_bad_pane_numbers(pane):
+    with pytest.raises(ValueError):
+        angle.target(pane)
+
+
+def test_stale_preview_and_wrong_selection_never_send_input(monkeypatch):
+    st = Mock()
+    player = Mock(scale=1, fps=10, box=(0, 800, 1000, 804))
+    player.running.return_value = False
+    player.frame.return_value = 0
+    original = fixture(True)
+    windows = [(b, i, 100+i) for i, b in enumerate(PANES, 1)]
+    monkeypatch.setattr(angle, "Player", lambda *_: player)
+    monkeypatch.setattr(angle.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(angle, "saved", lambda *_: original)
+    monkeypatch.setattr(multiview, "pane_windows", lambda *_: windows)
+    selected = [0]
+    monkeypatch.setattr(angle.framing, "video_selection", lambda *a, **k: ([], selected))
+    st._capture.return_value.size = (244, 137)
+    drag = Mock()
+    monkeypatch.setattr(angle.player_drag, "drag", drag)
+    args = st, 7, "osv", "track", 0
+    result, image = angle.choose(*args, 1)
+    assert result["status"] == "preview" and image.size == (244, 137)
+    revision = result["expected_revision"]
+    with pytest.raises(gui.StudioError, match="expected_revision"):
+        angle.choose(*args, 2, revision, True)
+    selected.clear()
+    with pytest.raises(gui.StudioError, match="selected shot"):
+        angle.choose(*args, 1, revision, True)
+    drag.assert_not_called()

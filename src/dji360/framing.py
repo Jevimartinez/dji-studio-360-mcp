@@ -87,9 +87,9 @@ def video_bands(boxes, clips):
     return [(x-14, y, x-2, bottom) for x, y, _, bottom in boxes]
 
 
-def selection(st, clips, scale, *, allow_flat=False):
+def selection(st, clips, scale, *, allow_flat=False, overlay_bottom=None):
     """Match one visible header per shot and measure Studio's selection outline."""
-    bottom = st.rel(st.by_id("playerOverlay"))[3]
+    bottom = st.rel(st.by_id("playerOverlay"))[3] if overlay_bottom is None else overlay_bottom
     buttons = [i for i, c in ui.controls(st) if c.ClassName.startswith("IconTextButton_")
                and i["role"] == "Button" and i["box"][1] > bottom]
     if all(c["type"] == "PanoramaVideo" for c in clips):
@@ -792,9 +792,9 @@ def video_layer(summary):
     raise gui.StudioError("Use one video track with at most one independent soundtrack")
 
 
-def video_selection(st, summary, scale):
+def video_selection(st, summary, scale, *, overlay_bottom=None):
     clips = video_layer(summary)
-    boxes, selected = selection(st, clips, scale, allow_flat=True)
+    boxes, selected = selection(st, clips, scale, allow_flat=True, overlay_bottom=overlay_bottom)
     if len(timeline.tracks(summary)) == 2:
         image = st.shot()
         timeline.check_pair(image, boxes[0][1], scale, summary["tracks"])

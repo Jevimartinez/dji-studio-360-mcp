@@ -43,6 +43,33 @@ def inspect(st, player):
     return points, panes
 
 
+def pane_windows(st, player):
+    """Match all four overlay windows to their visible render windows in vertical order."""
+    _, panes = inspect(st, player)
+    if len(panes) != 4:
+        raise gui.StudioError("Enable dji_multiview before choosing a side view")
+    layers = {"multiView_overlay": [], "multiView_render": []}
+    for control in st.children():
+        name = control.Name
+        if name not in layers:
+            continue
+        hwnd = control.NativeWindowHandle
+        if not hwnd or not gui._user32.IsWindowVisible(hwnd):
+            continue
+        if (control.ProcessId != player.state[1]
+                or name == "multiView_overlay" and control.AutomationId != "playerOverlay"):
+            raise gui.StudioError("Unexpected multi-view window")
+        layers[name].append((st.rel(control), hwnd))
+    for layer in layers.values():
+        layer.sort(key=lambda item: item[0][1])
+        if [box for box, _ in layer] != panes:
+            raise gui.StudioError("Cannot match the four multi-view angles")
+    if len({h for layer in layers.values() for _, h in layer}) != 8:
+        raise gui.StudioError("Ambiguous player windows")
+    return [(box, overlay, render) for (box, overlay), (_, render) in
+            zip(layers["multiView_overlay"], layers["multiView_render"])]
+
+
 def change(st, pid, enabled):
     player = Player(st, pid)
     frame = player.frame()

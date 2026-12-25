@@ -34,7 +34,8 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
-| Player layout | `dji_multiview` | Switch between single and four additional views. Inspect the angles with `dji_screenshot`. |
+| Player layout | `dji_multiview` | Switch between single view and four additional views. Inspect all angles with `dji_screenshot`. |
+| Side view | `dji_multiview_angle` | Preview a native thumbnail, then choose its angle for a Free View key or a tracked path. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
 | Drag mode | `dji_player_drag` | Choose the globe state, rotate the view on an existing key or move the whole image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
@@ -248,6 +249,10 @@ To track another interval in the same shot, pause on an untracked frame and prev
 To retrack a short section, trim the end of one range, then pause at the first untracked frame. Preview `dji_smart_track` and check `available_range`. Its exclusive `end_frame` is the next tracking start or the end of the shot. Supply it as `expected_end_frame` to guard against a changed boundary. This parameter confirms Studio's natural stop. It cannot shorten a pass. Select the subject again using the new preview and provide all existing group IDs.
 
 Read `coverage` after tracking. It counts distinct timeline frames with saved samples inside the requested interval. A `partial` result means Studio saved a group but the edges or frame coverage differ. Inspect it before retrying. Complete coverage does not guarantee smooth framing at either join.
+
+To choose a native side view, select the normal-speed Free View OSV in single view and pause on a key or tracking sample at 100% Windows scaling. Enable `dji_multiview`. Call `dji_multiview_angle` with `project_id`, `clip_id`, `expected_frame` and `pane` (1 through 4 from top to bottom). Include `group_id` for Smart Tracking. The default preview returns the side image, previous pose, target pose and scope.
+
+**Choosing a side view edits the project.** The four yaw values are 0°, 180°, −90° and +90°. Studio applies a Wide lens at 60° FOV and 0.6 distortion with level pitch and roll. A manual key changes at one frame. A Smart Tracking adjustment offsets the entire group, even sample positions hidden by a trim. Repeat with the returned `expected_revision` and `confirm=true` to apply. Switch back with `dji_multiview(enabled=false)` before using the inspector or timeline edits.
 
 To correct framing without repeating the tracking pass, pause on an active sample with `dji_player`. Call `dji_tracking_view` with `project_id`, `clip_id`, `group_id` and `expected_frame` to read the saved pose and adjacent `joins`. The start frame belongs to the new group at a shared boundary. Use a normal-speed Free View OSV. Separate manual keys must sit outside every active tracking interval. The saved path must have one sample per active frame.
 

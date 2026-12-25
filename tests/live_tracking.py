@@ -222,7 +222,42 @@ async def join_cycle(call, pid, clip, groups, nodes):
     await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
 
 
-async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False, preview_box=False, join=False):
+async def angle_cycle(call, pid, clip, groups, nodes):
+    """Apply each of the four side views to a path and undo it separately."""
+    player = await call("dji_player", project_id=pid)
+    initial = draft.summarize(draft.load(pid)[1])
+
+    def restored():
+        doc = draft.load(pid)[1]
+        return draft.summarize(doc) == initial and native.originals(doc, groups) == nodes
+
+    check(not player["playing"] and not (await call("dji_multiview", project_id=pid))["enabled"],
+          "Pause in single view before testing side angles")
+    await call("dji_player", project_id=pid, command="seek", frame=120)
+    cid, gid = clip["clip_id"], groups[1]["id"]
+    for pane, yaw in enumerate((0, 180, -90, 90), 1):
+        await call("dji_select_clip", project_id=pid, clip_id=cid)
+        await call("dji_multiview", project_id=pid, enabled=True)
+        args = dict(project_id=pid, expected_frame=120, clip_id=cid, group_id=gid, pane=pane)
+        plan = await call("dji_multiview_angle", **args)
+        check(plan["status"] == "preview" and plan["target"]["yaw"] == yaw and restored(),
+              "Check the proposed angle and tracking path")
+        if not plan["already_set"]:
+            result = await call("dji_multiview_angle", **args, confirm=True,
+                                expected_revision=plan["expected_revision"])
+            saved = native.originals(draft.load(pid)[1], groups)
+            check(result["status"] == "verified" and saved[groups[0]["id"]] == nodes[groups[0]["id"]]
+                  and saved[gid] != nodes[gid], "Inspect the saved side view")
+        await call("dji_multiview", project_id=pid, enabled=False)
+        if not plan["already_set"]:
+            await call("dji_timeline", project_id=pid, command="undo", expected_frame=120)
+        check(restored(), "Check Undo and every tracking sample")
+        print("Verified side view", pane, yaw, flush=True)
+    await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
+
+
+async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False,
+              preview_box=False, join=False, angles=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -234,7 +269,7 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
         name = "ResetBench" if reset or gap or animation else "MotionBench"
-        if split or preview_box or join:
+        if split or preview_box or join or angles:
             name = "TrackCutBench"
         check(opened == [(pid, name)], f"Open only the scratch project named {name}")
         original = await call("dji_read_project", project_id=pid)
@@ -259,6 +294,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
               and all(g["type"] == 2 and g["samples"] == g["active_samples"] == 120 for g in groups),
               "Use two four-second tracked ranges on one normal-speed shot")
         nodes = native.originals(draft.load(pid)[1], groups)
+        if angles:
+            await angle_cycle(call, pid, clip, groups, nodes)
+            return
         if join:
             await join_cycle(call, pid, clip, groups, nodes)
             return
@@ -333,6 +371,7 @@ if __name__ == "__main__":
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preview-box", action="store_true", help="Test the tracking checkbox and Cancel")
+    mode.add_argument("--angles", action="store_true", help="Apply all four side views and verify Undo")
     mode.add_argument("--join", action="store_true", help="Reduce a tracking jump within a shot and across a cut")
     mode.add_argument("--split", action="store_true", help="Split through both paths and Undo after each cut")
     mode.add_argument("--animation", action="store_true", help="Test curves on a prepared gap with two keys")
@@ -341,4 +380,4 @@ if __name__ == "__main__":
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
     asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split,
-                    args.preview_box, args.join))
+                    args.preview_box, args.join, args.angles))

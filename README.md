@@ -62,7 +62,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Sports dashboard | `dji_dashboard` | Add Studio's General dashboard and check or change its available indicators |
 | Filter library | `dji_filter_library` | Browse 11 categories, download individual filters, preview a paused frame or open the LUT page |
 | Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
-| Custom LUTs | `dji_lut` | List, import and apply a local 3D .cube through the Filters panel |
+| Custom LUTs | `dji_lut` | List, import, rename and apply a local 3D .cube through the Filters panel |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
 | Video effects | `dji_effect_library` | Browse four categories and Favorites, download individual effects and preview installed effects |
 | Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust Mosaic or B&W Film on an OSV shot |
@@ -312,6 +312,8 @@ For an active FIT source, read `dashboard.offset_ms` and pass that value as `exp
 ### Use a custom LUT
 
 Pause at 100% Windows scaling. Call `dji_lut` with the open `project_id` to list Studio's local LUT IDs. With `action="import"`, supply an absolute local `file` path to a trusted .cube file. This adds a copy to the shared Studio library, available across projects. An identical copy returns its existing ID. A different file with a conflicting name needs a unique filename. The connector checks a single 3D table, 2–65 samples per axis, up to 16 MiB. Studio may impose further limits.
+
+To rename an imported LUT across projects, call `dji_lut` with `action="rename"`, its `lut_id`, the exact current `expected_name` and the new `name`, including `.cube`. Use a unique stem up to 48 ASCII letters, digits, spaces, underscores or hyphens, starting with a letter or digit. Keep the tile visible. Studio changes the catalog label and retains the LUT ID. The connector checks the complete local catalog and compares the stored table byte for byte.
 
 For `action="apply"`, supply the `lut_id`, target `clip_id` and current enabled `filter_id` if replacing a filter. Use short distinct filenames. Studio can shorten long captions and the connector stops on ambiguous matches. Scroll the LUT into view if needed. The tool checks the saved resource ID and the inspector. Use `dji_filter` to adjust the strength. This changes the clip's style filter independently of D-Log M recovery.
 

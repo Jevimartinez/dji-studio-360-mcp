@@ -1089,6 +1089,8 @@ On the EffectBench fixture with both presets already installed, run `python test
 
 ### Local LUTs
 
+The native tile menu exposed Rename and Delete. With a synthetic 17-point LUT, the MCP changed the name, repeated the same request without editing and restored the original name. Each check preserved the catalog IDs, table bytes, frame and project summary. Studio displayed the menu on its shared overlay but handled the inline text field in the main window. Windows OCR read Cool2 as C0012. The connector checks both menu labels and refuses a tile if that substitution could identify a different LUT.
+
 The native Windows Open dialog imported two synthetic 17-point 3D tables into the shared Studio catalog. The first import used the empty panel and the second used the smaller Import button above the grid. The saved files matched the input bytes. A repeated import returned the existing ID. The test applied a neutral LUT and a cooler LUT on the second of two shots and checked the saved resource UUID, filter strength and inspector caption. Studio shortened the cooler LUT's caption in the library. Uniqueness is checked against the entire local catalog.
 
 ### Filter inspector

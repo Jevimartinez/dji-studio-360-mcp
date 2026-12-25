@@ -11,7 +11,7 @@ from typing import Literal
 from . import draft, filter_library as library, filters, framing, gui, labels, media, studio_ui as ui
 from .playback import Player
 
-Action = Literal["list", "import", "apply"]
+Action = Literal["list", "import", "apply", "rename"]
 LIMIT = 16 * 1024 * 1024
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.I)
 
@@ -156,25 +156,31 @@ def add(st, player, old, entries, file):
     raise gui.StudioError("Unconfirmed LUT import. Inspect the local filter catalog before retrying.")
 
 
+def caption_key(name):
+    # Windows OCR can read Cool2 as C0012. Require uniqueness even for exact matches.
+    return labels.key(name).translate(str.maketrans("ol", "01"))
+
+
 def caption(text, entries, key):
     parts = text.replace("…", "...").split("...")
     if len(parts) == 1:
-        return labels.key(text) == labels.key(entries[key])
+        hits = [k for k, name in entries.items() if caption_key(text) == caption_key(name)]
+        return hits == [key]
     if len(parts) != 2:
         return False
-    first, last = map(labels.key, parts)
+    first, last = map(caption_key, parts)
     if len(first) < 4 or len(last) < 4:
         return False
-    hits = [k for k, name in entries.items() if labels.key(name).startswith(first)
-            and labels.key(name).endswith(last)]
+    hits = [k for k, name in entries.items() if caption_key(name).startswith(first)
+            and caption_key(name).endswith(last)]
     return hits == [key]
 
 
-def locate(st, entries, key):
-    name = labels.key(entries[key])
-    if not name or sum(labels.key(v) == name for v in entries.values()) != 1:
+def locate(st, entries, key, image=None):
+    name = caption_key(entries[key])
+    if not name or sum(caption_key(v) == name for v in entries.values()) != 1:
         raise gui.StudioError("Ambiguous LUT name")
-    image = st.shot()
+    image = st.shot() if image is None else image
     bottom = min(st.rel(st.by_id("playerOverlay"))[3]+48, image.height)
     points = []
     for x in (141, 233, 325):
@@ -186,10 +192,126 @@ def locate(st, entries, key):
     return points[0]
 
 
-def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_id=None):
-    if action not in ("list", "import", "apply") or (file is not None) != (action == "import"):
+def rename_target(entries, key, expected_name, name):
+    if not expected_name or entries.get(key) != expected_name:
+        raise ValueError("Confirm the LUT ID and its exact current filename")
+    if (not name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,47}\.cube", name)
+            or name[-6] == " " or re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", name[:-5], re.I)):
+        raise ValueError("Choose a simple unique filename with a .cube extension")
+    if any(other != key and caption_key(value) == caption_key(name) for other, value in entries.items()):
+        raise ValueError("Choose a distinct LUT name")
+
+
+def menu_rows(lines, box):
+    left, top, right, bottom = box
+    if (len(lines) != 2 or not 68 <= right-left <= 155 or abs(bottom-top-68) > 2
+            or not gui.matches("rename", lines[0][0]) or not gui.matches("delete lut", lines[1][0])):
+        raise gui.StudioError("Cannot verify both LUT menu actions")
+    for i, (_, rect) in enumerate(lines):
+        x, y, r, b = rect
+        if not (left < x < r < right and top+4+32*i <= y < b <= top+32+32*i):
+            raise gui.StudioError("Unexpected LUT menu row position")
+    return [ui.center(rect) for _, rect in lines]
+
+
+def popup(st, player, entries, key, data):
+    current = ui.identity(st)
+    dialogs = gui._export_dialogs(st)
+    if (current[:2] != player.state[:2] or current[3:5] != player.state[3:5]
+            or current[2] != st._export_queue or len(current[-1]) != 2 or len(dialogs) != 1
+            or dialogs[0].ProcessId != current[1] or dialogs[0].ClassName != "QQuickPopupItem"
+            or gui._user32.GetWindowLongW(current[2], -20) & 0x20
+            or catalog() != entries or content(key) != data):
+        raise gui.StudioError(ui.STALE)
+    return dialogs[0]
+
+
+def selected_text(image):
+    if image.size != (80, 20):
+        return False
+    # Studio draws the selected text in a light band over a dark inline field.
+    def bright(x, y):
+        r, g, b = image.getpixel((x, y))[:3]
+        return min(r, g, b) >= 100 and max(r, g, b)-min(r, g, b) < 5
+
+    return (sum(bright(x, 5) and bright(x, 18) for x in range(80)) >= 15
+            and all(max(image.getpixel((x, 1))[:3]) < 65 for x in range(80)))
+
+
+def rename(st, player, old, entries, key, data, name):
+    from . import effects, export_queue
+
+    pid = player.pid
+    frame = player.frame()
+    if entries[key] == name:
+        return {"status": "unchanged", "lut_id": key, "name": name}
+    point = locate(st, entries, key)
+    x, y = point
+    library.check(st, player, old)
+    # Studio's shared popup can ignore clicks without the task panel open.
+    export_queue.show(st, pid, "active", 0)
+    over = st.overlay()
+    st._export_queue = over
+    try:
+        if (not over or len(st.dialogs()) != 1 or st.rel(st.dialogs()[0])[0] <= 434
+                or ui.identity(st)[3] != (pid,) or catalog() != entries or content(key) != data
+                or locate(st, entries, key, image=st._capture(st.hwnd)) != point or filters.read(pid) != old):
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, x, y, 0x204, 0x205, 2, .15)
+        time.sleep(.65)
+        menu = popup(st, player, entries, key, data)
+        box = st.rel(menu)
+        if (box[:2] != point or not effects.selected_sample(st._capture(st.hwnd), x, y)):
+            raise gui.StudioError("Cannot verify the selected LUT tile")
+        target = menu_rows(st.ocr(box, 3), box)[0]
+        if st.rel(popup(st, player, entries, key, data)) != box or filters.read(pid) != old:
+            raise gui.StudioError(ui.STALE)
+        st._send(over, *target, hover=.15)
+        time.sleep(.65)
+
+        def field():
+            control = popup(st, player, entries, key, data)
+            rect = st.rel(control)
+            if (not control.HasKeyboardFocus or not control.IsEnabled or rect[0] != x-40
+                    or abs(rect[1]-y-38) > 3 or rect[2]-rect[0] != 80 or rect[3]-rect[1] != 20):
+                raise gui.StudioError("Cannot verify the focused LUT name field")
+            return rect
+
+        if not selected_text(st.shot().crop(field())) or filters.read(pid) != old:
+            raise gui.StudioError("Check the selected LUT filename")
+        # This inline editor belongs to the main window, not the queue overlay.
+        field()
+        for ch in name:
+            if not gui._user32.PostMessageW(st.hwnd, 0x102, ord(ch), 1):
+                raise gui.StudioError("Studio rejected LUT name input")
+            time.sleep(.03)
+        time.sleep(.25)
+        if selected_text(st.shot().crop(field())):
+            raise gui.StudioError("Studio did not replace the selected name")
+        field()
+        for msg, flags in ((0x100, 0x001C0001), (0x101, 0xC01C0001)):
+            gui._user32.PostMessageW(st.hwnd, msg, 13, flags)
+            time.sleep(.06)
+        time.sleep(.8)
+    finally:
+        if over and st.overlay() == over and len(st.dialogs()) == 1 and gui._is_queue(st.dialogs()[0]):
+            gui._dismiss_queue(st)
+    library.check(st, player, old)
+    if (player.frame() != frame or catalog() != {**entries, key: name} or content(key) != data):
+        raise gui.StudioError("Unconfirmed LUT rename. Inspect the catalog before retrying.")
+    return {"status": "verified", "lut_id": key, "previous_name": entries[key], "name": name}
+
+
+def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_id=None,
+           expected_name=None, name=None):
+    if action not in ("list", "import", "apply", "rename") or (file is not None) != (action == "import"):
         raise ValueError("Supply a local .cube file only for import")
-    if action == "apply":
+    if action != "rename" and (expected_name is not None or name is not None):
+        raise ValueError("Supply names only for rename")
+    if action == "rename":
+        if not lut_id or not expected_name or not name or clip_id is not None or filter_id is not None:
+            raise ValueError("Confirm the LUT ID, expected_name and new name only")
+    elif action == "apply":
         if not lut_id or not clip_id:
             raise ValueError("Confirm the LUT ID and shot ID")
     elif any(x is not None for x in (lut_id, clip_id, filter_id)):
@@ -197,6 +319,10 @@ def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_
     player = Player(st, pid)
     old = filters.read(pid)
     entries = catalog()
+    if action == "rename":
+        rename_target(entries, lut_id, expected_name, name)
+        data = content(lut_id)
+        validate(data)
     if action == "apply":
         if lut_id not in entries:
             raise ValueError("Choose a local LUT from the current catalog")
@@ -214,6 +340,8 @@ def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_
     library.check(st, player, old)
     if catalog() != entries:
         raise gui.StudioError(ui.STALE)
+    if action == "rename":
+        return rename(st, player, old, entries, lut_id, data, name)
     if action == "list":
         return {"luts": [{"lut_id": key, "name": name} for key, name in entries.items()]}
     if action == "import":

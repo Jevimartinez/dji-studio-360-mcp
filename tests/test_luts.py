@@ -92,3 +92,57 @@ def test_shortened_filename_requires_a_unique_long_match():
     assert not luts.caption("MCPC...cube", names, "other")
     names["another"] = "MCPColor.cube"
     assert not luts.caption("MCPC...cube", names, KEY)
+
+
+def test_lut_names_must_remain_distinct_after_ocr():
+    names = {KEY: "Cool2.cube"}
+    assert luts.caption("C0012.cube", names, KEY)
+    names["other"] = "C0012.cube"
+    for text in names.values():
+        assert not luts.caption(text, names, KEY)
+        assert not luts.caption(text, names, "other")
+    with pytest.raises(gui.StudioError, match="Ambiguous"):
+        luts.locate(None, names, KEY)
+
+
+@pytest.mark.parametrize("name", ["", ".cube", "NUL.cube", "LPT2.cube", "A .cube", "../a.cube", "a:b.cube",
+                                  "a/b.cube", "a.txt", "a.cube.cube", "a"*49+".cube", "C0012.cube"])
+def test_invalid_lut_rename(name):
+    with pytest.raises(ValueError):
+        luts.rename_target({KEY: "Sky.cube", "other": "Cool2.cube"}, KEY, "Sky.cube", name)
+
+
+def test_lut_rename_confirms_existing_name():
+    entries = {KEY: "Sky.cube"}
+    luts.rename_target(entries, KEY, "Sky.cube", "Cool Sky-2.cube")
+    with pytest.raises(ValueError):
+        luts.rename_target(entries, KEY, "sky.cube", "Cool.cube")
+    with pytest.raises(ValueError):
+        luts.rename_target(entries, "other", "Sky.cube", "Cool.cube")
+    with pytest.raises(ValueError):
+        luts.change(None, 1, "list", name="Sky.cube")
+    with pytest.raises(ValueError):
+        luts.change(None, 1, "rename", lut_id=KEY, name="Sky.cube")
+
+
+def test_lut_menu_checks_both_actions_in_order():
+    box = (181, 179, 267, 247)
+    rows = [("Renombrar", (193, 192, 251, 203)), ("Eliminar", (194, 224, 236, 235))]
+    assert luts.menu_rows(rows, box) == [(222, 197), (215, 229)]
+    for bad in (rows[::-1], rows[:1], rows*2, [rows[0], ("Other", rows[1][1])],
+                [(rows[0][0], rows[1][1]), rows[1]]):
+        with pytest.raises(gui.StudioError):
+            luts.menu_rows(bad, box)
+
+
+def test_lut_selected_name_requires_light_band_in_focused_field():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (80, 20), (15, 16, 16))
+    assert not luts.selected_text(image)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 4, 61, 19), fill=(119, 119, 119))
+    assert luts.selected_text(image)
+    assert not luts.selected_text(image.crop((0, 0, 60, 20)))
+    draw.rectangle((0, 0, 79, 19), fill=(119, 119, 119))
+    assert not luts.selected_text(image)

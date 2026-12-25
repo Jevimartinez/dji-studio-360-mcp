@@ -163,6 +163,7 @@ LABELS = {
     "duplicate": ("Duplicate", "Duplicate project", "Copy draft", "Copy project", "Copiar borrador", "复制草稿"),
     "recycle draft": ("Delete", "Eliminar"),
     "draft directory": ("Draft directory", "Draft folder", "Directorio de borradores"),
+    "delete lut": ("Delete", "Eliminar"),
     "rename": ("Rename", "Renombrar", "重命名"),
     "video": ("Video", "Videos", "Vídeos", "视频"),
     "panorama": ("Panoramic video", "Panorama video", "360° video", "Vídeo panorámico", "全景视频"),

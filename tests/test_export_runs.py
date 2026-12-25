@@ -52,6 +52,7 @@ def editor(monkeypatch):
     monkeypatch.setattr(runs, "Player", lambda *args: player)
     monkeypatch.setattr(runs, "current", lambda _: fixture())
     monkeypatch.setattr(gui, "_wait_export_ready", Mock())
+    monkeypatch.setattr(gui, "export_folder", lambda: "D:/folder")
     monkeypatch.setattr(gui, "start_export", Mock())
     monkeypatch.setattr(runs.export_controls, "inspect", Mock())
     return st, player
@@ -85,6 +86,18 @@ def test_submission_keeps_exact_groups_and_checks_the_same_project(editor):
     for i, args in enumerate(gui.start_export.call_args_list):
         assert args.kwargs["expected_project"] == fixture() and args.kwargs["name"] == f"Test_{i+1:02d}"
         assert args.kwargs["clip_ids"] == result["jobs"][i]["clip_ids"]
+
+
+def test_changed_folder_is_guarded_across_separate_runs(editor):
+    st, _ = editor
+    gui.start_export.side_effect = [{"job": 10}, {"job": 11}]
+    options = dict(name="Test", expected_folder="D:/prior", output_folder="D:/output")
+    result = runs.separate(st, 1, list("ac"), options, submit=True)
+    assert result["status"] == "submitted"
+    first, second = gui.start_export.call_args_list
+    assert first.kwargs["expected_folder"] == "D:/prior"
+    assert first.kwargs["output_folder"] == second.kwargs["expected_folder"] == "D:/output"
+    assert options["expected_folder"] == "D:/prior"
 
 
 def test_unconfirmed_job_is_never_retried(editor):

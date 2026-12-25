@@ -578,6 +578,39 @@ def file_dialog(st):
     return next(iter(found.values()), None)
 
 
+def choose_folder(st, state, point, folder):
+    if identity(st) != state:
+        raise gui.StudioError(STALE)
+    st._send(state[2], *point)
+    for _ in range(24):
+        time.sleep(.25)
+        dialog = file_dialog(st)
+        if dialog:
+            break
+    if not dialog or not gui.matches("select folder", dialog.Name):
+        raise gui.StudioError("Cannot verify Studio's folder picker")
+    edit = dialog.EditControl(AutomationId="1152")
+    button = dialog.ButtonControl(AutomationId="1")
+    if (not edit.Exists(2) or not button.Exists(2) or not gui.matches("select folder", button.Name)
+            or edit.IsPassword or dialog.ProcessId != state[1]):
+        raise gui.StudioError("Unexpected folder picker controls")
+    pattern = edit.GetValuePattern()
+    pattern.SetValue(str(folder))
+    if (pattern.Value != str(folder) or not dialog.Exists(.2) or st.overlay() != state[2]
+            or tuple(draft.open_project_ids()) != state[3]):
+        raise gui.StudioError(STALE)
+    if not button.GetInvokePattern().Invoke():
+        raise gui.StudioError("Studio rejected the folder selection")
+    for _ in range(24):
+        time.sleep(.3)
+        if not file_dialog(st):
+            time.sleep(.45)
+            if identity(st) == state:
+                return
+            break
+    raise gui.StudioError("Folder selection did not return to the same Studio dialog")
+
+
 def pick_open_file(st, pid, path):
     deadline = time.monotonic()+8
     while not (dlg := file_dialog(st)) and time.monotonic() < deadline:

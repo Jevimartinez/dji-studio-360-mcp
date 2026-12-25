@@ -95,7 +95,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Manual keys in tracking gaps | `dji_tracking_keyframe` | Read, add, adjust or remove an individual framing key outside active tracking ranges |
 | Reset tracking | `dji_reset_tracking` | Preview every affected group and confirm the Manual Framing reset on one shot |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Preview a target box, set speed multiplier tracking, track multiple ranges, inspect joins or remove a confirmed range |
-| Output | `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
+| Output | `dji_export_folder`, `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
 
 ### Start with an empty editor
 
@@ -460,6 +460,12 @@ To remove one independent audio segment, call `dji_remove_audio` with its `track
 To separate the sound, start with one normal-speed MP4 or MOV at the timeline start and use `dji_extract_audio` with the video ID at default volume. Studio silences that clip and creates an aligned audio track. Pass the new `audio_clip.clip_id` to `dji_clip_audio`. For clips at least four seconds long, use `setting="fade_in"` or `"fade_out"` with `enabled=true` or `false`. Check the saved fade durations in seconds. Use a full timeline export to include the audio track.
 
 ### Preview an export
+
+**Studio remembers the export folder across projects.** Call `dji_export_folder` on a paused project to read `configured_folder`. Use `panorama=true` to read the separate panoramic destination. Add `folder` with an existing absolute local directory to preview a change. Use a direct drive path without network shares, mapped network drives, links or junctions. The picker requires 100% Windows scaling.
+
+- To change the regular video folder without rendering, repeat the preview arguments with `confirm=true` and the returned `expected_folder`.
+- To change the destination when rendering, pass the preview's `folder` as `output_folder` to `dji_export`, together with `expected_folder` and the same `panorama` choice. The panoramic preference only takes effect when Studio submits an export.
+- To keep the current destination, omit `output_folder`. Pass `expected_folder` to reject a stale destination. The job must match the complete MP4 or batch directory path. If `folder_change.preferences_verified` is false, check both preferences before the next export.
 
 With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible MOV, OSV, MP4 or mixed video track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try a format, pass `resolution="2.7K"` and `fps=50`. Regular video supports 720P, 1080P, 2.7K and 4K. Panoramic options are 4K, 6K and 8K. Use 24, 25, 30, 48, 50 or 60 fps when available. The preview restores the original format and bitrate before closing. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
 

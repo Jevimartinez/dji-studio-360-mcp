@@ -64,39 +64,6 @@ def label(st, area, name, contrast=False):
     raise gui.StudioError(f"Missing snapshot control: {name}")
 
 
-def choose_folder(st, identity, point, folder):
-    if ui.identity(st) != identity:
-        raise gui.StudioError(ui.STALE)
-    st._send(identity[2], *point)
-    for _ in range(24):
-        time.sleep(.25)
-        dialog = ui.file_dialog(st)
-        if dialog:
-            break
-    if not dialog or not gui.matches("select folder", dialog.Name):
-        raise gui.StudioError("Cannot verify Studio's folder picker")
-    edit = dialog.EditControl(AutomationId="1152")
-    button = dialog.ButtonControl(AutomationId="1")
-    if (not edit.Exists(2) or not button.Exists(2) or not gui.matches("select folder", button.Name)
-            or edit.IsPassword or dialog.ProcessId != identity[1]):
-        raise gui.StudioError("Unexpected folder picker controls")
-    pattern = edit.GetValuePattern()
-    pattern.SetValue(str(folder))
-    if (pattern.Value != str(folder) or not dialog.Exists(.2) or st.overlay() != identity[2]
-            or tuple(draft.open_project_ids()) != identity[3]):
-        raise gui.StudioError(ui.STALE)
-    if not button.GetInvokePattern().Invoke():
-        raise gui.StudioError("Studio rejected the folder selection")
-    for _ in range(24):
-        time.sleep(.3)
-        if not ui.file_dialog(st):
-            time.sleep(.45)
-            if ui.identity(st) == identity:
-                return
-            break
-    raise gui.StudioError("Folder selection did not return to the same snapshot dialog")
-
-
 def verify_file(path, size):
     if path.resolve() != path or not path.is_file():
         return False
@@ -182,7 +149,7 @@ def capture(st, pid, expected_frame, panorama, resolution, output):
                 raise gui.StudioError("Studio did not confirm the requested image size")
         result = {"frame": expected_frame, "panorama": panorama, "resolution": selected, "size": size}
         if path:
-            choose_folder(st, identity, label(st, region(180, -68, 9, -24), "change folder"), path.parent)
+            ui.choose_folder(st, identity, label(st, region(180, -68, 9, -24), "change folder"), path.parent)
             state, checks, edit, box = form(st, pid)
             guard()
             edit[1].GetValuePattern().SetValue(path.stem)

@@ -819,6 +819,14 @@ Checking a panoramic video control through accessibility can leave both video ty
 
 Studio can ignore clicks on the export overlay after opening it in the background. The cancellation fallback sends Tab and Escape only to the verified Studio overlay. Never repeat an unconfirmed export before checking the queue.
 
+### Change the export folder
+
+The native Change button opened Studio's Windows folder picker at 100% scaling. A regular video selection persisted through Cancel. The connector preview left the queue and both preferences intact. A stale `expected_folder` stopped before opening the export form. The full timeline and individual files tests produced eight-second H.264 outputs with 240 frames at 1920 × 1080 and 30 fps. Reusing the base name for a batch produced a suffixed folder and left the first file intact.
+
+On the panorama tab, choosing a directory immediately changed the regular preference. Switching tabs showed different locations. Cancel and reopen kept the new regular folder and the previous panorama folder. Submitting the panorama instead restored the regular preference and saved the selected panorama folder. The client verified the full job path and a 3840 × 1920 HEVC file with 480 frames at 60 fps and equirectangular metadata. The 30 and 60 fps files used square pixels and evenly spaced presentation timestamps.
+
+The selected-clip form stopped accepting input after the Windows folder picker returned. One submission went unconfirmed and no job appeared. The connector now saves the regular preference, closes the dialog and opens a fresh export form for the chosen scope. A new selected-clip test used a directory with spaces and an accented character. It produced one verified 1920 × 1080 file with 240 frames in a single batch folder. The client restored both original destinations and checked the project summary.
+
 ### Export one selected clip
 
 In Studio 1.2.46 the export overlay can ignore mouse commands. Opening the native task panel restores input. The connector identifies that panel by its history tab and checks that it sits beside the settings form. It never clicks a job, its trash icon or Clear All.
@@ -1232,6 +1240,6 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, path offsets and previewed join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more viewer sizes for fine join adjustment |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, bitrate presets and custom slider, native folder selection, exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

@@ -49,6 +49,8 @@ def separate(st, pid, clip_ids, options, *, submit=False):
               "timeline_seconds": round(sum(c["expected_seconds"] for run in runs for c in run), 3),
               "status": "submitted" if submit else "preview", "jobs" if submit else "previews": entries}
     if submit:
+        if options.get("expected_folder") is None:
+            options = dict(options, expected_folder=str(gui.export_folder()))
         name = options.get("name")
         if name is None:
             name = gui.project_name(pid)
@@ -60,6 +62,8 @@ def separate(st, pid, clip_ids, options, *, submit=False):
                     clip_ids=keys if len(keys) > 1 else None)
         if submit:
             args["name"] = f"{stem}_{i+1:02d}"
+            if i and args.get("output_folder") is not None:
+                args["expected_folder"] = args["output_folder"]
         try:
             if submit:
                 gui._wait_export_ready(st, pid)

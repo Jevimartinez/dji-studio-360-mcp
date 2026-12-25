@@ -1088,8 +1088,9 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  ten_bit: bool | None = None, watermark: bool | None = None,
                  noise_priority: str | None = None, watermark_position: str | None = None,
                  individual_clips: bool = False, bitrate_mbps: int | None = None,
-                 clip_ids: list[str] | None = None, expected_project=None) -> dict:
-    from . import export_controls
+                 clip_ids: list[str] | None = None, expected_project=None, expected_folder: str | None = None,
+                 output_folder: str | None = None) -> dict:
+    from . import clip_menu, export_controls, export_destination
 
     export_controls.validate_format(resolution, fps)
     export_controls.validate_bitrate(bitrate, bitrate_mbps)
@@ -1101,14 +1102,34 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         raise ValueError("Panoramic output does not offer a watermark")
     if clip_id is not None and panorama:
         raise ValueError("Selected clip export requires regular video")
+    previous = export_destination.check_destination(panorama, expected_folder)
+    destination = previous if output_folder is None else export_destination.local_folder(output_folder)
+    pick_folder = destination != previous
     _wait_export_ready(st, pid)
     open_project(st, pid)
     if draft.open_project_ids() != [pid]:
         raise StudioError("The active project could not be verified")
     from_menu = clip_id is not None or clip_ids is not None
-    old = draft.summarize(draft.load(pid)[1]) if individual_clips or from_menu else None
+    old = draft.summarize(draft.load(pid)[1]) if individual_clips or from_menu or pick_folder else None
     if expected_project is not None and old != expected_project:
         raise StudioError("The timeline changed between selected export jobs")
+    folders_before = export_destination.preferences()
+    if folders_before[int(panorama)] != previous:
+        raise StudioError("The export folder changed before setup")
+    configured = folders_before
+    if pick_folder and not panorama:
+        # Studio can stop accepting input on a selected-clip form after the
+        # Windows picker closes. Save the regular preference first, then open
+        # a fresh form for the requested scope. No submission is retried.
+        if clip_id is not None:
+            clip_menu.index_of(old, clip_id, allow_flat=True)
+        elif individual_clips or clip_ids is not None:
+            export_controls.batch_plan(old, clip_ids)
+        export_name(name if name is not None else project_name(pid), ())
+        export_destination.change(st, pid, False, destination, previous, True)
+        configured = (destination, folders_before[1])
+        if draft.summarize(draft.load(pid)[1]) != old:
+            raise StudioError("The timeline changed during folder selection")
     selected = export_controls.open_scope(st, pid, old, clip_id, clip_ids, individual_clips)
     try:
         _activate_export(st)
@@ -1122,7 +1143,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         if requested:
             export_controls.configure(st, **options, click=True)
         choices = export_controls.advanced(st, noise_priority, watermark_position)
-        folders = {export_folder(), export_folder(panorama=True), Path.home() / "Videos"}
+        folders = {*folders_before, destination, Path.home() / "Videos"}
         jobs = export_jobs(50)
         pending = [j.get("output_folder", j["output"]) for j in jobs if j["status"] != "done"]
         final = export_name(name if name is not None else project_name(pid), folders, pending)
@@ -1155,15 +1176,28 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                     or preview["name"] != final or any(preview[k] != v for k, v in settings.items())):
                 raise StudioError("The clip or export settings changed")
         settings.update(choices)
+        if pick_folder and panorama:
+            export_controls._scroll(st, 12)
+            configured = export_destination.pick(st, pid, panorama, destination, folders_before, old)
+            time.sleep(.8)
+            _activate_export(st)
         jobs = export_jobs(50)
         before = {j["job"] for j in jobs}
         pending = [j.get("output_folder", j["output"]) for j in jobs if j["status"] != "done"]
         if (export_name(final + ".mp4", folders, pending) != final
                 or _form(st)[1]["EditControl"].GetValuePattern().Value != final
-                or export_folder(panorama=panorama) not in folders):
+                or export_destination.preferences() != configured
+                or output_folder is not None and export_destination.local_folder(output_folder) != destination
+                or pick_folder and draft.summarize(draft.load(pid)[1]) != old):
             raise StudioError("The export destination changed during setup")
     except Exception:
-        cancel_export_dialog(st)
+        from . import studio_ui
+        if not studio_ui.file_dialog(st) and draft.open_project_ids() == [pid]:
+            cancel_export_dialog(st)
+            if (pick_folder and panorama and configured != folders_before
+                    and configured == (destination, previous) and export_destination.preferences() == configured
+                    and draft.summarize(draft.load(pid)[1]) == old):
+                export_destination.choose(st, pid, folders_before[0], (destination, previous), old)
         raise
     _submit_export(st)
     _dismiss_queue(st)
@@ -1171,15 +1205,15 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
     while time.time() < end:
         new = [j for j in export_jobs(20) if j["job"] not in before]
         for job in new:
-            if selected:
-                count = len(selected["clips"]) if "clips" in selected else 1
-                if job.get("fragment_count") != count or Path(job["output_folder"]) != export_folder() / final:
-                    continue
-            elif "output_folder" in job or Path(job["output"]).stem.casefold() != final.casefold():
-                continue
-            return {**job, **selected, "settings": settings}
+            if export_destination.job_matches(job, destination, final, selected):
+                result = {**job, **selected, "settings": settings}
+                if pick_folder:
+                    expected = (folders_before[0], destination) if panorama else (destination, folders_before[1])
+                    result["folder_change"] = {"previous": str(previous), "requested": str(destination),
+                                               "preferences_verified": export_destination.preferences() == expected}
+                return result
         time.sleep(0.5)
-    raise StudioError("DJI Studio closed the export dialog but no export job appeared")
+    raise StudioError("No job matched the requested output path. Check dji_export_status before retrying")
 
 
 def wait_export(job: int, seconds: float) -> dict:

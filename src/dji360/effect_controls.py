@@ -9,7 +9,8 @@ from . import draft, effects, framing, gui, image_controls, studio_ui as ui, tim
 from .playback import Player
 from .tracking_reset import arrow
 
-LABELS = {"strength": ("strength", "intensity", "intensidad"), "speed": ("speed", "velocidad")}
+LABELS = {"strength": ("strength", "intensity", "intensidad"), "speed": ("speed", "velocidad"),
+          "horizon": ("horizontal", "horizon"), "vertical": ("vertical",)}
 
 
 def configuration(preset):

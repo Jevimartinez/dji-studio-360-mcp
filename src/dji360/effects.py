@@ -290,6 +290,7 @@ def browse(st, pid, category, preset=None):
     return {"category": category, "presets": items, "visible": result}, image.crop((8, 80, 434, 818))
 
 
+Parameter = Literal["blur", "strength", "style_factor", "speed", "horizon", "vertical", "all"]
 Action = Literal["apply", "enable", "disable", "status", "set", "slider", "increase", "decrease", "reset"]
 
 

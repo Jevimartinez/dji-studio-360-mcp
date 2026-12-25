@@ -347,7 +347,7 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
 @tool
 def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: effects.Category | None = None,
                preset: str | None = None, effect_id: str | None = None, download: bool = False,
-               value: float | None = None, parameter: Literal["blur", "strength", "style_factor", "speed", "all"] | None = None) -> str:
+               value: float | None = None, parameter: effects.Parameter | None = None) -> str:
     """Inspect or edit a Studio effect on a visible OSV shot. Pause at 100% Windows scaling.
     For apply, specify category and preset from dji_effect_library. Use download=true only with permission.
     For an existing effect include its effect_id from dji_read_project. Use status to read the

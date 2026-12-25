@@ -296,3 +296,39 @@ def test_only_requested_value_allows_numeric_roundoff():
     for wrong in (.70001, .71, False, "0.70", None):
         updated["speed"] = wrong
         assert not ctl.verify(before, after, 0, node, new_node, "speed", .7)
+
+
+def test_videotape_checks_all_three_rows_and_a_joint_reset(installed):
+    from unittest.mock import Mock
+
+    installed("FT_OldVhs", speed=.33, horizon=.45, vertical=.4)
+    cfg = ctl.configuration("FT_OldVhs")
+    assert list(cfg) == ["speed", "horizon", "vertical"]
+    st = Mock()
+    st.ocr.side_effect = [[(label, ())] for label in ("Velocidad", "Horizontal", "Vertical")]
+    ctl.check_labels(st, 100, cfg)
+    active = dict(film(), preset="FT_OldVhs", parameters=dict(cfg, vertical=.35))
+    assert ctl.desired(active, "increase", None, "vertical") == .36
+    assert ctl.desired(active, "reset", None, "all") == cfg
+    assert ctl.point(100, "decrease", .34, 2) == (371, 252)
+    rows = [dict(enabled=True, value=v, box=(193, 168+36*i, 297, 180+36*i))
+            for i, v in enumerate(cfg.values())]
+    assert ctl.slider_values(100, rows, cfg) == cfg
+    with pytest.raises(gui.StudioError):
+        ctl.slider_values(100, rows[:2], cfg)
+
+
+def test_film_frame_order_must_match_at_equal_defaults(installed):
+    from unittest.mock import Mock
+
+    installed("FT_Film02", horizon=.55, vertical=.55)
+    cfg = ctl.configuration("FT_Film02")
+    assert list(cfg) == ["horizon", "vertical"]
+    screen = Mock()
+    screen.ocr.side_effect = [[("Vertical", ())], [("Horizontal", ())]]
+    with pytest.raises(gui.StudioError):
+        ctl.check_labels(screen, 100, cfg)
+    active = dict(film(), preset="FT_Film02", parameters=cfg)
+    with pytest.raises(ValueError):
+        ctl.desired(active, "set", .6, "horizontal")
+    assert ctl.desired(active, "increase", None, "horizon") == .56

@@ -20,6 +20,8 @@ CASES = {
     "FT_BacklightFocus": ("light", {"style_factor": .6}),
     "FT_BubbleZoom": ("light", {"speed": .3, "strength": 1}),
     "FT_ShootingExtract": ("retro", {"style_factor": .6, "speed": .3}),
+    "FT_Film02": ("retro", {"horizon": .55, "vertical": .55}),
+    "FT_OldVhs": ("retro", {"speed": .33, "horizon": .45, "vertical": .4}),
 }
 
 

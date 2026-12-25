@@ -359,6 +359,8 @@ Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to 
 
 **Bubbles Zoom** (`FT_BubbleZoom`) uses `speed` then `strength`. **Burst** (`FT_ShootingExtract`) uses `style_factor` then `speed`. Use the parameter name in `controls` to change a specific row. Use `reset` with `parameter="all"` to restore both defaults.
 
+**Film frame 02** (`FT_Film02`) has Horizontal (`horizon`) and Vertical (`vertical`). **Videotape** (`FT_OldVhs`) adds `speed` above those rows. For example, set `action="slider"`, `parameter="vertical"` and `value=0.63` to change only the bottom slider. Both effects are in Retro.
+
 **B&W Film** (`category="retro"`, `preset="FT_BlackWhiteFilm"`) has two parameters. Choose `parameter="strength"` or `parameter="speed"` with the same numeric actions. The speed setting controls the effect on this shot. It leaves the timeline duration unchanged. The reset arrow restores both strength (1.00) and speed (0.30), so use `action="reset"` with `parameter="all"` only when both should change. Use `set` for one default. Basic's **B&W** (`FT_TurnToBW`) is a separate effect with no parameter slider.
 
 ### Browse and download native transitions

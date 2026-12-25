@@ -295,20 +295,25 @@ def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
 
 @tool
 def dji_effect_library(project_id: int, category: effects.LibraryCategory = "basic", preset: str | None = None,
-                       preview: bool = False) -> list:
+                       preview: bool = False, download: bool = False) -> list:
     """Browse Studio's effects at 100% Windows scaling. Pause the player first.
     Use favorites for a panel image only. A null empty flag means the contents are unconfirmed.
     Select basic, split, light or retro. Optionally scroll to the exact preset ID returned in that category.
     Returns the cached catalog, visible tiles and a panel image. For preview=true, give a cached
     preset and show the timeline playhead. Plays Studio's sample and returns a frame and the restored
-    timeline position. No download or insertion.
+    timeline position. To download one preset without applying it, pass download=true with permission
+    and omit preview. The resource stays in Studio's cache. No insertion.
     Check row_only positions visually. Their own captions could not be verified.
     """
-    if category == "favorites" and (preview or preset is not None):
+    if download and (preview or not preset):
+        raise ValueError("To download, specify one preset and omit preview")
+    if category == "favorites" and (preview or download or preset is not None):
         raise ValueError("Favorites supports panel inspection only")
     with gui.studio(launch=False) as st:
         if category == "favorites":
             result, image = effects.favorites(st, project_id)
+        elif download:
+            result, image = effects.download_effect(st, project_id, category, preset)
         elif preview:
             result, image = effects.preview(st, project_id, category, preset)
         else:

@@ -174,11 +174,13 @@ def test_refresh_position_after_download_requires_direct_caption(monkeypatch, ma
     item = {"preset": "FT_First", "center": [181, 168], "badge": "download", "identified_by": "caption"}
     st, player = Mock(), Mock(pid=42)
     monkeypatch.setattr(effects, "browse", lambda *args: ({"visible": [item], "presets": sample()}, None))
-    monkeypatch.setattr(effects, "cached", Mock(side_effect=[False, True, True]))
+    monkeypatch.setattr(effects, "cached", Mock(side_effect=[False, False, True, True]))
     monkeypatch.setattr(effects, "check", Mock())
     monkeypatch.setattr(effects.time, "sleep", lambda _: None)
     boxes = {"FT_First": (141, 194)}
-    monkeypatch.setattr(effects, "page", lambda *args: (None, boxes, boxes if matched else {}))
+    monkeypatch.setattr(effects, "icon_status", lambda *args: "download")
+    monkeypatch.setattr(effects, "page", Mock(side_effect=[
+        (None, {}, {"FT_First": (141, 128)}), (None, boxes, boxes if matched else {})]))
     if matched:
         assert effects.locate(st, player, {}, "basic", "FT_First", True) == (181, 234, sample())
     else:
@@ -367,3 +369,50 @@ def test_category_reopens_only_from_verified_favorites(favorites_panel):
     st._send.side_effect = lambda *a, **kw: rows[88].append(("Básico", box))
     assert effects.category_button(st, player, {}, "basic", 190) == (box, 4)
     st._send.assert_called_once_with(st.hwnd, 67, 154, hover=.15)
+
+
+@pytest.mark.parametrize("pos,badge,cached", [
+    ((141, 130), "download", False), (None, "download", False),
+    ((141, 128), "unknown", False), ((141, 128), "download", True),
+])
+def test_recheck_download_button_before_click(monkeypatch, pos, badge, cached):
+    from unittest.mock import Mock
+
+    item = {"preset": "FT_First", "center": [181, 168], "badge": "download", "identified_by": "caption"}
+    st, player = Mock(), Mock(pid=42)
+    monkeypatch.setattr(effects, "browse", lambda *args: ({"visible": [item], "presets": sample()}, None))
+    monkeypatch.setattr(effects, "cached", Mock(side_effect=[False, cached]))
+    monkeypatch.setattr(effects, "check", Mock())
+    monkeypatch.setattr(effects, "page", lambda *args: (None, {}, {"FT_First": pos}))
+    monkeypatch.setattr(effects, "icon_status", lambda *args: badge)
+    with pytest.raises(gui.StudioError):
+        effects.locate(st, player, {}, "basic", "FT_First", True)
+    st._send.assert_not_called()
+
+
+def test_download_only_verifies_installed_effect_and_playhead(monkeypatch):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 61
+    monkeypatch.setattr(effects, "Player", lambda *args: player)
+    monkeypatch.setattr(effects, "check", Mock())
+    monkeypatch.setattr(effects.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(effects.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(effects, "locate", Mock(return_value=(181, 168, sample())))
+    image = Image.new("RGB", (440, 820))
+    monkeypatch.setattr(effects, "page", lambda *args: (image, {}, {"FT_First": (141, 128)}))
+    for installed in (True, False):
+        monkeypatch.setattr(effects, "cached", Mock(side_effect=[installed, True]))
+        result, panel = effects.download_effect(st, 42, "basic", "FT_First")
+        assert result["status"] == ("unchanged" if installed else "verified")
+        assert result["cached"] and result["timeline_frame"] == 61 and panel.size == (426, 738)
+    monkeypatch.setattr(effects, "cached", lambda _: False)
+    with pytest.raises(gui.StudioError):
+        effects.download_effect(st, 42, "basic", "FT_First")
+    monkeypatch.setattr(effects, "cached", lambda _: True)
+    player.frame.side_effect = [61, 62]
+    with pytest.raises(gui.StudioError):
+        effects.download_effect(st, 42, "basic", "FT_First")
+    st._send.assert_not_called()

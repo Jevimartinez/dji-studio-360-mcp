@@ -278,7 +278,7 @@ def browse(st, pid, category, preset=None):
             x, y = boxes[item["preset"]]
             identified = "caption" if item["preset"] in matched else "row_only"
             result.append(dict(item, badge=icon_status(image, x+66, y+67), identified_by=identified,
-                               center=[x+40, y+40]))
+                               cached=cached(item["preset"]), center=[x+40, y+40]))
     check(st, player, before)
     return {"category": category, "presets": items, "visible": result}, image.crop((8, 80, 434, 818))
 
@@ -346,6 +346,11 @@ def locate(st, player, before, category, preset, download):
         if item["badge"] != "download":
             raise gui.StudioError("Cannot verify a download arrow for this effect")
         check(st, player, before)
+        image, _, direct = page(st, report["presets"])
+        if (direct.get(preset) != (x-40, y-40) or icon_status(image, x+26, y+27) != "download"
+                or cached(preset)):
+            raise gui.StudioError(ui.STALE)
+        check(st, player, before)
         st._send(st.hwnd, x+26, y+27, hover=.15)
         for _ in range(20):
             time.sleep(1)
@@ -364,6 +369,25 @@ def locate(st, player, before, category, preset, download):
         left, top = direct[preset]
         x, y = left+40, top+40
     return x, y, report["presets"]
+
+
+def download_effect(st, pid, category, preset):
+    """Press Studio's download button without starting a sample or dragging a tile."""
+    if not preset or category not in CATEGORIES:
+        raise ValueError("Choose one effect preset and its category to download")
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause at 100% Windows scaling")
+    before = draft.summarize(draft.load(pid)[1])
+    origin = player.frame()
+    installed = cached(preset)
+    x, y, items = locate(st, player, before, category, preset, True)
+    image, _, direct = page(st, items)
+    check(st, player, before)
+    if (player.frame() != origin or not cached(preset) or direct.get(preset) != (x-40, y-40)):
+        raise gui.StudioError("Check the installed effect and the current timeline")
+    return {"category": category, "preset": preset, "cached": True, "timeline_frame": origin,
+            "status": "unchanged" if installed else "verified"}, image.crop((8, 80, 434, 818))
 
 
 def outlined(image, x, y):

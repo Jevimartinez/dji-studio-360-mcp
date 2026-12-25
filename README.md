@@ -64,7 +64,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
 | Custom LUTs | `dji_lut` | List, import and apply a local 3D .cube through the Filters panel |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
-| Video effects | `dji_effect_library` | Browse four categories and Favorites, check download badges and preview installed effects |
+| Video effects | `dji_effect_library` | Browse four categories and Favorites, download individual effects and preview installed effects |
 | Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust Mosaic or B&W Film on an OSV shot |
 | Native transitions | `dji_transition` | Browse ten Basic effects, add one at a cut, select it, set its duration or remove it |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
@@ -333,7 +333,7 @@ Use `category="favorites"` on a paused timeline to inspect Studio's effect Favor
 
 For a native preview, pause the timeline, show the playhead at 100% Windows scaling and pass `preview=true` with the category and a cached preset. Studio plays a temporary sample. The tool returns a sample image and the original `timeline_frame` after switching back. The `sample_frame` is the preview counter, independent of the edit. The preview does not apply or download an effect. If a library preview is left open, use `dji_player(command="timeline")`.
 
-The tool returns a screenshot and reports `download`, `no_badge` or `unknown` for the icon. It does not download assets. A thumbnail without a visible arrow is insufficient to confirm an installed effect.
+The result includes a screenshot and reports `download`, `no_badge` or `unknown` for each visible icon. The separate `cached` flag checks for a local configuration. To download one preset without editing the timeline, use `dji_effect_library` with its category, preset ID and `download=true` only with permission. For example, Soft light uses `category="light"` and `preset="FT_SoftLight"`. Studio keeps the resource in its cache. A repeat request returns `unchanged`. Use a separate call to preview it.
 
 To apply an effect, pass the target `clip_id`, `action="apply"`, category and preset ID to `dji_effect`. For example, Snow 01 uses `category="basic"` and `preset="FT_Snow1"`. Use a paused OSV track with all shot headers visible at 100% Windows scaling. Only directly matched captions can be applied. Give explicit permission with `download=true` to let Studio fetch a missing resource.
 

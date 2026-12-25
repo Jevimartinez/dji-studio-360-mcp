@@ -53,7 +53,10 @@ def test_favorite_effects_are_for_inspection_only(monkeypatch):
     assert "favorites" not in str(schema["dji_effect"].input_schema["properties"]["category"])
     studio = Mock()
     monkeypatch.setattr(server.gui, "studio", studio)
-    for extra in ({"preview": True}, {"preset": "FT_Snow1"}):
+    for extra in ({"preview": True}, {"preset": "FT_Snow1"}, {"preset": "FT_Snow1", "download": True}):
         with pytest.raises(server.ToolError, match="panel inspection"):
             server.dji_effect_library(1, "favorites", **extra)
+    for extra in ({}, {"preset": "FT_Snow1", "preview": True}):
+        with pytest.raises(server.ToolError, match="To download"):
+            server.dji_effect_library(1, "basic", download=True, **extra)
     studio.assert_not_called()

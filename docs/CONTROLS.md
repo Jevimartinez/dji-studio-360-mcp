@@ -997,7 +997,11 @@ The native test downloaded Snow 01 and 2x Horiz through Studio. Dropping an effe
 
 ### Effect favorites
 
-On the paused OSV, opening Favorites highlighted the sidebar label, hid the categories and displayed the empty message. Reopening Effects restored Basic, Split, Light and Retro. The frame and project summary stayed unchanged. Offline replay of both captured panels confirmed the labels and selection color. Use `tests/live_effects.py --edit-scratch-project ID --favorites` to test repeat inspection and category navigation through the MCP server. A populated list and changes to individual favorites still need live checks.
+On the paused OSV, opening Favorites highlighted the sidebar label, hid the categories and displayed the empty message. Reopening Effects restored Basic, Split, Light and Retro. The frame and project summary stayed unchanged. A fresh MCP session inspected Favorites twice, returned to Basic (18 visible tiles), reopened Favorites and selected Split (13 visible tiles). Dragging a cached effect onto Favorites left the list empty. Use `tests/live_effects.py --edit-scratch-project ID --favorites` to test repeat inspection and category navigation through the MCP server. A populated list and changes to individual favorites still need live checks.
+
+### Download an effect without applying it
+
+The client identified all 14 Light captions and download arrows. For Soft light it checked the caption, icon and position again before pressing the native arrow. The configuration appeared in Studio's cache, the second download request reported `unchanged` and the subsequent preview reached frame 19 before returning to frame zero. The test project retained its original summary without an EffectFilter.
 
 ### Effect samples
 

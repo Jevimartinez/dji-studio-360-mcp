@@ -309,6 +309,32 @@ def preview(st, pid, category, preset):
     before = filters.read(pid)
     origin = player.frame()
     point, resources = locate(st, player, before, category, preset, False)
+    check(st, player, before)
+    if tile(st, category, preset, point) != "no_badge" or not resources.issubset(cache()):
+        raise gui.StudioError(ui.STALE)
+    report, image = preview_tile(st, player, before, origin, point)
+    return dict(report, category=category, preset=preset), image
+
+
+def redraw(st, player, before, origin):
+    """Clear a retained color preview with a one-frame round trip on the paused player."""
+    check(st, player, before)
+    if player.frame() != origin or player.edges[-1] < 2:
+        raise gui.StudioError(ui.STALE)
+    neighbor = origin-1 if origin else 1
+    player.move(neighbor)
+    check(st, player, before)
+    if player.frame() != neighbor:
+        raise gui.StudioError(ui.STALE)
+    player.move(origin)
+    time.sleep(.5)
+    check(st, player, before)
+    if player.frame() != origin:
+        raise gui.StudioError(ui.STALE)
+
+
+def preview_tile(st, player, before, origin, point, *, neutral=False):
+    pid = player.pid
 
     def guard():
         check(st, player, before)
@@ -316,13 +342,14 @@ def preview(st, pid, category, preset):
             raise gui.StudioError(ui.STALE)
 
     guard()
-    if (tile(st, category, preset, point) != "no_badge" or not resources.issubset(cache())
-            or effects.selected_sample(st.shot(), *point)):
+    if effects.selected_sample(st.shot(), *point):
         raise gui.StudioError(ui.STALE)
     box, original = st.player()
     if original.convert("L").getextrema()[1] < 5:
         raise gui.StudioError("Choose a visible frame to compare the filter")
     guard()
+    sample = None
+    redrawn = False
     st._send(st.hwnd, *point, hover=.15)
     try:
         for _ in range(12):
@@ -333,8 +360,11 @@ def preview(st, pid, category, preset):
             current, image = st.player()
             if current != box or image.size != original.size:
                 raise gui.StudioError(ui.STALE)
-            if (image.convert("L").getextrema()[1] >= 5
-                    and render_delta(original, image)[1] > .1):
+            if image.convert("L").getextrema()[1] < 5:
+                continue
+            peak, mean = render_delta(original, image)
+            if (neutral and same_render(peak, mean)) or (not neutral and mean > .1):
+                sample = image
                 break
         else:
             raise gui.StudioError("Cannot verify a visible filter preview")
@@ -347,21 +377,28 @@ def preview(st, pid, category, preset):
         if player.frame() != origin or player.running() or filters.read(pid) != before:
             raise gui.StudioError(ui.STALE)
         ui.panel(st, pid, "filters")
-        for _ in range(12):
+        for attempt in range(12):
             time.sleep(.15)
             guard()
             current, restored = st.player()
             if current != box or restored.size != original.size:
                 raise gui.StudioError(ui.STALE)
             peak, mean = render_delta(original, restored)
-            if same_render(peak, mean) and not effects.selected_sample(st.shot(), *point):
+            if effects.selected_sample(st.shot(), *point):
+                continue
+            if same_render(peak, mean):
                 break
+            # A newly imported LUT can persist after the selection has cleared.
+            # Only retry when the rendered pixels still match the captured preview.
+            if (attempt == 2 and sample is not None and not neutral and mean > .1
+                    and same_render(*render_delta(sample, restored))):
+                redraw(st, player, before, origin)
+                redrawn = True
         else:
             raise gui.StudioError(f"Check the player after leaving the filter preview "
                                   f"(maximum channel delta {peak}, largest channel mean {mean:.6f})")
-    return {"category": category, "preset": preset, "timeline_frame": origin,
-            "status": "verified", "restored": True, "exact_pixels": peak == 0,
-            "max_channel_delta": peak, "max_mean_channel_delta": round(mean, 6)}, image
+    return {"timeline_frame": origin, "status": "verified", "restored": True, "exact_pixels": peak == 0,
+            "redrawn": redrawn, "max_channel_delta": peak, "max_mean_channel_delta": round(mean, 6)}, sample
 
 
 def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):

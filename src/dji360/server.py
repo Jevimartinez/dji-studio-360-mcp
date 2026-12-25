@@ -248,18 +248,24 @@ def dji_dashboard_alignment(project_id: int, clip_id: str, dashboard_id: str,
 
 @tool
 def dji_filter_library(project_id: int, category: filter_library.Category = "aerial",
-                       preset: str | None = None, preview: bool = False, download: bool = False) -> list:
+                       preset: str | None = None, preview: bool = False, download: bool = False,
+                       lut_id: str | None = None) -> list:
     """Open one Studio filter category or the LUT page at 100% scaling. Pause playback first.
     Pass a preset code to locate its visible tile. Returns the expected codes for this Studio version,
     the matched visible captions and a screenshot. With preview=true and an installed preset,
     returns the filtered frame after verifying that Studio restored the original player image.
+    For a custom LUT use category="lut", preview=true and the lut_id from dji_lut. Omit preset.
     To fetch one filter into Studio's shared cache without applying it, pass download=true only with
     permission. Supply category and preset and omit preview. No saved filter edit.
     """
     if preview and download:
         raise ValueError("Download and preview are separate filter operations")
+    if lut_id is not None and (not preview or category != "lut" or preset is not None):
+        raise ValueError("Use lut_id only for a custom LUT preview without a preset")
     with gui.studio(launch=False) as st:
-        if download:
+        if preview and category == "lut":
+            result, image = luts.preview(st, project_id, lut_id)
+        elif download:
             result, image = filter_library.download_filter(st, project_id, category, preset)
         elif preview:
             result, image = filter_library.preview(st, project_id, category, preset)
@@ -286,6 +292,7 @@ def dji_lut(project_id: int, action: luts.Action = "list", file: str | None = No
             expected_name: str | None = None, name: str | None = None, confirm: bool = False) -> str:
     """List, import, rename, delete or apply a custom 3D LUT through Studio's Filters library. Pause at 100% scaling.
     Import copies one trusted local .cube into the Studio library across projects. Use an absolute path.
+    Preview with dji_filter_library using category="lut", preview=true and the listed lut_id.
     Rename changes the shared library label. Supply lut_id, exact expected_name and a new .cube name.
     Delete previews shared-library removal with lut_id and expected_name. Check references first.
     Pass confirm=true only with permission. A backed-up table can be reimported with a different ID.

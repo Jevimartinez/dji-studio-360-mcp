@@ -149,7 +149,7 @@ def preview_setup(monkeypatch):
     from unittest.mock import Mock
     from PIL import Image
 
-    st, player = Mock(), Mock(scale=1)
+    st, player = Mock(), Mock(scale=1, pid=1)
     player.running.return_value = False
     player.frame.return_value = 73
     monkeypatch.setattr(library, "Player", lambda *args: player)
@@ -175,7 +175,7 @@ def test_preview_checks_frame_and_exact_pixels(preview_setup):
     st, _, original, sample = preview_setup
     result, image = library.preview(st, 1, "aerial", "A01")
     assert result == {"category": "aerial", "preset": "A01", "timeline_frame": 73,
-                      "status": "verified", "restored": True, "exact_pixels": True,
+                      "status": "verified", "restored": True, "exact_pixels": True, "redrawn": False,
                       "max_channel_delta": 0, "max_mean_channel_delta": 0}
     assert image == sample and image != original
     st._send.assert_called_once_with(st.hwnd, 365, 268, hover=.15)
@@ -285,3 +285,41 @@ def test_repeat_download_does_not_infer_a_resource_id(monkeypatch):
     info, _ = library.download_filter(st, 42, "black_white", "BW01")
     assert info["status"] == "unchanged" and "resource" not in info
     st._send.assert_not_called()
+
+
+def test_neutral_table_preview_requires_selection_and_stable_pixels(preview_setup):
+    st, player, original, _ = preview_setup
+    st.player.side_effect = lambda: ("box", original)
+    info, image = library.preview_tile(st, player, {}, 73, (365, 268), neutral=True)
+    assert info["restored"] and info["exact_pixels"] and image == original
+    assert st._send.call_count == 1
+    assert library.ui.panel.call_count == 2
+
+
+def test_neutral_table_rejects_a_large_change(preview_setup):
+    st, player, _, _ = preview_setup
+    with pytest.raises(gui.StudioError, match="visible filter preview"):
+        library.preview_tile(st, player, {}, 73, (365, 268), neutral=True)
+    assert library.ui.panel.call_count == 2
+
+
+@pytest.mark.parametrize("origin,neighbor", [(0, 1), (73, 72)])
+def test_retained_preview_redraws_once_and_returns_to_origin(preview_setup, origin, neighbor):
+    st, player, original, sample = preview_setup
+    player.edges = [0, 240]
+    player.frame.return_value = origin
+    player.move.side_effect = lambda frame: setattr(player.frame, "return_value", frame)
+    st.player.side_effect = [("box", original)]+[("box", sample)]*4+[("box", original)]
+    report, image = library.preview_tile(st, player, {}, origin, (365, 268))
+    assert report["redrawn"] and report["restored"] and report["timeline_frame"] == origin
+    assert image == sample and player.frame() == origin
+    assert [a.args[0] for a in player.move.call_args_list] == [neighbor, origin]
+
+
+def test_redraw_does_not_override_an_intervening_seek(preview_setup):
+    st, player, _, _ = preview_setup
+    player.edges = [0, 240]
+    player.frame.side_effect = [73, 55]
+    with pytest.raises(gui.StudioError):
+        library.redraw(st, player, {}, 73)
+    player.move.assert_called_once_with(72)

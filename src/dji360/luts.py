@@ -28,6 +28,12 @@ def triple(parts):
 
 
 def validate(data):
+    return describe(data)[0]
+
+
+def describe(data):
+    """Validate a 3D table and check all lattice points for an identity mapping."""
+    neutral = True
     size = None
     samples = 0
     headers = {}
@@ -51,13 +57,17 @@ def validate(data):
         else:
             if size is None or samples >= size**3:
                 raise ValueError("Expected a single 3D LUT table")
-            triple([key, *args])
+            values = triple([key, *args])
+            if neutral:
+                # The .cube order increments red fastest, then green and blue.
+                neutral = all(abs(value - (samples//stride % size)/(size-1)) <= 1e-7
+                              for value, stride in zip(values, (1, size, size*size)))
             samples += 1
     low = headers.get("DOMAIN_MIN", (0, 0, 0))
     high = headers.get("DOMAIN_MAX", (1, 1, 1))
     if not size or samples != size**3 or any(a >= b for a, b in zip(low, high)):
         raise ValueError("Incomplete LUT or invalid input domain")
-    return size
+    return size, neutral and low == (0, 0, 0) and high == (1, 1, 1)
 
 
 def read(path):
@@ -194,6 +204,28 @@ def locate(st, entries, key, image=None):
     return points[0]
 
 
+def preview(st, pid, key):
+    """Show one installed custom table on the paused frame without editing the clip."""
+    entries = catalog()
+    if key not in entries:
+        raise ValueError("Choose a local LUT from the current catalog")
+    data = content(key)
+    size, neutral = describe(data)
+    player = Player(st, pid)
+    if player.scale != 1 or player.running():
+        raise gui.StudioError("Pause at 100% Windows scaling")
+    old, frame = filters.read(pid), player.frame()
+    library.browse(st, pid, "lut")
+    library.check(st, player, old)
+    point = locate(st, entries, key)
+    if catalog() != entries or content(key) != data or locate(st, entries, key) != point:
+        raise gui.StudioError(ui.STALE)
+    report, image = library.preview_tile(st, player, old, frame, point, neutral=neutral)
+    if catalog() != entries or content(key) != data:
+        raise gui.StudioError(ui.STALE)
+    return dict(report, category="lut", lut_id=key, name=entries[key], size=size, identity_table=neutral), image
+
+
 def rename_target(entries, key, expected_name, name):
     if not expected_name or entries.get(key) != expected_name:
         raise ValueError("Confirm the LUT ID and its exact current filename")
@@ -271,6 +303,31 @@ def context_menu(st, player, old, entries, key, data, point):
             gui._dismiss_queue(st)
 
 
+def dismiss_unfocused(st, player, old, entries, key, data, rect):
+    """Cancel only an untouched, fully selected editor before retrying focus."""
+    over = st._export_queue
+    queue = [d for d in st.dialogs() if gui._is_queue(d)]
+    field = popup(st, player, entries, key, data)
+    if (len(queue) != 1 or st.rel(queue[0])[0] <= 500 or st.rel(field) != rect
+            or not selected_text(st.shot().crop(rect)) or filters.read(player.pid) != old):
+        raise gui.StudioError(ui.STALE)
+    x, y = st.rel(queue[0])[:2]
+    st._send(over, x-24, y+24)
+    time.sleep(.65)
+    windows = st.dialogs()
+    if windows:
+        if (st.overlay() or len(windows) != 1 or st.rel(windows[0]) != rect
+                or windows[0].ClassName != "QQuickPopupItem" or ui.identity(st)[3] != (player.pid,)
+                or not selected_text(st.shot().crop(rect)) or catalog() != entries):
+            raise gui.StudioError(ui.STALE)
+        # Empty sidebar below the collapsed category list, outside the name editor.
+        st._send(st.hwnd, 66, 261)
+        time.sleep(.65)
+    library.check(st, player, old)
+    if catalog() != entries or content(key) != data:
+        raise gui.StudioError(ui.STALE)
+
+
 def rename(st, player, old, entries, key, data, name):
     pid = player.pid
     frame = player.frame()
@@ -278,34 +335,42 @@ def rename(st, player, old, entries, key, data, name):
         return {"status": "unchanged", "lut_id": key, "name": name}
     point = locate(st, entries, key)
     x, y = point
-    with context_menu(st, player, old, entries, key, data, point) as (over, rows):
-        st._send(over, *rows[0], hover=.15)
-        time.sleep(.65)
+    for attempt in range(2):
+        with context_menu(st, player, old, entries, key, data, point) as (over, rows):
+            st._send(over, *rows[0], hover=.15)
+            time.sleep(.65)
 
-        def field():
-            control = popup(st, player, entries, key, data)
-            rect = st.rel(control)
-            if (not control.HasKeyboardFocus or not control.IsEnabled or rect[0] != x-40
-                    or abs(rect[1]-y-38) > 3 or rect[2]-rect[0] != 80 or rect[3]-rect[1] != 20):
-                raise gui.StudioError("Cannot verify the focused LUT name field")
-            return rect
+            def field(require_focus=True):
+                control = popup(st, player, entries, key, data)
+                rect = st.rel(control)
+                if ((require_focus and not control.HasKeyboardFocus) or not control.IsEnabled or rect[0] != x-40
+                        or abs(rect[1]-y-38) > 3 or rect[2]-rect[0] != 80 or rect[3]-rect[1] != 20):
+                    raise gui.StudioError("Cannot verify the focused LUT name field")
+                return rect
 
-        if not selected_text(st.shot().crop(field())) or filters.read(pid) != old:
-            raise gui.StudioError("Check the selected LUT filename")
-        # This inline editor belongs to the main window, not the queue overlay.
-        field()
-        for ch in name:
-            if not gui._user32.PostMessageW(st.hwnd, 0x102, ord(ch), 1):
-                raise gui.StudioError("Studio rejected LUT name input")
-            time.sleep(.03)
-        time.sleep(.25)
-        if selected_text(st.shot().crop(field())):
-            raise gui.StudioError("Studio did not replace the selected name")
-        field()
-        for msg, flags in ((0x100, 0x001C0001), (0x101, 0xC01C0001)):
-            gui._user32.PostMessageW(st.hwnd, msg, 13, flags)
-            time.sleep(.06)
-        time.sleep(.8)
+            rect = field(require_focus=False)
+            if not selected_text(st.shot().crop(rect)) or filters.read(pid) != old:
+                raise gui.StudioError("Check the selected LUT filename")
+            if not popup(st, player, entries, key, data).HasKeyboardFocus:
+                dismiss_unfocused(st, player, old, entries, key, data, rect)
+                if attempt or player.frame() != frame:
+                    raise gui.StudioError("Studio did not focus the LUT name field")
+                continue
+            # This inline editor belongs to the main window, not the queue overlay.
+            field()
+            for ch in name:
+                if not gui._user32.PostMessageW(st.hwnd, 0x102, ord(ch), 1):
+                    raise gui.StudioError("Studio rejected LUT name input")
+                time.sleep(.03)
+            time.sleep(.25)
+            if selected_text(st.shot().crop(field())):
+                raise gui.StudioError("Studio did not replace the selected name")
+            field()
+            for msg, flags in ((0x100, 0x001C0001), (0x101, 0xC01C0001)):
+                gui._user32.PostMessageW(st.hwnd, msg, 13, flags)
+                time.sleep(.06)
+            time.sleep(.8)
+        break
     library.check(st, player, old)
     if (player.frame() != frame or catalog() != {**entries, key: name} or content(key) != data):
         raise gui.StudioError("Unconfirmed LUT rename. Inspect the catalog before retrying.")

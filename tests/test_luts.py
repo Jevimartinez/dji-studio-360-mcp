@@ -200,3 +200,53 @@ def test_preview_and_referenced_lut_cannot_open_delete_menu(monkeypatch, confirm
 def test_delete_rejects_mixed_arguments(extra):
     with pytest.raises(ValueError):
         luts.change(None, 1, "delete", lut_id=KEY, expected_name="Sky.cube", confirm=True, **extra)
+
+
+def test_identity_lut_requires_every_lattice_point_and_default_domain():
+    rows = [f"{r} {g} {b}" for b in (0, 1) for g in (0, 1) for r in (0, 1)]
+    data = ("LUT_3D_SIZE 2\n"+"\n".join(rows)).encode()
+    assert luts.describe(data) == (2, True)
+    assert luts.describe(data.replace(b"1 0 1", b"1 0.1 1")) == (2, False)
+    assert luts.describe(b"DOMAIN_MAX 2 2 2\n"+data) == (2, False)
+    assert luts.describe(GRID) == (2, False)
+
+
+def test_lut_preview_refuses_invisible_or_changed_table(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(luts, "catalog", lambda: {KEY: "Cool.cube"})
+    with pytest.raises(ValueError):
+        luts.preview(None, 1, "missing")
+    player = Mock(scale=1)
+    player.running.return_value = False
+    monkeypatch.setattr(luts, "Player", lambda *a: player)
+    monkeypatch.setattr(luts.filters, "read", lambda pid: {})
+    monkeypatch.setattr(luts.library, "check", Mock())
+    monkeypatch.setattr(luts.library, "browse", Mock())
+    monkeypatch.setattr(luts.library, "preview_tile", Mock())
+    monkeypatch.setattr(luts, "locate", Mock(return_value=(181, 179)))
+    monkeypatch.setattr(luts, "content", Mock(side_effect=[GRID, GRID+b" "]))
+    with pytest.raises(gui.StudioError):
+        luts.preview(None, 1, KEY)
+    luts.library.preview_tile.assert_not_called()
+
+
+def test_missing_lut_focus_retries_only_before_typing(monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock()
+    st.rel.return_value = (141, 217, 221, 237)
+    rows = [(222, 197), (215, 229)]
+    monkeypatch.setattr(luts, "locate", Mock(return_value=(181, 179)))
+    monkeypatch.setattr(luts, "context_menu", lambda *args: nullcontext((42, rows)))
+    monkeypatch.setattr(luts, "popup", Mock(return_value=Mock(HasKeyboardFocus=False, IsEnabled=True)))
+    monkeypatch.setattr(luts, "selected_text", Mock(return_value=True))
+    monkeypatch.setattr(luts, "dismiss_unfocused", Mock())
+    monkeypatch.setattr(luts.filters, "read", lambda pid: {})
+    monkeypatch.setattr(luts.time, "sleep", Mock())
+    monkeypatch.setattr(luts.gui, "_user32", Mock())
+    with pytest.raises(gui.StudioError, match="did not focus"):
+        luts.rename(st, player, {}, {KEY: "MCP.cube"}, KEY, GRID, "Sample.cube")
+    assert luts.dismiss_unfocused.call_count == 2 and st._send.call_count == 2
+    luts.gui._user32.PostMessageW.assert_not_called()

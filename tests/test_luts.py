@@ -146,3 +146,57 @@ def test_lut_selected_name_requires_light_band_in_focused_field():
     assert not luts.selected_text(image.crop((0, 0, 60, 20)))
     draw.rectangle((0, 0, 79, 19), fill=(119, 119, 119))
     assert not luts.selected_text(image)
+
+
+def test_custom_lut_references_are_checked_in_each_local_nova_draft(monkeypatch):
+    from types import SimpleNamespace
+
+    projects = [SimpleNamespace(id=n, path=str(luts.draft.project_dir(n)), format="nova") for n in (1, 2)]
+    monkeypatch.setattr(luts.draft, "list_projects", lambda: projects)
+    key = "abcdefab-2222-3333-4444-555555555555"
+    docs = {1: {"data": {"nodes": []}}, 2: {"data": {"nodes": [{"locator": key.upper()}]}}}
+    monkeypatch.setattr(luts.draft, "load", lambda n: (None, docs[n]))
+    assert luts.references(key) == (1, 2)
+    assert luts.references(KEY) == (0, 2)
+    projects[0].path = "elsewhere"
+    with pytest.raises(gui.StudioError, match="relocated"):
+        luts.references(key)
+
+
+def test_lut_backup_never_overwrites_a_previous_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(luts.draft, "BACKUPS", tmp_path)
+    a = luts.backup_table(GRID)
+    b = luts.backup_table(GRID)
+    assert a != b and a.is_relative_to(tmp_path) and b.is_relative_to(tmp_path)
+    assert a.read_bytes() == b.read_bytes() == GRID
+
+
+@pytest.mark.parametrize("confirm,used", [(False, 1), (False, 0), (True, 1)])
+def test_preview_and_referenced_lut_cannot_open_delete_menu(monkeypatch, confirm, used):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock()
+    entries = {KEY: "Sky.cube"}
+    monkeypatch.setattr(luts, "references", lambda key: (used, 2))
+    monkeypatch.setattr(luts, "catalog", lambda: entries)
+    monkeypatch.setattr(luts, "content", lambda key: GRID)
+    monkeypatch.setattr(luts, "locate", Mock())
+    monkeypatch.setattr(luts.library, "check", Mock())
+    monkeypatch.setattr(luts, "context_menu", Mock())
+    monkeypatch.setattr(luts, "backup_table", Mock())
+    if confirm:
+        with pytest.raises(gui.StudioError, match="referenced"):
+            luts.delete(st, player, {}, entries, KEY, GRID, True)
+    else:
+        info = luts.delete(st, player, {}, entries, KEY, GRID, False)
+        assert info["status"] == "preview" and info["referencing_projects"] == used and info["shared_library"]
+    luts.context_menu.assert_not_called()
+    luts.backup_table.assert_not_called()
+    st._send.assert_not_called()
+
+
+@pytest.mark.parametrize("extra", [{"name": "other.cube"}, {"file": "other.cube"}, {"clip_id": "clip"},
+                                    {"filter_id": "filter"}])
+def test_delete_rejects_mixed_arguments(extra):
+    with pytest.raises(ValueError):
+        luts.change(None, 1, "delete", lut_id=KEY, expected_name="Sky.cube", confirm=True, **extra)

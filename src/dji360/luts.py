@@ -1,9 +1,11 @@
 """Import and apply custom 3D LUT files through Studio's native Filters library."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import math
 import re
+import tempfile
 import time
 from pathlib import Path
 from typing import Literal
@@ -11,7 +13,7 @@ from typing import Literal
 from . import draft, filter_library as library, filters, framing, gui, labels, media, studio_ui as ui
 from .playback import Player
 
-Action = Literal["list", "import", "apply", "rename"]
+Action = Literal["list", "import", "apply", "rename", "delete"]
 LIMIT = 16 * 1024 * 1024
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.I)
 
@@ -238,14 +240,11 @@ def selected_text(image):
             and all(max(image.getpixel((x, 1))[:3]) < 65 for x in range(80)))
 
 
-def rename(st, player, old, entries, key, data, name):
+@contextmanager
+def context_menu(st, player, old, entries, key, data, point):
     from . import effects, export_queue
 
     pid = player.pid
-    frame = player.frame()
-    if entries[key] == name:
-        return {"status": "unchanged", "lut_id": key, "name": name}
-    point = locate(st, entries, key)
     x, y = point
     library.check(st, player, old)
     # Studio's shared popup can ignore clicks without the task panel open.
@@ -263,10 +262,24 @@ def rename(st, player, old, entries, key, data, name):
         box = st.rel(menu)
         if (box[:2] != point or not effects.selected_sample(st._capture(st.hwnd), x, y)):
             raise gui.StudioError("Cannot verify the selected LUT tile")
-        target = menu_rows(st.ocr(box, 3), box)[0]
+        rows = menu_rows(st.ocr(box, 3), box)
         if st.rel(popup(st, player, entries, key, data)) != box or filters.read(pid) != old:
             raise gui.StudioError(ui.STALE)
-        st._send(over, *target, hover=.15)
+        yield over, rows
+    finally:
+        if over and st.overlay() == over and len(st.dialogs()) == 1 and gui._is_queue(st.dialogs()[0]):
+            gui._dismiss_queue(st)
+
+
+def rename(st, player, old, entries, key, data, name):
+    pid = player.pid
+    frame = player.frame()
+    if entries[key] == name:
+        return {"status": "unchanged", "lut_id": key, "name": name}
+    point = locate(st, entries, key)
+    x, y = point
+    with context_menu(st, player, old, entries, key, data, point) as (over, rows):
+        st._send(over, *rows[0], hover=.15)
         time.sleep(.65)
 
         def field():
@@ -293,22 +306,84 @@ def rename(st, player, old, entries, key, data, name):
             gui._user32.PostMessageW(st.hwnd, msg, 13, flags)
             time.sleep(.06)
         time.sleep(.8)
-    finally:
-        if over and st.overlay() == over and len(st.dialogs()) == 1 and gui._is_queue(st.dialogs()[0]):
-            gui._dismiss_queue(st)
     library.check(st, player, old)
     if (player.frame() != frame or catalog() != {**entries, key: name} or content(key) != data):
         raise gui.StudioError("Unconfirmed LUT rename. Inspect the catalog before retrying.")
     return {"status": "verified", "lut_id": key, "previous_name": entries[key], "name": name}
 
 
+def references(key):
+    """Count active local Nova drafts whose latest saved data includes this LUT ID."""
+    used = checked = 0
+    for project in draft.list_projects():
+        if project.format != "nova":
+            continue
+        if Path(project.path) != draft.project_dir(project.id):
+            raise gui.StudioError("Cannot check a relocated Studio project for LUT references")
+        doc = draft.load(project.id)[1]
+        if not isinstance(doc.get("data", {}).get("nodes"), list):
+            raise gui.StudioError("Cannot check a Studio project for LUT references")
+        used += key.casefold() in json.dumps(doc["data"]).casefold()
+        checked += 1
+    return used, checked
+
+
+def backup_table(data):
+    base = draft.BACKUPS / "luts"
+    if not base.is_absolute() or base.resolve() != base:
+        raise gui.StudioError("Choose an absolute, unlinked backup directory")
+    base.mkdir(parents=True, exist_ok=True)
+    path = Path(tempfile.mkdtemp(dir=base, prefix=time.strftime("%Y%m%d-%H%M%S-"))) / "table.cube"
+    with path.open("xb") as handle:
+        handle.write(data)
+    if read(path) != data:
+        raise gui.StudioError("Cannot verify the LUT backup")
+    return path
+
+
+def delete(st, player, old, entries, key, data, confirm):
+    frame = player.frame()
+    point = locate(st, entries, key)
+    used, checked = references(key)
+    result = {"lut_id": key, "name": entries[key], "shared_library": True,
+              "checked_projects": checked, "referencing_projects": used}
+    library.check(st, player, old)
+    if catalog() != entries or content(key) != data or player.frame() != frame:
+        raise gui.StudioError(ui.STALE)
+    if not confirm:
+        return dict(result, status="preview")
+    if used or not checked:
+        raise gui.StudioError("Check saved Studio projects before removing a referenced LUT")
+    backup = backup_table(data)
+    expected = {k: v for k, v in entries.items() if k != key}
+    with context_menu(st, player, old, entries, key, data, point) as (over, rows):
+        # Studio deletes immediately. Recheck the popup after the final project scan.
+        if references(key) != (0, checked) or read(backup) != data:
+            raise gui.StudioError(ui.STALE)
+        box = st.rel(popup(st, player, entries, key, data))
+        if (box[:2] != point or menu_rows(st.ocr(box, 3), box) != rows
+                or filters.read(player.pid) != old or player.frame() != frame):
+            raise gui.StudioError(ui.STALE)
+        st._send(over, *rows[1], hover=.15)
+        time.sleep(1)
+    library.check(st, player, old)
+    if player.frame() != frame or catalog() != expected or read(backup) != data:
+        raise gui.StudioError(f"Unconfirmed LUT removal. Check the library before retrying. Backup: {backup}")
+    return dict(result, status="verified", backup=str(backup))
+
+
 def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_id=None,
-           expected_name=None, name=None):
-    if action not in ("list", "import", "apply", "rename") or (file is not None) != (action == "import"):
+           expected_name=None, name=None, confirm=False):
+    if action not in ("list", "import", "apply", "rename", "delete") or (file is not None) != (action == "import"):
         raise ValueError("Supply a local .cube file only for import")
-    if action != "rename" and (expected_name is not None or name is not None):
-        raise ValueError("Supply names only for rename")
-    if action == "rename":
+    if action != "delete" and confirm:
+        raise ValueError("Only delete accepts confirm")
+    if action not in ("rename", "delete") and (expected_name is not None or name is not None):
+        raise ValueError("Supply names only for rename or delete")
+    if action == "delete":
+        if not lut_id or not expected_name or any(x is not None for x in (name, clip_id, filter_id)):
+            raise ValueError("Confirm the LUT ID and expected_name only")
+    elif action == "rename":
         if not lut_id or not expected_name or not name or clip_id is not None or filter_id is not None:
             raise ValueError("Confirm the LUT ID, expected_name and new name only")
     elif action == "apply":
@@ -321,13 +396,14 @@ def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_
     entries = catalog()
     if action == "rename":
         rename_target(entries, lut_id, expected_name, name)
-        data = content(lut_id)
-        validate(data)
-    if action == "apply":
+    if action == "delete" and entries.get(lut_id) != expected_name:
+        raise ValueError("Confirm the LUT ID and its exact current filename")
+    if action in ("apply", "rename", "delete"):
         if lut_id not in entries:
             raise ValueError("Choose a local LUT from the current catalog")
         data = content(lut_id)
         validate(data)
+    if action == "apply":
         idx, active = library.target(old, clip_id, filter_id)
         if active and active["resource"] == lut_id:
             current = filters.change(st, pid, clip_id, filter_id=filter_id)
@@ -340,6 +416,8 @@ def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_
     library.check(st, player, old)
     if catalog() != entries:
         raise gui.StudioError(ui.STALE)
+    if action == "delete":
+        return delete(st, player, old, entries, lut_id, data, confirm)
     if action == "rename":
         return rename(st, player, old, entries, lut_id, data, name)
     if action == "list":

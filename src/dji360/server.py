@@ -283,15 +283,18 @@ def dji_apply_filter(project_id: int, clip_id: str, category: filter_library.Cat
 @tool
 def dji_lut(project_id: int, action: luts.Action = "list", file: str | None = None,
             lut_id: str | None = None, clip_id: str | None = None, filter_id: str | None = None,
-            expected_name: str | None = None, name: str | None = None) -> str:
-    """List, import, rename or apply a custom 3D LUT through Studio's Filters library. Pause at 100% scaling.
+            expected_name: str | None = None, name: str | None = None, confirm: bool = False) -> str:
+    """List, import, rename, delete or apply a custom 3D LUT through Studio's Filters library. Pause at 100% scaling.
     Import copies one trusted local .cube into the Studio library across projects. Use an absolute path.
     Rename changes the shared library label. Supply lut_id, exact expected_name and a new .cube name.
+    Delete previews shared-library removal with lut_id and expected_name. Check references first.
+    Pass confirm=true only with permission. A backed-up table can be reimported with a different ID.
     Apply requires a visible, uniquely identified tile, lut_id, clip_id and the existing enabled filter_id
     if replacing a filter. Use dji_filter afterward to set strength or disable it.
     """
     with gui.studio(launch=False) as st:
-        return _json(luts.change(st, project_id, action, file, lut_id, clip_id, filter_id, expected_name, name))
+        return _json(luts.change(st, project_id, action, file, lut_id, clip_id, filter_id,
+                                 expected_name, name, confirm))
 
 
 @tool

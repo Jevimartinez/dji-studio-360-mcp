@@ -226,3 +226,62 @@ def test_retry_checks_notice_again_before_click(monkeypatch):
     monkeypatch.setattr(tr, "open_basic", lambda *a: online)
     assert tr.browse(screen, player, {}, "retry")["status"] == "unchanged"
     assert clicks == [(322, 455)]
+
+
+def test_preview_needs_empty_confirmed_cut_and_no_download():
+    from unittest.mock import Mock
+
+    for extra in (dict(download=True, preset="slide_left"), {}, dict(preset="slide_left", seconds=.2)):
+        with pytest.raises(ValueError):
+            tr.change(None, 1, "preview", **extra)
+    with pytest.raises(ValueError):
+        tr.target(project(True), "left", "right", "preview", None)
+    with pytest.raises(ValueError):
+        tr.target(project(), "left", "right", "preview", "T")
+    player = Mock(fps=30)
+    player.frame.return_value = 89
+    with pytest.raises(ValueError):
+        tr.preview(None, player, project(), 0, "slide_left")
+
+
+@pytest.mark.parametrize("failure", [None, "capture", "changed"])
+def test_preview_returns_to_same_timeline_only(monkeypatch, failure):
+    from unittest.mock import Mock
+
+    before = project()
+    player = Mock(pid=1, state="editor", fps=30)
+    player.frame.side_effect = [90, 90, 0, 7, 9, 90]
+    player.running.return_value = True
+    player.indicator.IsEnabled = False
+    restored = Mock()
+    st = Mock()
+    st.rel.return_value = (233, 874, 242, 1259)
+    image = Image.new("RGB", (2275, 1280), "gray")
+    st.shot.return_value = image
+    st.player.return_value = (None, image)
+    if failure:
+        st.player.side_effect = gui.StudioError("capture failed")
+    item = {"center": (181, 168)}
+    monkeypatch.setattr(tr, "Player", lambda *a: restored)
+    monkeypatch.setattr(tr, "check", Mock())
+    monkeypatch.setattr(tr, "cached", lambda name: True)
+    monkeypatch.setattr(tr, "tile", lambda *a: item)
+    monkeypatch.setattr(tr, "read_library", lambda *a: ({"slide_left": item}, None, image))
+    monkeypatch.setattr(tr.effects, "selected_sample", Mock(side_effect=[False, True, True, True]))
+    monkeypatch.setattr(tr.ui, "editor", lambda *a: "editor")
+    monkeypatch.setattr(tr, "summary", lambda pid: project(failure == "changed"))
+    monkeypatch.setattr(tr.time, "sleep", Mock())
+    leave = Mock()
+    monkeypatch.setattr(tr.playback, "return_to_timeline", leave)
+    if failure:
+        with pytest.raises(gui.StudioError, match="capture failed"):
+            tr.preview(st, player, before, 0, "slide_left")
+    else:
+        report, sample = tr.preview(st, player, before, 0, "slide_left")
+        assert sample is image and report["timeline_frame"] == 90 and report["sample_frame"] == 9
+    if failure == "changed":
+        leave.assert_not_called()
+        restored.move.assert_not_called()
+    else:
+        leave.assert_called_once_with(st, 1)
+        restored.move.assert_called_once_with(90)

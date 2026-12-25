@@ -357,13 +357,15 @@ Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to 
 
 ### Browse and download native transitions
 
-Call `dji_transition` with `action="favorites"` to open Favorites and check for the empty state. Use `list` to return to Basic. If Studio displays a network error over a readable grid, `network_notice` is true. Cached presets remain available. Use `retry` to press the red Retry link if present. With permission, use `action="download"`, `preset="slide_left"` and `download=true` to fetch one preset without editing a cut. The connector checks the tile and the local resource configuration. Clicking the tile itself in Studio can edit a nearby cut.
+Call `dji_transition` with `action="favorites"` to open Favorites and check for the empty state. Use `list` to return to Basic. If Studio displays a network error over a readable grid, `network_notice` is true. Cached presets remain available. Use `retry` to press the red Retry link if present. With permission, use `action="download"`, `preset="slide_left"` and `download=true` to fetch one preset without editing a cut. The connector checks the tile and the local resource configuration. Clicking the tile while paused at an empty cut starts a sample. Dragging it onto the cut adds the transition.
 
 ### Add a native transition
 
 1. Pause the timeline and fit one OSV track in the window at 100% Windows scaling. Call `dji_transition` with the project ID to list Basic presets and their download state.
 2. Read two adjacent shots with `dji_read_project`. Pass their `left_clip_id` and `right_clip_id` to `dji_transition` with `action="add"` and a preset such as `zoom_in_01`. Use `download=true` only with permission to fetch a missing preset through Studio. Studio may preview the effect and move the playhead.
 3. Keep the two clip IDs and pass the returned `transition_out.id` as `transition_id` for `select`, `duration` or `remove`. For example, set `action="duration"` and `seconds=0.6`. Check the saved duration in the left shot's `transition_out` before making another change.
+
+To compare transitions before adding one, seek to the cut with `dji_player`. Call `dji_transition` with `action="preview"`, both adjacent clip IDs and one installed preset. The response includes a JPEG from Studio's preview. The connector checks playback, leaves the sample and verifies the timeline frame and saved project summary. No download is requested.
 
 Use `reset` to restore 0.9 seconds. For three or more contiguous shots, `apply_all` copies the selected effect and duration to every cut, replacing existing transitions. Also pass `clip_ids` for the whole track and `transition_ids` for every existing effect, both in timeline order. Refresh the IDs after the edit.
 

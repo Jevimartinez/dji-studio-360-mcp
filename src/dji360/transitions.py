@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import draft, effects, framing, gui, studio_ui as ui, timeline
+from . import draft, effects, framing, gui, playback, studio_ui as ui, timeline
 from .playback import Player
 
 Preset = Literal["slide_left", "slide_up", "zoom_out", "stretch_right", "stretch_left",
@@ -16,7 +16,7 @@ LABELS = ("slide", "slide", "zoomout", "stretchright", "stretchleft",
 RESOURCES = ("TR_ShotMoveLeftN", "TR_ShotMoveUpN", "TR_ShotZoomOutN", "TR_StretchOffRightN",
              "TR_StretchOffLeftN", "TR_ShotMoveRotationRightN", "TR_ShotZoomInN",
              "TR_ShotMoveRightN", "TR_ShotMoveDownN", "TR_ShotMoveRotationLeftN")
-Action = Literal["list", "favorites", "retry", "download", "add", "select", "duration", "remove", "reset", "apply_all"]
+Action = Literal["list", "favorites", "retry", "download", "preview", "add", "select", "duration", "remove", "reset", "apply_all"]
 
 
 def catalog(lines, image):
@@ -167,9 +167,9 @@ def target(summary, left, right, action, transition_id):
         raise ValueError("Confirm two adjacent clip IDs without a gap")
     idx = matches[0]
     current = clips[idx].get("transition_out")
-    if action == "add":
+    if action in ("add", "preview"):
         if current or transition_id is not None:
-            raise ValueError("This cut must have no transition before adding one")
+            raise ValueError("Use a cut without a transition for add or preview")
     elif not current or not current["linked"] or not transition_id or current["id"] != transition_id:
         raise ValueError("Confirm the outgoing transition ID from dji_read_project")
     return idx, current
@@ -278,6 +278,61 @@ def tile(st, player, before, preset, download):
     return item
 
 
+def preview(st, player, before, idx, preset):
+    """Play a native sample at a confirmed cut without dragging it onto the track."""
+    pid = player.pid
+    origin = player.frame()
+    edge = round(timeline.tracks(before)[0][idx]["timeline"][1] * player.fps)
+    if origin != edge or player.indicator is None:
+        raise ValueError("Show the timeline playhead and seek to the confirmed cut before preview")
+    item = tile(st, player, before, preset, False)
+    center = item["center"]
+    handle = st.rel(player.indicator)
+    items, _, image = read_library(st, pid)
+    playback.ruler_position(handle, image.size)
+    check(player, before)
+    if (items[preset] != item or effects.selected_sample(image, *center) or not cached(preset)
+            or player.frame() != origin or st.rel(player.indicator) != handle):
+        raise gui.StudioError(ui.STALE)
+    st._send(st.hwnd, *center, hover=.15)
+    try:
+        previous = None
+        for _ in range(45):
+            time.sleep(.12)
+            if ui.editor(st, pid) != player.state:
+                raise gui.StudioError(ui.STALE)
+            if player.indicator.IsEnabled or not effects.selected_sample(st.shot(), *center):
+                previous = None
+                continue
+            current = player.frame()
+            if previous is not None and current > previous and player.running():
+                _, image = st.player()
+                sample_frame = player.frame()
+                if (player.indicator.IsEnabled or st.rel(player.indicator) != handle
+                        or not effects.selected_sample(st.shot(), *center)
+                        or image.convert("L").getextrema()[1] < 5):
+                    raise gui.StudioError("Cannot verify the transition preview image")
+                break
+            previous = current
+        else:
+            raise gui.StudioError("Cannot verify transition playback at this cut")
+    finally:
+        if (ui.editor(st, pid) == player.state and not player.indicator.IsEnabled
+                and st.rel(player.indicator) == handle and summary(pid) == before):
+            playback.return_to_timeline(st, pid)
+            restored = Player(st, pid)
+            check(restored, before)
+            # The timecode can show the cut while the slider still reports the sample frame.
+            if restored.indicator is None or st.rel(restored.indicator) != handle:
+                raise gui.StudioError(ui.STALE)
+            restored.move(origin)
+    check(player, before)
+    if player.frame() != origin or st.rel(player.indicator) != handle:
+        raise gui.StudioError("Check the timeline after leaving the transition preview")
+    return {"status": "verified", "preset": preset, "sample_frame": sample_frame,
+            "timeline_frame": origin}, image
+
+
 def validate(action, left, right, preset, transition_id, seconds, download):
     if action not in get_args(Action):
         raise ValueError("Unknown transition command")
@@ -286,11 +341,13 @@ def validate(action, left, right, preset, transition_id, seconds, download):
         raise ValueError("Library commands take no clip or transition IDs")
     if action == "download" and not download:
         raise ValueError("Confirm the download with download=true")
-    if action in ("add", "download"):
+    if action == "preview" and download:
+        raise ValueError("Preview requires an installed transition")
+    if action in ("add", "download", "preview"):
         if preset not in NAMES:
             raise ValueError("Choose a Basic transition preset")
     elif preset is not None or download:
-        raise ValueError("Only add and download accept a preset")
+        raise ValueError("Only add, preview and download accept a preset")
     if action == "duration":
         if seconds is None or not .1 <= seconds <= 1.5 or round(seconds, 1) != seconds:
             raise ValueError("Use 0.1 to 1.5 seconds in tenths")
@@ -399,6 +456,8 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
         # The reset icon can change the display without saving until the next unrelated edit.
         action, seconds = "duration", .9
     cut(st, clips, idx, player)
+    if action == "preview":
+        return preview(st, player, before, idx, preset)
     if action == "add":
         item = tile(st, player, before, preset, download)
         framing.select(st, pid, left)

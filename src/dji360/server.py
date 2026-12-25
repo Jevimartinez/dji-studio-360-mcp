@@ -457,18 +457,23 @@ def dji_title(project_id: int, action: titles.Action, clip_id: str, text: str | 
 def dji_transition(project_id: int, action: transitions.Action = "list", left_clip_id: str | None = None,
                    right_clip_id: str | None = None, preset: transitions.Preset | None = None,
                    transition_id: str | None = None, seconds: float | None = None, download: bool = False,
-                   clip_ids: list[str] | None = None, transition_ids: list[str] | None = None) -> str:
+                   clip_ids: list[str] | None = None, transition_ids: list[str] | None = None) -> list:
     """List Basic transitions or edit a cut on a fully visible, paused OSV track at 100% scaling.
     List reports the network notice and cached presets. Retry asks Studio to reload after a network error.
     Favorites opens the Favorites page. Download requires one preset, permission and download=true.
     For a cut, pass both adjacent clip IDs. Add accepts a preset and optional download with user consent.
+    Preview requires a cached preset, both clip IDs and the playhead at the empty cut. Returns a sample image.
     Select, duration (0.1 to 1.5 seconds in tenths), reset (0.9s), remove and apply_all need transition_out.id.
     Apply_all replaces other cuts. Confirm all clip_ids and all existing transition_ids in timeline order.
     Check dji_read_project before retrying an unconfirmed change.
     """
     with gui.studio(launch=False) as st:
-        return _json(transitions.change(st, project_id, action, left_clip_id, right_clip_id,
-                                       preset, transition_id, seconds, download, clip_ids, transition_ids))
+        result = transitions.change(st, project_id, action, left_clip_id, right_clip_id,
+                                    preset, transition_id, seconds, download, clip_ids, transition_ids)
+    if action == "preview":
+        report, image = result
+        return [_json(report), _img(image)]
+    return [_json(result)]
 
 
 @tool

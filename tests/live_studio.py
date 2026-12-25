@@ -64,6 +64,11 @@ async def transition_pass(call, pid, clips):
     cached = await call("dji_transition", project_id=pid, action="download", preset="zoom_in_01", download=True)
     check(cached["status"] == "unchanged" and cached["timeline_frame"] == library["timeline_frame"],
           "Unexpected download or playhead change")
+    await call("dji_player", project_id=pid, command="seek", frame=90)
+    preview = await call("dji_transition", **args, action="preview", preset="zoom_in_01")
+    check(preview["timeline_frame"] == 90, "Preview left the timeline at the wrong frame")
+    check((await call("dji_read_project", project_id=pid))["tracks"][0]["clips"] == clips,
+          "Preview changed the project")
     effect = (await call("dji_transition", **args, action="add", preset="zoom_in_01"))["transition_out"]
     check(effect["resource"] == "TR_ShotZoomInN" and effect["linked"], "Unexpected effect")
     args["transition_id"] = effect["id"]
@@ -108,6 +113,8 @@ async def run(pid, color=False, transitions=False, titles=False):
         async def call(tool, **params):
             result = await client.call_tool(tool, params)
             check(not result.is_error, result.content[0].text)
+            if tool == "dji_transition" and params.get("action") == "preview":
+                check(len(result.content) == 2 and result.content[1].type == "image", "Missing sample image")
             print(tool, params.get("command", params.get("setting", "")), flush=True)
             return json.loads(result.content[0].text)
 
@@ -120,8 +127,13 @@ async def run(pid, color=False, transitions=False, titles=False):
               "Need one track at 30 fps without markers")
         clips = tracks[0]
         check([c["timeline"] for c in clips] == [[0, 3], [3, 9]], "Expected 3s and 6s shots")
-        check(all(c.get("view_mode") == "free view" and c.get("speed") == 1 and not c.get("keyframe_groups")
+        check(all(c.get("view_mode") == "free view" and c.get("speed") == 1
                   and [k["t"] for k in c["keyframes"]] == [0] for c in clips), "Invalid fixture")
+        for idx, clip in enumerate(clips):
+            groups = clip.get("keyframe_groups", [])
+            check(not groups or (transitions and idx == 1 and len(groups) == 1
+                                 and groups[0].get("movement", {}).get("preset") == "Camera_360_05"),
+                  "Only the transition fixture can include Push In on the second shot")
 
         if color or transitions or titles:
             smoke = color_pass if color else transition_pass if transitions else title_pass

@@ -84,7 +84,9 @@ Comfortable turning speeds, in degrees per second for yaw / pitch / roll: 35 / 3
 
 ## Transitions
 
-Studio saves a native transition as a `TransitionClip` on the track. The preceding shot references it through `right_trans`. The reader checks the parent, left shot and asset before reporting a linked transition. The connector drags a verified Basic tile onto the cut and checks the resulting resource in the saved project. A duration change must preserve the transition ID. Removal requires the selected transition outline on both edges, the duration inspector and no selected shot. Right-clicking the cut can open the underlying shot's menu.
+Studio saves a native transition as a `TransitionClip` on the track. The preceding shot references it through `right_trans`. The reader checks the parent, left shot and asset before reporting a linked transition. A single click on an installed tile at an empty cut previews the two shots. Studio temporarily disables the timeline indicator while the player slider reports sample frames. The connector checks for a selected border and advancing sample frames before capturing the player. On exit, the timecode can recover before the slider. The connector checks the original project and handle before seeking back to the cut.
+
+The connector drags a verified Basic tile onto the cut and checks the resulting resource in the saved project. A duration change must preserve the transition ID. Removal requires the selected transition outline on both edges, the duration inspector and no selected shot. Right-clicking the cut can open the underlying shot's menu.
 
 The extended profile's clip-level camera transitions only change the camera's path near the cut, sampled at 30 Hz and written as constant-speed keyframes:
 

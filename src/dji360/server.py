@@ -529,8 +529,10 @@ def dji_select_clip(project_id: int, clip_id: str | None = None, clip_ids: list[
     """Read or set the native selection. Pause with one fully visible video track.
     Omit IDs to read, use clip_id for a single shot, or clip_ids for consecutive shots in timeline
     order from dji_read_project. An empty list clears selection. Use 100% scaling for shots with tracking or Camera View regions,
-    groups, clearing and flat or mixed videos. For visible audio segments below the video, use one clip_id
-    to select the audio separately. This checks that the playhead stays still.
+    groups, clearing and flat or mixed videos. With audio below the video, list consecutive video IDs
+    first, then consecutive audio IDs. Either group may be omitted. Show blank space above video or
+    below audio for an audio-only group. One selection rectangle must reach exactly these clips.
+    This checks that the playhead stays still.
     """
     if clip_id is not None and clip_ids is not None:
         raise ValueError("Choose clip_id or clip_ids, not both")

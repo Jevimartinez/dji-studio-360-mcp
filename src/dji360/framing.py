@@ -126,7 +126,7 @@ def selection_indices(clips, ids):
         raise ValueError("Use a clip_id from dji_read_project")
     start = order.index(ids[0])
     if order[start:start+len(ids)] != ids:
-        raise ValueError("Provide consecutive video clip IDs in timeline order")
+        raise ValueError("Provide consecutive clip IDs in timeline order")
     return list(range(start, start+len(ids)))
 
 
@@ -200,7 +200,17 @@ def audio_bands(image, top, clips):
         raise gui.StudioError("Use non-overlapping audio clips in timeline order")
     scale = (columns[-1]+1-columns[0])/(end-start)
     spans = [tuple(columns[0]+round((t-start)*scale) for t in pair) for pair in times]
-    gaps = [(a+1, b) for a, b in zip(columns, columns[1:]) if b-a > 5]
+    cuts = {a[1] for a, b in zip(spans, spans[1:]) if a[1] == b[0]}
+    gaps = []
+    for left, right in zip(columns, columns[1:]):
+        if right-left <= 5:
+            continue
+        # The two white borders plus a playhead can hide five violet columns
+        # at a saved cut. Still verify the rounded corners and both outlines below.
+        if (right-left == 6 and any(abs(left+3-cut) <= 2 for cut in cuts)
+                and all(min(pixels[x, y]) > 200 for x in (left+1, right-2) for y in (4, 23))):
+            continue
+        gaps.append((left+1, right))
     expected = [(a[1], b[0]) for a, b in zip(spans, spans[1:]) if a[1] != b[0]]
     if (len(gaps) != len(expected) or any(b-a < 10 for a, b in expected)
             or any(abs(u-x) > 4 or abs(v-y) > 4 for (u, v), (x, y) in zip(gaps, expected))):
@@ -221,6 +231,77 @@ def audio_bands(image, top, clips):
             raise gui.StudioError("Unexpected audio cut")
         result.append(((84+(a+b)//2, top+28), _outlined(pixels, inside)))
     return result
+
+
+def paired_indices(video, audio, ids):
+    """Keep the one-track range validator strict for operations such as removal."""
+    selection_indices(video+audio, [])  # also reject IDs shared by the two rows
+    audio_ids = {c["clip_id"] for c in audio}
+    split = next((i for i, key in enumerate(ids) if key in audio_ids), len(ids))
+    shots = selection_indices(video, ids[:split])
+    segments = selection_indices(audio, ids[split:])
+    return shots + [len(video)+i for i in segments]
+
+
+def paired_marquee(image, boxes, rows, desired):
+    """Find a rectangle that intersects exactly the requested clips on both rows."""
+    video, audio = rows
+    shots = [i for i in desired if i < len(video)]
+    segments = [i-len(video) for i in desired if i >= len(video)]
+    top = boxes[0][1]
+    _, columns = _audio_strip(image, top+81, gaps=True)
+    first, end = 84+columns[0], 85+columns[-1]
+    a, b = audio[0]["timeline"][0], audio[-1]["timeline"][1]
+    if b <= a:
+        raise gui.StudioError("Cannot map audio duration")
+    # Anchor both rows on the longest measured interval to limit rounding drift.
+    # A selected audio clip loses two violet columns at each white edge.
+    offset = 8 if any(c["type"] == "VideoClip" for c in video) else 22
+    origin = boxes[0][0]-offset
+    start = video[0]["timeline"][0]
+    span = video[-1]["timeline"][0]-start
+    scale = (end-first)/(b-a)
+    if shots:
+        if span >= b-start and span > 0:
+            scale = (boxes[-1][0]-boxes[0][0])/span
+        elif b > start:
+            scale = (end-origin)/(b-start)
+
+    def bounds(row, x, t):
+        pairs = [(x+round((lo-t)*scale), x+round((hi-t)*scale))
+                 for lo, hi in (c["timeline"] for c in row)]
+        if (any(r-l < 22 for l, r in pairs)
+                or any(r > u for (_, r), (u, _) in zip(pairs, pairs[1:]))):
+            raise gui.StudioError("Show distinct clips and zoom in on both rows")
+        return pairs
+
+    music = bounds(audio, origin, start) if shots else bounds(audio, first, a)
+    targets = [(music, segments)]
+    if shots:
+        film = bounds(video, origin, start)
+        if (abs(first-music[0][0]) > 4 or abs(music[-1][1]-end) > 4
+                or any(abs(x+offset-box[0]) > 4 for (x, _), box in zip(film, boxes))):
+            raise gui.StudioError("Show both tracks at the same timeline position")
+        targets.append((film, shots))
+
+    # Extend from the first to the last target, stopping short of every neighbour.
+    left = min(row[group[0]][0] for row, group in targets)
+    right = max(row[group[-1]][1] for row, group in targets)
+    for row, group in targets:
+        if group[0]:
+            left = max(left, row[group[0]-1][1])
+        if group[-1]+1 < len(row):
+            right = min(right, row[group[-1]+1][0])
+    left_limit = min(row[group[0]][1] for row, group in targets)-8
+    right_limit = max(row[group[-1]][0] for row, group in targets)+8
+    right = min(right-8, image.width-10)
+    y = top-27 if shots else top+155
+    if right >= right_limit and 10 <= y < image.height-8:
+        for x in range(max(92, left+8), min(left_limit, right-3, left+34)+1):
+            low, high = image.crop((x-3, y-3, x+4, y+4)).convert("L").getextrema()
+            if 15 <= low <= high <= 49 and high-low <= 3:
+                return (x, y), (right, top+109)
+    raise gui.StudioError("Show blank space and choose clips selectable with one rectangle")
 
 
 def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
@@ -249,9 +330,9 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
         return boxes, active, points
 
     boxes, active, points = state()
-    desired = active if ids is None else selection_indices(all_clips, ids)
-    if ids and len(desired) > 1 and desired[-1] >= len(clips):
-        raise ValueError("Select the soundtrack separately from the video clips")
+    desired = active
+    if ids is not None:
+        desired = paired_indices(clips, rows[1], ids) if paired else selection_indices(clips, ids)
     if active != desired:
         if (state() != (boxes, active, points)
                 or draft.summarize(draft.load(pid)[1]) != original):
@@ -259,8 +340,13 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
         player.check()
         if player.running() or player.frame() != frame:
             raise gui.StudioError(ui.STALE)
-        if paired and desired and desired[0] >= len(clips):
-            st.click(*points[desired[0]-len(clips)])
+        if paired and desired and desired[-1] >= len(clips):
+            if len(desired) == 1 and desired[0] not in active:
+                st.click(*points[desired[0]-len(clips)])
+            else:
+                drag = paired_marquee(st.shot(), boxes, rows, desired)
+                player.check()
+                ui._drag(st, st.hwnd, *drag)
         # Clicking a green tracking bar or blue region also seeks. A marquee
         # selects the shot without changing the frame or choosing a range.
         elif (len(desired) == 1 and desired[0] not in active

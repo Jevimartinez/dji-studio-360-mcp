@@ -68,7 +68,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust verified parameters on an OSV shot |
 | Native transitions | `dji_transition` | Browse ten Basic presets and Favorites, retry, download, add, select, adjust duration, reset, apply to all or remove |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
-| Selection | `dji_select_clip` | Read, clear or select one shot or consecutive shots on a visible OSV, MOV, MP4 or mixed video track |
+| Selection | `dji_select_clip` | Read, clear or select consecutive video shots, audio segments or a group across both tracks |
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
@@ -169,6 +169,8 @@ For a group removal, call `dji_delete_clips` with all `clip_ids` in order, the c
 ### Framing a shot in Studio
 
 To inspect the current selection, call `dji_select_clip` with just `project_id`. Supply `clip_ids` in timeline order for consecutive shots, or `clip_ids=[]` to clear the selection. For a single shot, use `clip_id`. Pause with one visible video track. Selecting a shot with Smart Tracking or Camera View regions, selecting a group and clearing the selection require 100% Windows scaling and empty space above the track. The connector checks the outlines, saved project and playhead after the gesture.
+
+With an audio row below the video, list video IDs first and audio IDs second. Keep each row in timeline order with no skipped clips. For example, `clip_ids=["video2", "audio1", "audio2"]` selects one shot with two audio segments. One rectangle must be able to reach them without touching other clips. Show blank space below the audio for audio-only groups and when isolating a selected audio segment. This changes selection only. Mixing and removal keep their own scope checks.
 
 1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
 2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Pass `clip_id`, `expected_frame` and `command="add_keyframe"` or `"remove_keyframe"` for a targeted edit over music. Set `preview=true` to see the resulting `key_frames` in absolute timeline frames without changing selection. Keep the Video inspector scrolled to the top.
@@ -424,7 +426,7 @@ Pause and show one local soundtrack below one video track, with no markers and 1
 
 Call `dji_audio_range` with `action="split"`, the audio `clip_id`, both expected bounds and an interior `frame`. For example, split frames [90, 240) at 150 to produce [90, 150) and [150, 240). Use `preview=true` to see the ranges first. Disable fades on the target and remove markers before splitting. Leave at least 40 pixels per segment.
 
-The verified response includes `clip_ids` in timeline order. The left segment keeps its ID. Studio selects the new right segment. Use one ID at a time with `dji_select_clip` or `dji_clip_audio`. Show the whole audio row. For separated segments, zoom in until every gap spans at least ten pixels. Use `dji_track_audio` for the whole track. Move and edge trims require a single audio clip, so position it first.
+The verified response includes `clip_ids` in timeline order. The left segment keeps its ID. Studio selects the new right segment. Use `dji_select_clip` for one or more adjacent segments. Use one ID at a time with `dji_clip_audio`. Show the whole audio row. For separated segments, zoom in until every gap spans at least ten pixels. Use `dji_track_audio` for the whole track. Move and edge trims require a single audio clip, so position it first.
 
 ### Separate and mix clip audio
 

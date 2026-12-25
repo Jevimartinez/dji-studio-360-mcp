@@ -88,7 +88,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
 | Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
-| Tracking view | `dji_tracking_view`, `dji_player_drag` | Read a pose, adjust a whole Smart Tracking path in the inspector or viewer and check the joins |
+| Tracking view | `dji_tracking_view`, `dji_player_drag`, `dji_tracking_join` | Inspect and adjust recorded paths and reduce small jumps between adjoining ranges |
 | Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
 | Curves in tracking gaps | `dji_tracking_animation` | Navigate manual keys or preview and confirm a curve for a key, a recorded path or the entire Free View track |
 | Manual keys in tracking gaps | `dji_tracking_keyframe` | Read, add, adjust or remove an individual framing key outside active tracking ranges |
@@ -252,6 +252,12 @@ Read `coverage` after tracking. It counts distinct timeline frames with saved sa
 To correct framing without repeating the tracking pass, pause on an active sample with `dji_player`. Call `dji_tracking_view` with `project_id`, `clip_id`, `group_id` and `expected_frame` to read the saved pose and adjacent `joins`. The start frame belongs to the new group at a shared boundary. Use a normal-speed Free View OSV. Separate manual keys must sit outside every active tracking interval. The saved path must have one sample per active frame.
 
 After a split, check `visible_range` and `visible_samples` for the part of the selected group that contributes to this shot. A path adjustment still changes the whole group on that shot. Both `dji_tracking_view` and `dji_smart_track` report `cut_joins` separately from joins inside a clip. Each cut compares the last visible sample before the cut and the first after it. `continuous_source` checks source file and time continuity. The pose deltas do not measure screen motion. The comparison skips gaps, transitions, retimed shots and missing or ambiguous samples.
+
+To reduce a small jump, select the incoming clip and pause on the first visible frame of its tracking group at 100% scaling. Preview `dji_tracking_join` with `project_id`, `clip_id`, `group_id` and `expected_frame`. The two tracked ranges must touch on continuous, normal-speed Free View footage with matching roll, FOV and distortion, no separate keys and at most 10° of yaw or pitch difference per axis. The tool also works across a split on the same source.
+
+Check `before` and `action`. Repeat with the same arguments, `confirm=true` and the returned `expected_revision` for one native gesture. The default `method="auto"` uses a player drag for small jumps in the [tested viewer configuration](docs/CONTROLS.md#reduce-a-jump-between-tracking-paths). Otherwise it uses the inspector to adjust one axis in whole degrees. Use `method="inspector"` or `"player"` to require one approach. A null action means the gesture would be too small.
+
+The correction moves **every sample in the incoming group**, including hidden portions. A `verified` result means the combined yaw and pitch difference decreased. Check `residual` in degrees and preview the motion on both sides, including `review_next_boundary` if present. A `review` result means Studio saved a change without reducing the difference. Inspect it before using Undo. Always preview again before a second adjustment.
 
 To switch subjects partway through a pass, split at the change frame using the tracked clip ID. Select the new right clip, pause inside its visible group and use `dji_remove_tracking` with that copy's `right_group_id`. Recheck the project, return to the cut and preview `dji_smart_track`. Confirm the right clip ID, frame, remaining group IDs and available end before tracking a new box. Inspect both joins in the player. These are separate native edits, each with its own backup. A new target can produce a visible jump.
 

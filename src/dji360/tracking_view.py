@@ -199,7 +199,8 @@ def scrub(st, point, end, setting, current):
     ui._drag(st, st.hwnd, point, far, refine_x=settle)
 
 
-def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None, preview=False, drag=None):
+def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None, preview=False, drag=None,
+           *, expected_state=None):
     player = Player(st, pid)
     fps = player.fps
     if player.running() or player.frame() != expected_frame or player.scale != 1:
@@ -212,6 +213,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
 
     protected = native.paths_on_track(before)
     old = native.originals(doc, protected)
+    if expected_state is not None and (before, old, st.player()[0]) != expected_state:
+        raise gui.StudioError(ui.STALE)
     local = native.originals(doc, groups)
     idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps)
     span = tracking_cut.visible(clip, group, fps)
@@ -242,6 +245,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
                 or native.originals(saved, protected) != old or tracking_range.manual_keys(saved, clip) != manual
+                or selected and expected_state is not None and st.player()[0] != expected_state[2]
                 or selected and framing.video_selection(st, before, 1)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
@@ -295,6 +299,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         if player.running() or player.frame() != expected_frame:
             break
         updated = timeline.tracks(after)[0][idx]
+        if expected_state is not None:
+            result["sample_delta"] = {k: delta(pose(sample)[k], pose(key)[k], k) for k in channels}
         return {**result, "status": "verified", "previous_view": result["view"], "view": view,
                 "delta": {k: round(changes[k], 5) for k in channels},
                 "joins": native.tracking_joins(updated, fps), "cut_joins": tracking_cut.joins(after, idx, new, fps),

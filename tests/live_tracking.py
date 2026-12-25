@@ -182,7 +182,47 @@ async def split_cycle(call, pid, clip, groups, nodes):
     await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
 
 
-async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False, preview_box=False):
+async def join_cycle(call, pid, clip, groups, nodes):
+    """Check a same-shot inspector edit and the automatic gesture across a real split."""
+    def state():
+        doc = draft.load(pid)[1]
+        summary = draft.summarize(doc)
+        return summary, native.originals(doc, native.paths_on_track(summary))
+
+    player = await call("dji_player", project_id=pid)
+    initial = state()
+    check(not player["playing"] and initial[1] == nodes, "Pause on the unchanged test fixture")
+    await call("dji_player", project_id=pid, command="seek", frame=120)
+    cut = dict(project_id=pid, expected_frame=120)
+    for method in ("inspector", "auto"):
+        cid, gid = clip["clip_id"], groups[1]["id"]
+        if method == "auto":
+            split = await call("dji_timeline", **cut, command="split", clip_id=cid)
+            check(split["status"] == "verified", "Check split at the tracking join")
+            cid = split["clip_ids"][1]
+            gid, = [g["right_group_id"] for g in split["tracking"] if g["group_id"] == gid]
+        before = state()
+        await call("dji_select_clip", project_id=pid, clip_id=cid)
+        args = dict(**cut, clip_id=cid, group_id=gid, method=method)
+        plan = await call("dji_tracking_join", **args)
+        check(plan["status"] == "preview" and plan["action"] and state() == before,
+              "Use a correctable join and inspect the preview")
+        result = await call("dji_tracking_join", **args, confirm=True, expected_revision=plan["expected_revision"])
+        after = state()[1]
+        check(result["status"] == "verified" and before[1].keys() == after.keys()
+              and [key for key in after if after[key] != before[1][key]] == [gid]
+              and sum(v*v for v in result["residual"].values()) < sum(v*v for v in result["before"].values()),
+              "Inspect the saved paths and angular residual")
+        await call("dji_timeline", **cut, command="undo")
+        check(state() == before, "Inspect Undo of the join correction")
+        if method == "auto":
+            await call("dji_timeline", **cut, command="undo")
+        check(state() == initial, "Check the restored project and all tracking samples")
+        print("Verified", method, result["action"], result["residual"], "and Undo", flush=True)
+    await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
+
+
+async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False, preview_box=False, join=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -194,7 +234,7 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
         name = "ResetBench" if reset or gap or animation else "MotionBench"
-        if split or preview_box:
+        if split or preview_box or join:
             name = "TrackCutBench"
         check(opened == [(pid, name)], f"Open only the scratch project named {name}")
         original = await call("dji_read_project", project_id=pid)
@@ -219,6 +259,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
               and all(g["type"] == 2 and g["samples"] == g["active_samples"] == 120 for g in groups),
               "Use two four-second tracked ranges on one normal-speed shot")
         nodes = native.originals(draft.load(pid)[1], groups)
+        if join:
+            await join_cycle(call, pid, clip, groups, nodes)
+            return
         if split:
             await split_cycle(call, pid, clip, groups, nodes)
             return
@@ -290,10 +333,12 @@ if __name__ == "__main__":
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preview-box", action="store_true", help="Test the tracking checkbox and Cancel")
+    mode.add_argument("--join", action="store_true", help="Reduce a tracking jump within a shot and across a cut")
     mode.add_argument("--split", action="store_true", help="Split through both paths and Undo after each cut")
     mode.add_argument("--animation", action="store_true", help="Test curves on a prepared gap with two keys")
     mode.add_argument("--gap", action="store_true", help="Exercise two manual keys between tracking groups")
     mode.add_argument("--reset", action="store_true", help="Reset both tracking paths and verify Undo")
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split, args.preview_box))
+    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split,
+                    args.preview_box, args.join))

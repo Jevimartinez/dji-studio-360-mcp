@@ -681,6 +681,19 @@ A real pass with the option enabled reported a previous value of false. After Un
 
 To repeat the two preview checks, split TrackCutBench at frame 60 and remove only the first copied group on the right, leaving [60, 120) open. Pause on that shot and run `python tests/live_tracking.py --edit-scratch-project ID --preview-box` at 100% scaling in Spanish Studio.
 
+### Reduce a jump between tracking paths
+
+On the eight-second two-range fixture the default `dji_tracking_join` preview reported −1.95552° yaw and +1.43619° pitch at frame 120. An outdated confirmation was refused. Confirming the current revision dragged the viewer ten pixels right and six up. Studio saved a uniform offset across the second 120 samples. The residual was +0.04533° yaw and −0.12646° pitch. One Undo restored all 240 samples.
+
+| Median feature displacement in the native viewer (px) | 117–118 | 118–119 | 119–120 | 120–121 | 121–122 |
+|---|---:|---:|---:|---:|---:|
+| Original | 0.557 | 0.562 | 12.658 | 2.050 | 1.310 |
+| One confirmed gesture | 0.557 | 0.562 | 0.551 | 2.031 | 1.314 |
+
+These are separate Lucas–Kanade measurements on one scene. The confirmation checks the saved poses. It cannot guarantee smooth motion or distinguish a deliberate pan. The player estimate uses a 1234 × 694 render area, 60° FOV, distortion 1, zero roll, incoming pitch within 5° of level and a jump within 3° yaw and 2.5° pitch. The inspector fallback uses one whole-degree adjustment per confirmation.
+
+The stdio test first used the inspector on the uncut shot. Setting yaw to 2.7° reduced its difference to +0.05728° and left pitch intact. After Undo, a split at frame 120 created two copies of each path. The default drag on the right shot produced the same residual as the unsplit viewer test. All three other group nodes matched. Undo restored the split and a second Undo restored the original single shot. Repeat on the disposable TrackCutBench fixture with `python tests/live_tracking.py --edit-scratch-project ID --join`.
+
 ### Adjust a recorded path
 
 On the same two ranges, the client selected the shot without seeking. At frame 120 it changed the second group's displayed yaw from 0.7 to 2.7 and pitch from -0.2 to -1.2. The join changed to +0.06 degrees yaw and +0.46 degrees pitch. Dragging four pixels upward in the player moved pitch by -0.62205 degrees across the second path. The final join was +0.06 degrees yaw and -0.16 degrees pitch. The first 120 samples were unchanged throughout. Three native Undo actions restored both groups and the saved project summary.
@@ -691,7 +704,7 @@ On the same two ranges, the client selected the shot without seeking. At frame 1
 | After yaw and pitch | 0.55 | 0.55 | 3.16 | 1.90 | 1.22 |
 | After player drag | 0.55 | 0.55 | 0.69 | 1.91 | 1.21 |
 
-Values are median displacements in pixels of image features between consecutive native previews. Pyramidal Lucas–Kanade flow with a forward/backward error below one pixel retained 868, 891 and 900 features at the join respectively. These measurements apply to this scene and preview size. The connector reports pose changes and leaves the choice of correction to the caller.
+Values are median displacements in pixels of image features between consecutive native previews. Pyramidal Lucas–Kanade flow with a forward/backward error below one pixel retained 868, 891 and 900 features at the join respectively. These measurements apply to this scene and preview size. Reading a path reports the pose change without editing the project.
 
 At frame 60 the stdio client tested roll at 15 degrees, FOV at 72 degrees and distortion at 0.90. Zoom Minus reduced FOV by 6.5 degrees and distortion by 0.05. Zoom Plus increased FOV by 6.5 degrees with distortion already at 1. Undo restored all 240 original samples after each test.
 
@@ -720,7 +733,7 @@ The first end handle moved from 120 to 90. The group kept 120 samples with 90 ac
 
 ### Retrack an interval
 
-Trimming the earlier group to frame 90 left frames 90–119 open before the next group at 120. The client confirmed the playhead and the two existing group IDs. It rejected an expected end of 119 without editing. With 120 confirmed, a new target box on the same roof produced a third group with 30 distinct samples. Both prior group nodes matched their preflight copies, including the inactive samples in the first group. The first join changed yaw by 0.33 degrees. The second changed it by -2.46 degrees. Player frames 89, 90, 119 and 120 showed a visible jump at the second join. The tool reports the change. It cannot correct that jump automatically.
+Trimming the earlier group to frame 90 left frames 90–119 open before the next group at 120. The client confirmed the playhead and the two existing group IDs. It rejected an expected end of 119 without editing. With 120 confirmed, a new target box on the same roof produced a third group with 30 distinct samples. Both prior group nodes matched their preflight copies, including the inactive samples in the first group. The first join changed yaw by 0.33 degrees. The second changed it by -2.46 degrees. Player frames 89, 90, 119 and 120 showed a visible jump at the second join. Preview a separate correction with `dji_tracking_join` if the change is unintended.
 
 ### Manual keys in an untracked interval
 
@@ -1203,7 +1216,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
-| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and automatic join correction |
+| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, path offsets and previewed join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more viewer sizes for fine join adjustment |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

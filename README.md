@@ -154,6 +154,8 @@ For a video cut over music, pass the target video `clip_id`, `expected_frame` an
 
 Keep one video track and optionally one independent audio track fully visible at 100% Windows scaling. Use a normal-speed shot without view keys, linked effects, fades or transitions and a project without markers. Place the playhead strictly inside the shot. Studio selects the video by ID even if the music was previously selected. A verified split returns both video IDs in timeline order. Use `dji_audio_range` for a music cut.
 
+To split a normal-speed Free View OSV with Smart Tracking, pass its `clip_id` and `command="split"` to `dji_timeline`. Keep the shot free of manual keys. Start with `preview=true`. Each `tracking` entry shows `left_range` and `right_range` in timeline frames, with the end excluded. A null range means the group falls outside that half. Studio preserves every recorded sample on both sides, including hidden samples. The result gives the original `group_id` on the left and a new `right_group_id` on the right. Check those IDs before editing either copy. Targeted video trims still require an untracked shot.
+
 Use `dji_track_audio` with `project_id` and the track's `id` from `dji_read_project` as `track_id`. Omit `muted` to read the saved state and volume. Set it to `true` or `false` to change the track speaker. Show the start of the video track with all headers visible. With one soundtrack below the video, use 100% Windows scaling. The tool checks both speaker icons against the draft and verifies that the other track stays intact.
 
 Trimming may move later clips. Undo and redo operate on the latest Studio history entry. If an operation is unconfirmed, check the project before doing anything else. A second click may reverse an edit.

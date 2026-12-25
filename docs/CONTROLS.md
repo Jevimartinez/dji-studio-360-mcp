@@ -648,6 +648,21 @@ On that same shot, the client returned to frame zero, confirmed the existing gro
 
 The native preview at frames 117, 119, 120 and 122 showed a visible framing change at the join. The saved yaw changed by -1.95 degrees and pitch by +1.43 degrees between frames 119 and 120. The connector returns the adjacent pose changes with their timeline frame. It does not smooth the native paths.
 
+### Split a tracked Free View shot
+
+The native Split button copied both 120-sample tracking groups to each half of an eight-second OSV. Studio assigned new group and channel IDs on the right. The original source positions and every recorded value, including interpolation, matched on both sides. A group can be entirely outside a shot even though its saved reference still spans 120 samples. The connector checks the original and the duplicate against the saved nodes and reports the visible portions separately.
+
+| Cut at 30 fps | Left shot, visible frames by group | Right shot, visible frames by group |
+|---|---|---|
+| 60 | [0, 60), none | [60, 120), [120, 240) |
+| 61 | [0, 61), none | [61, 120), [120, 240) |
+| 120 | [0, 120), none | none, [120, 240) |
+| 180 | [0, 120), [120, 180) | none, [180, 240) |
+
+Native previews at 1234 × 694 on frames 58 through 62 differed from the unsplit reference by 0.001 intensity levels on average per RGB component, rounded to three decimals. Median optical flow between consecutive frames measured 0.291, 0.333, 0.320 and 0.333 pixels for both versions. The comparison used 1,000 features with a forward/backward error below one pixel after allowing the viewer to settle. These measurements cover the tested scene and cut.
+
+To repeat the edit checks, duplicate the two-range MotionBench fixture as TrackCutBench. Open only that copy, pause with the full shot visible at 100% scaling and run `python tests/live_tracking.py --edit-scratch-project ID --split`. The test previews each split, checks both paths and uses Undo to restore the starting project.
+
 ### Adjust a recorded path
 
 On the same two ranges, the client selected the shot without seeking. At frame 120 it changed the second group's displayed yaw from 0.7 to 2.7 and pitch from -0.2 to -1.2. The join changed to +0.06 degrees yaw and +0.46 degrees pitch. Dragging four pixels upward in the player moved pitch by -0.62205 degrees across the second path. The final join was +0.06 degrees yaw and -0.16 degrees pitch. The first 120 samples were unchanged throughout. Three native Undo actions restored both groups and the saved project summary.
@@ -1170,7 +1185,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
-| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Retargeting inside a pass and continuity across separate shots |
+| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Retargeting inside a pass and continuity across separate shots |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

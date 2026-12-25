@@ -1,4 +1,4 @@
-"""Exercise tracking handles, reframing or reset on a disposable eight-second test fixture."""
+"""Exercise tracking splits, handles, reframing or reset on a disposable eight-second test fixture."""
 import argparse
 import asyncio
 import json
@@ -117,7 +117,43 @@ async def gap_keys(call, pid, clip, groups, nodes, original):
     print("Verified the original project and all tracking samples", flush=True)
 
 
-async def run(pid, reframe=False, reset=False, gap=False, animation=False):
+async def split_cycle(call, pid, clip, groups, nodes):
+    player = await call("dji_player", project_id=pid)
+    check(not player["playing"], "Pause before the test")
+    original = draft.summarize(draft.load(pid)[1])
+
+    def restored():
+        doc = draft.load(pid)[1]
+        return draft.summarize(doc) == original and native.originals(doc, groups) == nodes
+
+    for frame in (61, 120, 180, 60):
+        await call("dji_player", project_id=pid, command="seek", frame=frame)
+        args = dict(project_id=pid, command="split", clip_id=clip["clip_id"], expected_frame=frame)
+        preview = await call("dji_timeline", **args, preview=True)
+        check(preview["status"] == "preview" and restored(), "Check split preview")
+        result = await call("dji_timeline", **args)
+        check(result["status"] == "verified" and result["tracks"] == [[[0, frame], [frame, 240]]],
+              "Check split at requested frame")
+        doc = draft.load(pid)[1]
+        left, right = draft.summarize(doc)["tracks"][0]["clips"]
+        copies = native.originals(doc, right["keyframe_groups"])
+        check(native.originals(doc, left["keyframe_groups"]) == nodes and len(copies) == 2
+              and copies.keys().isdisjoint(nodes), "Check the independent tracking groups")
+        for item in result["tracking"]:
+            old, new = nodes[item["group_id"]], copies[item["right_group_id"]]
+            check(old["keyframes"] == new["keyframes"], "Tracking samples changed")
+            start = 120*int(item["group_id"] == groups[1]["id"])
+            left_range = [start, min(frame, start+120)] if start < frame else None
+            right_range = [max(frame, start), start+120] if frame < start+120 else None
+            check((item["left_range"], item["right_range"]) == (left_range, right_range),
+                  "Check visible tracking ranges")
+        await call("dji_timeline", project_id=pid, command="undo", expected_frame=frame)
+        check(restored(), "Undo did not restore all tracking samples")
+        print("Verified tracking split and Undo", frame, flush=True)
+    await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
+
+
+async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -129,6 +165,8 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False):
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
         name = "ResetBench" if reset or gap or animation else "MotionBench"
+        if split:
+            name = "TrackCutBench"
         check(opened == [(pid, name)], f"Open only the scratch project named {name}")
         original = await call("dji_read_project", project_id=pid)
         tracks = original["tracks"]
@@ -149,6 +187,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False):
               and all(g["type"] == 2 and g["samples"] == g["active_samples"] == 120 for g in groups),
               "Use two four-second tracked ranges on one normal-speed shot")
         nodes = native.originals(draft.load(pid)[1], groups)
+        if split:
+            await split_cycle(call, pid, clip, groups, nodes)
+            return
         if gap:
             await gap_keys(call, pid, clip, groups, nodes, original)
             return
@@ -216,9 +257,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--split", action="store_true", help="Split through both paths and Undo after each cut")
     mode.add_argument("--animation", action="store_true", help="Test curves on a prepared gap with two keys")
     mode.add_argument("--gap", action="store_true", help="Exercise two manual keys between tracking groups")
     mode.add_argument("--reset", action="store_true", help="Reset both tracking paths and verify Undo")
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation))
+    asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split))

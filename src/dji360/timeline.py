@@ -176,12 +176,16 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
     i, clip, start, end = clip_at({"tracks": [video]}, frame, fps)
     if clip["clip_id"] != clip_id or frame == start:
         raise ValueError("Place the playhead strictly inside the requested video clip")
+    groups = clip.get("keyframe_groups")
+    tracked_split = (command == "split" and clip["type"] == "PanoramaVideo"
+                     and clip.get("view_mode") == "free view" and groups
+                     and all(g.get("type") == 2 for g in groups))
     if (clip.get("speed") != 1 or clip.get("speed_type") not in (0, 1)
-            or clip.get("keyframes") or clip.get("keyframe_groups")
+            or clip.get("keyframes") or (groups and not tracked_split)
             or any(clip.get(k) for k in ("dashboard", "effect", "filter", "transition_out"))
             or i and clips[i-1].get("transition_out")
             or any(clip.get("audio", {}).get(k) for k in ("separated", "fade_in", "fade_out"))):
-        raise ValueError("Use a normal-speed shot without keyframes, linked effects, fades or transitions")
+        raise ValueError("Use a normal-speed shot without manual keys, linked effects, fades or transitions. Only Split supports Smart Tracking.")
     if not clip.get("file") or not clip["source_in"] < clip["source_out"]:
         raise ValueError("Cannot verify the video source interval")
     expected = deepcopy(before)
@@ -285,7 +289,9 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     frame, fps = player.frame(), player.fps
     if player.running() or frame != expected_frame:
         raise gui.StudioError("Pause and check the current frame with dji_player before editing")
-    old = draft.summarize(draft.load(pid)[1])
+    doc = draft.load(pid)[1]
+    old = draft.summarize(doc)
+    tracking = None
     details = {}
     if expected_magnet is not None and (clip_id is None or command not in ("trim_left", "trim_right")):
         raise ValueError("Use expected_magnet with a targeted trim")
@@ -320,6 +326,12 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             expected = old
         else:
             expected, index = video_plan(old, command, clip_id, frame, fps, magnet)
+            shot = tracks(old)[0][index]
+            if shot.get("keyframe_groups"):
+                from . import tracking_cut
+
+                tracking = tracking_cut.snapshot(doc, old, index)
+                details["tracking"] = tracking_cut.portions(shot, frame, fps)
         if preview:
             return {**details, "command": command, "status": "preview", "at_frame": frame,
                     "tracks": [ranges(row, fps) for row in tracks(expected)]}
@@ -345,15 +357,18 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if selection["clip_ids"] != [clip_id] or switches(st, player.scale)[1] != options_before:
             raise gui.StudioError(ui.STALE)
     player.check()
+    current = draft.load(pid)[1]
     if (player.running() or player.frame() != frame or button(ui.controls(st), command) != point
-            or draft.summarize(draft.load(pid)[1]) != old):
+            or draft.summarize(current) != old
+            or tracking and tracking_cut.snapshot(current, old, index) != tracking):
         raise gui.StudioError(ui.STALE)
     st.click(*point)
     deadline = time.monotonic() + 16
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            new = draft.summarize(draft.load(pid)[1])
+            saved = draft.load(pid)[1]
+            new = draft.summarize(saved)
         except (OSError, ValueError):
             continue
         if new == old:
@@ -367,6 +382,13 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             if "key_frames" in details:
                 if not keys_verified(old, new, index, details["key_frames"], fps):
                     break
+            elif tracking:
+                ids = {node["id"] for node in current["data"]["nodes"]}
+                if not tracking_cut.verified(expected, new, index, fps, tracking, saved, ids):
+                    break
+                right = tracks(new)[0][index+1]["keyframe_groups"]
+                for item, group in zip(details["tracking"], right):
+                    item["right_group_id"] = group["id"]
             elif not video_verified(expected, new, fps):
                 break
             if command == "split":

@@ -766,7 +766,9 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     For split, trim_left, trim_right, add_keyframe or remove_keyframe, provide the video clip_id
     to select that shot and check all tracks. Required over music. Preview returns planned ranges,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
-    Targeted cuts require normal speed and no markers, keys, linked effects or transitions.
+    Targeted cuts require normal speed and no markers, manual keys, linked effects or transitions.
+    Split also accepts Free View shots with Smart Tracking. Studio copies all paths to both halves.
+    Read tracking for the visible left and right frame intervals and the new right group IDs.
     With the magnet on, trims shift later shots. Pass expected_magnet to guard a trim.
     Add or remove keys on a normal-speed, untracked Free View OSV. Undo/redo act on Studio's latest
     history entry and require a change visible in dji_read_project. Track ranges use frames.

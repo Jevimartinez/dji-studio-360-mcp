@@ -1326,7 +1326,9 @@ def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_fra
                       setting: tracking_view.Setting | None = None, value: float | None = None,
                       preview: bool = False) -> str:
     """Read or adjust the entire native Smart Tracking path containing expected_frame.
-    Omit setting to read the pose at this frame and adjacent join deltas. Select a normal-speed
+    Omit setting to read the pose, visible_range, visible_samples, joins inside the shot and
+    cut_joins with tracked neighbors. A split can hide part of a path. Edits affect even the
+    hidden samples of the selected group. Select a normal-speed
     Free View OSV and pause at 100% scaling. Use a whole-degree change from the displayed yaw,
     pitch, roll or fov, or a 0.01 increment for distortion. Omit value for a lens preset or a zoom button.
     Preview checks the saved target without selecting or editing. Applying offsets the full group.
@@ -1390,7 +1392,8 @@ def dji_reset_tracking(project_id: int, clip_id: str, expected_frame: int,
 def dji_remove_tracking(project_id: int, clip_id: str, group_id: str, expected_frame: int) -> str:
     """Remove the Smart Tracking group under the playhead using Studio's delete button.
     Pause inside the target range. Confirm its clip_id and keyframe_groups entry ID from dji_read_project.
-    Multiple groups require a fully visible shot at 100% scaling. The playhead moves to the target center.
+    Multiple groups require a fully visible shot at 100% scaling. Studio selects the visible center.
+    A split can leave hidden samples. Deletion removes the entire group on this shot.
     Removing the last group leaves a static view and may re-enable Beauty. It does not restore the original framing key.
     """
     with gui.studio(launch=False) as st:
@@ -1408,7 +1411,7 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
     To add a range, confirm clip_id, expected_frame and all expected_groups IDs in saved order.
     Use an untracked frame on a shot without separate framing keys. Pass available_range.end_frame
     as expected_end_frame to confirm the exclusive limit before starting. This cannot set an arbitrary stop.
-    A partial result is already saved. Check coverage and joins before making another edit.
+    A partial result is already saved. Check coverage, joins and cut_joins before another edit.
     Call without box for the clip ID, frame and preview. Confirm clip_id and expected_frame when
     editing a multi-clip track or working over a soundtrack. Pass box [left, top, right, bottom] from 0 to 1 in that
     player image, measured from its top left. This edits the project. Verify saved groups and coverage

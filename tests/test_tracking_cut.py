@@ -91,6 +91,61 @@ def test_cut_rejects_mismatched_copies(change):
                             {n["id"] for n in doc["data"]["nodes"]})
 
 
+def test_cut_uses_only_visible_keys_and_wraps_angles():
+    import math
+    before, doc = fixture()
+    _, after, saved = duplicate(before, doc)
+    paths = {n["id"]: n for n in saved["data"]["nodes"] if n["__type__"] == "PanoramaKeyframeGroup"}
+    paths["a"]["keyframes"][1]["v"][1] = math.radians(179)
+    paths["a2"]["keyframes"][2]["v"][1] = math.radians(-178)
+    join, = cut.joins(after, 0, paths, 4)
+    assert cut.joins(after, 1, paths, 4) == [join]
+    assert join["continuous_source"] and join["same_source"] and join["timeline_frame"] == 2
+    assert join["previous_group"] == "a" and join["next_group"] == "a2"
+    assert join["delta"]["yaw"] == 3
+    right = timeline.tracks(after)[0][1]
+    right["file"] = "elsewhere.osv"
+    assert not cut.joins(after, 1, paths, 4)[0]["continuous_source"]
+
+
+@pytest.mark.parametrize("change", ["transition", "gap", "flat", "speed", "missing", "ambiguous", "inactive"])
+def test_cut_with_no_reliable_pair_reports_no_delta(change):
+    before, doc = fixture()
+    _, after, saved = duplicate(before, doc)
+    paths = {n["id"]: n for n in saved["data"]["nodes"] if n["__type__"] == "PanoramaKeyframeGroup"}
+    left, right = timeline.tracks(after)[0]
+    if change == "transition":
+        left["transition_out"] = {"duration": .5}
+    elif change == "gap":
+        right["timeline"][0] += .25
+    elif change == "flat":
+        left["type"] = "VideoClip"
+    elif change == "speed":
+        right["speed"] = 2
+    elif change == "missing":
+        paths["a"]["keyframes"].pop(1)
+    elif change == "ambiguous":
+        paths["a2"]["keyframes"].append(paths["a2"]["keyframes"][2])
+    elif change == "inactive":
+        right["keyframe_groups"][0]["source_in"] = .75
+    assert cut.joins(after, 0, paths, 4) == []
+
+
+def test_hidden_join_not_reported_and_duplicate_group_ids_refused():
+    from dji360 import native
+
+    before, doc = fixture()
+    _, after, _ = duplicate(before, doc)
+    left, right = timeline.tracks(after)[0]
+    pose = dict(yaw=0, pitch=0, fov=60, roll=0, distortion=1, t=1)
+    left["keyframe_groups"][0]["last"] = pose
+    left["keyframe_groups"][1]["first"] = pose
+    assert native.tracking_joins(left, 4) == []
+    right["keyframe_groups"][0]["id"] = "a"
+    with pytest.raises(gui.StudioError):
+        native.paths_on_track(after)
+
+
 def test_guard_unrelated_groups_and_bad_samples():
     before, doc = fixture()
     shot = timeline.tracks(before)[0][0]

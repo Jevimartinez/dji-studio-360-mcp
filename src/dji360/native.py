@@ -40,6 +40,63 @@ def _find(st, area, label, contrast=False):
     return None
 
 
+def _same_smart_button(st, panel, point):
+    """The dimmed overlay can add the leading target icon to the OCR box."""
+    x, y = point
+    for zoom in (2, 1.6, 3):
+        hits = [box for text, box in st.ocr(panel, zoom, False) if matches("smart", text)]
+        if len(hits) > 1:
+            return False
+        if hits:
+            left, top, right, bottom = hits[0]
+            return (left < x < right and top < y < bottom
+                    and abs(x-(left+right)//2) <= min((right-left)/4, bottom-top)
+                    and abs(y-(top+bottom)//2) <= 2)
+    return False
+
+
+def _clear_of_queue(box, queue):
+    x, y, r, b = box
+    left, top, right, bottom = queue
+    return r+4 < left or b+4 < top or x-4 > right or y-4 > bottom
+
+
+def _activate_selection(st, overlay, panel, bar, button, coords, guard):
+    """Use Studio's task panel to enable an otherwise click-through target window."""
+    tasks = st.by_id("exportListButton")
+    if (not tasks or not tasks.IsEnabled or tasks.ProcessId != st.root().ProcessId
+            or st.rel(tasks)[3] > panel[1] or len(st.dialogs()) != 1
+            or not _same_smart_button(st, panel, button) or not _find(st, bar, "select")):
+        raise gui.StudioError("Cannot verify the tracking dialog and task button")
+    guard()
+    st._send(st.hwnd, *ui.center(st.rel(tasks)))
+    time.sleep(.8)
+    for attempt in range(3):
+        guard()
+        dialogs = st.dialogs()
+        queues = [d for d in dialogs if gui._is_queue(d)]
+        if len(queues) != 1 or gui._user32.GetWindowLongW(overlay, -20) & 0x20:
+            break
+        queue = st.rel(queues[0])
+        st._export_queue = overlay
+        if not (_clear_of_queue(coords, queue) and _clear_of_queue(bar, queue)
+                and _clear_of_queue((*button, *button), queue)):
+            if len(dialogs) == 1:
+                gui._dismiss_queue(st)
+            raise gui.StudioError("Studio's task panel overlaps the target. Widen Studio or reframe the shot.")
+        if len(dialogs) == 2 and _find(st, bar, "select"):
+            return queue
+        if (attempt == 2 or len(dialogs) != 1 or _find(st, bar, "select")
+                or not _same_smart_button(st, panel, button)):
+            break
+        # The first click can be consumed by the outgoing popup. Only re-open
+        # while the task list is the sole dialog and no target has been drawn.
+        guard()
+        st._send(st.hwnd, *button)
+        time.sleep(.85)
+    raise gui.StudioError("Cannot verify Studio's target selection above the task panel")
+
+
 def _guard(st, pid):
     if draft.open_project_ids() != [pid] or len(st.tabs()) != 1 or st.by_id("appBar_exportRectangle") is None:
         raise gui.StudioError("Open only the requested project in Studio's editor")
@@ -156,6 +213,14 @@ def originals(doc, groups):
     return {n["id"]: n for n in nodes}
 
 
+def paths_on_track(summary):
+    groups = [g for clip in timeline.tracks(summary)[0] for g in clip.get("keyframe_groups", [])
+              if g.get("type") == 2]
+    if len({g["id"] for g in groups}) != len(groups):
+        raise gui.StudioError("Tracking groups must belong to independent shots")
+    return groups
+
+
 def added_group(clip, groups, start, stop, fps):
     existing = clip["keyframe_groups"]
     saved = [g for g in groups if g.get("id") in {old["id"] for old in existing}]
@@ -182,6 +247,10 @@ def tracking_joins(clip, fps):
         b = right.get("active_first", right.get("first"))
         if not a or not b or abs(right["source_in"]-left["source_out"])*fps > .5:
             continue
+        frame = round((clip["timeline"][0]+b["t"])*fps)
+        first, end = timeline.ranges([clip], fps)[0]
+        if not first < frame < end:
+            continue
         delta = {}
         for key in ("yaw", "pitch", "roll", "fov", "distortion"):
             difference = b[key]-a[key]
@@ -189,7 +258,7 @@ def tracking_joins(clip, fps):
                 difference = (difference + 180) % 360 - 180
             delta[key] = round(difference, 3)
         result.append({"previous_group": left["id"], "next_group": right["id"],
-                       "timeline_frame": round((clip["timeline"][0]+b["t"])*fps), "delta": delta})
+                       "timeline_frame": frame, "delta": delta})
     return result
 
 
@@ -272,11 +341,15 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     if box is not None or expected_end_frame is not None:
         confirm_range(available, expected_end_frame)
     frame, image = st.player()
+    from . import tracking_cut
+
+    protected = paths_on_track(old)
+    preserved = originals(original, protected)
     if box is None:
         return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size,
-                "available_range": available, "joins": tracking_joins(clip, player_state.fps)}, image
+                "available_range": available, "joins": tracking_joins(clip, player_state.fps),
+                "cut_joins": tracking_cut.joins(old, idx, preserved, player_state.fps)}, image
     existing = clip.get("keyframe_groups", [])
-    preserved = originals(original, existing)
     interval = (position, available["end_frame"], player_state.fps) if existing else None
     coords = rectangle(box, frame)
     tracking_panel(st, player_state, old, idx)
@@ -313,37 +386,52 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     # Qt sometimes leaves AppOverlay click-through after export or rename. Re-engage the
     # already visible Smart Tracking control behind it, then check the selection mode again.
     if gui._user32.GetWindowLongW(overlay, -20) & 0x20:
-        if _find(st, panel, "smart") != button or not _find(st, bar, "select"):
+        if (not _same_smart_button(st, panel, button) or not _find(st, bar, "select")
+                or st.overlay() != overlay or player_state.frame() != position
+                or draft.summarize(draft.load(pid)[1]) != old):
             raise gui.StudioError("Cannot verify the Smart Tracking panel")
         st._send(st.hwnd, *button)
         time.sleep(0.8)
         _guard(st, pid)
-        if (st.overlay() != overlay or gui._user32.GetWindowLongW(overlay, -20) & 0x20
-                or st.player()[0] != frame or not _find(st, bar, "select")):
-            raise gui.StudioError("Cannot activate the target selection overlay")
-    if existing and originals(draft.load(pid)[1], existing) != preserved:
-        raise gui.StudioError(ui.STALE)
+    def guard():
+        _guard(st, pid)
+        current = draft.load(pid)[1]
+        if (st.overlay() != overlay or st.player()[0] != frame or player_state.frame() != position
+                or draft.summarize(current) != old or originals(current, protected) != preserved):
+            raise gui.StudioError(ui.STALE)
+
+    guard()
+    queue = None
+    if gui._user32.GetWindowLongW(overlay, -20) & 0x20:
+        queue = _activate_selection(st, overlay, panel, bar, button, coords, guard)
+    guard()
+    if not _find(st, bar, "select") or gui._user32.GetWindowLongW(overlay, -20) & 0x20:
+        raise gui.StudioError("Cannot activate the target selection overlay")
     _drag(st, overlay, coords)
     time.sleep(0.6)
     start = _find(st, bar, "start", contrast=True)
     if not start or st.overlay() != overlay:
         raise gui.StudioError("Cannot verify Start Tracking. Check the box in Studio.")
-    _guard(st, pid)
-    if (st.overlay() != overlay or st.player()[0] != frame or player_state.frame() != position
-            or draft.summarize(draft.load(pid)[1]) != old):
+    guard()
+    if queue and [st.rel(d) for d in st.dialogs() if gui._is_queue(d)] != [queue]:
         raise gui.StudioError(ui.STALE)
-    if existing and originals(draft.load(pid)[1], existing) != preserved:
+    if _find(st, bar, "start", contrast=True) != start or st.overlay() != overlay:
         raise gui.StudioError(ui.STALE)
-    st.click(*start)
+    st._send(overlay, *start)
     end = time.monotonic() + max(45, 4 * (clip['source_out'] - clip['source_in']))
     while time.monotonic() < end:
         time.sleep(0.7)
+        if queue and st.overlay() == overlay:
+            dialogs = st.dialogs()
+            if len(dialogs) == 1 and gui._is_queue(dialogs[0]) and st.rel(dialogs[0]) == queue:
+                gui._dismiss_queue(st)
+                queue = None
         if st.overlay():
             continue
         _guard(st, pid)
         saved = draft.load(pid)[1]
         new = draft.summarize(saved)
-        if existing and new != old and originals(saved, existing) != preserved:
+        if protected and new != old and originals(saved, protected) != preserved:
             raise gui.StudioError(f"Existing tracking data changed. Inspect the shot. Backup: {backup}")
         groups = tracked(old, new, idx, interval)
         if groups:
@@ -352,6 +440,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
             return {"status": "saved" if report["complete"] else "partial", "coverage": report,
                     "clip_id": clip["clip_id"], "frame": position,
                     "backup": backup, "groups": groups, "joins": tracking_joins(after, player_state.fps),
+                    "cut_joins": tracking_cut.joins(new, idx, originals(saved, paths_on_track(new)), player_state.fps),
                     "beauty_changes": beauty_changes(old, new),
                     "keys_before": len(clip["keyframes"]), "keys_after": len(after["keyframes"])}, st.player()[1]
     return {"status": "unconfirmed", "backup": backup, "next": "Check dji_read_project before retrying"}, image
@@ -416,16 +505,18 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     clips = timeline.tracks(old)[0]
     scale = player.scale
     all_groups = clip["keyframe_groups"]
-    saved_groups = originals(original, all_groups)
+    protected = paths_on_track(old)
+    saved_groups = originals(original, protected)
     keep = [g for g in all_groups if g["id"] != group_id]
-    preserved = originals(original, keep)
+    remaining = [g for g in protected if g["id"] != group_id]
+    preserved = originals(original, remaining)
 
     def guard(frame):
         player.check()
         current = draft.load(pid)[1]
         boxes, selected = framing.video_selection(st, old, scale)
         if (player.running() or player.frame() != frame or draft.summarize(current) != old
-                or originals(current, all_groups) != saved_groups or selected != [idx]):
+                or originals(current, protected) != saved_groups or selected != [idx]):
             raise gui.StudioError("Pause on the selected shot and verify the tracking group")
         return framing.osv_header(boxes[idx], clips)
 
@@ -433,12 +524,14 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     ui.inspector(st, pid, "video")
     selected_frame = expected_frame
     if keep:
-        from . import tracking_range as ranges
+        from . import tracking_cut, tracking_range as ranges
 
         if scale != 1:
             raise gui.StudioError("Select multiple tracking ranges at 100% Windows scaling")
         group = next(g for g in all_groups if g["id"] == group_id)
-        limits = ranges.bounds(clip, group, player.fps)
+        limits = tracking_cut.visible(clip, group, player.fps)
+        if not limits or not limits[0] <= expected_frame < limits[1]:
+            raise gui.StudioError("Choose a visible portion of the tracking group")
 
         def highlight(frame):
             box = guard(frame)
@@ -482,7 +575,7 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
         if new == old:
             continue
         if (ui.editor(st, pid) == player.state and removed(old, new, idx, group_id)
-                and originals(saved, keep) == preserved):
+                and originals(saved, remaining) == preserved):
             actual = timeline.tracks(new)[0][idx]
             return {"status": "verified", "clip_id": clip_id, "removed_group": group_id,
                     "selection_frame": selected_frame,

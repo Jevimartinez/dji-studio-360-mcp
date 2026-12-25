@@ -14,6 +14,50 @@ def visible(clip, group, fps):
     return (lo, hi) if lo < hi else None
 
 
+def edge_sample(clip, paths, frame, fps):
+    """Use the exact visible sample at a cut, never the end of a hidden path."""
+    if (clip.get("view_mode") != "free view" or clip.get("speed_type") == 3
+            or clip.get("speed") != 1 or clip["type"] != "PanoramaVideo"):
+        return None
+    groups = clip.get("keyframe_groups", [])
+    if not groups or any(g["type"] != 2 for g in groups):
+        return None
+    matches = [g for g in groups if (span := visible(clip, g, fps)) and span[0] <= frame < span[1]]
+    if len(matches) != 1:
+        return None
+    group, = matches
+    offset = round(clip["timeline"][0]*fps)
+    low, high = (round(group[k]*1e6) for k in ("source_in", "source_out"))
+    keys = [k for k in paths[group["id"]]["keyframes"] if low <= k["p"] < high
+            and offset+round((k["p"]/1e6-clip["source_in"])*fps) == frame]
+    if len(keys) != 1:
+        return None
+    return group["id"], tracking_view.pose(keys[0])
+
+
+def joins(summary, index, paths, fps):
+    """Compare adjacent tracked shots only when both boundary samples are known."""
+    clips = timeline.tracks(summary)[0]
+    result = []
+    for i in (index-1, index):
+        if not 0 <= i < len(clips)-1:
+            continue
+        left, right = clips[i:i+2]
+        frame = round(right["timeline"][0]*fps)
+        if left.get("transition_out") or round(left["timeline"][1]*fps) != frame:
+            continue
+        a = edge_sample(left, paths, frame-1, fps)
+        b = edge_sample(right, paths, frame, fps)
+        if not a or not b:
+            continue
+        changes = {k: round(tracking_view.delta(a[1][k], b[1][k], k), 5) for k in tracking_view.CHANNELS}
+        same = bool(left.get("file")) and left.get("file") == right.get("file")
+        result.append({"timeline_frame": frame, "previous_clip": left["clip_id"], "next_clip": right["clip_id"],
+                       "previous_group": a[0], "next_group": b[0], "delta": changes, "same_source": same,
+                       "continuous_source": same and abs(left["source_out"]-right["source_in"])*fps < .5})
+    return result
+
+
 def portions(clip, frame, fps):
     result = []
     for group in clip["keyframe_groups"]:

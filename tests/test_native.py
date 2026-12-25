@@ -23,6 +23,22 @@ def test_never_select_delete():
     assert matches("start", "Iniciar se...")
 
 
+def test_smart_button_accepts_dimmed_icon_only_on_the_same_control():
+    from unittest.mock import Mock
+
+    st = Mock()
+    panel = (1979, 80, 2275, 774)
+    point = (2137, 597)
+    label = ("@Seguimientointeligente", (2050, 590, 2204, 604))
+    st.ocr.return_value = [label]
+    assert native._same_smart_button(st, panel, point)
+    for wrong in [(2150, 597), (2137, 602), (2050, 597)]:
+        assert not native._same_smart_button(st, panel, wrong)
+    for lines in [[label, label], [], [("Eliminar seguimiento inteligente", label[1])]]:
+        st.ocr.return_value = lines
+        assert not native._same_smart_button(st, panel, point)
+
+
 def test_native_group_survives_summary(monkeypatch):
     spec = draft.ClipSpec("C:/dummy.OSV", 1, 2, [])
     cid, nodes = draft._clip_nodes(spec, "track", 0, 1000000, 1000000, 2000000, "asset", None)

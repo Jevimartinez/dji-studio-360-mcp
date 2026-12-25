@@ -208,14 +208,21 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     before = draft.summarize(doc)
     _, shot = native.tracking_target(before, expected_frame, fps, clip_id, expected_frame, False)
     groups = shot.get("keyframe_groups", [])
-    old = native.originals(doc, groups)
-    idx, clip, group, index = target(before, old, clip_id, group_id, expected_frame, fps)
+    from . import tracking_cut
+
+    protected = native.paths_on_track(before)
+    old = native.originals(doc, protected)
+    local = native.originals(doc, groups)
+    idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps)
+    span = tracking_cut.visible(clip, group, fps)
     manual = tracking_range.manual_keys(doc, clip)
     sample = old[group_id]["keyframes"][index]
     steps, channels = field_plan(sample, setting, value)
     result = {"clip_id": clip_id, "group_id": group_id, "frame": expected_frame,
               "range": tracking_range.bounds(clip, group, fps), "setting": setting,
               "view": displayed(sample), "joins": native.tracking_joins(clip, fps),
+              "visible_range": span, "visible_samples": span[1]-span[0],
+              "cut_joins": tracking_cut.joins(before, idx, old, fps),
               "recorded_samples": group["samples"], "active_samples": group["active_samples"]}
     if drag is None:
         if setting is None or preview:
@@ -234,7 +241,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         player.check()
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
-                or native.originals(saved, groups) != old or tracking_range.manual_keys(saved, clip) != manual
+                or native.originals(saved, protected) != old or tracking_range.manual_keys(saved, clip) != manual
                 or selected and framing.video_selection(st, before, 1)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
@@ -253,7 +260,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         if panel_point(st, setting, steps) != (point, end):
             raise gui.StudioError(ui.STALE)
         if setting in framing.PRESETS:
-            select_preset(st, point, guard, lambda: native.originals(draft.load(pid)[1], groups) != old)
+            select_preset(st, point, guard, lambda: native.originals(draft.load(pid)[1], protected) != old)
         elif end is None:
             st._send(st.hwnd, *point, hover=.03)
         else:
@@ -267,7 +274,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         try:
             saved = draft.load(pid)[1]
             after = draft.summarize(saved)
-            new = native.originals(saved, groups)
+            new = native.originals(saved, protected)
         except (OSError, ValueError):
             continue
         if before == after and new == old:
@@ -290,5 +297,6 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         updated = timeline.tracks(after)[0][idx]
         return {**result, "status": "verified", "previous_view": result["view"], "view": view,
                 "delta": {k: round(changes[k], 5) for k in channels},
-                "joins": native.tracking_joins(updated, fps), "backup": backup}
+                "joins": native.tracking_joins(updated, fps), "cut_joins": tracking_cut.joins(after, idx, new, fps),
+                "backup": backup}
     raise gui.StudioError(f"Unconfirmed tracking adjustment. Read the saved path before retrying. Backup: {backup}")

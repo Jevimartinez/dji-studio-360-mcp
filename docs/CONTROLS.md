@@ -663,6 +663,16 @@ Native previews at 1234 × 694 on frames 58 through 62 differed from the unsplit
 
 To repeat the edit checks, duplicate the two-range MotionBench fixture as TrackCutBench. Open only that copy, pause with the full shot visible at 100% scaling and run `python tests/live_tracking.py --edit-scratch-project ID --split`. The test previews each split, checks both paths and uses Undo to restore the starting project.
 
+### Change subject after a cut
+
+At frame 60 the original split showed a yaw change of +0.02313° and a pitch change of −0.00895°. Both sides reported the same boundary. Each contained 60 visible samples of a 120-sample path. The earlier shot omitted the hidden internal join at 120. At frame 90, adding two degrees of displayed yaw on the right changed the cut delta to +2.03711°. The other three groups retained all samples and Undo restored all four groups.
+
+The client then selected the first visible green block on the right at frame 90 and deleted its group. All other paths matched the original samples. Studio offered [60, 120) for another pass. A new box on a treetop produced 60 distinct samples without gaps. The two joins measured +0.73069° yaw and +0.24257° pitch at frame 60 and +2.760° yaw and +1.030° pitch at 120. The full queue and three preserved paths were unchanged. Undo restored the state before tracking the tree.
+
+On the same viewer, median optical flow rose from 0.291 to 5.949 pixels at the first join, then fell to 0.383. At the second it rose from 0.281 to 22.391 pixels, then fell to 2.050. A full tracking sample count does not guarantee a smooth handoff. Inspect both sides before exporting.
+
+On the Spanish build the inactive overlay ignored the tracking rectangle. Its dimmed button included the target icon in the OCR bounds. The connector checks the original point against the new label and opens the task panel if the overlay still ignores input. With the panel and selection prompt both visible, the client verified a clear target rectangle and Start button before tracking. It dismissed the remaining panel without selecting a job.
+
 ### Adjust a recorded path
 
 On the same two ranges, the client selected the shot without seeking. At frame 120 it changed the second group's displayed yaw from 0.7 to 2.7 and pitch from -0.2 to -1.2. The join changed to +0.06 degrees yaw and +0.46 degrees pitch. Dragging four pixels upward in the player moved pitch by -0.62205 degrees across the second path. The final join was +0.06 degrees yaw and -0.16 degrees pitch. The first 120 samples were unchanged throughout. Three native Undo actions restored both groups and the saved project summary.
@@ -1185,7 +1195,7 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
-| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Retargeting inside a pass and continuity across separate shots |
+| Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, cross-shot pose checks, selective removal, all four range handles, retracking a gap, path offsets and manual join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and automatic join correction |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, bitrate presets and custom slider, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

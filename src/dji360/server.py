@@ -971,13 +971,18 @@ def dji_delete_clips(project_id: int, remove_ids: list[str], clip_ids: list[str]
 
 @tool
 def dji_paste_properties(project_id: int, source_id: str, target_id: str,
-                         sections: list[properties.Section]) -> str:
+                         sections: list[properties.Section], preview: bool = False) -> str:
     """Copy properties between two distinct shots on one paused visible OSV track.
-    Select sections to paste. Light, color and effect are Basic subgroups. Skin, face, makeup and body
+    Use preview=true to compare saved values without selecting a clip or opening any menus.
+    Chromatic copies active chromatic correction and deflicker. Stitching copies the stitching method.
+    Spherical correction copies the enabled switch. Studio omits disabled Image groups (unavailable).
+    Use dji_image to turn a correction off or to set composition correction.
+    Effect copies Basic sharpness and vignette only.
+    Light and color are also Basic subgroups. Skin, face, makeup and body
     are Beauty subgroups. Enable the requested groups on both shots before copying.
     """
     with gui.studio(launch=False) as st:
-        return _json(properties.paste(st, project_id, source_id, target_id, sections))
+        return _json(properties.paste(st, project_id, source_id, target_id, sections, preview=preview))
 
 
 @tool

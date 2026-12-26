@@ -150,15 +150,24 @@ The mixed MOV, OSV and MP4 project kept its WAV at [224, 374). A preview planned
 
 ### Copy and Paste Properties
 
-Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections. Studio selects the source, copies its properties and opens Paste Properties on the destination. The connector clears the previous selection and checks all the selected subgroups before submitting. Studio keeps the destination selected. Each edit is compared against the saved project summary.
+Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections. Studio selects the source, copies its properties and opens Paste Properties on the destination. Use `preview=true` to see the changed target fields and their before and after values. The preview reads the saved project without opening the menu. On apply, the connector clears the previous selection and checks every selected subgroup, including the state of offscreen options, before submitting. Studio keeps the destination selected. Each edit is compared against the saved project summary.
 
 | Section | Included fields |
 |---|---|
+| chromatic | Active chromatic correction and active deflicker level |
+| stitching | Optical flow or high precision |
+| spherical_correction | Enable spherical correction when present on the source |
 | wheels, hsl | Color wheels and HSL respectively |
 | light | Exposure, brightness, contrast, highlights, shadows, whites and blacks |
 | color | Temperature, tint, saturation and vibrance |
 | effect | Sharpness and vignette |
 | skin, face, makeup, body | Corresponding Beauty subgroups |
+
+Studio leaves inactive Image corrections out of the copy buffer. A completely omitted group appears in `unavailable`. Use `dji_image` to turn a correction off or set composition correction. The `effect` section does not apply or remove a video effect.
+
+Two OSVs produced two different 34-checkbox layouts. One had three Image rows and no Dashboard column. The other had one Image row and a Dashboard column. The connector checks the column and row positions against the source settings before clicking. It includes the hidden Perspective and Dashboard boxes when clearing the selection.
+
+A combined paste transferred high deflicker and high-precision stitching. The source had chromatic and spherical corrections off, so both stayed on at the destination. The reverse paste enabled both switches and copied optical flow without clearing high deflicker. Composition correction stayed local to each shot. Repeating each request returned `unchanged`. Undo restored both shots after each edit.
 
 With `light`, `hsl` and `skin` selected, the second clip received exposure 9, contrast 13, green hue -7 and smoothing 8. Saturation, vignette, Gamma, mouth and head stayed unchanged. Repeating the request skipped the paste. A second selection copied saturation 17, vignette -6, Gamma green 0.07, mouth -9 and head 21. The Body checkbox required scrolling inside the Beauty column. A final Makeup-only paste copied lipstick 13 without changing the other sections.
 

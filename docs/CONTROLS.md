@@ -1061,6 +1061,8 @@ On a paused eight-second Free View OSV the player capture was entirely black. Th
 
 A stale token stopped before target selection. With the current token, the client drew a normalized box, canceled, verified the unchanged project, then started a real pass using that same box and token. Studio saved 150 distinct samples on frames [90, 240) at 30 fps. Native snapshots at frames 90, 165 and 239 showed the subject near the lower left throughout those checks, with some drift. This verifies coverage and three rendered frames. Check composition and motion on each recording. The raw player capture can still be black, including the image returned after Cancel.
 
+Undo at frame 239 restored the exact original draft after the real pass. To repeat the preview and cancellation check, use a disposable EffectBench project with one unkeyed eight-second Free View OSV at 30 fps. In single view, run `python tests/live_tracking.py --edit-scratch-project ID --snapshot-output C:/Videos/target.jpg` using a new local filename. The test verifies both the returned JPEG and the saved file, rejects a stale token and cancels a centered test box. It leaves the snapshot on disk and does not start tracking.
+
 ### Speed multiplier tracking and Cancel
 
 After drawing the target, Studio displayed a truncated caption. Accessibility exposed the full Speed Multiplier Tracking name and a checkable state. On the same shot and box at frame 60, the client verified both states, the Start button and the separate Cancel button. A preview toggled the checkbox back before cancellation and left the three existing tracking paths, project summary and queue intact.

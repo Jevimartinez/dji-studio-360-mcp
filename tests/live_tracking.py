@@ -256,8 +256,52 @@ async def angle_cycle(call, pid, clip, groups, nodes):
     await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
 
 
+async def snapshot_target(client, call, pid, clip, output):
+    """Render a target image on an untracked fixture, draw a test box and cancel."""
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    from dji360 import snapshot
+
+    path = snapshot.destination(output)
+    start = await call("dji_player", project_id=pid)
+    before = draft.load(pid)[1]
+    check(not start["playing"] and clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
+          and clip.get("static_view") and clip.get("speed") == 1, "Pause on an unkeyed Free View OSV")
+    check(not (await call("dji_multiview", project_id=pid))["enabled"], "Return to single view")
+    key = clip["clip_id"]
+    await call("dji_select_clip", project_id=pid, clip_id=key)
+    position = await call("dji_player", project_id=pid, command="seek", frame=90)
+    check(position["frame"] == 90 and draft.load(pid)[1] == before, "Check the paused frame")
+    args = dict(project_id=pid, clip_id=key, expected_frame=90)
+    result = await client.call_tool("dji_smart_track", dict(args, snapshot_output=str(path)))
+    check(not result.is_error and len(result.content) == 2 and result.content[1].type == "image",
+          "Check the native snapshot dialog and output folder before retrying")
+    info = json.loads(result.content[0].text)
+    check(info["preview_source"] == "snapshot" and info["snapshot"]["output"] == str(path)
+          and info.get("expected_preview") and info["available_range"]["frames"] == 150
+          and snapshot.verify_file(path, tuple(info["snapshot"]["size"])), "Check the saved reframed JPEG")
+    with Image.open(BytesIO(base64.b64decode(result.content[1].data)), formats=["JPEG"]) as image:
+        check(image.getbbox() and list(image.size) == info["preview_size"], "Check the preview pixels")
+    check(draft.load(pid)[1] == before, "The preview changed the draft")
+    args.update(box=[.4, .4, .6, .6], preview_box=True, expected_end_frame=240)
+    stale = await client.call_tool("dji_smart_track", dict(args, expected_preview="expired"))
+    check(stale.is_error and "expired" in stale.content[0].text and draft.load(pid)[1] == before,
+          "The stale preview was not rejected")
+    preview = await call("dji_smart_track", **args, expected_preview=info["expected_preview"])
+    check(preview["cancelled"] and preview["box"] == args["box"] and draft.load(pid)[1] == before,
+          "Check Cancel and the original shot")
+    await call("dji_select_clip", project_id=pid, clip_ids=[])
+    final = await call("dji_player", project_id=pid, command="seek", frame=start["frame"])
+    check(final["frame"] == start["frame"] and not final["playing"] and draft.load(pid)[1] == before,
+          "Verify the original playhead and draft")
+    print("Verified native JPEG, preview token, box and Cancel", flush=True)
+
+
 async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False,
-              preview_box=False, join=False, angles=False):
+              preview_box=False, join=False, angles=False, snapshot_output=None):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -269,7 +313,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
         name = "ResetBench" if reset or gap or animation else "MotionBench"
-        if split or preview_box or join or angles:
+        if snapshot_output is not None:
+            name = "EffectBench"
+        elif split or preview_box or join or angles:
             name = "TrackCutBench"
         check(opened == [(pid, name)], f"Open only the scratch project named {name}")
         original = await call("dji_read_project", project_id=pid)
@@ -280,6 +326,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        if snapshot_output is not None:
+            await snapshot_target(client, call, pid, clip, snapshot_output)
+            return
         groups = sorted(clip.get("keyframe_groups", []), key=lambda g: g["source_in"])
         if animation:
             check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8] and clip.get("speed") == 1
@@ -370,6 +419,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--snapshot-output", help="Save a new local JPEG, preview a target and cancel on EffectBench")
     mode.add_argument("--preview-box", action="store_true", help="Test the tracking checkbox and Cancel")
     mode.add_argument("--angles", action="store_true", help="Apply all four side views and verify Undo")
     mode.add_argument("--join", action="store_true", help="Reduce a tracking jump within a shot and across a cut")
@@ -380,4 +430,4 @@ if __name__ == "__main__":
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
     asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split,
-                    args.preview_box, args.join, args.angles))
+                    args.preview_box, args.join, args.angles, args.snapshot_output))

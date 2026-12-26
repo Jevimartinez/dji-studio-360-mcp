@@ -6,7 +6,7 @@ import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import clip_menu, draft, effects, filters, framing, gui, labels, studio_ui as ui, timeline
+from . import draft, effects, filters, framing, gui, labels, studio_ui as ui, timeline
 from .playback import Player
 
 Category = Literal["pro", "urban", "nature", "portrait", "retro", "food", "film", "night",
@@ -182,7 +182,7 @@ def browse(st, pid, category, preset=None):
 
 
 def target(before, clip_id, filter_id):
-    idx = clip_menu.index_of(before, clip_id)
+    idx = framing.video_index(before, clip_id)
     active = timeline.tracks(before)[0][idx].get("filter")
     if active:
         if not active["linked"] or not active["enabled"] or not filter_id or active["id"] != filter_id:
@@ -195,7 +195,7 @@ def target(before, clip_id, filter_id):
 def verified(before, after, idx, resources):
     expected = deepcopy(before)
     rows = timeline.tracks(after)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if not rows or len(rows[0]) <= idx:
         return False
     active = rows[0][idx].get("filter")
     clip = timeline.tracks(expected)[0][idx]
@@ -414,7 +414,7 @@ def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
         if match(preset, current["name_ocr"]):
             return dict(current, status="unchanged", preset=preset, category=category)
     else:
-        framing.select(st, pid, clip_id)
+        framing.select_ids(st, pid, [clip_id], soundtrack=True)
     filters.guard(st, player, before, idx)
     point, resources = locate(st, player, before, category, preset, download)
     backup = str(draft.backup(pid))
@@ -430,20 +430,25 @@ def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
 def drag(st, player, before, idx, point, resources, backup):
     pid = player.pid
     clip_id = timeline.tracks(before)[0][idx]["clip_id"]
+    frame = player.frame()
+    doc = draft.load(pid)[1]
+    effects.protected_nodes(doc, clip_id, "apply", style=True)
     filters.guard(st, player, before, idx)
-    boxes, selected = framing.selection(st, timeline.tracks(before)[0], 1)
-    if selected != [idx]:
+    boxes, selected = framing.video_selection(st, before, 1)
+    if (selected != [idx] or player.frame() != frame or draft.load(pid)[1] != doc
+            or draft.summarize(doc) != before):
         raise gui.StudioError(ui.STALE)
-    left, top = boxes[idx][:2]
-    ui._drag(st, st.hwnd, point, (left+30, top+35))
+    ui._drag(st, st.hwnd, point, framing.video_drop(before, boxes[idx][:2]))
     error = f"Unconfirmed filter. Check the saved clip before retrying. Backup: {backup}"
     deadline = time.monotonic()+20
     while time.monotonic() < deadline:
         time.sleep(.5)
-        after = filters.read(pid)
+        saved = draft.load(pid)[1]
+        after = draft.summarize(saved)
         if after == before:
             continue
-        if not verified(before, after, idx, resources):
+        if (not verified(before, after, idx, resources) or player.frame() != frame
+                or not effects.application_verified(doc, saved, clip_id, style=True)):
             break
         live = ui.identity(st)
         if live[:2] != player.state[:2] or live[3:5] != player.state[3:5]:

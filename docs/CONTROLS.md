@@ -1584,6 +1584,12 @@ The native Windows Open dialog imported two synthetic 17-point 3D tables into th
 
 ### Filter inspector
 
+On a 30 fps timeline with an MP4, a MOV and a WAV on frames [90, 240), the connector applied A01 to the MOV, reduced it to 40% and disabled the filter. With the magnet off, a split at frame 180 produced MOV intervals [135, 180) and [180, 255). Both retained the 40% setting and the disabled state. The earlier MP4 and the audio interval stayed unchanged.
+
+After Undo restored the enabled filter, replacing A01 with A02 kept an unused A01 asset in the draft. Studio omitted its reference list. The connector checks the asset ID, its original position, all metadata and the absence of other references. A repeated live replacement verified A02 and restored the preceding state with Undo.
+
+On the first MP4 of the same sequence, the client applied an existing local 17 × 17 × 17 identity LUT through the Filters panel. The inspector reported 80%. The client set it to 60% and checked that the MOV and independent WAV stayed unchanged.
+
 The Aerial filter A01 saved a StyleFilter linked to FT_StyleAir08. Strength was 80% by default and was changed to 40%. Disabling and re-enabling it preserved both the filter ID and the 40% value. The MCP client also checked both slider endpoints and reset the strength to 80%. Studio omits the factor at zero. The test read back the checkbox, slider and saved draft after every edit.
 
 The Apply to all check used two four-second OSV shots. The first held A01 at 80% and the second held A02 at 40%. Applying from the second replaced the first with A02 at 40%. Both shots received distinct new StyleFilter IDs. Undo restored the previous pair. The check compared the saved resource, factor, links and remaining track properties and repeated the request to verify the unchanged case.

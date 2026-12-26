@@ -311,7 +311,8 @@ def dji_filter_library(project_id: int, category: filter_library.Category = "aer
 @tool
 def dji_apply_filter(project_id: int, clip_id: str, category: filter_library.Category,
                      preset: str, filter_id: str | None = None, download: bool = False) -> str:
-    """Drag one identified native filter onto a visible OSV shot in the paused editor at 100% scaling.
+    """Drag one identified Studio filter onto a visible OSV, MP4 or MOV shot at 100% Windows scaling.
+    Pause with the whole video track and at most one independent soundtrack visible.
     Use a code from dji_filter_library. To replace a filter, pass its exact enabled filter ID.
     Set download=true only with permission to fetch the selected asset through Studio.
     Verifies the inspector caption, switch, strength and saved filter link. Does not import LUTs.
@@ -341,7 +342,8 @@ def dji_lut(project_id: int, action: luts.Action = "list", file: str | None = No
 @tool
 def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
                filter_id: str | None = None, value: int | None = None) -> str:
-    """Inspect or change the current Studio filter on a visible OSV shot at 100% scaling.
+    """Inspect or change the current Studio filter on an OSV, MP4 or MOV shot at 100% Windows scaling.
+    Show the entire video track and at most one independent soundtrack.
     Pause first. Use the returned filter.id as filter_id for enable, disable, reset or strength.
     Strength uses an integer value from 0 to 100. Reset uses Studio's own default.
     """

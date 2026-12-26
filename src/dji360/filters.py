@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import clip_menu, curves, draft, framing, gui, studio_ui as ui, timeline
+from . import curves, draft, effects, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 Action = Literal["status", "strength", "enable", "disable", "reset"]
@@ -16,7 +16,7 @@ def read(pid):
 
 
 def target(before, clip_id, action, filter_id, value):
-    idx = clip_menu.index_of(before, clip_id)
+    idx = framing.video_index(before, clip_id)
     active = timeline.tracks(before)[0][idx].get("filter")
     if not active or not active["linked"] or not active.get("id"):
         raise gui.StudioError("Choose a shot with a linked Studio filter")
@@ -57,19 +57,24 @@ def verify(before, after, idx, action, want):
 def guard(st, player, before, idx):
     player.check()
     if (player.running() or player.scale != 1 or read(player.pid) != before
-            or framing.selection(st, timeline.tracks(before)[0], player.scale)[1] != [idx]):
+            or framing.video_selection(st, before, player.scale)[1] != [idx]):
         raise gui.StudioError(ui.STALE)
 
 
 def change(st, pid, clip_id, action="status", filter_id=None, value=None):
-    before = read(pid)
+    doc = draft.load(pid)[1]
+    before = draft.summarize(doc)
     idx, active = target(before, clip_id, action, filter_id, value)
+    protected = effects.protected_nodes(doc, clip_id, action, style=True)
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause and use 100% Windows scaling")
-    framing.select(st, pid, clip_id)
+    frame = player.frame()
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     curves.tab(st, pid, "filter")
     guard(st, player, before, idx)
+    if draft.load(pid)[1] != doc or player.frame() != frame:
+        raise gui.StudioError(ui.STALE)
     right, enabled, strength = controls(st)
     if (enabled, strength) != (active["enabled"], active["strength"]):
         raise gui.StudioError("Filter inspector differs from the saved project")
@@ -95,7 +100,8 @@ def change(st, pid, clip_id, action="status", filter_id=None, value=None):
     backup = str(draft.backup(pid))
     for _ in range(3):
         guard(st, player, before, idx)
-        if controls(st) != (right, enabled, strength):
+        if (controls(st) != (right, enabled, strength) or player.frame() != frame
+                or draft.load(pid)[1] != doc):
             raise gui.StudioError(ui.STALE)
         st._send(st.hwnd, *point, hover=.15)
         time.sleep(.8)
@@ -108,10 +114,13 @@ def change(st, pid, clip_id, action="status", filter_id=None, value=None):
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.45)
-        after = read(pid)
+        saved = draft.load(pid)[1]
+        after = draft.summarize(saved)
         if after == before:
             continue
-        if verify(before, after, idx, action, want) and controls(st) == (right, on, level):
+        if (verify(before, after, idx, action, want) and controls(st) == (right, on, level)
+                and effects.protected_nodes(saved, clip_id, action, style=True) == protected
+                and player.frame() == frame and not player.running()):
             player.check()
             return dict(result, status="verified", filter=timeline.tracks(after)[0][idx]["filter"], backup=backup)
         break

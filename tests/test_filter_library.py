@@ -323,3 +323,30 @@ def test_redraw_does_not_override_an_intervening_seek(preview_setup):
     with pytest.raises(gui.StudioError):
         library.redraw(st, player, {}, 73)
     player.move.assert_called_once_with(72)
+
+
+def test_mixed_filter_target_and_readback_preserve_independent_soundtrack():
+    from copy import deepcopy
+    from dji360 import filters, framing
+
+    before = project()
+    track = before["tracks"][0]
+    track.update(type=1, id="video")
+    track["clips"].append({"clip_id": "flat", "type": "VideoClip", "timeline": [8, 11]})
+    sound = {"clip_id": "sound", "type": "AudioClip", "audio": {"extracted": False}}
+    before["tracks"].append({"id": "bed", "type": 2, "clips": [sound]})
+    assert library.target(before, "flat", None) == (1, None)
+    assert framing.video_drop(before, (480, 720)) == (490, 755)
+    assert framing.video_drop(project(), (106, 720)) == (136, 755)
+    with pytest.raises(ValueError):
+        library.target(before, "sound", None)
+    after = deepcopy(before)
+    active = project("FT_A")["tracks"][0]["clips"][0]["filter"]
+    after["tracks"][0]["clips"][1]["filter"] = active
+    assert library.verified(before, after, 1, {"FT_A"})
+    assert filters.target(after, "flat", "strength", "style", 10) == (1, active)
+    assert not library.verified(before, after, 0, {"FT_A"})
+    after["tracks"][1]["clips"][0]["audio"]["extracted"] = True
+    assert not library.verified(before, after, 1, {"FT_A"})
+    with pytest.raises(gui.StudioError):
+        library.target(after, "flat", "style")

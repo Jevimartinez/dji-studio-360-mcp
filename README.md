@@ -65,9 +65,9 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Indicator layout | `dji_dashboard_layout` | Read placements, move or hide an indicator and cycle through units on the player |
 | Sports dashboard | `dji_dashboard` | Add Studio's General dashboard and check or change its available indicators |
 | Filter library | `dji_filter_library` | Browse 11 categories, download individual filters, preview a paused frame or open the LUT page |
-| Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
+| Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on an OSV, MP4 or MOV shot |
 | Custom LUTs | `dji_lut` | List, import, preview, rename, delete and apply a local 3D .cube through the Filters panel |
-| Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
+| Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on a selected video clip |
 | Video effects | `dji_effect_library` | Browse four categories and Favorites, download individual effects and preview installed effects |
 | Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust verified parameters on OSV, MP4 or MOV shots with an optional soundtrack |
 | Native transitions | `dji_transition` | Browse ten Basic presets and Favorites, retry, download, add, select, adjust duration, reset, apply to all or remove |
@@ -461,7 +461,7 @@ To rename an imported LUT across projects, call `dji_lut` with `action="rename"`
 
 To inspect removal, pass `action="delete"`, the `lut_id` and its exact `expected_name`. The preview counts references in the latest saved data of active local Nova projects. It cannot cover archived, deleted or external copies. Removal is blocked when a checked project references the LUT. Only pass `confirm=true` with permission to remove it from the shared catalog. Studio deletes immediately. The MCP first backs up the table to a new directory and verifies its bytes. The returned `backup` file can be imported again, potentially under a different ID.
 
-For `action="apply"`, supply the `lut_id`, target `clip_id` and current enabled `filter_id` if replacing a filter. Use short distinct filenames. Studio can shorten long captions and the connector stops on ambiguous matches. Scroll the LUT into view if needed. The tool checks the saved resource ID and the inspector. Use `dji_filter` to adjust the strength. This changes the clip's style filter independently of D-Log M recovery.
+For `action="apply"`, supply the `lut_id`, target `clip_id` and current enabled `filter_id` if replacing a filter. Show the entire video track with OSV, MP4 or MOV shots and at most one independent soundtrack. Use short distinct filenames. Studio can shorten long captions and the connector stops on ambiguous matches. Scroll the LUT into view if needed. The tool checks the saved resource ID and the inspector. Use `dji_filter` to adjust the strength. This changes the clip's style filter independently of D-Log M recovery.
 
 ### Adjust a filter
 
@@ -471,7 +471,7 @@ To download one filter separately, use `dji_filter_library` with its category, p
 
 To try an installed filter on the current frame, pass `preview=true` with its category and preset. Use a paused, visible shot at 100% Windows scaling. Studio displays the filter temporarily. The MCP returns the filtered image after checking that Studio has cleared the selection, the timeline is unchanged and the original frame has returned. `exact_pixels` reports a pixel-for-pixel match. The tool also reports the maximum channel difference and the largest per-channel mean difference on a 0–255 scale. It rejects a restoration above 2 or 0.01 respectively. If Studio keeps the preview visible after deselection, the connector can step to an adjacent frame and back once. It reports this as `redrawn=true` and rechecks the original position and image. Near-black frames and previews with too little visible change can fail verification.
 
-Pause the timeline at 100% Windows scaling. Fit one OSV track in the window. To add a filter, pass the same category and preset to `dji_apply_filter` with the project and clip IDs. If a download is required, review the tile first and pass `download=true` to allow Studio to fetch that asset. A replacement requires the current enabled filter's `filter_id`. The connector takes a backup before dragging the tile, checks the saved filter link and reads the new caption and strength from the inspector. If verification fails, inspect the clip before retrying.
+Pause the timeline at 100% Windows scaling. Show one video track with OSV, MP4 or MOV shots and at most one independent soundtrack. To add a filter, pass the same category and preset to `dji_apply_filter` with the project and clip IDs. If a download is required, review the tile first and pass `download=true` to allow Studio to fetch that asset. A replacement requires the current enabled filter's `filter_id`. The connector takes a backup before dragging the tile, checks the saved filter link and reads the new caption and strength from the inspector. If verification fails, inspect the clip before retrying.
 
 Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name.
 
@@ -667,7 +667,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.70.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.71.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.71.0 adds native splits and trims with effects and filters, including both new IDs for independent edits on the right. The Filter inspector now supports mixed video tracks over a separate soundtrack.
 
 Version 0.70.0 extends Studio effects to mixed video tracks and an independent soundtrack. It checks full saved nodes for unrelated changes and retries delayed captions after a native download.
 

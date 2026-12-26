@@ -1096,6 +1096,20 @@ def video_layer(summary):
     raise gui.StudioError("Use one video track with at most one independent soundtrack")
 
 
+def video_index(summary, clip_id):
+    """Match one named video target without selecting or editing the soundtrack."""
+    clips = video_layer(summary)
+    index, = selection_indices(clips, [clip_id])
+    return index
+
+
+def video_drop(summary, position):
+    """Use the leading icon on mixed tracks, even on a 22-pixel band."""
+    left, top = position
+    mixed = any(c["type"] == "VideoClip" for c in video_layer(summary))
+    return left+(10 if mixed else 30), top+35
+
+
 def video_selection(st, summary, scale, *, overlay_bottom=None):
     clips = video_layer(summary)
     boxes, selected = selection(st, clips, scale, allow_flat=True, overlay_bottom=overlay_bottom)

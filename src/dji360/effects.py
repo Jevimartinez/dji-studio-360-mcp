@@ -7,7 +7,7 @@ import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import clip_menu, draft, framing, gui, labels, studio_ui as ui, timeline
+from . import draft, framing, gui, labels, studio_ui as ui, timeline
 from .playback import Player
 
 Category = Literal["basic", "split", "light", "retro"]
@@ -348,9 +348,8 @@ def parameter_info(preset):
 
 
 def target(before, action, clip_id, effect_id, category, preset, download):
-    clips = framing.video_layer(before)
-    idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
-    active = clips[idx].get("effect")
+    idx = framing.video_index(before, clip_id)
+    active = timeline.tracks(before)[0][idx].get("effect")
     if active and (not active.get("linked") or not effect_id or active["id"] != effect_id):
         raise ValueError("Confirm the exact current effect ID from dji_read_project")
     if action == "apply":
@@ -365,24 +364,27 @@ def target(before, action, clip_id, effect_id, category, preset, download):
     return idx, active
 
 
-def protected_nodes(doc, clip_id, action):
+def protected_nodes(doc, clip_id, action, *, style=False, retained=()):
     """Compare native nodes by ID, including unrounded audio, framing and overlay data."""
+    kind, code = ("StyleFilter", 7) if style else ("EffectFilter", 6)
     nodes = doc["data"]["nodes"]
     keep = {n["id"]: n for n in nodes}
     if len(keep) != len(nodes) or clip_id not in keep:
         raise gui.StudioError("Cannot verify unique project nodes")
     clip = keep[clip_id]
     filters = clip.get("filters", [])
-    refs = [row["v"] for row in filters if row["k"] == "EffectFilter"]
+    refs = [row["v"] for row in filters if row["k"] == kind]
     if not refs and action == "apply":
         return keep
     if len(refs) != 1:
-        raise gui.StudioError("Expected one effect reference on the target shot")
+        raise gui.StudioError("Expected one matching filter reference on the target shot")
     fx = keep.get(refs[0], {})
-    if fx.get("__type__") != "EffectFilter" or fx.get("parent_id") != clip_id:
-        raise gui.StudioError("Cannot verify effect ownership")
+    if fx.get("__type__") != kind or fx.get("parent_id") != clip_id:
+        raise gui.StudioError("Cannot verify filter ownership")
     if action != "apply":
-        field = "disable" if action in ("enable", "disable") else "effect_params"
+        field = "factor" if style else "effect_params"
+        if action in ("enable", "disable"):
+            field = "disable"
         keep[fx["id"]] = {k: v for k, v in fx.items() if k != field}
         return keep
 
@@ -391,18 +393,32 @@ def protected_nodes(doc, clip_id, action):
     asset = keep.get(fx.get("resource_asset"), {})
     links = asset.get("ref_nodes", [])
     roots = [n for n in nodes if n["__type__"] == "Draft"]
-    if (asset.get("__type__") != "Asset" or asset.get("type") != 6 or links.count(fx["id"]) != 1
+    if (asset.get("__type__") != "Asset" or asset.get("type") != code or links.count(fx["id"]) != 1
             or len(roots) != 1 or roots[0].get("assets", []).count(asset["id"]) != 1):
-        raise gui.StudioError("Cannot verify the effect resource links")
-    keep[clip_id] = dict(clip, filters=[row for row in filters if row["k"] != "EffectFilter"])
+        raise gui.StudioError("Cannot verify the filter resource links")
+    keep[clip_id] = dict(clip, filters=[row for row in filters if row["k"] != kind])
     del keep[fx["id"]]
     if len(links) > 1:
         keep[asset["id"]] = dict(asset, ref_nodes=[key for key in links if key != fx["id"]])
+    elif asset["id"] in retained:
+        # Studio can leave the last resource in the project for later reuse.
+        # Keep its ID, all metadata and exact position in the asset list.
+        keep[asset["id"]] = {k: v for k, v in asset.items() if k != "ref_nodes"}
     else:
         root = roots[0]
         keep[root["id"]] = dict(root, assets=[key for key in root["assets"] if key != asset["id"]])
         del keep[asset["id"]]
     return keep
+
+
+def application_verified(doc, saved, clip_id, *, style=False):
+    """Allow retained or reused assets only when every other link is unchanged."""
+    def assets(data):
+        return {n["id"] for n in data["data"]["nodes"] if n.get("__type__") == "Asset"}
+
+    retained = assets(doc) & assets(saved)
+    return (protected_nodes(doc, clip_id, "apply", style=style, retained=retained)
+            == protected_nodes(saved, clip_id, "apply", style=style, retained=retained))
 
 
 def verified(before, after, idx, action, preset):
@@ -663,10 +679,7 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
     if action == "apply":
         if position != (left, top):
             raise gui.StudioError(ui.STALE)
-        # Mixed tracks use the leading icon. Even the shortest verified band
-        # has 22 pixels, so drop inside its first ten.
-        offset = 10 if any(c["type"] == "VideoClip" for c in framing.video_layer(before)) else 30
-        ui._drag(st, st.hwnd, (x, y), (left+offset, top+35))
+        ui._drag(st, st.hwnd, (x, y), framing.video_drop(before, position))
     else:
         if switch(st, active) != point:
             raise gui.StudioError(ui.STALE)
@@ -679,7 +692,8 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
         if after == before:
             continue
         if (verified(before, after, idx, action, preset)
-                and protected_nodes(saved, clip_id, action) == protected):
+                and (application_verified(doc, saved, clip_id) if action == "apply"
+                     else protected_nodes(saved, clip_id, action) == protected)):
             # A replacement can save before its transient notification disappears.
             live = ui.identity(st)
             if live[:2] != player.state[:2] or live[3:5] != player.state[3:5]:

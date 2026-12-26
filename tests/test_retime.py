@@ -191,3 +191,18 @@ def test_slider_checks_actual_snapped_rate_and_duration(monkeypatch, rate, durat
 def test_numeric_speed_rejects_clamped_values_before_contacting_studio(rate):
     with pytest.raises(ValueError):
         ui.speed(None, 1, rate)
+
+
+def test_log_recovery_badge_can_exceed_the_visible_width_of_a_flat_clip():
+    from dji360.framing import video_headers
+
+    boxes = [(106, 779, 272, 793), (275, 779, 354, 793),
+             (157, 779, 244, 793), (247, 779, 420, 793), (565, 779, 615, 793)]
+    buttons = [dict(enabled=i in (0, 2), box=box) for i, box in enumerate(boxes)]
+    flat = {"type": "VideoClip"}
+    osv = {"type": "PanoramaVideo"}
+    active = dict(flat, log_recovery={"linked": True})
+    assert video_headers(buttons, [active, osv, flat], 1) == [boxes[i] for i in (0, 2, 4)]
+    for other in (flat, dict(flat, log_recovery={"linked": False})):
+        assert video_headers(buttons, [other, osv, active], 1) == []
+    assert video_headers(buttons[1:], [flat, osv, flat], 1) == []

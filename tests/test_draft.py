@@ -283,3 +283,31 @@ def test_keyframes_and_camera_view_do_not_inherit_static_offsets():
 @pytest.mark.parametrize("offset", [[0, 1], [1, 2, 3, 4, "0.5"], [0, 0, 0, float("nan"), 0], 5])
 def test_invalid_static_offsets_cannot_be_used_as_poses(offset):
     assert "static_view" not in static_clip(offset)
+
+
+@pytest.mark.parametrize("kind", ["VideoClip", "PanoramaVideo"])
+def test_color_recovery_is_visible_for_all_video_clips_without_disclosing_files(kind):
+    nodes = [
+        {"id": "p", "__type__": "Draft", "tracks": ["t"]},
+        {"id": "t", "__type__": "Track", "type": 1, "clips": [{"id": "c", "e": 1000000}]},
+        {"id": "c", "__type__": kind, "metadata_id": "m", "filters": []},
+        {"id": "m", "__type__": "Metadata", "parent_id": "c", "entries": {"clip.colorRestoreManual": True}},
+        {"id": "f", "__type__": "LutRecoveryFilter", "parent_id": "c", "resource_asset": "l",
+         "factor": 1.0, "recovery_type": 3},
+        {"id": "l", "__type__": "Asset", "type": 17, "scheme": 3,
+         "locator": "LOG_CUSTOM/Private.cube", "ref_nodes": ["f"]},
+    ]
+
+    def shot():
+        return draft.summarize({"data": {"nodes": nodes}})["tracks"][0]["clips"][0]
+
+    assert not shot()["dlogm_lut"] and "log_recovery" not in shot()
+    nodes[2]["filters"].append({"k": "LutRecoveryFilter", "v": "f"})
+    saved = shot()
+    assert saved["dlogm_lut"] and saved["log_recovery"]["custom_id"] == draft.recovery_id(nodes[-1]["locator"])
+    assert saved["log_recovery"]["manual"] and saved["log_recovery"]["linked"]
+    assert "Private" not in repr(saved)
+    nodes[-1].update(scheme=5, locator="LOG_Avata360_DLogM")
+    assert shot()["log_recovery"]["profile"] == "LOG_Avata360_DLogM"
+    nodes[-1]["ref_nodes"] = []
+    assert not shot()["log_recovery"]["linked"]

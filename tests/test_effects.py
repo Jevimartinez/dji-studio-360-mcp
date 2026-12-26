@@ -272,6 +272,7 @@ def test_failed_effect_capture_returns_to_same_project_only(monkeypatch):
     monkeypatch.setattr(effects.ui, "editor", Mock(return_value="editor"))
     monkeypatch.setattr(effects.time, "sleep", Mock())
     monkeypatch.setattr(playback, "return_to_timeline", Mock())
+    monkeypatch.setattr(effects, "restore_frame", Mock())
     for changed in [False, True]:
         player.indicator.IsEnabled = False
         player.frame.side_effect = [61, 61, 61, 0, 3]
@@ -281,6 +282,34 @@ def test_failed_effect_capture_returns_to_same_project_only(monkeypatch):
         with pytest.raises(gui.StudioError, match="capture failed"):
             effects.preview(st, 1, "basic", "FT_Snow1")
     playback.return_to_timeline.assert_called_once_with(st, 1)
+    effects.restore_frame.assert_called_once_with(st, 1, "editor", {}, 61, st.rel.return_value)
+
+
+@pytest.mark.parametrize("case", ["ok", "already", "playing", "window", "handle", "timeline", "miss", "changed"])
+def test_restore_corrects_only_stale_sample_slider(monkeypatch, case):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(state="other" if case == "window" else "editor")
+    st.rel.return_value = "shifted" if case == "handle" else "original"
+    player.running.return_value = case == "playing"
+    player.frame.side_effect = [125 if case == "already" else 115, 124 if case == "miss" else 125]
+    monkeypatch.setattr(effects, "Player", lambda *args: player)
+    monkeypatch.setattr(effects.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(effects.draft, "summarize", Mock(side_effect=[
+        {"edited": True} if case == "timeline" else {}, {"edited": True} if case == "changed" else {}]))
+
+    def restore():
+        effects.restore_frame(st, 1, "editor", {}, 125, "original")
+
+    if case in ("ok", "already"):
+        restore()
+    else:
+        with pytest.raises(gui.StudioError):
+            restore()
+    if case in ("ok", "miss", "changed"):
+        player.move.assert_called_once_with(125)
+    else:
+        player.move.assert_not_called()
 
 
 def test_only_read_effect_configs_in_studio_cache(tmp_path, monkeypatch):

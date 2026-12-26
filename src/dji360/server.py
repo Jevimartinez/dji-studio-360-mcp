@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_presets, export_queue, export_runs, export_save, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, wheels
+from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_presets, export_queue, export_runs, export_save, favorites, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -66,7 +66,7 @@ Read saved projects with dji_read_project. Use Studio for rendering and retiming
 STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_home", "dji_recycle_project", "dji_restore_project", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
-    "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_reset_regions", "dji_tracking_range", "dji_tracking_view", "dji_tracking_join", "dji_tracking_animation", "dji_tracking_keyframe", "dji_reset_tracking", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_preset", "dji_export_folder", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_layout", "dji_dashboard_activities", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
+    "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_reset_regions", "dji_tracking_range", "dji_tracking_view", "dji_tracking_join", "dji_tracking_animation", "dji_tracking_keyframe", "dji_reset_tracking", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_preset", "dji_export_folder", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_library_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_layout", "dji_dashboard_activities", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
     "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_multiview_angle", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_audio_range", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline", "dji_marker_menu", "dji_move_marker",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
@@ -352,7 +352,7 @@ def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
 def dji_effect_library(project_id: int, category: effects.LibraryCategory = "basic", preset: str | None = None,
                        preview: bool = False, download: bool = False) -> list:
     """Browse Studio's effects at 100% Windows scaling. Pause the player first.
-    Use favorites for a panel image only. A null empty flag means the contents are unconfirmed.
+    Use favorites for saved preset IDs and a panel image. Edit hearts with dji_library_favorite.
     Select basic, split, light or retro. Optionally scroll to the exact preset ID returned in that category.
     Returns the catalog, visible tiles and a panel image. The installed_parameters field describes local metadata.
     Use dji_effect status on an applied effect to verify editable controls. For preview=true, give a cached
@@ -367,7 +367,7 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
         raise ValueError("Favorites supports panel inspection only")
     with gui.studio(launch=False) as st:
         if category == "favorites":
-            result, image = effects.favorites(st, project_id)
+            result, image = favorites.list_page(st, project_id, "effects")
         elif download:
             result, image = effects.download_effect(st, project_id, category, preset)
         elif preview:
@@ -395,15 +395,26 @@ def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: 
 
 
 @tool
-def dji_camera_movement(project_id: int, category: movement.Category = "recommended",
-                        preset: str | None = None, clip_id: str | None = None) -> list:
-    """Browse Studio's 360 camera movements, or apply a preset by ID at the start of a Free View shot.
-    Pass category alone to list preset IDs and durations. For application include preset and clip_id.
+def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "recommended",
+                        preset: str | None = None, clip_id: str | None = None, preview: bool = False) -> list:
+    """Browse, preview or apply Studio's native 360 camera movements to a Free View shot.
+    Pass category alone to list preset IDs and durations. Use favorites alone to see saved IDs.
+    To preview a sample pass preset and preview=true without a clip ID. Returns a sample image
+    after checking the original timeline frame. To apply at the start, include preset and clip_id.
     Pause at 100% Windows scaling, show the whole OSV track from zero and leave room for the full motion.
     Use a normal-speed shot with no transitions, tracking or existing motion. A single key at zero is preserved.
     """
+    if preview and (not preset or clip_id is not None or category == "favorites"):
+        raise ValueError("Preview one named movement in its category without a clip ID")
     with gui.studio(launch=False) as st:
-        result, image = movement.movement(st, project_id, category, preset, clip_id)
+        if preview:
+            result, image = movement.preview(st, project_id, category, preset)
+        elif category == "favorites":
+            if preset is not None or clip_id is not None:
+                raise ValueError("Browse Favorites without a preset or clip")
+            result, image = favorites.list_page(st, project_id, "motion")
+        else:
+            result, image = movement.movement(st, project_id, category, preset, clip_id)
     return [_json(result)] if image is None else [_json(result), _img(image)]
 
 
@@ -452,6 +463,19 @@ def dji_media_library(project_id: int, media_filter: library_options.Filter | No
     """
     with gui.studio(launch=False) as st:
         return _json(library_options.change(st, project_id, media_filter, sort_by, direction, layout))
+
+
+@tool
+def dji_library_favorite(project_id: int, library: favorites.Library, preset: str | None = None,
+                         enabled: bool | None = None) -> str:
+    """Open Studio Favorites for effects, motion or transitions and list the saved preset IDs.
+    Pass a preset to check its heart. To change it, also set enabled=true or false.
+    Use the effect or camera movement ID, or the transition key such as zoom_out.
+    Changes persist across projects. Pause at 100% scaling. Install the resource first.
+    This tool never downloads a resource, starts a sample or edits the timeline.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(favorites.change(st, project_id, library, preset, enabled))
 
 
 @tool
@@ -507,6 +531,8 @@ def dji_transition(project_id: int, action: transitions.Action = "list", left_cl
     with gui.studio(launch=False) as st:
         result = transitions.change(st, project_id, action, left_clip_id, right_clip_id,
                                     preset, transition_id, seconds, download, clip_ids, transition_ids)
+        if action == "favorites":
+            result = favorites.enrich(st, "transitions", result)
     if action == "preview":
         report, image = result
         return [_json(report), _img(image)]

@@ -6,10 +6,11 @@ import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import clip_menu, draft, framing, gui, labels, studio_ui as ui, timeline
+from . import clip_menu, draft, effects, framing, gui, labels, studio_ui as ui, timeline
 from .playback import Player
 
 Category = Literal["recommended", "classic", "creative", "asteroid", "forward", "rotation", "flight"]
+LibraryCategory = Literal[Category, "favorites"]
 CATEGORIES = get_args(Category)
 # Use the Studio identifiers, not translated or truncated display names.
 ORDER = ("50 03 17 19 54 22 18", "05 03 07 06 04 08", "20 25 02 09 57 01 19 22 24 27 31 33 34 42 51",
@@ -81,6 +82,16 @@ def show(st, player, old, category):
     guard(st, player, old)
     y = 190+36*CATEGORIES.index(category)
     image = st.shot()
+    if effects.favorites_selected(image):
+        effects.sidebar_button(st, image, "effect favorites", 110)
+        point = effects.sidebar_button(st, image, "collapsed transitions", 154)
+        guard(st, player, old)
+        if not effects.favorites_selected(st.shot()):
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(1)
+        guard(st, player, old)
+        image = st.shot()
     names = {category, "recomm"} if category == "recommended" else {category}
     for scale in (4, 3, 2):
         lines = st.ocr((24, 87, 129, 524), scale, image=image)
@@ -144,6 +155,35 @@ def confirmed(old, new, idx, item, fps):
             and group["samples"] == item["samples"] and group.get("first") and group.get("last")
             and abs(group["source_in"] - before["source_in"] - (1/fps if before["keyframes"] else 0)) < .002
             and abs(group["source_out"] - group["source_in"] - item["seconds"]) < .002)
+
+
+def preview(st, pid, category, preset):
+    """Play one native movement sample and return to the original paused frame."""
+    from . import playback
+
+    items = catalog(category)
+    index = next((i for i, item in enumerate(items) if item["preset"] == preset), None)
+    if index is None:
+        raise ValueError("Choose a movement preset from this category")
+    item = items[index]
+    player = Player(st, pid)
+    if player.scale != 1 or player.running() or player.indicator is None:
+        raise gui.StudioError("Pause and show the timeline playhead at 100% Windows scaling")
+    before = draft.summarize(draft.load(pid)[1])
+    origin = player.frame()
+    image = show(st, player, before, category)
+    point = tile(st, category, item, index, image)
+    handle = st.rel(player.indicator)
+    playback.ruler_position(handle, image.size)
+    guard(st, player, before)
+    current = st.shot()
+    if (tile(st, category, item, index, current) != point or effects.selected_sample(current, *point)
+            or player.frame() != origin or not player.indicator.IsEnabled):
+        raise gui.StudioError(ui.STALE)
+    guard(st, player, before)
+    sample_frame, sample = effects.play_sample(st, pid, player, before, origin, point, item["name"], handle)
+    return {"status": "verified", "category": category, "preset": preset, "sample_frame": sample_frame,
+            "timeline_frame": origin, "seconds": item["seconds"]}, sample
 
 
 def movement(st, pid, category, preset=None, clip_id=None):

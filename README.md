@@ -50,14 +50,15 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Locate media | `dji_reveal_media` | Select a shot and verify the corresponding highlighted tile in the media grid |
 | Media | `dji_import_media` | Local OSV, MP4, MOV, JPEG or PNG tile in Studio |
 | Insert video | `dji_insert_clip` | Start a timeline or insert a verified local video at a cut and check the saved ranges |
-| Favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
+| Library favorites | `dji_library_favorite` | Read or change the hearts on effects, camera movements and transitions |
+| Media favorites | `dji_media_favorite` | Read, mark or unmark a visible local media tile by exact filename |
 | Local library | `dji_media_library` | Read or change the media filter, sort key, direction and grid or list layout. Returns visible tile names and boxes. |
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
 | Local soundtrack | `dji_import_audio`, `dji_add_audio`, `dji_audio_range` | Import a WAV or extract sound from a video, insert it, move it, trim either end and split it |
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
-| Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
+| Camera movements | `dji_camera_movement` | Browse seven categories, preview a sample and apply a native motion to a Free View shot |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity list | `dji_dashboard_activities` | Inspect Studio's shared FIT list and preview or confirm removal of an unused registration |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
@@ -318,9 +319,23 @@ Changes affect **all projects**. With permission, supply a `setting` and an expl
 
 Call `dji_shortcuts` with the project ID and `page="player"`, `"edit"` or `"basic"`. The result includes a crop of Studio's current key map. Omitting both profile arguments keeps the current selection. Studio applies profile changes **immediately** across projects. To change it, pass the current `expected_profile` and the desired `profile`. The available values are `premiere_pro`, `final_cut_pro`, `custom_1` and `custom_2`. This leaves individual bindings intact.
 
-### Apply a camera movement
+### Manage library favorites
+
+Call `dji_library_favorite` with `project_id` and `library="effects"`, `"motion"` or `"transitions"`. It opens the corresponding Favorites page and returns the saved preset IDs. Add `preset` to check a single heart. Pass `enabled=true` to mark it or `enabled=false` to unmark it. Repeating an existing setting returns `unchanged`. These choices persist across projects.
+
+| Library | Example preset | Find more IDs |
+|---|---|---|
+| `effects` | `FT_Snow1` | `dji_effect_library` |
+| `motion` | `Camera_360_03` | `dji_camera_movement` |
+| `transitions` | `zoom_out` | `dji_transition` |
+
+Pause at 100% Windows scaling. To change a heart, use an installed resource. If Studio needs a download, use the relevant library's download command first with permission. The connector checks the original tile, the saved list and the Favorites page. It leaves the timeline unchanged. For imported media use `dji_media_favorite` instead.
+
+### Preview or apply a camera movement
 
 Call `dji_camera_movement` with a project ID and a category. Choose `recommended`, `classic`, `creative`, `asteroid`, `forward`, `rotation` or `flight`. Studio can use the same name for different templates. Choose the exact `preset` from the category response and check its duration.
+
+To watch Studio's sample without applying the movement, pause at 100% Windows scaling with the playhead visible. Send `category="classic"`, `preset="Camera_360_05"` and `preview=true`. Omit `clip_id`. The response contains an image from the sample, its frame number and the original timeline frame. The connector checks the paused position and saved project after returning.
 
 Pause a single OSV track, fit the entire track in the window from zero and use 100% Windows scaling. For example, pass `category="classic"`, `preset="Camera_360_05"` and the target `clip_id` for Push In. Use Free View at normal speed with no adjacent transitions or existing groups. The connector drags the preset onto the start of the shot. Leave room for the entire preset. An existing first-frame key needs an extra frame.
 
@@ -377,7 +392,7 @@ To copy an enabled filter and its strength, select the source with `dji_select_c
 
 Use `dji_effect_library` with the open project ID and `category="basic"`, `"split"`, `"light"` or `"retro"`. The result includes the category catalog and a separate list of visible tiles. Use the same category and pass a `preset` from the catalog to scroll to its tile. When OCR misses a caption, the tool can identify its position from both neighboring tiles. These entries have `identified_by="row_only"` and require visual confirmation. Other unmatched entries are omitted from the visible list.
 
-Use `category="favorites"` on a paused timeline to inspect Studio's effect Favorites panel. The tool returns a screenshot and the original frame. The `empty` field is true only when Studio displays its empty message. A null value means the contents are unknown. Open a regular category to expand the list again. Adding or removing effect favorites is still pending.
+Use `category="favorites"` on a paused timeline to inspect Studio's effect Favorites panel. The tool returns a screenshot, the original frame, the saved preset IDs and an empty flag. Open a regular category to expand the list again. Use `dji_library_favorite` to change a heart.
 
 For a native preview, pause the timeline, show the playhead at 100% Windows scaling and pass `preview=true` with the category and a cached preset. Studio plays a temporary sample. The tool returns a sample image and the original `timeline_frame` after switching back. The `sample_frame` is the preview counter, independent of the edit. The preview does not apply or download an effect. If a library preview is left open, use `dji_player(command="timeline")`.
 
@@ -407,7 +422,7 @@ Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to 
 
 ### Browse and download native transitions
 
-Call `dji_transition` with `action="favorites"` to open Favorites and check for the empty state. Use `list` to return to Basic. If Studio displays a network error over a readable grid, `network_notice` is true. Cached presets remain available. Use `retry` to press the red Retry link if present. With permission, use `action="download"`, `preset="slide_left"` and `download=true` to fetch one preset without editing a cut. The connector checks the tile and the local resource configuration. Clicking the tile while paused at an empty cut starts a sample. Dragging it onto the cut adds the transition.
+Call `dji_transition` with `action="favorites"` to open Favorites and read the saved transition keys. Use `list` to return to Basic. If Studio displays a network error over a readable grid, `network_notice` is true. Cached presets remain available. Use `retry` to press the red Retry link if present. With permission, use `action="download"`, `preset="slide_left"` and `download=true` to fetch one preset without editing a cut. The connector checks the tile and the local resource configuration. Clicking the tile while paused at an empty cut starts a sample. Dragging it onto the cut adds the transition.
 
 ### Add a native transition
 

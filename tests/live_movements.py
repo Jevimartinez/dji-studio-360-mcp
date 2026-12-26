@@ -15,7 +15,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, categories, presets):
+async def run(pid, categories, presets, preview=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -46,6 +46,25 @@ async def run(pid, categories, presets):
                 if preset in tested or (presets and preset not in presets):
                     continue
                 print(category, preset, item["name"], flush=True)
+                if preview:
+                    origin = (CATEGORIES.index(category)+1)*25
+                    seek = await call("dji_player", project_id=pid, command="seek", frame=origin)
+                    check(seek["frame"] == origin and not seek["playing"], "Pause at the test frame")
+                    response = await client.call_tool("dji_camera_movement", dict(**params, preset=preset, preview=True))
+                    check(not response.is_error and len(response.content) == 2 and response.content[1].type == "image",
+                          "Expected the movement sample and a captured frame")
+                    info = json.loads(response.content[0].text)
+                    player = await call("dji_player", project_id=pid)
+                    saved = await call("dji_read_project", project_id=pid)
+                    check(info["preset"] == preset and info["status"] == "verified" and info["sample_frame"] > 0
+                          and info["timeline_frame"] == player["frame"] == origin and not player["playing"]
+                          and saved["tracks"] == tracks and not saved["markers"], "Check the restored timeline")
+                    home = await call("dji_player", project_id=pid, command="start")
+                    check(home["frame"] == 0 and not home["playing"], "Check the original frame")
+                    tested.add(preset)
+                    if not presets:
+                        break
+                    continue
                 result = await call("dji_camera_movement", **params, clip_id=clip["clip_id"], preset=preset)
                 group = result["group"]
                 check(group["movement"]["preset"] == preset and group["samples"] == item["samples"]
@@ -70,5 +89,6 @@ if __name__ == "__main__":
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     parser.add_argument("--category", action="append", choices=CATEGORIES)
     parser.add_argument("--preset", action="append")
+    parser.add_argument("--preview", action="store_true", help="Preview one preset per category or the requested IDs")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.category or CATEGORIES, args.preset))
+    asyncio.run(run(args.edit_scratch_project, args.category or CATEGORIES, args.preset, args.preview))

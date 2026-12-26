@@ -503,6 +503,17 @@ def preview(st, pid, category, preset):
             or player.frame() != origin or selected_sample(image, x, y)):
         raise gui.StudioError(ui.STALE)
     check(st, player, before)
+    sample_frame, sample = play_sample(st, pid, player, before, origin, (x, y), name, handle)
+    return {"status": "verified", "category": category, "preset": preset, "sample_frame": sample_frame,
+            "timeline_frame": origin}, sample
+
+
+def play_sample(st, pid, player, before, origin, point, name, handle):
+    """Effects and camera movements share the library sample player."""
+    from . import playback
+
+    x, y = point
+    returned = False
     st._send(st.hwnd, x, y, hover=.15)
     try:
         previous = None
@@ -520,7 +531,7 @@ def preview(st, pid, category, preset):
                 break
             previous = current
         else:
-            raise gui.StudioError("Cannot verify playback of the selected effect")
+            raise gui.StudioError("Cannot verify playback of the selected library sample")
         if st.rel(player.indicator) != handle or draft.summarize(draft.load(pid)[1]) != before:
             raise gui.StudioError(ui.STALE)
         time.sleep(.45)
@@ -528,17 +539,34 @@ def preview(st, pid, category, preset):
         sample_frame = player.frame()
         if (player.indicator.IsEnabled or not selected_sample(st.shot(), x, y)
                 or sample.convert("L").getextrema()[1] < 5):
-            raise gui.StudioError("Check Studio's effect preview and render window")
+            raise gui.StudioError("Check Studio's library preview and render window")
     finally:
         if (ui.editor(st, pid) == player.state and not player.indicator.IsEnabled
                 and st.rel(player.indicator) == handle and draft.summarize(draft.load(pid)[1]) == before):
             playback.return_to_timeline(st, pid)
+            restore_frame(st, pid, player.state, before, origin, handle)
+            returned = True
+    if not returned:
+        raise gui.StudioError(ui.STALE)
+    return sample_frame, sample
 
+
+def restore_frame(st, pid, state, before, origin, handle):
+    """Studio can leave the slider at the sample's last frame despite an unchanged playhead."""
     restored = Player(st, pid)
-    if (restored.frame() != origin or restored.running() or draft.summarize(draft.load(pid)[1]) != before):
-        raise gui.StudioError("Check the timeline after leaving the effect preview")
-    return {"status": "verified", "category": category, "preset": preset, "sample_frame": sample_frame,
-            "timeline_frame": origin}, sample
+
+    def verify():
+        restored.check()
+        if (restored.state != state or restored.indicator is None or st.rel(restored.indicator) != handle
+                or restored.running() or draft.summarize(draft.load(pid)[1]) != before):
+            raise gui.StudioError(ui.STALE)
+
+    verify()
+    if restored.frame() != origin:
+        restored.move(origin)
+        verify()
+    if restored.frame() != origin:
+        raise gui.StudioError("Check the timeline after leaving the library preview")
 
 
 def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None, download=False, value=None,

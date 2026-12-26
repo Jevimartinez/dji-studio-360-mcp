@@ -81,3 +81,44 @@ def test_confirm_exact_motion_and_preserve_manual_key(key):
     after["keyframe_groups"] = [group]
     new["markers"].append("unexpected")
     assert not mv.confirmed(old, new, 0, ITEM, 30)
+
+
+def test_preview_rejects_another_category_before_touching_player(monkeypatch):
+    monkeypatch.setattr(mv, "catalog", lambda category: [ITEM])
+    with pytest.raises(ValueError):
+        mv.preview(None, 1, "classic", "Camera_360_01")
+
+
+@pytest.mark.parametrize("stale", ["tile", "frame", "sample", None])
+def test_preview_rechecks_movement_without_a_timeline_drag(monkeypatch, stale):
+    from unittest.mock import Mock
+    from dji360 import playback
+
+    item = dict(ITEM, name="Push In")
+    st = Mock()
+    st.rel.return_value = (146, 840, 156, 1100)
+    player = Mock(scale=1)
+    player.indicator.IsEnabled = True
+    player.running.return_value = False
+    player.frame.side_effect = [50, 51 if stale == "frame" else 50]
+    monkeypatch.setattr(mv, "Player", lambda st, pid: player)
+    monkeypatch.setattr(mv.draft, "load", lambda pid: (None, before()))
+    monkeypatch.setattr(mv.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(mv, "catalog", lambda category: [item])
+    monkeypatch.setattr(mv, "show", Mock())
+    monkeypatch.setattr(mv, "guard", Mock())
+    monkeypatch.setattr(mv, "tile", Mock(side_effect=[(181, 168), (273 if stale == "tile" else 181, 168)]))
+    monkeypatch.setattr(playback, "ruler_position", Mock())
+    monkeypatch.setattr(mv.effects, "selected_sample", lambda *args: stale == "sample")
+    sample = Mock(return_value=(13, "image"))
+    monkeypatch.setattr(mv.effects, "play_sample", sample)
+    if stale:
+        with pytest.raises(gui.StudioError):
+            mv.preview(st, 1, "classic", ITEM["preset"])
+        sample.assert_not_called()
+    else:
+        report, image = mv.preview(st, 1, "classic", ITEM["preset"])
+        sample.assert_called_once()
+        assert report["timeline_frame"] == 50 and report["sample_frame"] == 13 and image == "image"
+        assert report["preset"] == ITEM["preset"] and report["seconds"] == 4
+    st._send.assert_not_called()

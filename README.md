@@ -58,7 +58,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
-| Camera movements | `dji_camera_movement`, `dji_remove_movement`, `dji_reset_movements` | Browse, preview, insert, replace, remove one movement or reset the shot |
+| Camera movements | `dji_camera_movement`, `dji_movement_range`, `dji_remove_movement`, `dji_reset_movements` | Browse, preview, insert, retime, replace, remove one movement or reset the shot |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity list | `dji_dashboard_activities` | Inspect Studio's shared FIT list and preview or confirm removal of an unused registration |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
@@ -358,6 +358,12 @@ Select the normal-speed Free View shot. Read the movement ID from `keyframe_grou
 For example, to turn the final key of Push In 12° left from zero, use `setting="yaw"` and `value=12`. The ID identifies the instance on the timeline. A catalog preset ID cannot identify which copy to edit. Use whole-degree increments for yaw, pitch, roll and field of view, or 0.01 increments for distortion. Omit `value` for lens presets and zoom buttons.
 
 Review the returned `view` and `joins`. An edit at either end can introduce a jump at the next cut or movement. Check playback on both sides. The connector checks the original timing, easing, template link and other saved poses. It refuses to edit between keys or change stabilization with a group ID.
+
+### Retime a camera movement
+
+Select the normal-speed Free View OSV shot. Pause with the entire shot visible at 100% Windows scaling. Call `dji_movement_range` with `project_id`, `clip_id`, `group_id`, `edge` (`start` or `end`), `expected_frame` (the current edge), `frame` (the new edge) and `preview=true`. Both ends use absolute timeline frames and count as occupied. The new interval must leave other movements and manual keys clear.
+
+Review `previous_keys` and the proposed start and end. Repeat with `preview=false` to drag the orange handle. Studio redistributes the keys inside the new interval. The connector checks the original timing proportions, raw poses, interpolation and template reference. Read `key_frames`, `playhead` and `joins` before proceeding. Zoom in if the connector cannot distinguish the handles or the requested move is too small.
 
 ### Remove one camera movement
 

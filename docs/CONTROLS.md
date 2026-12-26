@@ -1158,6 +1158,23 @@ The endpoint was stored one microsecond before the displayed time. The connector
 
 A second template, Out & In, had keys at frames 30, 105 and 180. Next moved from the first to the middle key. The stdio client turned that key from 0° to 10° yaw. The saved first and last poses stayed identical. Undo restored all raw channel data.
 
+### Retime a movement with its orange handles
+
+Dragging the middle diamond selected that key without changing the saved time. Dragging the center of the highlighted strip did not move the template. The lower corners of the orange highlight changed its duration. A drag of 25 pixels at the left edge landed one frame early. The connector reads the playhead before releasing the handle to refine the position.
+
+Out & In originally occupied frames 30 to 180 with a middle key at 105. The stdio client previewed and performed each drag independently on a selected eight-second Free View shot at 30 fps. The playhead followed the new edge and Undo restored all framing channels after each test.
+
+| Edge | Requested frame | Saved timeline keys |
+|---|---:|---|
+| Start | 45 | 45, 112, 180 |
+| End | 150 | 30, 90, 150 |
+| Start | 15 | 15, 98, 180 |
+| End | 210 | 30, 120, 210 |
+
+Studio kept the original template duration in the group and changed its source interval and the reference on the Free View channel. The last sample originally sat one microsecond before the endpoint. After a resize the sample matched the endpoint exactly. The check compares the unrounded timing proportions with a microsecond tolerance for that difference.
+
+A two-shot stdio test placed Push In at frames 270 to 390 and Pull Out at 391 on the second OSV. At 390 the inspector rejected the second ID. Setting yaw to 12° on the first template reported a −12° change into the next movement. Undo recovered both movements. The handle command rejected an extension to 391. Shortening Push In to frame 360 produced 30 empty frames before Pull Out. The client verified the unchanged neighboring movement and source reference, then undid the drag and both applications. The first shot and its dashboard were unchanged.
+
 ### Delete a single camera movement
 
 Right-clicking the orange area opened a clip menu with **Delete clip**. Right-clicking an endpoint did not expose a movement menu. A compact movement displayed two thin orange lines. Once selected, the highlight covered the height of the shot and the end diamonds turned white. The removal command verifies the saved interval, the selected shot outline, room between keys and the highlight before sending Delete once to the Studio window. It refuses to delete with a text field focused, a different selection or an expired preview.

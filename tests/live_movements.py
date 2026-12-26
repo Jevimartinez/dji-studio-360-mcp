@@ -63,6 +63,19 @@ async def check_chain(client, call, pid, clip, tracks):
     await call("dji_timeline", project_id=pid, command="undo", expected_frame=150)
     check(await current() == snapshots[-1], "Verify both movements after undoing the pose edit")
     await seek(90)
+    handle = dict(project_id=pid, clip_id=clip["clip_id"], group_id=first["id"], edge="end", expected_frame=150)
+    rejected = await client.call_tool("dji_movement_range", dict(**handle, frame=151))
+    check(rejected.is_error and "overlap" in rejected.content[0].text and await current() == snapshots[-1],
+          "Check the neighboring movement before moving the end handle")
+    preview = await call("dji_movement_range", **handle, frame=120, preview=True)
+    check(preview["previous_keys"] == [30, 150] and await current() == snapshots[-1], "Inspect the range preview")
+    resized = await call("dji_movement_range", **handle, frame=120)
+    saved = (await current())[0]["clips"][0]["keyframe_groups"]
+    check(resized["key_frames"] == [30, 120] and resized["joins"][0]["gap_frames"] == 30
+          and saved[1] == second["group"], "Verify the shortened movement and its neighbor")
+    await call("dji_timeline", project_id=pid, command="undo", expected_frame=resized["playhead"])
+    check(await current() == snapshots[-1], "Verify both movements after undoing the handle drag")
+    await seek(90)
     request = dict(project_id=pid, clip_id=clip["clip_id"], group_id=first["id"], expected_frame=90)
     preview = await call("dji_remove_movement", **request)
     check(preview["key_frames"] == [30, 150] and preview["preserved_groups"] == [second["group"]["id"]]
@@ -98,7 +111,7 @@ async def check_chain(client, call, pid, clip, tracks):
         snapshots.pop()
         check(await current() == snapshots[-1], "Inspect the saved track after Undo")
     await seek(0)
-    print("Verified navigation, linked pose editing, adjacent movements, selective removal, reset, explicit replacement and history")
+    print("Verified navigation, linked pose editing, handle timing, adjacent movements, selective removal, reset, explicit replacement and history")
 
 
 async def run(pid, categories, presets, preview=False, at_frame=None, chain=False):

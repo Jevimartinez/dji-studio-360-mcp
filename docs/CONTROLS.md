@@ -809,6 +809,8 @@ Repeating the same box produced only 65 samples. Studio had stopped at 215 and t
 
 An eight-second shot had a 72-sample path at [150, 222). The connector reported [222, 240) as the remaining range. In the gap before tracking, the inspector added keys at frames 60 and 105. The first yaw changed from 2.9° to 6.9°. A player drag of 14 pixels right and 8 up on the second key produced 10.0° yaw and −4.4° pitch. At zoom 24, dragging its diamond moved it to frame 115. Removing that key preserved the adjusted first key. Undo recovered the moved key. The 72 samples, inactive perspectives and dashboard stayed intact.
 
+From frame 80, the previous arrow navigated to 60 and the next arrow to 115. Back at 80, Linear changed only the first outgoing key. Apply to all propagated Linear to both keys and all 72 tracking samples. On a short inspector the tool reveals the grid, checks the selected tile, waits for Studio’s notification to close and returns to the top. The saved paths matched the confirmed preview.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

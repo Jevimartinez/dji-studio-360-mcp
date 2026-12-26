@@ -24,6 +24,60 @@ def fixture():
     return {"data": {"nodes": nodes}}, summary
 
 
+def locked_fixture():
+    doc, before = fixture()
+    before["tracks"][0]["clips"][0]["view_mode"] = "direction lock"
+    shot, keys, *groups = doc["data"]["nodes"]
+    shot.update(view_type=1, dir_lock_kfs_id="locked", dir_lock_view_id="pose")
+    locked = dict(deepcopy(keys), id="locked", parent_id="osv", view_type=1,
+                  group_refs=[{"g": g["id"]} for g in groups])
+    for g in groups:
+        g["parent_id"] = "locked"
+    doc["data"]["nodes"].extend([locked, {"id": "pose", "__type__": "PanoramaViewData",
+                                         "view_type": 1, "parent_id": "osv"}])
+    return doc, before
+
+
+@pytest.mark.parametrize("frame,command", [(185, "linear"), (195, "linear"), (195, "apply_all")])
+def test_direction_lock_preserves_free_view_and_updates_only_expected_eases(frame, command):
+    doc, before = locked_fixture()
+    doc["data"]["nodes"][-2]["keyframes"][0]["e"] = 8
+    original = deepcopy(doc)
+    result, expected = plan(doc, before, frame, command)
+    assert doc == original
+    assert result["current_ease"] == (3 if frame == 185 else 8)
+    if command == "apply_all":
+        for node in original["data"]["nodes"][2:5]:
+            for key in node["keyframes"]:
+                key["e"] = 8
+    elif frame == 185:
+        for key in original["data"]["nodes"][2]["keyframes"]:
+            key["e"] = 1
+    else:
+        original["data"]["nodes"][-2]["keyframes"][0]["e"] = 1
+    assert expected == original
+
+
+def test_reject_foreign_groups_and_mixed_apply_all():
+    doc, before = locked_fixture()
+    clips = before["tracks"][0]["clips"]
+    clips.append(dict(clips[0], timeline=[11, 12], clip_id="second", view_mode="free view"))
+    with pytest.raises(gui.StudioError, match="shared perspective"):
+        plan(doc, before, command="apply_all")
+    doc["data"]["nodes"][2]["parent_id"] = "view"
+    with pytest.raises(gui.StudioError, match="tracking group"):
+        plan(doc, before, frame=185)
+
+
+def test_animation_preserves_inactive_view_data(monkeypatch):
+    doc, before = locked_fixture()
+    monkeypatch.setattr(animation.draft, "summarize", lambda _: before)
+    _, expected = plan(doc, before)
+    saved = deepcopy(expected)
+    saved["data"]["nodes"][-1]["view_offset"] = [1, 2, 3, 0, 0]
+    assert not animation.matches(expected, saved)
+
+
 def plan(doc, before, frame=195, command="linear"):
     index, result, expected = animation.plan(doc, before, 8, "osv", frame, 30, command)
     assert index == 0
@@ -93,6 +147,39 @@ def test_full_precision_verification_allows_only_an_omitted_zero_code(monkeypatc
     assert animation.matches(expected, saved)
     saved["data"]["nodes"][-1]["keyframes"][1]["v"][0] += .000001
     assert not animation.matches(expected, saved)
+
+
+def test_apply_all_waits_for_studio_notification_before_scrolling_back(monkeypatch):
+    from contextlib import contextmanager
+
+    doc, before = locked_fixture()
+    doc["data"]["nodes"][-2]["keyframes"][0]["e"] = 1
+    info, saved = plan(doc, before, command="apply_all")
+    st, player = Mock(), Mock(scale=1, fps=30)
+    player.running.return_value = False
+    player.frame.return_value = 195
+    st.shot.return_value.size = (1706, 960)
+    st.ocr.return_value = [("Apply to all", (0, 0, 1, 1))]
+    st.overlay.side_effect = [True, True, False]
+    st.dialogs.return_value = []
+
+    @contextmanager
+    def reveal(*args):
+        yield lambda: ((1430, -10), 6)
+        assert st.overlay.call_count == 3
+
+    monkeypatch.setattr(animation.animation_grid, "reveal", reveal)
+    monkeypatch.setattr(animation.tracking_key, "key_button", lambda *_: (1631, 279))
+    monkeypatch.setattr(animation, "Player", lambda *_: player)
+    monkeypatch.setattr(animation.draft, "load", lambda _: (None, saved if st._send.called else doc))
+    monkeypatch.setattr(animation.draft, "summarize", lambda _: before)
+    monkeypatch.setattr(animation.framing, "video_selection", lambda *_: ([], [0]))
+    monkeypatch.setattr(animation.ui, "inspector", Mock())
+    monkeypatch.setattr(animation.draft, "backup", Mock())
+    monkeypatch.setattr(animation.time, "sleep", Mock())
+    result = animation.change(st, 8, "osv", 195, "apply_all", info["expected_revision"], True)
+    assert result["status"] == "verified"
+    st._send.assert_called_once_with(st.hwnd, 1652, 452, hover=.06)
 
 
 def test_no_click_on_preview_stale_or_missing_confirmation(monkeypatch):
@@ -174,6 +261,6 @@ def test_apply_all_checks_the_selected_grid_tile(index, code):
     image = Image.new("RGB", (380, 660), "#202020")
     x, y = 50+28+67*(index % 4), 35+500+67*(index//4)
     ImageDraw.Draw(image).line((x-8, y+5, x+8, y-5), fill="#f22443", width=2)
-    assert animation.highlighted(image, (50, 35), code)
-    assert not animation.highlighted(image, (50, 35), 3 if code != 3 else 37)
-    assert not animation.highlighted(image, (50, 35), 99)
+    assert animation.framing.EASING_BY_INDEX[index] == code
+    assert animation.animation_grid.highlighted(image, (50, 35), 1, index)
+    assert not animation.animation_grid.highlighted(image, (50, 35), 1, (index+1) % 7)

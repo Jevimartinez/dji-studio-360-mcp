@@ -1,4 +1,4 @@
-"""Native keyframe animation in the untracked intervals of a Free View shot."""
+"""Native keyframe animation in untracked intervals of a Free View or Direction Lock shot."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 
-from . import draft, framing, gui, move_key, native, studio_ui as ui, tracking_key, tracking_range
+from . import animation_grid, draft, framing, gui, move_key, native, studio_ui as ui, tracking_key, tracking_range
 from .playback import Player
 
 
@@ -32,10 +32,12 @@ def paths(doc, clip):
     groups = clip.get("keyframe_groups", [])
     ids = {g["id"] for g in groups}
     if (len(ids) != len(groups) or any(g.get("type") != 2 for g in groups)
-            or clip.get("view_mode") != "free view" or clip.get("speed_type") == 3 or clip.get("speed") != 1):
-        raise gui.StudioError("Use only normal-speed Free View shots with manual keys or Smart Tracking")
+            or clip.get("view_mode") not in ("free view", "direction lock")
+            or clip.get("speed_type") == 3 or clip.get("speed") != 1):
+        raise gui.StudioError("Use normal-speed Free View or Direction Lock shots with manual keys or Smart Tracking")
     tracks = native.originals(doc, groups)
     for group in groups:
+        native.locked_channels(doc, clip, group["id"])
         node = tracks[group["id"]]
         if (node.get("type") != 2 or not node.get("keyframes")
                 or len(node["keyframes"]) != group["samples"]):
@@ -44,7 +46,7 @@ def paths(doc, clip):
 
 
 def plan(doc, before, pid, clip_id, frame, fps, command):
-    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False)
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     info = {"clip_id": clip_id, "frame": frame, "command": command, **interval(clip, frame, fps)}
     if command in ("previous", "next"):
         if info[command] is None:
@@ -62,7 +64,7 @@ def plan(doc, before, pid, clip_id, frame, fps, command):
         targets = groups[group_id]["keyframes"]
         manual_count, recorded = 0, len(targets)
     else:
-        channel = native.free_channel(expected, clip_id)
+        channel = native.tracking_channel(expected, clip)
         key = tracking_key.at_frame(channel, clip, info["from_frame"], fps)
         if key is None:
             raise gui.StudioError("Cannot verify the outgoing manual key")
@@ -77,10 +79,12 @@ def plan(doc, before, pid, clip_id, frame, fps, command):
         targets, affected = [], []
         manual_count, recorded = 0, 0
         for shot in framing.video_layer(before):
+            if shot.get("view_mode") != clip["view_mode"]:
+                raise gui.StudioError("Apply all requires one shared perspective across the video track")
             saved = paths(expected, shot)
             manual = tracking_range.manual_keys(expected, shot)
             if not manual and not saved:
-                raise gui.StudioError("Apply all requires keys or tracking on every Free View shot")
+                raise gui.StudioError("Apply all requires keys or tracking on every shot")
             affected.append(shot["clip_id"])
             manual_count += len(manual)
             targets.extend(manual)
@@ -101,7 +105,11 @@ def plan(doc, before, pid, clip_id, frame, fps, command):
 
 def matches(expected, actual):
     """Check all framing channels at full precision including inactive samples."""
-    if draft.summarize(expected) != draft.summarize(actual):
+    def views(doc):
+        return {n["id"]: n for n in doc["data"]["nodes"]
+                if n["__type__"] in ("PanoramaVideo", "PanoramaViewData", "CustomRenderFilter")}
+
+    if draft.summarize(expected) != draft.summarize(actual) or views(expected) != views(actual):
         return False
     old, new = move_key.nodes(expected), move_key.nodes(actual)
     if old == new:
@@ -125,17 +133,6 @@ def arrow_ready(image, point, command):
     red = image.getchannel("R")
     return all(red.getpixel((x+sign*dx, y+dy)) > 160 for dx, dy in
                ((-1, -4), (0, -3), (1, -2), (2, -1), (2, 0), (1, 1), (0, 2), (-1, 3)))
-
-
-def highlighted(image, origin, code):
-    x, y = origin
-    for index, value in framing.EASING.values():
-        if value == code:
-            a = x+28+67*(index % 4)
-            b = y+500+67*(index//4)
-            icon = image.crop((a-17, b-17, a+17, b+17)).convert("RGB")
-            return sum(n for n, (r, g, _) in icon.getcolors(34*34) if r > 170 and g < 100) > 4
-    return False
 
 
 def change(st, pid, clip_id, expected_frame, command, expected_revision=None, confirm=False):
@@ -191,51 +188,47 @@ def change(st, pid, clip_id, expected_frame, command, expected_revision=None, co
         guard(goal)
         return {**result, "status": "verified", "frame": goal, "previous_frame": frame, "method": method}
 
-    def location():
-        if framing.switches(st)["rocksteady"]["box"][:2] != origin:
-            raise gui.StudioError(ui.STALE)
-        labels = st.ocr((x, y+437, x+256, y+479), 3)
-        if not any("fotogramasclave" in t.lower().replace(" ", "") or "keyframe" in t.lower()
-                   for t, _ in labels):
-            raise gui.StudioError("Cannot verify the Keyframe Animation controls")
-        if command == "apply_all":
-            if not highlighted(st.shot(), origin, result["current_ease"]):
-                raise gui.StudioError("Studio's active animation does not match the saved outgoing curve")
-            labels = st.ocr((x+183, y+445, x+257, y+479), 3)
-            if not any(t.lower().replace(" ", "") in ("applytoall", "aplicaratodo", "aplicaratodos")
-                       for t, _ in labels):
-                raise gui.StudioError("Cannot verify the Apply to all button")
-            return x+222, y+462
-        i = framing.EASING[command][0]
-        return ui.check_point((x+28+67*(i % 4), y+500+67*(i//4)), st.shot().size)
+    with animation_grid.reveal(st, player, (x, y), guard) as read:
+        origin, selected = read()
+        if framing.EASING_BY_INDEX[selected] != result["current_ease"]:
+            raise gui.StudioError("Studio's active animation does not match the saved outgoing curve")
 
-    origin = framing.switches(st)["rocksteady"]["box"][:2]
-    if tuple(origin) != (x, y):
-        raise gui.StudioError(ui.STALE)
-    point = location()
-    backup = str(draft.backup(pid))
-    for _ in range(3):
-        if location() != point:
-            raise gui.StudioError(ui.STALE)
-        guard()
-        st._send(st.hwnd, *point, hover=.06)
-        time.sleep(1.25)
-        if st.overlay() or st.dialogs() or not matches(doc, draft.load(pid)[1]):
-            break
-        if command != "apply_all" and highlighted(st.shot(), origin, result["ease"]):
-            break
-    deadline = time.monotonic()+18
-    while time.monotonic() < deadline:
-        time.sleep(.4)
-        if st.overlay() or st.dialogs():
-            continue
-        saved = draft.load(pid)[1]
-        if matches(doc, saved):
-            continue
-        if not matches(expected, saved):
-            break
-        player.check()
-        if player.running() or player.frame() != frame:
-            break
-        return {**result, "status": "verified", "backup": backup}
-    raise gui.StudioError(f"Unconfirmed animation. Check the saved paths before retrying. Backup: {backup}")
+        def location():
+            if read() != (origin, selected):
+                raise gui.StudioError(ui.STALE)
+            if command == "apply_all":
+                a, b = origin
+                labels = st.ocr((a+183, b+445, a+257, b+479), 3)
+                if not any(gui.matches("apply all", label) for label, _ in labels):
+                    raise gui.StudioError("Cannot verify the Apply to all button")
+                return a+222, b+462
+            return animation_grid.point(origin, 1, framing.EASING[command][0])
+
+        point = ui.check_point(location(), st.shot().size)
+        backup = str(draft.backup(pid))
+        for _ in range(3):
+            if location() != point:
+                raise gui.StudioError(ui.STALE)
+            guard()
+            st._send(st.hwnd, *point, hover=.06)
+            time.sleep(1.25)
+            if st.overlay() or st.dialogs() or not matches(doc, draft.load(pid)[1]):
+                break
+            if command != "apply_all" and animation_grid.highlighted(st.shot(), origin, 1, framing.EASING[command][0]):
+                break
+        # Wait for the Apply to all notification to close before restoring the inspector.
+        deadline = time.monotonic()+18
+        while time.monotonic() < deadline:
+            time.sleep(.4)
+            if st.overlay() or st.dialogs():
+                continue
+            saved = draft.load(pid)[1]
+            if matches(doc, saved):
+                continue
+            if not matches(expected, saved):
+                break
+            player.check()
+            if player.running() or player.frame() != frame:
+                break
+            return {**result, "status": "verified", "backup": backup}
+        raise gui.StudioError(f"Unconfirmed animation. Check the saved paths before retrying. Backup: {backup}")

@@ -1580,7 +1580,8 @@ def dji_tracking_animation(project_id: int, clip_id: str, expected_frame: int, c
     Previous and next jump immediately to a manual key in the gap. Pause strictly between keys
     or tracking boundaries to preview a curve. Inspect the scope, manual_keys and recorded_samples.
     The preceding group can own the curve. Apply_all affects every shot. To edit, pass the
-    preview's expected_revision and confirm=true. Select the normal-speed Free View OSV shot first.
+    preview's expected_revision and confirm=true. Select a normal-speed Free View or Direction Lock
+    OSV shot. Apply_all requires a shared perspective across the video track.
     """
     with gui.studio(launch=False) as st:
         return _json(tracking_animation.change(st, project_id, clip_id, expected_frame,

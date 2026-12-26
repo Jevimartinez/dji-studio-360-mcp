@@ -1,0 +1,313 @@
+"""Native Adjust > Basic > Color Recovery > Custom LUT on a selected OSV."""
+from __future__ import annotations
+
+import time
+from contextlib import contextmanager
+from copy import deepcopy
+from typing import Literal
+
+from . import curves, draft, framing, gui, image_controls, labels, log_recovery, luts, recovery_tables as tables
+from . import studio_ui as ui, timeline
+
+Action = Literal["list", "import", "apply"]
+Route = Literal["plus", "menu"]
+
+
+def validate(action, clip_id, file, name, route, confirm):
+    if action not in ("list", "import", "apply") or (action == "list") != (clip_id is None) or clip_id == "":
+        raise ValueError("Supply the selected OSV clip ID for import or apply only")
+    if (action == "import") != (file is not None) or (action == "apply") != (name is not None):
+        raise ValueError("Supply a local file for import or an installed name for apply")
+    if route is not None and (action != "import" or route not in ("plus", "menu")):
+        raise ValueError("Only import accepts a route")
+    if action == "list" and confirm:
+        raise ValueError("Listing LUTs does not accept confirmation")
+    if name is not None:
+        tables.checked_name(name)
+
+
+def caption(text, names):
+    """Match one visible row, rejecting duplicate stems and ambiguous OCR prefixes."""
+    short = text.endswith(("...", "…"))
+    key = luts.caption_key(text)
+    if short and len(key) < 4:
+        return None
+    hits = [n for n in names if (luts.caption_key(n).startswith(key) if short else luts.caption_key(n) == key)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def row_point(st, area, names, name):
+    left, top, right, bottom = area
+    lines = st.ocr((left+140, top+34, left+222, bottom-1), 3)
+    hits = []
+    for text, box in lines:
+        x, y = ui.center(box)
+        if (abs(box[0]-left-149) <= 4 and top+48 <= y <= bottom-15
+                and caption(text, names) == name):
+            hits.append((x, y))
+    if len(hits) > 1:
+        raise gui.StudioError("Ambiguous recovery LUT rows")
+    return hits[0] if hits else None
+
+
+def picker_controls(st, dialog):
+    """Windows may expose Open as either a button or a split button for the same route."""
+    if (dialog.ProcessId != st.root().ProcessId or not gui.matches("open", dialog.Name)
+            or not dialog.Exists(.2)):
+        raise gui.StudioError("Expected Studio's Open dialog")
+    children = dialog.GetChildren()
+    types = [c for c in children if c.ControlTypeName == "ComboBoxControl" and c.AutomationId == "1136"]
+    buttons = [c for c in children if c.ControlTypeName in ("ButtonControl", "SplitButtonControl")
+               and c.AutomationId == "1"
+               and gui.matches("open", c.Name) and c.IsEnabled]
+    edit = dialog.EditControl(AutomationId="1148")
+    if (len(types) != 1 or len(buttons) != 1 or not edit.Exists(1) or edit.IsPassword or not edit.IsEnabled
+            or not types[0].GetValuePattern().Value.lower().endswith("(*.cube *.3dl)")):
+        raise gui.StudioError("Cannot verify the Color Recovery file picker")
+    return edit.GetValuePattern(), buttons[0]
+
+
+def pick(st, pid, path, data, names, document):
+    deadline = time.monotonic()+8
+    while not (dlg := ui.file_dialog(st)) and time.monotonic() < deadline:
+        time.sleep(.25)
+    if not dlg or draft.open_project_ids() != [pid]:
+        raise gui.StudioError("Expected the recovery LUT picker")
+    field, _ = picker_controls(st, dlg)
+    field.SetValue(str(path))
+    current = ui.file_dialog(st)
+    if (not current or current.NativeWindowHandle != dlg.NativeWindowHandle
+            or draft.open_project_ids() != [pid] or draft.load(pid)[1]["data"] != document["data"]
+            or tables.catalog() != names or luts.read(path) != data):
+        raise gui.StudioError(ui.STALE)
+    field, button = picker_controls(st, current)
+    if field.Value != str(path) or not button.GetInvokePattern().Invoke():
+        raise gui.StudioError("Studio rejected the recovery LUT file")
+
+
+def verified(old, new, idx, custom_id):
+    """Studio must link the requested table to this shot without changing any other shot."""
+    expected = deepcopy(old)
+    tracks = timeline.tracks(new)
+    if len(tracks) != 1 or idx >= len(tracks[0]):
+        return False
+    saved = tracks[0][idx].get("log_recovery")
+    if not custom_id or saved != {"custom_id": custom_id, "profile": None, "linked": True,
+                                  "manual": True, "enabled": True, "factor": 1}:
+        return False
+    shot = timeline.tracks(expected)[0][idx]
+    shot.update(log_recovery=saved, dlogm_lut=True)
+    return expected == new
+
+
+class Panel:
+    def __init__(self, st, pid, clip_id, names):
+        player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
+        if player.scale != 1 or clips[idx]["type"] != "PanoramaVideo":
+            raise gui.StudioError("Use a selected OSV at 100% Windows scaling")
+        curves.tab(st, pid, "basic")
+        image_controls.scroll_image(st, player, bottom=False)
+        self.st, self.pid, self.player = st, pid, player
+        self.names, self.old, self.clips, self.idx = names, old, clips, idx
+        self.document = draft.load(pid)[1]
+        self.initial = log_recovery.read_panel(st)
+        (x, y), enabled, _ = self.initial[0]
+        if not enabled:
+            raise ValueError("Enable Color Recovery before using its custom LUT menu")
+        if draft.summarize(self.document) != old:
+            raise gui.StudioError(ui.STALE)
+        self.frame = player.frame()
+        self.area = x, y+59, x+256, y+335
+        self.popup = (*player.state[:-1], (self.area,))
+        self.arrow = x+210, y+43
+        self.plus = x+244, y+43
+        self.guard()
+
+    def menu(self):
+        dialogs = self.st.dialogs()
+        if (len(dialogs) != 1 or dialogs[0].ClassName != "QQuickPopupItem"
+                or ui.identity(self.st) != self.popup):
+            raise gui.StudioError("Unexpected recovery LUT menu")
+
+    def guard(self, popup=False, *, names=None, unchanged=True):
+        if popup:
+            self.menu()
+        else:
+            self.player.check()
+        if (self.player.running() or self.player.frame() != self.frame
+                or framing.selection(self.st, self.clips, 1)[1] != [self.idx]
+                or tables.catalog() != (self.names if names is None else names)
+                or unchanged and draft.load(self.pid)[1]["data"] != self.document["data"]
+                or not popup and unchanged and log_recovery.read_panel(self.st) != self.initial):
+            raise gui.StudioError(ui.STALE)
+
+    def close(self):
+        for _ in range(3):
+            if ui.file_dialog(self.st) or ui.identity(self.st) != self.popup:
+                return
+            self.menu()
+            self.st._send(self.st.hwnd, *self.arrow, hover=.1)
+            time.sleep(.6)
+        if self.st.dialogs():
+            raise gui.StudioError("Studio kept the Color Recovery menu open")
+
+    @contextmanager
+    def custom(self):
+        st = self.st
+        left, top, _, bottom = self.area
+        for _ in range(3):
+            self.guard()
+            st._send(st.hwnd, *self.arrow, hover=.1)
+            time.sleep(.65)
+            if st.dialogs() or st.overlay():
+                break
+        self.menu()
+        try:
+            st.wheel(left+55, top+180, 8)
+            time.sleep(.7)
+            for _ in range(3):
+                self.menu()
+                lines = st.ocr((left, top+34, left+104, bottom-1), 3)
+                log_recovery.mode_category(lines, self.area, "auto")
+                text, box = lines[0]
+                if (not labels.key(text).startswith(("lutpersonaliz", "customlut"))
+                        or abs(ui.center(box)[1]-top-50) > 3):
+                    raise gui.StudioError("Cannot identify the Custom LUT category")
+                if st.shot().getpixel((left+8, top+50))[0] > 40:
+                    break
+                self.menu()
+                st._send(st.hwnd, *ui.center(box), hover=.13)
+                time.sleep(.7)
+            self.guard(True)
+            if st.shot().getpixel((left+8, top+50))[0] <= 40:
+                raise gui.StudioError("Cannot confirm the Custom LUT category")
+            yield
+        finally:
+            self.close()
+
+    def locate(self, name):
+        left, top, _, _ = self.area
+        for step in (0, 12, *([-1]*min(len(self.names), 48))):
+            self.menu()
+            if step:
+                self.st.wheel(left+186, top+180, step)
+                time.sleep(.65)
+                self.menu()
+            point = row_point(self.st, self.area, self.names, name)
+            if point:
+                return point
+            if len(self.names) <= 5 and step:
+                break
+        raise gui.StudioError("Cannot locate a unique visible LUT row. Check for similar filenames.")
+
+    def add(self, path, data, route):
+        st = self.st
+        left, top, right, _ = self.area
+
+        def open_file():
+            for _ in range(3):
+                self.guard(route == "menu")
+                point = self.plus
+                if route == "menu":
+                    opts = st.ocr((left+140, top+36, right, top+64), 3)
+                    if len(opts) != 1 or not labels.key(opts[0][0]).startswith(("importarlut", "importlut", "importcustom")):
+                        raise gui.StudioError("Cannot verify Import LUT in the Log menu")
+                    point = ui.center(opts[0][1])
+                    self.menu()
+                if ui.file_dialog(st) or luts.read(path) != data:
+                    raise gui.StudioError(ui.STALE)
+                st._send(st.hwnd, *point, hover=.15)
+                time.sleep(1)
+                if ui.file_dialog(st):
+                    break
+            pick(st, self.pid, path, data, self.names, self.document)
+            end = time.monotonic()+15
+            while time.monotonic() < end:
+                time.sleep(.5)
+                if ui.file_dialog(st):
+                    continue
+                try:
+                    current = tables.catalog()
+                    if current == self.names:
+                        continue
+                    if current != (*self.names, path.name):
+                        break
+                    if tables.content(path.name) == data:
+                        return
+                except (OSError, ValueError, gui.StudioError):
+                    continue
+            raise gui.StudioError("Unconfirmed recovery LUT import. Inspect the library before retrying.")
+
+        if route == "menu":
+            with self.custom():
+                open_file()
+        else:
+            open_file()
+            self.close()
+        self.guard(names=(*self.names, path.name))
+
+    def apply(self, name, data, custom_id):
+        st = self.st
+        with self.custom():
+            point = self.locate(name)
+            for _ in range(3):
+                self.guard(True)
+                if tables.content(name) != data or row_point(st, self.area, self.names, name) != point:
+                    raise gui.StudioError(ui.STALE)
+                self.menu()
+                st._send(st.hwnd, *point, hover=.13)
+                time.sleep(.85)
+                if not st.dialogs():
+                    break
+        end = time.monotonic()+15
+        while time.monotonic() < end:
+            time.sleep(.45)
+            self.guard(unchanged=False)
+            saved = draft.load(self.pid)[1]
+            new = draft.summarize(saved)
+            if new == self.old:
+                continue
+            if (not verified(self.old, new, self.idx, custom_id) or tables.content(name) != data
+                    or draft.dashboard_controls(saved, include_source=True)
+                    != draft.dashboard_controls(self.document, include_source=True)
+                    or draft.watermark_summary(saved) != draft.watermark_summary(self.document)):
+                break
+            anchor, enabled, mode = log_recovery.panel(st)
+            if enabled and anchor == self.initial[0][0] and tables.matches_mode(name, self.names, mode):
+                return
+        raise gui.StudioError("Unconfirmed recovery LUT. Inspect Color Recovery before retrying.")
+
+
+def change(st, pid, action="list", clip_id=None, file=None, name=None, route=None, confirm=False):
+    validate(action, clip_id, file, name, route, confirm)
+    ui.editor(st, pid)
+    names = tables.catalog()
+    if action == "list":
+        return {"status": "listed", "shared_library": True,
+                "entries": [{"name": n, "custom_id": draft.recovery_id("LOG_CUSTOM/"+n)} for n in names]}
+    result = {"action": action, "clip_id": clip_id, "shared_library": action == "import"}
+    if action == "import":
+        path, data, info = tables.source(file)
+        route = route or "plus"
+        result.update(info, route=route)
+        if tables.import_status(path.name, data, names) == "already listed":
+            return dict(result, status="already listed")
+    else:
+        if name not in names:
+            raise ValueError("Choose an installed Color Recovery LUT")
+        data = tables.content(name)
+        result.update(tables.describe(name, data))
+    panel = Panel(st, pid, clip_id, names)
+    if action == "apply" and verified(panel.old, panel.old, panel.idx, result["custom_id"]):
+        return dict(result, status="unchanged")
+    if not confirm:
+        return dict(result, status="preview")
+    backup = str(draft.backup(pid))
+    try:
+        if action == "import":
+            panel.add(path, data, route)
+        else:
+            panel.apply(name, data, result["custom_id"])
+        return dict(result, status="verified", backup=backup)
+    except Exception as exc:
+        raise gui.StudioError(f"{exc}. Check the shared library and the shot. Draft backup: {backup}") from exc

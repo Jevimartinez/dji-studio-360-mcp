@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_presets, export_queue, export_runs, export_save, favorites, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, log_recovery, luts, marker_menu, movement, movement_range, movement_remove, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, watermark, wheels
+from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_presets, export_queue, export_runs, export_save, favorites, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, log_recovery, recovery_luts, luts, marker_menu, movement, movement_range, movement_remove, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, watermark, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -67,7 +67,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_home", "dji_recycle_project", "dji_restore_project", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_reset_regions", "dji_tracking_range", "dji_tracking_view", "dji_tracking_join", "dji_tracking_animation", "dji_tracking_keyframe", "dji_reset_tracking", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_preset", "dji_export_folder", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_library_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_layout", "dji_dashboard_activities", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_movement_range", "dji_remove_movement", "dji_reset_movements", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_multiview_angle", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_audio_range", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_watermark", "dji_log_recovery", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline", "dji_marker_menu", "dji_move_marker",
+    "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_multiview_angle", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_audio_range", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_watermark", "dji_log_recovery", "dji_recovery_lut", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline", "dji_marker_menu", "dji_move_marker",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -747,6 +747,19 @@ def dji_log_recovery(project_id: int, clip_id: str, action: log_recovery.Action 
     """
     with gui.studio(launch=False) as st:
         return _json(log_recovery.change(st, project_id, clip_id, action, profile))
+
+
+@tool
+def dji_recovery_lut(project_id: int, action: recovery_luts.Action = "list", clip_id: str | None = None,
+                     file: str | None = None, name: str | None = None, route: recovery_luts.Route | None = None,
+                     confirm: bool = False) -> str:
+    """Manage Custom LUTs in Adjust > Basic > Color Recovery. Separate from the creative Filter library.
+    For import or apply, select one OSV, enable recovery, preview and repeat with confirm=true.
+    Import copies one local .cube or integer-grid .3dl to the shared library via plus or menu.
+    Apply uses an exact installed name. Check log_recovery.custom_id on the saved shot.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(recovery_luts.change(st, project_id, action, clip_id, file, name, route, confirm))
 
 
 @tool

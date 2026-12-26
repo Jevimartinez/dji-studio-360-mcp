@@ -490,7 +490,15 @@ The long lists require scrolling within the model column separately from the ser
 
 A fresh client applied six Action, six Pocket and eleven Mavic choices on the second OSV. Each requested resource appeared in the saved filter. Native Undo restored the full two-shot draft after each choice. These tests check Studio's menu and saved state. Measuring the color accuracy of each profile requires footage shot with the corresponding camera and mode.
 
-For Pocket 4P D-Log 2, the Style row moved Basic correction down by 64 pixels. `dji_log_recovery` reported the Basic style and opened and closed the disclosure without changing the saved project. Expanding it revealed Gain, Protection and Clarity, all disabled at zero on this test OSV. The other style cards (Natural and Claro in Spanish) appeared dimmed. Style changes, editing those three sliders and the custom recovery import button remain to be verified.
+For Pocket 4P D-Log 2, the Style row moved Basic correction down by 64 pixels. `dji_log_recovery` reported the Basic style and opened and closed the disclosure without changing the saved project. Expanding it revealed Gain, Protection and Clarity, all disabled at zero on this test OSV. The other style cards (Natural and Claro in Spanish) appeared dimmed. Style changes and edits to those three sliders remain to be verified.
+
+### Custom LUTs in Color Recovery
+
+`dji_recovery_lut` operates the Custom LUT section of the Log menu. The plus button and the Import LUT entry within that section both open the Windows LUT picker. Studio stores an ordered catalog and a separate table per filename. During tests, the recovery catalog was initially empty while the creative filter catalog already contained two entries. Imports did not alter the selected shot.
+
+The native picker accepted a neutral 17-point .cube and a 17-point .3dl with a 10-bit input grid and 12-bit samples. Both files matched their installed copies byte for byte. Fresh stdio import calls via both routes verified the new catalog entries, with a second request returning `already listed`. The client applied a .cube, switched the same OSV to a .3dl and repeated the second selection. Studio recorded two changes. Undo restored the .cube and then the original project with neither filter. The imported tables remained in the catalog. A separate .3dl test disabled recovery and turned it on again. Studio restored the same linked table and Undo recovered each prior state.
+
+The tool verifies the selected shot's manual recovery flag, recovery type, factor and two-way resource link, plus the active Log caption. A digest of the installed name distinguishes two custom filters even when other settings match. Tests check saved state and controls. They do not measure numerical accuracy of the rendered transform.
 
 ## Adjust panels and tone curves
 

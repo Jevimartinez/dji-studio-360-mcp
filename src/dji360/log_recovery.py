@@ -149,8 +149,14 @@ def verified(old, new, idx, action, profile, enabled, mode):
     elif action == "enable":
         if mode == "none" and saved:
             return False
-        if mode not in ("auto", "none") and not any(saved and saved["profile"] == code and labels.key(title) == mode
-                                      for _, _, title, code in PROFILES.values()):
+        if saved and saved.get("custom_id"):
+            from . import recovery_tables
+
+            if not recovery_tables.active(saved, mode):
+                return False
+        elif mode not in ("auto", "none") and not any(
+                saved and saved["profile"] == code and labels.key(title) == mode
+                for _, _, title, code in PROFILES.values()):
             return False
     clip.pop("log_recovery", None)
     if saved:

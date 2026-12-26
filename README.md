@@ -82,6 +82,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
 | Project watermark | `dji_watermark` | Read, enable, disable, position or choose a built-in watermark in the Basic inspector |
+| Recovery LUTs | `dji_recovery_lut` | List, import and apply custom .cube and .3dl tables in Color Recovery |
 | Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
 | Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
@@ -425,6 +426,15 @@ Use `action="enable"` if necessary. For footage recorded in Avata 360 D-Log M, u
 Use `action="none"` to leave recovery enabled with no filter, or `action="auto"` to let Studio detect the mode. They can look identical in the saved project. Check the live `mode` returned by `dji_log_recovery` to distinguish them.
 
 `action="disable"` turns off recovery. Re-enabling it can recall a previous manual choice. Use `action="reset"` while enabled to restore automatic detection. When `style` is present, use `action="expand"` to read the gain, protection and clarity sliders, including their enabled state. Use `action="collapse"` to hide them. These operations only change the panel layout. This tool uses the native Adjust panel at 100% Windows scaling. For creative LUTs use the separate Filter tab below.
+
+### Use a custom recovery LUT
+
+Call `dji_recovery_lut` with `project_id` for the shared Color Recovery catalog. For changes, select one OSV with `dji_select_clip`, enable recovery with `dji_log_recovery` and include `clip_id`. Requests preview by default. Repeat with `confirm=true` to commit the change.
+
+* Use `action="import"` with an absolute local `file` path to a trusted .cube or integer-grid .3dl file. The default `route="plus"` opens the picker next to Log mode. Use `route="menu"` for Import LUT inside Custom LUT. Studio keeps a shared copy across projects. An unchanged file with the same name returns `already listed`.
+* Use `action="apply"` with the exact installed `name`, including its extension. Check the returned `custom_id` against `log_recovery.custom_id` on that shot in `dji_read_project`. Studio can shorten long captions, so use distinct leading characters. The ID identifies the catalog name. The separate `sha256` identifies the bytes.
+
+For creative color filters use the separate Filters library below.
 
 ### Use a custom LUT
 

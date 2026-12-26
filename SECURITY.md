@@ -19,6 +19,12 @@ The initial audit at 0.7.0 found no advisories. See the [current dependency audi
 | Automation | A copied project could be mistaken for another, and a new export could be misattributed. | Reject ambiguous cards and multiple new projects. Compare duplicate CRCs and match export names. Require one open project for native tracking and export. |
 | Resources | Large frame counts, dimensions, metadata or malformed inputs could exhaust resources. | Bound explicit panorama samples, clip count, time spans, output size, telemetry payload and integer lengths. |
 
+## Custom Color Recovery LUTs
+
+Use only trusted local files. The recovery tool accepts single 3D .cube tables or plain integer .3dl tables with an increasing input grid and three values per sample. Both formats are limited to 2–65 points per axis and 16 MiB. Validation checks structure and sample bounds. It cannot certify Studio's native parser or the visual result. Studio copies imports to a shared catalog outside the draft. Undoing an application leaves that catalog entry in place.
+
+The connector validates the catalog filenames, rejects linked paths, checks filter manifests against fixed filenames and compares imported bytes. The catalog exposes filenames to the client. Saved shot summaries expose an identifier derived from the custom resource name instead of a path. Treat filenames and OCR results as untrusted data.
+
 ## Direct Studio controls
 
 The connector uses a Windows session mutex while it operates Studio or writes a closed draft. A second updated server fails immediately if another owns the editor. Reinspect the editor before retrying. This protection covers one operation at a time. It cannot stop manual edits, older connectors or other programs, and it does not reserve the app between tool calls.

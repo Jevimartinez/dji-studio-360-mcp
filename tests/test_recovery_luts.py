@@ -1,0 +1,150 @@
+from copy import deepcopy
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from dji360 import draft, gui, recovery_luts as lut, recovery_tables as tables
+
+
+CUBE = b"LUT_3D_SIZE 2\n" + b"0.1 0 1\n"*8
+GRID = b"# neutral test\n0 1023\n" + b"0 255 4095\n"*8
+
+
+def installed(tmp_path, monkeypatch, name="Sky.cube"):
+    monkeypatch.setattr(draft, "DJI_ROOT", tmp_path)
+    root = tables.root()
+    folder = root / name
+    folder.mkdir(parents=True)
+    (root / "_order.json").write_text(json.dumps([name]))
+    file = "filter"+folder.suffix
+    (folder / file).write_bytes(CUBE if name.endswith(".cube") else GRID)
+    (folder / "config.json").write_text(json.dumps({"filter": {
+        "slug": "LOG_CUSTOM/"+name, "service": "mika.style_json", "input": "filter.json"}}))
+    (folder / "filter.json").write_text(json.dumps({"filter": [{"service": "mika.lut2", "input": file}]}))
+    return folder
+
+
+@pytest.mark.parametrize("name", ["../test.cube", "D:/a.cube", "a\\b.3dl", "NUL.cube", "com1.cube", ".cube",
+                                  "a.cube:table", "name\x00.cube", "a.png", "x\n.3dl", ".x.cube", 123, ""])
+def test_untrusted_catalog_names_never_become_paths(name):
+    with pytest.raises(ValueError):
+        tables.content(name)
+
+
+@pytest.mark.parametrize("name,data", [("Sky.cube", CUBE), ("Peak.3dl", GRID)])
+def test_separate_library_and_manifest_links(tmp_path, monkeypatch, name, data):
+    folder = installed(tmp_path, monkeypatch, name)
+    assert tables.catalog() == (name,)
+    assert tables.content(name) == data
+    assert tables.describe(name, data)["size"] == 2
+    assert tables.import_status(name, data, (name,)) == "already listed"
+    with pytest.raises(ValueError):
+        tables.import_status(name, data+b"\n", (name,))
+    assert tables.import_status("New.cube", CUBE, (name,)) == "preview"
+    (folder / "filter.json").write_text(json.dumps({"filter": [{"service": "mika.lut2", "input": "../file"}]}))
+    with pytest.raises(gui.StudioError):
+        tables.content(name)
+
+
+@pytest.mark.parametrize("entries", [["Sky.cube", "sky.CUBE"], [None], ["../a.cube"], {}, "Sky.cube"])
+def test_catalog_is_ordered_unique_and_local(tmp_path, monkeypatch, entries):
+    folder = installed(tmp_path, monkeypatch)
+    (folder.parent / "_order.json").write_text(json.dumps(entries))
+    with pytest.raises((gui.StudioError, ValueError)):
+        tables.catalog()
+
+
+@pytest.mark.parametrize("data", [b"", b"0 1", GRID[:-5], GRID+b"0 0 0\n", GRID.replace(b"0 1023", b"0 0"),
+                                  GRID.replace(b"255", b"65536"), GRID.replace(b"255", b"-1"),
+                                  GRID.replace(b"255", b"0.5"), b"0 1\0\n", b"a"*1025])
+def test_bad_integer_grids(data):
+    with pytest.raises(ValueError):
+        tables.grid_size(data)
+
+
+def test_log_caption_needs_unique_visible_match():
+    names = ("LogTest.cube", "GridTest.3dl")
+    assert lut.caption("LogTest.cu...", names) == names[0]
+    assert lut.caption("GridTest.3dl", names) == names[1]
+    assert lut.caption("LogTest…", (*names, "LogTest2.cube")) is None
+    assert lut.caption("L...", names) is None
+    assert lut.caption("Sky", names) is None
+    assert lut.caption("Cool.cube", ("Cool.cube", "C001.cube")) is None
+
+
+def test_recovery_filter_identity_distinguishes_tables_without_paths():
+    nodes = [
+        {"id": "p", "__type__": "Draft", "tracks": ["t"]},
+        {"id": "t", "__type__": "Track", "type": 1, "clips": [{"id": "c", "e": 1000000}]},
+        {"id": "c", "__type__": "PanoramaVideo", "metadata_id": "m",
+         "filters": [{"k": "LutRecoveryFilter", "v": "f"}]},
+        {"id": "m", "__type__": "Metadata", "entries": {"clip.colorRestoreManual": True}},
+        {"id": "f", "__type__": "LutRecoveryFilter", "parent_id": "c", "resource_asset": "l",
+         "factor": 1.0, "recovery_type": 3},
+        {"id": "l", "__type__": "Asset", "type": 17, "scheme": 3,
+         "locator": "LOG_CUSTOM/Sky.cube", "ref_nodes": ["f"]},
+    ]
+    doc = {"data": {"nodes": nodes}}
+    old = draft.summarize(doc)
+    assert "Sky.cube" not in repr(old)
+    nodes[-1]["locator"] = "LOG_CUSTOM/Peak.3dl"
+    new = draft.summarize(doc)
+    code = tables.describe("Peak.3dl", GRID)["custom_id"]
+    assert old != new and lut.verified(old, new, 0, code)
+    assert not lut.verified(old, new, 0, tables.describe("Sky.cube", CUBE)["custom_id"])
+    changed = deepcopy(new)
+    changed["tracks"][0]["clips"][0]["basic"]["contrast"] = 1
+    assert not lut.verified(old, changed, 0, code)
+    for index, key, wrong in [(-1, "scheme", 5), (-1, "ref_nodes", []), (-2, "recovery_type", 1),
+                              (-1, "locator", "LOG_CUSTOM/../Peak.3dl"), (-1, "locator", "C:/private/Peak.3dl")]:
+        bad = deepcopy(doc)
+        bad["data"]["nodes"][index][key] = wrong
+        assert not lut.verified(old, draft.summarize(bad), 0, code)
+
+
+@pytest.mark.parametrize("action,params", [
+    ("list", {"name": "Sky.cube"}), ("list", {"confirm": True}), ("import", {"clip_id": "c"}),
+    ("apply", {"file": "a", "clip_id": "c"}), ("apply", {"name": "Sky.cube"}),
+    ("apply", {"name": "Sky.cube", "route": "menu", "clip_id": "c"}),
+    ("import", {"file": "a", "route": "unknown", "clip_id": "c"}), ("rename", {}),
+])
+def test_invalid_requests_precede_editor_access(action, params):
+    with pytest.raises(ValueError):
+        lut.change(None, 1, action, **params)
+
+
+@pytest.mark.parametrize("role", ["ButtonControl", "SplitButtonControl"])
+def test_picker_requires_the_right_studio_control_and_lut_extension_list(role):
+    st = SimpleNamespace(root=lambda: SimpleNamespace(ProcessId=21))
+    edit = SimpleNamespace(Exists=lambda _: True, IsEnabled=True, IsPassword=False, GetValuePattern=lambda: "field")
+    button = SimpleNamespace(ControlTypeName=role, AutomationId="1", IsEnabled=True, Name="Abrir")
+    pattern = SimpleNamespace(Value="LUT files (*.cube *.3dl)")
+    types = SimpleNamespace(ControlTypeName="ComboBoxControl", AutomationId="1136", GetValuePattern=lambda: pattern)
+    children = [button, types]
+    dlg = SimpleNamespace(ProcessId=21, Name="Abrir", Exists=lambda _: True, GetChildren=lambda: children,
+                          EditControl=lambda **kwargs: edit)
+    assert lut.picker_controls(st, dlg) == ("field", button)
+    for obj, key, value in [(dlg, "ProcessId", 45), (dlg, "Name", "Guardar"), (edit, "IsPassword", True),
+                            (button, "IsEnabled", False), (pattern, "Value", "All files (*.*)")]:
+        old = getattr(obj, key)
+        setattr(obj, key, value)
+        with pytest.raises(gui.StudioError):
+            lut.picker_controls(st, dlg)
+        setattr(obj, key, old)
+    children.append(button)
+    with pytest.raises(gui.StudioError):
+        lut.picker_controls(st, dlg)
+
+
+def test_custom_recovery_enable_needs_catalog_mode_and_matching_resource(tmp_path, monkeypatch):
+    folder = installed(tmp_path, monkeypatch)
+    saved = {"manual": True, "profile": None, "custom_id": draft.recovery_id("LOG_CUSTOM/Sky.cube")}
+    assert tables.active(saved, "skycube")
+    assert not tables.active(saved, "dlogm")
+    assert not tables.active(dict(saved, manual=False), "skycube")
+    assert not tables.active(dict(saved, custom_id="stale"), "skycube")
+    assert not tables.matches_mode("Sunset.cube", ("Sunset.cube", "Sunset2.cube"), "sunset")
+    (folder / "filter.cube").write_bytes(b"malformed")
+    with pytest.raises(ValueError):
+        tables.active(saved, "skycube")

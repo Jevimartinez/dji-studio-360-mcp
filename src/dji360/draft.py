@@ -14,6 +14,7 @@ DJI omits zero-valued fields ("p": 0, "s": 0).
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import math
 import os
@@ -297,6 +298,15 @@ def dashboard_controls(doc, dashboard_id=None, *, include_source=False):
     return state
 
 
+def recovery_id(locator):
+    """Distinguish custom recovery filters in timeline history without exposing local paths."""
+    if (isinstance(locator, str) and locator.startswith("LOG_CUSTOM/") and 11 < len(locator) <= 266
+            and locator.lower().endswith((".cube", ".3dl")) and locator.isprintable()
+            and not any(ch in locator[11:] for ch in "/\\:")):
+        return hashlib.sha256(locator.encode("utf-8")).hexdigest()
+    return None
+
+
 def watermark_summary(doc):
     """Read the project watermark separately from the timeline and transient export options."""
     nodes = doc.get("data", {}).get("nodes", [])
@@ -487,6 +497,10 @@ def summarize(doc: dict) -> dict:
                         "enabled": not recovery.get("disable", False),
                         "factor": recovery.get("factor"),
                     }
+                    if resource.get("scheme") == 3 and recovery.get("recovery_type") == 3:
+                        custom_id = recovery_id(locator)
+                        if custom_id:
+                            item["log_recovery"]["custom_id"] = custom_id
                 item["image"] = {
                     "chromatic_correction": bool(pf.get("stitcher_color_adjust")),
                     "stitching": "high_precision" if pf.get("stitcher_precise") else "optical_flow",

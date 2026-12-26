@@ -651,9 +651,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.60.0 exposes 108 tools in the Studio profile and 122 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.61.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.60.0 covers 37 native camera and Log mode combinations, including the scrollable Action, Pocket and Mavic lists. It distinguishes None from Auto detection in the live menu, reads and expands Log style controls and keeps Basic adjustments accessible below them.
+Version 0.61.0 adds custom .cube and .3dl tables in Color Recovery. Both import routes, application, switching tables, re-enabling a disabled LUT and removing an unused table were checked in Studio.
+
+Version 0.60.0 covered 37 native camera and Log mode combinations, including the scrollable Action, Pocket and Mavic lists. It distinguishes None from Auto detection in the live menu, reads and expands Log style controls and keeps Basic adjustments accessible below them.
 
 Version 0.59.0 added project watermarks with six placements, 27 built-in designs and native history checks.
 

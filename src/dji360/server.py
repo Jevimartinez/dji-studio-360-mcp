@@ -1597,7 +1597,8 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
     """Preview one native gesture to reduce a small yaw/pitch jump between tracked ranges.
     Select the incoming shot and pause on its first visible group frame at 100% scaling.
     Use adjoining normal-speed Free View or Direction Lock ranges in one perspective on continuous footage.
-    Auto chooses a measured player drag or one inspector field. Confirm the same arguments and expected_revision.
+    Auto chooses a measured player drag (1234 x 694 or 868 x 488 at 60 degrees) or one inspector field.
+    Confirm the same arguments and expected_revision.
     Manual keys must be outside all active paths. Hidden keys are preserved.
     For matching split paths, original_step is the camera motion to preserve. Check alignment_error before
     confirming and remaining_error afterward. The whole incoming path moves, including hidden samples.

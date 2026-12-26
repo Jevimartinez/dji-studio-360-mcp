@@ -1073,14 +1073,34 @@ To repeat the two preview checks, split TrackCutBench at frame 60 and remove onl
 
 ### Reduce a jump between tracking paths
 
-On the eight-second two-range fixture the default `dji_tracking_join` preview reported −1.95552° yaw and +1.43619° pitch at frame 120. An outdated confirmation was refused. Confirming the current revision dragged the viewer ten pixels right and six up. Studio saved a uniform offset across the second 120 samples. The residual was +0.04533° yaw and −0.12646° pitch. One Undo restored all 240 samples.
+With a 1234 × 694 player on the eight-second two-range fixture, the default `dji_tracking_join` preview reported −1.95552° yaw and +1.43619° pitch at frame 120. An outdated confirmation was refused. Confirming the current revision dragged the viewer ten pixels right and six up. Studio saved a uniform offset across the second 120 samples. The residual was +0.04533° yaw and −0.12646° pitch. One Undo restored all 240 samples.
 
 | Median feature displacement in the native viewer (px) | 117–118 | 118–119 | 119–120 | 120–121 | 121–122 |
 |---|---:|---:|---:|---:|---:|
 | Original | 0.557 | 0.562 | 12.658 | 2.050 | 1.310 |
 | One confirmed gesture | 0.557 | 0.562 | 0.551 | 2.031 | 1.314 |
 
-These are separate Lucas–Kanade measurements on one scene. The confirmation checks the saved poses. It cannot guarantee smooth motion or distinguish a deliberate pan. The player estimate uses a 1234 × 694 render area, 60° FOV, distortion 1, zero roll, incoming pitch within 5° of level and a jump within 3° yaw and 2.5° pitch. The inspector fallback uses one whole-degree adjustment per confirmation.
+These are separate Lucas–Kanade measurements on one scene. The confirmation checks the saved poses. It cannot guarantee smooth motion or distinguish a deliberate pan. Both tested player sizes require 60° FOV, distortion 1, zero roll, incoming pitch within 5° of level and a correction within 3° yaw and 2.5° pitch. The inspector fallback uses one whole-degree adjustment per confirmation.
+
+The 868 × 488 player responds differently to straight and diagonal gestures. On the same fixture, dragging six pixels right on its own shifted yaw by 1.581°. Adding four pixels up shifted yaw by 1.977° and pitch by −1.331°. Auto compares the six measured drag lengths and directions below with the inspector and uses a drag only when its estimated combined error is smaller. It mirrors the signs to oppose the error. A forced player gesture must improve on leaving the path alone.
+
+| Horizontal and vertical travel in pixels (absolute) | Yaw change (°) | Pitch change (°) |
+|---|---:|---:|
+| 6, 0 | 1.581 | 0 |
+| 0, 4 | 0 | 0.885 |
+| 6, 4 | 1.977 | 1.331 |
+| 8, 4 | 2.771 | 1.334 |
+| 4, 6 | 1.186 | 2.220 |
+| 7, 2 | 1.980 | 0.886 |
+
+At 868 × 488 the confirmed automatic correction moved six pixels right and four up. The saved residual was +0.02197° yaw and +0.10464° pitch. Another preview returned no action. The first 120 samples were unchanged. The second 120 retained their timing, roll, FOV and distortion.
+
+| Median displacement in 1920 × 1080 Studio snapshots (px) | 118–119 | 119–120 | 120–121 |
+|---|---:|---:|---:|
+| Original | 0.919 | 19.327 | 3.417 |
+| One confirmed gesture | 0.919 | 1.762 | 3.418 |
+
+Each outgoing snapshot matched its pre-edit grayscale pixels exactly. The snapshot measurements track up to 1,000 features per pair and discard forward/backward errors of one pixel or more. Compare values within each table because the image sizes differ.
 
 The stdio test first used the inspector on the uncut shot. Setting yaw to 2.7° reduced its difference to +0.05728° and left pitch intact. After Undo, a split at frame 120 created two copies of each path. The default drag on the right shot produced the same residual as the unsplit viewer test. All three other group nodes matched. Undo restored the split and a second Undo restored the original single shot. Repeat on the disposable TrackCutBench fixture with `python tests/live_tracking.py --edit-scratch-project ID --join`.
 

@@ -221,3 +221,57 @@ def test_split_with_manual_keys_outside_the_tracking_interval():
     right["keyframes"].insert(1, {"t": .1})
     with pytest.raises(gui.StudioError, match="Manual keys"):
         plan(summary, paths)
+
+
+COMPACT = (97, 50, 965, 538)
+
+
+@pytest.mark.parametrize("split", [True, False])
+def test_compact_join_and_revision_bound_to_render_area(split):
+    summary, paths = fixture(split)
+    result = plan(summary, paths, box=COMPACT)
+    assert result["action"] == {"drag": (6, -4)}
+    assert plan(summary, paths)["expected_revision"] != result["expected_revision"]
+    assert plan(summary, paths, box=COMPACT, method="inspector")["action"] == {"setting": "yaw", "value": 2.7}
+
+
+@pytest.mark.parametrize("yaw,pitch,drag", [
+    (1.95, -1.43, (-6, 4)), (-1.18, 2.22, (4, -6)), (2.78, 1.33, (-8, -4)),
+    (-1.58, 0., (6, 0)), (0., .89, (0, -4)), (-1.98, -.89, (7, 2)),
+])
+def test_compact_drag_uses_measured_lengths_and_signs(yaw, pitch, drag):
+    sample = fixture()[1]["b"]["keyframes"][0]
+    for method in ("player", "auto"):
+        assert join.gesture(sample, dict(yaw=yaw, pitch=pitch), COMPACT, method) == {"drag": drag}
+
+
+def test_compact_drag_avoids_overshoot_and_prefers_more_precise_inspector():
+    sample = fixture()[1]["b"]["keyframes"][0]
+    for method in ("player", "auto"):
+        assert join.gesture(sample, dict(yaw=.02, pitch=.105), COMPACT, method) is None
+    jump = dict(yaw=-2., pitch=.01)
+    assert join.gesture(sample, jump, COMPACT, "auto") == {"setting": "yaw", "value": 2.7}
+    assert join.gesture(sample, jump, COMPACT, "player") == {"drag": (6, 0)}
+
+
+@pytest.mark.parametrize("box,channel,value", [
+    ((0, 0, 868, 489), 2, 0.), ((0, 0, 867, 488), 2, 0.),
+    (COMPACT, 2, .01), (COMPACT, 3, 59.), (COMPACT, 4, .9), (COMPACT, 0, .1),
+])
+def test_compact_drag_requires_calibrated_view(box, channel, value):
+    sample = fixture()[1]["b"]["keyframes"][0]
+    sample["v"][channel] = value
+    jump = dict(yaw=-1.95, pitch=1.43)
+    assert join.gesture(sample, jump, box, "auto") == {"setting": "yaw", "value": 2.7}
+    with pytest.raises(gui.StudioError, match="inspector"):
+        join.gesture(sample, jump, box, "player")
+
+
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_compact_split_keeps_the_original_step(mode):
+    summary, paths = copied_paths(mode, offset=-1.58, turn=1.58)
+    preview = plan(summary, paths, box=COMPACT)
+    assert preview["before"]["yaw"] == pytest.approx(0.)
+    assert preview["original_step"]["yaw"] == pytest.approx(1.58)
+    assert preview["action"] == {"drag": (6, 0)}
+    assert plan(*copied_paths(mode, turn=1.58), box=COMPACT)["action"] is None

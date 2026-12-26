@@ -62,6 +62,25 @@ def open_button(st, player, before, idx, right, align=False):
     raise gui.StudioError("Studio did not open the dashboard popup")
 
 
+def catalog():
+    """Compare full registered paths internally, even for entries outside the viewport."""
+    rows = draft._db_rows("SELECT filePath, fileName, fileDate, fileMD5 FROM fitDataList ORDER BY rowid")
+    for path, name, stamp, key in rows:
+        if (not all(isinstance(value, str) and value for value in (path, name, stamp, key))
+                or Path(path).name != name or Path(name).suffix.lower() != ".fit"):
+            raise gui.StudioError("Cannot verify the Studio activity list")
+    return rows
+
+
+def registered(rows, path, importing=False):
+    matches = [row for row in rows if labels.key(gui.norm_text(row[1])) == labels.key(gui.norm_text(path.name))]
+    if importing:
+        if matches:
+            raise ValueError("This filename is already listed. Select it or use a unique filename.")
+    elif len(matches) != 1 or Path(matches[0][0]) != path:
+        raise ValueError("Confirm the exact path and a unique FIT filename in Studio")
+
+
 def popup(st, player, before, right):
     state = ui.identity(st)
     area = (right-236, 216, right+124, 614)
@@ -69,10 +88,61 @@ def popup(st, player, before, right):
             or ui.file_dialog(st) or filters.read(player.pid) != before):
         raise gui.StudioError("Expected only the dashboard data source dialog")
     lines = st.ocr(area, 3)
-    for name, y in (("dashboard fit", 301), ("dashboard video", 416)):
-        if not any(gui.matches(name, t) and abs(ui.center(b)[1]-y) <= 6 for t, b in lines):
-            raise gui.StudioError("Cannot identify the FIT and video choices")
+    buttons = [i["box"] for i, _ in ui.controls(st) if i["role"] == "Button" and i["enabled"]]
+    if (not any(gui.matches("dashboard fit", t) and abs(ui.center(b)[1]-301) <= 6 for t, b in lines)
+            or buttons.count((right+92, 228, right+108, 244)) != 1
+            or buttons.count((right-208, 281, right+95, 344)) != 1):
+        raise gui.StudioError("Cannot verify the FIT import and close buttons")
     return state, lines
+
+
+def video_visible(lines):
+    return any(gui.matches("dashboard video", t) and abs(ui.center(b)[1]-416) <= 6 for t, b in lines)
+
+
+def listed_row(lines, right, path):
+    rows = [box for text, box in lines if 418 <= box[1] <= 567
+            and abs(box[0]-(right-163)) <= 4 and text.casefold() == gui.norm_text(path.name).casefold()]
+    if len(rows) > 1:
+        raise gui.StudioError("Ambiguous FIT filename in the activity list")
+    return ui.center(rows[0])[1]-10 if rows else None
+
+
+def row_button(st, right, y):
+    buttons = [i["box"] for i, c in ui.controls(st) if i["role"] == "Button" and i["enabled"]
+               and c.ClassName == "QQuickImage" and i["box"][0] == right+60
+               and i["box"][2] == right+76 and i["box"][3]-i["box"][1] == 16
+               and abs(ui.center(i["box"])[1]-y) <= 2]
+    if len(buttons) != 1:
+        raise gui.StudioError("Cannot verify the activity row")
+    return ui.center(buttons[0])
+
+
+def locate(st, player, before, right, action, path, entries):
+    """Studio opens scrolled to the active FIT, sometimes hiding the video option."""
+    state, lines = popup(st, player, before, right)
+    seen = set()
+    from_top = False
+    for _ in range(min(64, len(entries)+3)):
+        if action == "import" or (action == "video" and video_visible(lines)):
+            return state, choice(lines, right, action, path)
+        if action == "select" and listed_row(lines, right, path) is not None:
+            point = choice(lines, right, action, path)
+            row_button(st, right, point[1])
+            return state, point
+        from_top = from_top or video_visible(lines)
+        signature = from_top, tuple((text, box[1]) for text, box in lines if 398 <= box[1] <= 570)
+        if signature in seen:
+            break
+        seen.add(signature)
+        if ui.identity(st) != state or catalog() != entries:
+            raise gui.StudioError(ui.STALE)
+        st.wheel(right-78, 500, -1 if from_top else 8)
+        time.sleep(.65)
+        current, lines = popup(st, player, before, right)
+        if current != state:
+            raise gui.StudioError(ui.STALE)
+    raise gui.StudioError("Cannot locate a fully visible, unique data source")
 
 
 def saved_source(doc, dashboard_id):
@@ -98,15 +168,17 @@ def verified(before, after, idx, external):
 
 def choice(lines, right, action, path):
     if action == "video":
+        if not video_visible(lines):
+            raise gui.StudioError("Video data source is not visible")
         return right-184, 423
-    rows = [box for name, box in lines if box[1] > 460 and labels.key(name) == labels.key(path.name)]
     if action == "import":
-        if rows:
+        if any(labels.key(text) == labels.key(path.name) for text, box in lines if box[1] >= 398):
             raise ValueError("This filename is visible. Use select or supply a unique file.")
         return right-50, 301
-    if len(rows) != 1 or not 485 <= rows[0][1] <= 555:
+    y = listed_row(lines, right, path)
+    if y is None:
         raise gui.StudioError("Show a single matching FIT filename in the data source dialog")
-    return right-184, ui.center(rows[0])[1]-10
+    return right-184, y
 
 
 def change(st, pid, clip_id, dashboard_id, action, file=None):
@@ -121,13 +193,23 @@ def change(st, pid, clip_id, dashboard_id, action, file=None):
             if not saved or Path(saved) != path:
                 raise ValueError("Return to the video source before switching activity files")
         return {"status": "unchanged", "dashboard": active, "clip_id": clip_id}
+    entries = catalog()
+    if external:
+        registered(entries, path, action == "import")
+    previous = saved_source(draft.load(pid)[1], dashboard_id)
     backup = str(draft.backup(pid))
     open_button(st, player, before, idx, right)
-    state, lines = popup(st, player, before, right)
+    state, _ = popup(st, player, before, right)
     try:
-        point = choice(lines, right, action, path)
+        current, point = locate(st, player, before, right, action, path, entries)
         if path and source(path)[1] != data:
             raise gui.StudioError(ui.STALE)
+        fresh, lines = popup(st, player, before, right)
+        if (current != state or fresh != state or choice(lines, right, action, path) != point
+                or catalog() != entries or saved_source(draft.load(pid)[1], dashboard_id) != previous):
+            raise gui.StudioError(ui.STALE)
+        if action == "select":
+            row_button(st, right, point[1])
     except (ValueError, OSError, gui.StudioError):
         if ui.identity(st) == state:
             st.click(right+100, 236)

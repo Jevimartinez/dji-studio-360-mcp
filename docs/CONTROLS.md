@@ -1262,6 +1262,8 @@ Use one populated OSV track, 16:9 and 100% Windows scaling. Placement requires r
 
 Tests used synthetic cycling FIT files with invented measurements. The client switched to video data, selected a previously listed activity and imported another local activity through the Windows picker. It verified the stored path internally, checked the exact dashboard and clip, and read the refreshed indicator states. The test enabled cadence and heart rate and hid distance and speed on the activity grid. Switching back to video restored the original date and altitude choices. Studio kept the imported file in its list.
 
+With three synthetic activities, the third opened the list scrolled past the video option. The MCP scrolled back to the top and restored video data. Starting from video, it found both the third and the second activity and verified the exact saved source after each selection. Undo restored the previous video configuration. A separate import followed by Undo removed the newly added list entry on this build. A switch back to video kept the entry.
+
 ### Dashboard time alignment
 
 The synthetic activity enabled the alignment popup. The live test stepped from zero to +100 ms and back and from zero to +1 s and back, verifying the signed offset in the saved dashboard. The unit selector offered 100 ms, 1 s, 10 s, 1 min, 10 min and 60 min in that order. The connector checks the unit after selection and the exact offset after one press. Unit selection and offset adjustment are separate Studio saves.

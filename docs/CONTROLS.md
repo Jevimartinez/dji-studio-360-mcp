@@ -155,6 +155,10 @@ The live `tests/live_mixed.py --edit-scratch-project ID --canvases` check uses t
 
 The visible render window rounds its edges to whole pixels. Studio uses a logical width of 274.5 pixels at 9:16 in this layout. `dji_player_drag` fits the exact ratio to the available player area and checks both dimensions before translating. Its `translation_delta` is relative to the prior position, with positive Y pointing down.
 
+A separate 9:16 test used the Camera View OSV at frame 165. Moving the entire image 37 player pixels right and 61 up predicted a shift of (+145.574, −240.000) in a 1080 × 1920 native JPEG. Against the restored frame, 992 features tracked in both directions with less than one pixel of round-trip error gave a median shift of (+145.574, −240.000). The image had black borders at the left and bottom. Undo restored the transform, then the globe setting.
+
+The first capture after switching to 9:16 differed slightly from the restored image even though the playhead and saved nodes matched. After seeking forward one frame and back, two more snapshots matched the restored grayscale pixels exactly. For precise comparisons, check a second capture after seeking. This test does not establish a cause for the initial difference.
+
 ## Timeline editing
 
 Use the same two-shot fixture at frame 30. Each action goes through the toolbar. Compare the saved clip boundaries in frames and undo each trim before trying another.

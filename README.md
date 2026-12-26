@@ -433,7 +433,9 @@ To proceed, repeat with the returned `expected_revision` and `confirm=true`. The
 
 ### Show a sports dashboard
 
-On one paused OSV track at 100% scaling, use `dji_dashboard` with `project_id`, `clip_id` and `action="add"`. Studio reads available data from the clip. Set `download=true` only if you intend to fetch the General template through Studio. Review the overlay before exporting. A dashboard can reveal recording times or location information.
+Pause on a MOV, MP4 or OSV at 100% Windows scaling. Keep the whole video track and any independent soundtrack visible. Use `dji_dashboard` with `project_id`, `clip_id` and `action="add"`. Studio reads available data from the clip. Set `download=true` only if you intend to fetch the General template through Studio. Review the overlay before exporting. A dashboard can reveal recording times or location information.
+
+Some clips have no indicators selected after adding General. Check `indicators` in the response. If the timer is available, use `action="show", metric="timer"` with the returned dashboard ID. Studio initially centers the timer at the top. The layout tool returns its top-left canvas coordinates even before the first drag.
 
 For an existing dashboard, omit the action to read its ID and indicator states. Supply `dashboard_id` with `action="show"` or `"hide"` and one `metric` such as `"timer"` or `"altitude"`. Use `enable`, `disable` or `reset` without a metric. Reset uses Studio's own defaults and can change placement. The tool uses the General badge or the Dashboard inspector tab. If the playhead covers the badge, the connector checks the inspector switch and keeps the same frame. Data availability varies by shot. This command does not import an external activity log.
 
@@ -715,7 +717,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.80.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.81.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.81.0 supports the General dashboard on mixed video tracks with an independent soundtrack. It adds placement for Studio's centered timer and recognizes the smaller unit arrows on compact viewers.
 
 Version 0.80.0 supports Log profiles and custom recovery LUTs on MOV, MP4 and OSV clips in the same timeline, including projects with an independent soundtrack.
 

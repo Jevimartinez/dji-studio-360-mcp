@@ -69,3 +69,31 @@ def test_compact_ratio_menu_never_guesses_digits_or_accepts_duplicate_choices(ba
     with pytest.raises(gui.StudioError):
         display.parse(lines, display.RATIOS, 1)
     assert not display.caption("H-D", "HD")
+
+
+def test_report_reflow_ids_and_reject_unrelated_changes():
+    prior = {"id": ({"timer": (464.76, 420.88, 340.8, 105.6, 0)}, "private")}
+    reset = {"id": ({"timer": (0, 0, 426, 132, 0)}, "private")}
+    assert display.dashboard_changes(prior, prior) == []
+    assert display.dashboard_changes(prior, reset) == ["id"]
+    for changed in ({}, {"id": ({}, "private")}, {"id": (prior["id"][0], "other")},
+                    {"id": ({"timer": (0, 0, 426, 132, 1)}, "private")}):
+        with pytest.raises(gui.StudioError, match="Dashboard") as error:
+            display.dashboard_changes(prior, changed)
+        assert "private" not in str(error.value)
+
+
+def test_ratio_edit_reports_reset_after_reading_menu_again(monkeypatch):
+    docs = iter([(1, {"ratio": [1, 1]}), (1, {"ratio": [4, 3]}), (1, {"ratio": [4, 3]})])
+    player = type("Paused", (), {"running": lambda self: False})()
+    monkeypatch.setattr(display, "Player", lambda *args: player)
+    monkeypatch.setattr(display, "menu", lambda st, p, choices, want=None: "1:1" if want else "4:3")
+    monkeypatch.setattr(display.time, "sleep", lambda _: None)
+    monkeypatch.setattr(display.draft, "load", lambda _: next(docs))
+    monkeypatch.setattr(display.draft, "summarize", dict)
+    monkeypatch.setattr(display.draft, "backup", lambda _: "copy")
+    monkeypatch.setattr(display.draft, "dashboard_controls", lambda doc, **kw: {
+        "id": ({"date": (doc["ratio"][0], 38, 220, 92, 0)}, "private")})
+    result = display.display(None, 1, None, "4:3")
+    assert result["changed_dashboard_ids"] == ["id"] and "Undo" in result["warning"]
+    assert result["status"] == "verified" and "private" not in str(result)

@@ -116,6 +116,17 @@ def menu(st, player, choices, want=None):
     raise gui.StudioError("Studio did not close the player menu")
 
 
+def dashboard_changes(previous, current):
+    """Report only IDs. The source paths and recording details stay local."""
+    if previous.keys() != current.keys() or any(
+        old_source != current[key][1] or layout.keys() != current[key][0].keys()
+        or any(values[-1] != current[key][0][metric][-1] for metric, values in layout.items())
+        for key, (layout, old_source) in previous.items()
+    ):
+        raise gui.StudioError("Dashboard indicators, units or activity source changed. Check Studio before continuing")
+    return sorted(key for key in previous if previous[key] != current[key])
+
+
 def display(st, pid, quality, ratio):
     if quality and ratio:
         raise ValueError("Change one player setting at a time")
@@ -131,12 +142,14 @@ def display(st, pid, quality, ratio):
             time.sleep(.6)
     if player.running():
         raise gui.StudioError("Pause before changing the player settings")
-    before = draft.summarize(draft.load(pid)[1])
+    original = draft.load(pid)[1]
+    before = draft.summarize(original)
     if not quality and not ratio:
         return {"quality": menu(st, player, QUALITY), "ratio": menu(st, player, RATIOS), "status": "verified"}
     choices, want = (RATIOS, ratio) if ratio else (QUALITY, quality)
     result = {"ratio": ratio} if ratio else {"quality": quality}
     if ratio:
+        panels = draft.dashboard_controls(original, include_source=True)
         result["backup"] = str(draft.backup(pid))
     previous = menu(st, player, choices, want)
     if previous == want:
@@ -148,6 +161,15 @@ def display(st, pid, quality, ratio):
         time.sleep(.5)
         if draft.summarize(draft.load(pid)[1]) == before:
             if menu(st, player, choices) == want:
+                if ratio:
+                    saved = draft.load(pid)[1]
+                    if draft.summarize(saved) != before:
+                        break
+                    changed = dashboard_changes(panels, draft.dashboard_controls(saved, include_source=True))
+                    if panels:
+                        result["changed_dashboard_ids"] = changed
+                        result["warning"] = ("Recheck dashboard positions. Studio can reset placements and "
+                                             "create several Undo entries for a single aspect change.")
                 return {**result, "status": "verified", "previous": previous}
             break
     raise gui.StudioError(f"Unconfirmed player setting. Check the project before retrying. {result}")

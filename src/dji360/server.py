@@ -1178,7 +1178,8 @@ def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expec
 def dji_display(project_id: int, quality: display.Quality | None = None, ratio: display.Ratio | None = None) -> str:
     """Read both Studio player menus or change one setting. Pause playback first.
     Quality controls the preview. Ratio changes the project canvas for every shot.
-    Recheck framing before export if the project aspect changes.
+    Recheck framing and changed_dashboard_ids. A ratio change can reset indicator positions
+    and create several Undo entries. Choose the ratio before placing dashboard indicators.
     """
     with gui.studio(launch=False) as st:
         return _json(display.display(st, project_id, quality, ratio))

@@ -1815,6 +1815,12 @@ Eleven consecutive Undo operations restored each previous set of saved nodes, in
 
 To repeat the timer test, cache General first and use a 16:9 InsertBench fixture with an optional independent WAV. Start with a clip without a dashboard. Run `python tests/live_mixed.py --edit-scratch-project ID --dashboard mp4`. This passed on the MP4. The test adds General, shows Timer, previews a move, applies it, then checks all three Undo steps. The test also accepts `mov` or `osv` if Timer starts available and unselected. The template can reveal recording details in the local preview.
 
+### Ratio changes with an existing dashboard
+
+Changing a square project to 4:3 recalculated the General date and altitude positions and returned a moved timer to its template. In this OSV test the first Undo removed the timer, the second left only altitude, the third recovered the saved positions, and the fourth restored the original ratio. History can contain additional intermediate states. Read the ratio and layout after each step. The number of steps is specific to this run.
+
+When a ratio edit affects a project with linked dashboards, `dji_display` returns the IDs whose saved geometry changed. The comparison also checks metric membership, unit selection and activity source without returning source paths. Place indicators after choosing the project aspect.
+
 ### Dashboard placement and units
 
 The live MCP client checked both observed inspector offsets, including the narrower gap between the player and the checkbox. The connector locates the 16 grid cells relative to that checkbox. On a paused 16:9 OSV shot the 1234 × 694 render occupied part of a wider player overlay. Studio stored indicator positions on a 1920 × 1080 reference canvas. The saved position matched the preview after a 200-pixel horizontal and 50-pixel vertical drag. A second horizontal drag changed only the position. Undo, redo and two undo steps restored the exact original dashboard.

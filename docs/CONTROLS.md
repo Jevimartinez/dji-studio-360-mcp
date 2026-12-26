@@ -620,7 +620,7 @@ The first clip had exposure +11 and the second had 0. Applying HSL copied Red hu
 
 ## Adjust > Color wheels
 
-Use `dji_wheels` with the selected video clip ID. Select `action="primary"` before editing the Primary wheels. The tool refuses Primary edits while the Log controls occupy those positions. Values in `dji_read_project` come from Studio's PrimaryWheelsFilter. The numbers below were entered individually in the inspector. Each row has an independent set of controls.
+Use `dji_wheels` with the selected video clip ID. Select `action="primary"` before editing the Primary wheels. The tool refuses Primary edits while the Log controls occupy those positions. In `dji_read_project`, `wheels` comes from Studio's PrimaryWheelsFilter and `log_wheels` comes from LogWheelsFilter. Use `action="status"` to check the active panel and both sets of saved levels. The numbers below were entered individually in the inspector. Each row has an independent set of controls.
 
 | Wheel | Red | Green | Blue |
 |---|---|---|---|
@@ -633,9 +633,28 @@ Through stdio the mode went from Log to Primary, Log and Primary again. Individu
 
 The left arc on Lift stored saturation (`s`) of 0.03 and the right arc stored luminance (`y`) of -0.03. Studio shows these amounts in hundredths. The mode selector is verified from the live menu. A mode change alone did not add a separate Log filter to the test draft.
 
+### Log grading
+
+Select `action="log"`, then include `mode="log"` on individual edits. A change to one Offset preserves the other. The checkbox and Reset All in the header affect both modes. Use `reset` with a wheel name to clear one wheel. D-Log M recovery has separate controls.
+
+At frame 180 the stdio client entered these values in the Log panel on a MOV after an MP4 with an independent WAV. It checked the saved project between individual channels.
+
+| Wheel | Red | Green | Blue |
+|---|---|---|---|
+| `shadow` | 0.11 | −0.12 | 0.13 |
+| `midtone` | 0.14 | −0.15 | 0.16 |
+| `highlights` | 0.17 | −0.18 | 0.19 |
+| `offset` | 0.20 | −0.21 | 0.22 |
+
+With Primary Offset red at −0.25 and Log Offset red at 0.20, the preview identified the other shot and reported both sets of levels. Apply to all propagated both sets, including the arc changes. Applying a reset grade cleared the other shot. Disabling and enabling the header switch retained the levels. Reset All cleared both modes and kept the switch on. The tool clicks the arrow once and waits for persistence. Repeating the click during a slow save previously toggled the checkbox after the arrow became inactive.
+
+Individual resets cleared Shadow, Midtone, Highlights and Offset in order, preserving all other wheels. The checked sequence passed again after Undo. For an individual arrow that consumes a click without saving, the connector checks the selection, mode and unchanged values before a single retry.
+
+A separate test copied a Log-only grade to the other shot. Studio also created an empty Primary filter there. The connector compares both groups of channels and treats an empty counterpart as the default. Undo returned the draft to its previous state.
+
 ### Wheel gestures
 
-For a precise RGB value use `action="set"`. For a gesture, the `values` argument describes a drag from the center of the control in pixels at 100% scale. Positive X goes right, positive Y goes down. On the arcs, positive `up` goes toward the top of the control. Studio determines the amount. Check the returned values before another gesture.
+For a precise RGB value use `action="set"`. For a gesture, `values` specifies a distance in pixels at 100% scale. Tint starts at the visible dot, which can move away from the center after a numeric edit. If the dot cannot be identified, the tool stops before dragging. Positive X goes right, positive Y goes down. On the arcs, positive `up` goes toward the top of the control. Studio determines the amount. Check the returned values before another gesture.
 
 | Action | Values | Verification |
 |---|---|---|
@@ -644,10 +663,13 @@ For a precise RGB value use `action="set"`. For a gesture, the `values` argument
 | luminance | `{"up": -20}` | Only Y changed on Lift, ending at -0.03 |
 | saturation | `{"up": -25}` | Gain S -0.03 |
 | luminance | `{"up": 28}` | Offset Y 0.04 |
+| Log tint | `{"x": 12, "y": -6}` | Shadow RGB changed to (0.06, −0.14, 0.08) from the values above |
+| Log saturation | `{"up": 26}` | Only Midtone S changed to 0.03 |
+| Log luminance | `{"up": -28}` | Only Highlights Y changed to −0.04 |
 
 ### Repeat the live color test
 
-Use the disposable EditBench fixture described in the timeline test with default Basic, Curves, HSL and Wheels settings, no custom samples and no first-use tips. Run `uv run python tests/live_studio.py --edit-scratch-project 123 --color` with its actual project ID. The test edits the first shot, applies three groups across the track, checks the destination and restores the default settings. It compares both saved clip summaries afterward. Interrupting the test may leave partial changes.
+Use the disposable EditBench fixture described in the timeline test with default Basic, Curves, HSL and Wheels settings, no custom samples and no first-use tips. Run `uv run python tests/live_studio.py --edit-scratch-project 123 --color` with its actual project ID. The test edits the first shot, previews the two sets of grading wheels, applies three groups across the track, checks the destination and restores the default settings. It compares both saved clip summaries afterward. Interrupting the test may leave partial changes.
 
 ## Speed inspector
 

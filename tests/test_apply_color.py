@@ -221,3 +221,13 @@ def test_empty_primary_created_on_log_copy_does_not_hide_unexpected_primary_edit
     assert left == right == {"log_wheels": {"shadow_r": .12}}
     rows[-1]["lift_y"] = .001
     assert apply_color.payloads(doc, clips, "wheels")[0] != right
+
+
+def test_explicit_reset_can_clear_other_shots_without_treating_a_new_clip_as_a_source():
+    clips = [video(k) for k in "ab"]
+    rows = [dict(id="a", filters=[dict(k="PrimaryWheelsFilter", v="w")]), dict(id="b", filters=[]),
+            dict(id="w", __type__="PrimaryWheelsFilter", parent_id="a")]
+    doc = {"data": {"nodes": rows}}
+    assert apply_color.payloads(doc, clips, "wheels") == [{}, {}]
+    assert apply_color.has_saved_wheels(doc, "a")
+    assert not apply_color.has_saved_wheels(doc, "b")

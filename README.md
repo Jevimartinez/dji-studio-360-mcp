@@ -475,6 +475,19 @@ Pause the timeline at 100% Windows scaling. Show one video track with OSV, MP4 o
 
 Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name.
 
+### Grade a shot in Primary or Log
+
+Pause, select one video clip with `dji_select_clip` and pass the same `project_id` and `clip_id` to each `dji_wheels` call. Use `action="status"` to read the visible mode and both sets of saved levels.
+
+| Select the panel | Mode for individual edits | Wheel names | Project field |
+|---|---|---|---|
+| `action="primary"` | `mode="primary"` (default) | `lift`, `gamma`, `gain`, `offset` | `wheels` |
+| `action="log"` | `mode="log"` | `shadow`, `midtone`, `highlights`, `offset` | `log_wheels` |
+
+For example, select Log, then call `dji_wheels` with `action="set"`, `mode="log"`, `wheel="shadow"` and `values={"r":0.11,"g":-0.12,"b":0.13}`. Omit channels to preserve them. Each channel accepts a number between −1 and 1 with up to two decimals. The tool checks the panel before editing. Each mode has its own Offset.
+
+Use `action="reset"` with a mode and wheel to clear one control. **Enable, Disable and Reset All affect both modes.** Omit `mode`, `wheel` and `values` for these group commands. To review a copy across the track, inspect both `source` and `source_log_wheels` in the preview below.
+
 ### Preview and copy an adjustment to all shots
 
 Pause with one visible video track (OSV, MP4 or MOV) and at most one independent soundtrack. Select a shot with an enabled, saved adjustment using `dji_select_clip`.
@@ -673,9 +686,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.72.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.73.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.72.0 adds Basic correction to **Apply to all** and previews all six sections. You can also edit Transform, Basic, HSL, Curves, Primary wheels and Beauty on individual shots with a separate soundtrack.
+Version 0.73.0 adds native Log grading, status for both sets of wheels and separate checks for each Offset. Apply to all now previews the Log settings as well as Primary.
+
+Version 0.72.0 added Basic correction to **Apply to all** and previews all six sections. You can also edit Transform, Basic, HSL, Curves, Primary wheels and Beauty on individual shots with a separate soundtrack.
 
 Version 0.71.0 added native splits and trims with effects and filters, including both new IDs for independent edits on the right. The Filter inspector now supports mixed video tracks over a separate soundtrack.
 

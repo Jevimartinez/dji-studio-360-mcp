@@ -47,6 +47,11 @@ def payloads(doc, clips, section):
     return result
 
 
+def has_saved_wheels(doc, clip_id):
+    clip = next(node for node in doc["data"]["nodes"] if node["id"] == clip_id)
+    return any(row["k"] in ("PrimaryWheelsFilter", "LogWheelsFilter") for row in clip.get("filters", []))
+
+
 def plan(clips, ids, idx, section):
     if (len(clips) < 2 or [c["clip_id"] for c in clips] != ids or len(ids) != len(set(ids))
             or any(c["type"] not in ("PanoramaVideo", "VideoClip") for c in clips)):
@@ -137,7 +142,9 @@ def apply(st, pid, clip_id, ids, section, preview=False):
     if draft.summarize(doc) != old:
         raise gui.StudioError(ui.STALE)
     before = payloads(doc, clips, section)
-    if not before[idx]:
+    # Reset All leaves an explicit pair of empty filters. This is a valid
+    # source for clearing other shots even though there are no channel values.
+    if not before[idx] and not (section == "wheels" and has_saved_wheels(doc, clip_id)):
         raise gui.StudioError("Set the source adjustment before applying it to other clips")
     result = {"source_id": clip_id, "clip_ids": ids, "section": section}
     expected = [before[idx]] * len(ids)

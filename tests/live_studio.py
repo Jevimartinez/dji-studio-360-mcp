@@ -22,12 +22,20 @@ async def color_pass(call, pid, clips):
     for clip in clips:
         check(clip["hsl"] == draft.hsl_values({}) and clip["basic"] == draft.basic_values({})
               and clip["wheels"] == draft.wheel_values({}) and clip["curves"]["enabled"]
+              and clip["log_wheels"] == draft.wheel_values({}, draft.LOG_WHEELS)
               and all(clip["curves"][ch] == [[0, 0], [1, 1]] for ch in "yrgb"),
               "Start with default color controls")
     await call("dji_select_clip", **params)
     await call("dji_adjust", **params, action="set", values={"exposure": 11})
     await call("dji_hsl", **params, action="set", color="green", values={"hue": -9})
+    await call("dji_wheels", **params, action="primary")
     await call("dji_wheels", **params, action="set", wheel="gamma", values={"g": .07})
+    await call("dji_wheels", **params, action="log")
+    await call("dji_wheels", **params, mode="log", action="set", wheel="midtone", values={"b": -.12})
+    current = await call("dji_wheels", **params, action="status")
+    check(current["mode"] == "log" and current["log_wheels"]["midtone"]["b"] == -.12
+          and current["wheels"]["gamma"]["g"] == .07, "Check both sets of grading controls")
+    await call("dji_wheels", **params, action="primary")
     await call("dji_curves", **params, action="add", channel="g", x=.48, y=.67)
 
     async def apply(section, status="verified"):
@@ -37,6 +45,9 @@ async def color_pass(call, pid, clips):
     await apply("curves")
     await apply("curves", "unchanged")
     await apply("hsl")
+    preview = await call("dji_apply_color", **params, clip_ids=ids, section="wheels", preview=True)
+    check(preview["different_clip_ids"] == ids[1:] and preview["source_log_wheels"] == current["log_wheels"],
+          "Check the grading preview and destination")
     await apply("wheels")
     result = await call("dji_read_project", project_id=pid)
     a, b = next(t["clips"] for t in result["tracks"] if t["clips"])
@@ -44,6 +55,7 @@ async def color_pass(call, pid, clips):
     check(a["hsl"] == b["hsl"] and b["hsl"]["colors"]["green"]["hue"] == -9, "Missing HSL")
     check(a["curves"] == b["curves"] and len(b["curves"]["g"]) == 3, "Missing green curve")
     check(a["wheels"] == b["wheels"] and b["wheels"]["gamma"]["g"] == .07, "Missing Gamma adjustment")
+    check(a["log_wheels"] == b["log_wheels"] == current["log_wheels"], "Missing Log adjustment")
     for section in ("wheels", "hsl", "curves"):
         await call("dji_"+section, **params, action="reset_all")
         await apply(section)

@@ -13,6 +13,18 @@ def test_wrong_type(setting, value):
         image.validate(setting, value)
 
 
+@pytest.mark.parametrize("bottom,notches", [(True, -8), (False, 8)])
+def test_scroll_inside_inspector_and_recheck(monkeypatch, bottom, notches):
+    events = []
+    st = SimpleNamespace(by_id=lambda _: None, rel=lambda _: (435, 80, 1409, 568),
+                         wheel=lambda *args: events.append(args))
+    player = SimpleNamespace(scale=1, check=lambda: events.append("check"))
+    monkeypatch.setattr(image.time, "sleep", lambda _: None)
+    monkeypatch.setattr(image.ui, "_header", lambda _: (1409, 0, 1705, 79))
+    image.scroll_image(st, player, bottom=bottom)
+    assert events == ["check", (1449, 324, notches), "check"]
+
+
 def test_image_controls_match_by_combo_and_switch_layout(monkeypatch):
     items = [({"role": "ComboBox", "box": (2071, 387, 2255, 411), "name": "Desactivado"}, None)]
     for y, checked in ((184, True), (364, True), (484, True), (517, False), (550, False), (629, True)):
@@ -26,6 +38,11 @@ def test_image_controls_match_by_combo_and_switch_layout(monkeypatch):
                            ("spherical_correction", True)):
         image.validate(setting, value)
         assert image.matches(combo, toggles, setting, value)
+    # A partially clipped switch cannot be used for a verified edit.
+    st.rel = lambda _: (435, 80, 1978, 632)
+    with pytest.raises(gui.StudioError):
+        image.group(st, 1)
+    st.rel = lambda _: (435, 80, 1978, 774)
     items[4][0]["checked"] = True
     with pytest.raises(gui.StudioError):
         image.group(st, 1)

@@ -349,6 +349,8 @@ Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The 
 | composition_correction | true, false | Calibration present or absent. The project reader omits calibration details. |
 | spherical_correction | false, true | Distortion correction flag |
 
+In a 1706 × 960 window, the spherical switch initially sat below the visible panel. The connector scrolled Image down, verified all five switches and changed the three correction flags on one OSV. It then scrolled up to Transform, changed proportional scale to 103% and verified that Undo restored both axes to 100%.
+
 The spherical correction switch in Image is separate from the spherical correction lens preset in Video.
 
 ### Image transforms

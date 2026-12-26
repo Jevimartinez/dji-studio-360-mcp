@@ -23,9 +23,22 @@ def image_panel(st, pid, clip_id, section="image", *, allow_flat=False):
     return player, old, clips, active[0]
 
 
+def scroll_image(st, player, *, bottom):
+    """Reveal the stitching or Transform controls on shorter inspector panels."""
+    _, top, right, end = st.rel(st.by_id("playerOverlay"))
+    _, _, edge, _ = ui._header(st)
+    inset = round(40*player.scale)
+    if edge-right < 2*inset or end-top < 2*inset:
+        raise gui.StudioError("Expand the Image inspector")
+    player.check()
+    st.wheel(right+inset, (top+end)//2, -8 if bottom else 8)
+    time.sleep(.65)
+    player.check()
+
+
 def group(st, scale):
     _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
-    items = [(i, c) for i, c in ui.controls(st) if i["box"][0] > right and top <= i["box"][1] < bottom]
+    items = [(i, c) for i, c in ui.controls(st) if i["box"][0] > right and top <= i["box"][1] and i["box"][3] <= bottom]
     boxes = [i for i, c in items if i["role"] == "ComboBox"]
     toggles = [i for i, c in items if i["role"] == "CheckBox" and c.ClassName.startswith("LightBaseSwitch_")]
     if len(boxes) != 1:
@@ -105,6 +118,7 @@ def matches(combo, toggles, setting, value):
 def change(st, pid, clip_id, setting, value):
     validate(setting, value)
     player, old, clips, idx = image_panel(st, pid, clip_id)
+    scroll_image(st, player, bottom=True)
     combo, toggles = group(st, player.scale)
     saved = clips[idx]["image"]
     before = saved[setting]
@@ -225,6 +239,7 @@ def transform(st, pid, clip_id, action, value):
     target = transform_target(before, old["ratio"], action, value)
     if same_transform(target, before):
         return {"status": "unchanged", "clip_id": clip_id, "transform": before}
+    scroll_image(st, player, bottom=False)
     scale = player.scale
     _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
     items = [i for i, c in ui.controls(st) if i["box"][0] > right and top <= i["box"][1] < bottom

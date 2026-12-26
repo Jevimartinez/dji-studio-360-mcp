@@ -285,3 +285,71 @@ def test_tracking_gap_hides_keys_across_tracking_intervals():
     assert "dji_tracking_keyframe" in result["reason"]
     with pytest.raises(gui.StudioError, match="Smart Tracking"):
         angle.plan(7, original, "osv", None, 4, 10, 1, PANES)
+
+
+def camera_fixture():
+    summary, _, _, _ = fixture(False)
+    clip = summary["tracks"][0]["clips"][0]
+    clip.update(view_mode="camera view", timeline=[5, 5.3], keyframes=[],
+                keyframe_groups=[dict(id="r", type=3, source_in=.8, source_out=1.2, samples=2,
+                                      keyframes=[dict(t=-.1), dict(t=.1)])])
+    channel = dict(id="camera", __type__="PanoramaViewKeyframes", view_type=2, parent_id="osv",
+                   group_refs=[dict(g="r", ss=800000, se=1200000)])
+    region = dict(id="r", __type__="PanoramaKeyframeGroup", parent_id="camera", type=3,
+                  source_start=800000, source_end=1200000,
+                  keyframes=[dict(p=t, v=[0, .1, 0, 60., .6]) for t in (900000, 1100000)])
+    shot = dict(id="osv", __type__="PanoramaVideo", view_type=2, viewing_kfs_id="camera")
+    return summary, {"data": {"nodes": [shot, channel, region]}}
+
+
+@pytest.mark.parametrize("frame", [50, 51, 52])
+def test_camera_side_pane_reports_visible_region_and_only_an_exact_saved_pose(monkeypatch, frame):
+    summary, doc = camera_fixture()
+    monkeypatch.setattr(angle.draft, "summarize", lambda _: summary)
+    original = angle.saved(doc, "osv")
+    _, result = angle.plan(7, original, "osv", None, frame, 10, 4, PANES)
+    assert result["scope"] == "preview_only" and not result["can_apply"]
+    assert not {"target", "expected_revision", "already_set"}.intersection(result)
+    if frame < 52:
+        assert result["group_id"] == "r" and result["visible_range"] == (50, 52)
+        assert result["visible_frames"] == [51] and result["hidden_count"] == 1
+        assert angle.plan(7, original, "osv", "r", frame, 10, 4, PANES)[1] == result
+    else:
+        assert result["group_id"] is None and not result["visible_frames"]
+        with pytest.raises(gui.StudioError, match="region"):
+            angle.plan(7, original, "osv", "r", frame, 10, 4, PANES)
+    if frame == 51:
+        assert result["previous_view"]["yaw"] == 5.7
+        assert "dji_view" in result["reason"]
+    else:
+        assert "previous_view" not in result and "dji_region_keyframe" in result["reason"]
+
+
+def test_camera_read_rejects_mismatched_shot_region_or_saved_key_time(monkeypatch):
+    summary, doc = camera_fixture()
+    monkeypatch.setattr(angle.draft, "summarize", lambda _: summary)
+    original = angle.saved(doc, "osv")
+    for clip, group in [("other", None), ("osv", "other")]:
+        with pytest.raises(gui.StudioError):
+            angle.plan(7, original, clip, group, 51, 10, 4, PANES)
+    doc["data"]["nodes"][-1]["keyframes"][1]["p"] -= 100000
+    with pytest.raises(gui.StudioError, match="times"):
+        angle.plan(7, angle.saved(doc, "osv"), "osv", "r", 51, 10, 4, PANES)
+
+
+def test_discard_thumbnail_if_the_frame_changes_during_capture(monkeypatch):
+    st = Mock()
+    player = Mock(scale=1, fps=10, box=(0, 800, 1000, 804))
+    player.running.return_value = False
+    player.frame.side_effect = [0, 0, 1]
+    original = static_fixture()
+    windows = [(b, i, 100+i) for i, b in enumerate(PANES, 1)]
+    monkeypatch.setattr(angle, "Player", lambda *_: player)
+    monkeypatch.setattr(angle.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(angle, "saved", lambda *_: original)
+    monkeypatch.setattr(multiview, "pane_windows", lambda *_: windows)
+    monkeypatch.setattr(angle.framing, "video_selection", lambda *a, **k: ([], [0]))
+    st._capture.return_value.size = (244, 137)
+    with pytest.raises(gui.StudioError, match="preview again"):
+        angle.choose(st, 7, "osv", None, 0, 1)
+    st._capture.assert_called_once_with(101)

@@ -35,7 +35,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
 | Player layout | `dji_multiview` | Switch between single view and four additional views. Inspect all angles with `dji_screenshot`. |
-| Side view | `dji_multiview_angle` | Preview a pane in Free View or Direction Lock. Apply its angle to a static Free View shot, one key or a tracked path. |
+| Side view | `dji_multiview_angle` | Preview a pane in Free View, Direction Lock or Camera View. Apply its angle to a static Free View shot, one key or a tracked path. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
 | Drag mode | `dji_player_drag` | Choose the globe state, rotate a static view or an existing key, or move the whole image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
@@ -306,6 +306,8 @@ To choose a native side view, select the normal-speed Free View OSV in single vi
 Between manual keys, the same request returns a read-only preview with `previous_key_frame` and `next_key_frame`. These are absolute timeline frames. A missing neighbor is reported as null. The connector excludes trimmed keys and keys across a tracked interval. Return to single view and seek to a listed frame, or insert a key with `dji_timeline` (use `dji_tracking_keyframe` inside a tracking gap). Preview the angle again after selecting the new key.
 
 **Choosing a side view edits the project.** The four yaw values are 0°, 180°, −90° and +90°. Studio applies a Wide lens at 60° FOV and 0.6 distortion with level pitch and roll. On a shot without keys or tracking, the preview reports `scope="whole_shot"` and the clip's timeline interval in seconds. Applying the angle changes the whole shot without adding a key. A manual key changes at one frame. A Smart Tracking adjustment offsets the entire group, even sample positions hidden by a trim. Repeat with the returned `expected_revision` and `confirm=true` to apply. Switch back with `dji_multiview(enabled=false)` before using the inspector or timeline edits.
+
+In Camera View, use the same pane numbers for a read-only preview. The response identifies the region under the playhead, lists visible key frames and counts hidden keys. The end of `visible_range` is exclusive. Only an exact key returns `previous_view`. Return to single view to edit that key with `dji_view` or add one with `dji_region_keyframe`.
 
 In Direction Lock the same call returns the current pose and a thumbnail with `scope="preview_only"` and `can_apply=false`. Studio did not save pane changes in this mode. Return to single view and use `dji_view` for a manual key or `dji_tracking_view` for a tracked path. In either mode, check `preview_warning` for a black capture.
 

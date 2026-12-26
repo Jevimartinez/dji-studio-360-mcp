@@ -1121,7 +1121,9 @@ def dji_multiview_angle(project_id: int, clip_id: str, expected_frame: int, pane
                         group_id: str | None = None, expected_revision: str | None = None,
                         confirm: bool = False) -> list:
     """Preview a side view. Apply it in Free View to a static shot, one key or a Smart Tracking group.
-    Direction Lock is preview-only. Return to single view and use dji_view or dji_tracking_view.
+    Direction Lock and Camera View are preview-only. In Camera View read the active region's
+    group_id, visible_range, visible_frames and hidden_count. Only an exact region key returns a pose.
+    Return to single view for dji_view, dji_region_keyframe or dji_tracking_view.
     Select the normal-speed OSV in single view, pause at 100% scaling, then enable dji_multiview.
     Panes 1 to 4 from top to bottom set yaw to 0, 180, -90 or 90 degrees with a Wide lens.
     Provide group_id for tracking, including at a cut. For manual keys, pause on an existing key.

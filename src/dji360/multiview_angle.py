@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from copy import deepcopy
 
-from . import draft, framing, gui, multiview, native, player_drag, studio_ui as ui, timeline
+from . import draft, framing, gui, multiview, native, player_drag, regions, studio_ui as ui, timeline
 from . import tracking_key, tracking_range, tracking_reset, tracking_view as view
 from .playback import Player
 
@@ -63,14 +63,46 @@ def saved(doc, clip_id):
     if len(shots) != 1:
         raise gui.StudioError("Choose one visible panoramic shot")
     clip = shots[0]
+    if clip.get("view_mode") == "camera view":
+        channel = regions.channel(doc, clip)
+        return summary, native.originals(doc, clip.get("keyframe_groups", [])), channel, None
     channel = native.tracking_channel(doc, clip)
     static = static_state(doc, clip, channel) if clip.get("static_view") else None
     return summary, paths, channel, static
 
 
+def camera_preview(before, paths, clip_id, group_id, frame, fps, pane):
+    """Report only saved region keys. Never infer the flight camera's live pose."""
+    idx, clip = tracking_reset.camera_target(before, frame, fps)
+    if not clip_id or clip["clip_id"] != clip_id:
+        raise gui.StudioError("Confirm the Camera View shot at this frame")
+    active = []
+    for group in clip.get("keyframe_groups", []):
+        part = regions.portion(clip, group, fps)
+        bounds = part["visible_range"]
+        if bounds and bounds[0] <= frame < bounds[1]:
+            active.append((group, part))
+    if len(active) > 1 or group_id is not None and (not active or group_id != active[0][0]["id"]):
+        raise gui.StudioError("Check the Camera View region at this frame")
+    result = dict(frame=frame, clip_id=clip_id, group_id=None, pane=pane, view_mode="camera view",
+                  can_apply=False, scope="preview_only", visible_frames=[], visible_range=None, hidden_count=0)
+    if active:
+        group, part = active[0]
+        result.update(group_id=group["id"], **part)
+        if frame in part["visible_frames"]:
+            node = paths[group["id"]]
+            key = tracking_key.at_frame(node, dict(clip, keyframes=group["keyframes"]), frame, fps)
+            result["previous_view"] = view.displayed(key)
+    tool = "dji_view" if "previous_view" in result else "dji_region_keyframe"
+    result["reason"] = f"Camera View side panes are preview-only. Return to single view and use {tool}."
+    return idx, result
+
+
 def plan(pid, original, clip_id, group_id, frame, fps, pane, windows):
     goal = target(pane)
     before, paths, channel, static = original
+    if channel.get("view_type") == 2:
+        return camera_preview(before, paths, clip_id, group_id, frame, fps, pane)
     idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
     if not clip_id or clip.get("speed_type") == 3 or clip.get("speed") != 1:
@@ -183,7 +215,8 @@ def choose(st, pid, clip_id, group_id, frame, pane, expected_revision=None, conf
     if not confirm:
         guard()
         image = st._capture(render)
-        if image.size != (width, height) or multiview.pane_windows(st, player) != windows:
+        guard()
+        if image.size != (width, height):
             raise gui.StudioError(ui.STALE)
         if image.getbbox() is None:
             result["preview_warning"] = "The side view capture is entirely black. The image cannot confirm the angle."

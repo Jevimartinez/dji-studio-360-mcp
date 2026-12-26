@@ -420,7 +420,7 @@ For another logo, preview `action="design", design="osmo_360_2"`. Repeat with `c
 
 Select one OSV with `dji_select_clip` and call `dji_log_recovery` with its `project_id` and `clip_id`. The response separates the live `enabled` switch and `mode` from the saved `filter`. Automatic detection can show `enabled=true`, `mode="auto"` and `filter=null` on a shot with no recovery filter.
 
-Use `action="enable"` if necessary. For footage recorded in Avata 360 D-Log M, use `action="apply", profile="avata_360"`. Supported D-Log M profiles also include `avata_2`, `osmo_360` and `osmo_360_ii`. The original `avata` profile uses D-Cinelike. For Osmo 360 II, Studio can save the Osmo 360 resource. The tool reports `equivalent` only after comparing both installed LUT files byte for byte. Check the recording mode first. A matching camera name alone does not establish that the source is Log footage.
+Use `action="enable"` if necessary. For footage recorded in Avata 360 D-Log M, use `action="apply", profile="avata_360"`. Supported D-Log M profiles also include `avata_2`, `osmo_360` and `osmo_360_ii`. The original `avata` profile uses D-Cinelike. For Osmo 360 II, Studio can save the Osmo 360 resource. The tool reports `equivalent` only after checking the installed filter settings and comparing both LUT files byte for byte. Check the recording mode first. A matching camera name alone does not establish that the source is Log footage.
 
 `action="disable"` turns off recovery. Re-enabling it can recall a previous manual choice. Use `action="reset"` while enabled to restore automatic detection. This tool uses the native Adjust panel at 100% Windows scaling. For creative LUTs use the separate Filter tab below.
 
@@ -638,9 +638,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.58.0 exposes 107 tools in the Studio profile and 121 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.59.0 exposes 108 tools in the Studio profile and 122 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.58.0 adds native Log color recovery, individual paste choices for all thirteen Basic adjustments and scrolling support for clipped rows in the Basic inspector.
+Version 0.59.0 adds project watermarks with six placements, 27 built-in designs and native history checks.
+
+Version 0.58.0 added native Log color recovery, individual paste choices for all thirteen Basic adjustments and scrolling support for clipped rows in the Basic inspector.
 
 Version 0.57.0 added a Paste Properties preview, three Image groups and fifteen individual Beauty choices. Image and Beauty controls now work in shorter inspectors.
 

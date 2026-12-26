@@ -428,6 +428,8 @@ The Name menu uses icons. The connector checks the series and matches the icon a
 
 A fresh stdio client previewed and selected `osmo_360_2` from the Avata 360 starting design. The same native selection routine then chose the remaining 26 entries, including the last Action and Pocket rows after scrolling. Each saved project linked the requested asset in both directions. The top-left position, both OSV shots and the dashboard stayed unchanged. This test checks the saved project and controls. It does not render 27 exports.
 
+With the mark at the top left, each design change took four native Undo steps to reverse. Studio first moved the new design to the bottom right, then removed it, restored the detached asset for the prior design and finally reattached that design in its previous position. The first reversal ran through four separate `dji_timeline` calls. The remaining 26 used the same Studio Undo button with a saved-state check after every step. After all 108 steps and one more Undo for the enable switch, the full saved draft matched the original two-shot fixture. Other starting positions can produce a different number of steps.
+
 ## Log color recovery
 
 `dji_log_recovery` operates the selected OSV's **Adjust > Basic > Color Recovery** panel. A new client read the automatic switch, applied Avata 360 D-Log M, disabled recovery, re-enabled it and reset to automatic. Disabling removed the clip's filter link even though the project retained an unused resource. Re-enabling restored the manual profile. Reset removed the link on this test shot, for which automatic detection showed None. Undoing all four edits restored the original draft, including the resource list.

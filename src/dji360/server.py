@@ -935,7 +935,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
     Add or remove manual keys in normal-speed Free View or Direction Lock without linked groups.
     Targeted cuts require normal speed and no markers, manual keys, linked effects or transitions.
-    Split also accepts Free View shots with Smart Tracking. Studio copies all paths to both halves.
+    Split accepts Free View or Direction Lock shots with Smart Tracking and a linked General dashboard
+    if present. Studio copies the paths, inactive perspectives and dashboard to both halves.
     Read tracking for the visible left and right frame intervals and the new right group IDs.
     With the magnet on, trims shift later shots. Pass expected_magnet to guard a trim.
     Add or remove keys on a normal-speed, untracked Free View OSV. Undo/redo act on Studio's latest

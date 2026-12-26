@@ -16,7 +16,7 @@ def visible(clip, group, fps):
 
 def edge_sample(clip, paths, frame, fps):
     """Use the exact visible sample at a cut, never the end of a hidden path."""
-    if (clip.get("view_mode") != "free view" or clip.get("speed_type") == 3
+    if (clip.get("view_mode") not in ("free view", "direction lock") or clip.get("speed_type") == 3
             or clip.get("speed") != 1 or clip["type"] != "PanoramaVideo"):
         return None
     groups = clip.get("keyframe_groups", [])
@@ -44,7 +44,8 @@ def joins(summary, index, paths, fps):
             continue
         left, right = clips[i:i+2]
         frame = round(right["timeline"][0]*fps)
-        if left.get("transition_out") or round(left["timeline"][1]*fps) != frame:
+        if (left.get("transition_out") or round(left["timeline"][1]*fps) != frame
+                or left.get("view_mode") != right.get("view_mode")):
             continue
         a = edge_sample(left, paths, frame-1, fps)
         b = edge_sample(right, paths, frame, fps)
@@ -74,11 +75,77 @@ def portions(clip, frame, fps):
     return result
 
 
+def framing_nodes(doc):
+    """Include inactive perspectives and native dashboard data omitted from the shot summary."""
+    result = {}
+    for node in doc["data"]["nodes"]:
+        kind = node["__type__"]
+        if kind == "PanoramaVideo":
+            refs = {k: v for k, v in node.items() if k.endswith(("_kfs_id", "_view_id"))}
+            for item in node.get("filters", []):
+                if item.get("k") == "CustomRenderFilter":
+                    if "dashboard" in refs:
+                        raise gui.StudioError("Ambiguous dashboard on a panoramic shot")
+                    refs["dashboard"] = item.get("v")
+            data = {"mode": node.get("view_type", 0), "refs": refs}
+        elif kind in ("PanoramaViewData", "PanoramaViewKeyframes", "PanoramaKeyframeGroup", "CustomRenderFilter"):
+            data = node
+        else:
+            continue
+        if not node.get("id") or node["id"] in result:
+            raise gui.StudioError("Cannot identify unique framing nodes")
+        result[node["id"]] = data
+    return result
+
+
+def independent_copy(before, after, left, right, old_ids):
+    """Accept only a new shot with independent exact copies of all its framing nodes."""
+    if any(after.get(k) != v for k, v in before.items()):
+        return False
+    source, clone = left["clip_id"], right["clip_id"]
+    a, b = before.get(source, {}), after.get(clone, {})
+    if not a.get("refs") or a.get("mode") != b.get("mode") or a["refs"].keys() != b.get("refs", {}).keys():
+        return False
+    created = {clone}
+    for key, old in a["refs"].items():
+        new = b["refs"][key]
+        current, copied = before.get(old, {}), after.get(new, {})
+        if not new or new in created or current.get("parent_id") != source:
+            return False
+        created.add(new)
+        expected = dict(current, id=new, parent_id=clone)
+        if key == "dashboard":
+            if (current.get("__type__") != "CustomRenderFilter" or left.get("dashboard", {}).get("id") != old
+                    or right.get("dashboard", {}).get("id") != new):
+                return False
+        elif key.endswith("_kfs_id"):
+            if current.get("__type__") != "PanoramaViewKeyframes":
+                return False
+            refs, copies = current.get("group_refs", []), copied.get("group_refs", [])
+            if len(refs) != len(copies):
+                return False
+            for ref, duplicate in zip(refs, copies):
+                gid = duplicate.get("g")
+                group = before.get(ref.get("g"), {})
+                if (not gid or gid in created or duplicate != dict(ref, g=gid)
+                        or group.get("__type__") != "PanoramaKeyframeGroup" or group.get("parent_id") != old
+                        or after.get(gid) != dict(group, id=gid, parent_id=new)):
+                    return False
+                created.add(gid)
+            if refs:
+                expected["group_refs"] = copies
+        elif current.get("__type__") != "PanoramaViewData":
+            return False
+        if copied != expected:
+            return False
+    return not created & old_ids and set(after) == set(before) | created
+
+
 def snapshot(doc, summary, index):
     """Keep the original channel and all path samples, including those outside the cut."""
     clip = timeline.tracks(summary)[0][index]
     groups = clip["keyframe_groups"]
-    channel = native.free_channel(doc, clip["clip_id"])
+    channel = native.tracking_channel(doc, clip)
     refs = channel.get("group_refs", [])
     ids = [g["id"] for g in groups]
     others = [g for c in timeline.tracks(summary)[0] for g in c.get("keyframe_groups", [])]
@@ -99,7 +166,13 @@ def snapshot(doc, summary, index):
         for sample in samples:
             tracking_view.pose(sample)
         end = group["source_out"]
-    return channel, paths
+    framing = framing_nodes(doc)
+    if clip.get("dashboard"):
+        did = clip["dashboard"].get("id")
+        if (not did or framing[clip["clip_id"]]["refs"].get("dashboard") != did
+                or framing.get(did, {}).get("parent_id") != clip["clip_id"]):
+            raise gui.StudioError("Cannot verify the linked dashboard")
+    return channel, paths, framing
 
 
 def verified(expected, after, index, fps, original, saved, old_ids):
@@ -113,29 +186,22 @@ def verified(expected, after, index, fps, original, saved, old_ids):
     if (not first or len(first) != len(second) or right.get("clip_id") in old_ids
             or [g["id"] for g in first] != [ref["g"] for ref in original[0]["group_refs"]]):
         return False
-    channel, paths = original
+    channel, paths, framing = original
     try:
-        if native.free_channel(saved, left["clip_id"]) != channel:
+        if not independent_copy(framing, framing_nodes(saved), left, right, old_ids):
             return False
-        copy = native.free_channel(saved, right["clip_id"])
-        replicas = native.originals(saved, second)
-        if native.originals(saved, [{"id": k} for k in paths]) != paths:
+        copy = native.tracking_channel(saved, right)
+        if (native.tracking_channel(saved, left) != channel
+                or [ref.get("g") for ref in copy.get("group_refs", [])] != [g["id"] for g in second]
+                or native.originals(saved, [{"id": k} for k in paths]) != paths):
             return False
     except gui.StudioError:
-        return False
-    created = {right["clip_id"], copy["id"], *replicas}
-    if not all(created) or len(created) != len(second)+2 or created & old_ids:
-        return False
-    refs = []
-    for ref, group in zip(channel["group_refs"], second):
-        clone = group["id"]
-        refs.append(dict(ref, g=clone))
-        if replicas[clone] != dict(paths[ref["g"]], id=clone, parent_id=copy["id"]):
-            return False
-    if copy != dict(channel, id=copy["id"], parent_id=right["clip_id"], group_refs=refs):
         return False
     # Summary endpoints are relative to the new source in-point. The raw group
     # and its reference already matched exactly, including easing and hidden keys.
     adjusted = deepcopy(expected)
-    timeline.tracks(adjusted)[0][index+1]["keyframe_groups"] = second
+    target = timeline.tracks(adjusted)[0][index+1]
+    target["keyframe_groups"] = second
+    if target.get("dashboard"):
+        target["dashboard"]["id"] = right.get("dashboard", {}).get("id")
     return timeline.video_verified(adjusted, after, fps)

@@ -32,15 +32,109 @@ def duplicate(before, doc):
     saved = deepcopy(doc)
     nodes = saved["data"]["nodes"]
     for node in deepcopy(nodes):
-        for key in ("id", "parent_id", "freedom_kfs_id"):
+        for key in ("id", "parent_id", "freedom_kfs_id", "dir_lock_kfs_id", "dir_lock_view_id"):
             if key in node:
                 node[key] = "right" if node[key] == "left" else node[key]+"2"
+        for item in node.get("filters", []):
+            item["v"] += "2"
         for ref in node.get("group_refs", []):
             ref["g"] += "2"
         nodes.append(node)
     for group in right["keyframe_groups"]:
         group["id"] += "2"
     return expected, after, saved
+
+
+def locked_cut():
+    before, doc = fixture()
+    shot, keys, *groups = doc["data"]["nodes"]
+    clip = timeline.tracks(before)[0][0]
+    clip.update(view_mode="direction lock", dashboard={"id": "panel", "linked": True})
+    shot.update(view_type=1, dir_lock_kfs_id="view", dir_lock_view_id="pose", freedom_kfs_id="inactive",
+                filters=[{"k": "CustomRenderFilter", "v": "panel"}])
+    keys["view_type"] = 1
+    for g in groups:
+        g["type"] = 2
+    doc["data"]["nodes"].extend([
+        {"id": "pose", "parent_id": "left", "__type__": "PanoramaViewData", "view_type": 1,
+         "view_offset": [0, 0, 0, 0, 0]},
+        {"id": "inactive", "parent_id": "left", "__type__": "PanoramaViewKeyframes",
+         "keyframes": [{"p": 250000, "e": 3}]},
+        {"id": "panel", "parent_id": "left", "__type__": "CustomRenderFilter", "custom_data": "layout"}])
+    expected, after, saved = duplicate(before, doc)
+    right = timeline.tracks(after)[0][1]
+    right["dashboard"]["id"] = "panel2"
+    return before, doc, expected, after, saved
+
+
+def test_single_track_split_without_id_uses_the_same_path_checks(monkeypatch):
+    from unittest.mock import Mock
+
+    before, doc, _, _, _ = locked_cut()
+    st = Mock()
+    player = Mock(fps=4, scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 2
+    monkeypatch.setattr(timeline, "Player", lambda *_: player)
+    monkeypatch.setattr(timeline.draft, "load", lambda _: (None, doc))
+    monkeypatch.setattr(timeline.draft, "summarize", lambda _: before)
+    monkeypatch.setattr(timeline, "switches", lambda *_: (None, {"magnet": True}))
+    preview = timeline.edit(st, 1, "split", 2, preview=True)
+    assert preview["clip_id"] == "left" and preview["tracking"][0]["right_range"] == (2, 4)
+    doc["data"]["nodes"][2]["parent_id"] = "elsewhere"
+    with pytest.raises(gui.StudioError, match="ownership"):
+        timeline.edit(st, 1, "split", 2, preview=True)
+    st.click.assert_not_called()
+
+
+def test_direction_lock_cut_checks_both_visible_ranges_and_all_linked_copies():
+    before, doc, expected, after, saved = locked_cut()
+    snapshot = cut.snapshot(doc, before, 0)
+    ids = {n["id"] for n in doc["data"]["nodes"]}
+    assert cut.verified(expected, after, 0, 4, snapshot, saved, ids)
+    assert not cut.verified(expected, after, 0, 4, snapshot, saved, ids | {"pose2"})
+    assert not cut.verified(expected, after, 0, 4, snapshot, saved, ids | {"panel2"})
+    assert timeline.tracks(expected)[0][1]["dashboard"]["id"] == "panel"
+    clip = timeline.tracks(before)[0][0]
+    for command in ("trim_left", "trim_right"):
+        with pytest.raises(ValueError):
+            timeline.video_plan(before, command, "left", 2, 4, False)
+    clip["dashboard"]["linked"] = False
+    with pytest.raises(ValueError):
+        timeline.video_plan(before, "split", "left", 2, 4, False)
+
+
+@pytest.mark.parametrize("problem", ["pose", "timing", "layout", "original", "alias", "missing", "extra",
+                                     "mode", "foreign", "unlinked", "duplicate"])
+def test_locked_cut_rejects_changes_outside_visible_path(problem):
+    before, doc, expected, after, saved = locked_cut()
+    snapshot = cut.snapshot(doc, before, 0)
+    ids = {n["id"] for n in doc["data"]["nodes"]}
+    nodes = saved["data"]["nodes"]
+    by_id = {n["id"]: n for n in nodes}
+    if problem == "pose":
+        by_id["pose2"]["view_offset"][1] = .01
+    elif problem == "timing":
+        by_id["inactive2"]["keyframes"][0]["p"] += 1
+    elif problem == "layout":
+        by_id["panel2"]["custom_data"] = "new layout"
+    elif problem == "original":
+        by_id["panel"]["custom_data"] = "new layout"
+    elif problem == "alias":
+        by_id["right"]["freedom_kfs_id"] = "inactive"
+    elif problem == "missing":
+        nodes.remove(by_id["inactive2"])
+    elif problem == "extra":
+        nodes.append(dict(by_id["pose2"], id="extra"))
+    elif problem == "mode":
+        by_id["right"]["view_type"] = 0
+    elif problem == "foreign":
+        by_id["panel2"]["parent_id"] = "left"
+    elif problem == "unlinked":
+        timeline.tracks(after)[0][1]["dashboard"]["id"] = "panel"
+    else:
+        nodes.append(deepcopy(by_id["panel2"]))
+    assert not cut.verified(expected, after, 0, 4, snapshot, saved, ids)
 
 
 def test_cut_intersects_visible_groups_and_preserves_hidden_copies():

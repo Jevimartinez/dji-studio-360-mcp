@@ -817,6 +817,10 @@ Adding another key at 234 left a short gap after the path. At frame 227, Smooth 
 
 On the same source, a Free View pass saved all 90 samples from frame 150 through 239. Adding a key at 80 changed the reset scope to `all_tracking_and_manual_keys_on_clip`. The preview listed one manual frame and 90 recorded samples. The confirmed reset cleared both and returned to a neutral static view with 60° FOV and distortion 1.
 
+### Split through a Direction Lock path with a General dashboard
+
+On a 30 fps shot with 79 recorded samples at [150, 229), the preview at frame 180 predicted [150, 180) on the left and [180, 229) on the right. After Split the connector found all 79 samples in each half. The right copy had independent IDs for the path, the three perspectives and their keyframe channels, and the dashboard. The left copy retained its IDs. Both copies preserved every recorded value, the inactive views and the complete dashboard settings. A read on the right returned 49 visible samples and 79 recorded samples. The join used frames 179 and 180.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

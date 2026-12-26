@@ -178,11 +178,12 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
         raise ValueError("Place the playhead strictly inside the requested video clip")
     groups = clip.get("keyframe_groups")
     tracked_split = (command == "split" and clip["type"] == "PanoramaVideo"
-                     and clip.get("view_mode") == "free view" and groups
+                     and clip.get("view_mode") in ("free view", "direction lock") and groups
                      and all(g.get("type") == 2 for g in groups))
     if (clip.get("speed") != 1 or clip.get("speed_type") not in (0, 1)
             or clip.get("keyframes") or (groups and not tracked_split)
-            or any(clip.get(k) for k in ("dashboard", "effect", "filter", "transition_out"))
+            or (clip.get("dashboard") and not (tracked_split and clip["dashboard"].get("linked")))
+            or any(clip.get(k) for k in ("effect", "filter", "transition_out"))
             or i and clips[i-1].get("transition_out")
             or any(clip.get("audio", {}).get(k) for k in ("separated", "fade_in", "fade_out"))):
         raise ValueError("Use a normal-speed shot without manual keys, linked effects, fades or transitions. Only Split supports Smart Tracking.")
@@ -347,9 +348,11 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     tracking = None
     protected = None
     details = {}
-    if command.endswith("_keyframe") and clip_id is None and len(tracks(old)) == 1:
+    if (command.endswith("_keyframe") or command == "split") and clip_id is None and len(tracks(old)) == 1:
         _, target, _, _ = clip_at(old, frame, fps)
-        if target.get("view_mode") == "direction lock":
+        if ((command.endswith("_keyframe") and target.get("view_mode") == "direction lock")
+                or (command == "split" and target.get("keyframe_groups")
+                    and all(g.get("type") == 2 for g in target["keyframe_groups"]))):
             clip_id = target["clip_id"]
     if expected_magnet is not None and (clip_id is None or command not in ("trim_left", "trim_right")):
         raise ValueError("Use expected_magnet with a targeted trim")

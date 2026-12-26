@@ -1341,6 +1341,8 @@ Studio downloaded and applied B&W Film and B&W in separate tests on the same OSV
 
 With Snow 01 and the General dashboard on the same OSV, Studio displayed three adjacent enabled labels before the disabled source name. The connector matched a single selected shot at frame zero, opened the second badge after the perspective label and verified all 16 dashboard indicators with the effect both enabled and disabled. Re-enabling the effect restored the original summary. Keep the whole dashboard label visible to open it from the timeline.
 
+With the playhead crossing the second shot's General label, Studio obscured part of the text. Starting on Video, the connector opened the Dashboard inspector through the tab strip, checked its switch and read all 16 indicators. The playhead stayed at frame 300 and the saved project was unchanged. Ambiguous badges still stop the command.
+
 The native test downloaded Snow 01 and 2x Horiz through Studio. Dropping an effect on an OSV shot added an EffectFilter linked to a Studio resource. The inspector's Effects switch disabled and re-enabled it without changing its ID. Replacing it assigned a different ID. The connector checks the complete timeline summary and waits for Studio's notification to clear. It refuses to apply a tile inferred only from adjacent labels.
 
 ### Library favorites

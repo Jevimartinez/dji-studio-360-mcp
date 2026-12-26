@@ -247,3 +247,30 @@ def test_reset_rechecks_selection_and_layout_before_retry(monkeypatch, selection
     monkeypatch.setattr(draft, "backup", lambda pid: "backup")
     result = dashboard.change(view, 1, "clip", "reset", "id")
     assert result["status"] == "verified" and view.clicks == expected
+
+
+@pytest.mark.parametrize("case", ["verified", "stale", "missing", "unlinked", "ambiguous"])
+def test_obscured_badge_uses_guarded_inspector(monkeypatch, case):
+    from types import SimpleNamespace
+
+    state = project(case != "unlinked")
+    seen = []
+    tabs = []
+    item = SimpleNamespace(ClassName="IconTextButton_QMLTYPE")
+    buttons = [({"role": "Button", "enabled": True, "box": box}, item)
+               for box in ((167, 1043, 324, 1057), (327, 1043, 484, 1057))]
+    player = SimpleNamespace(pid=1, frame=lambda: 301 if case == "stale" and tabs else 300)
+    view = SimpleNamespace(shot=lambda: SimpleNamespace(width=960),
+                           ocr=lambda *args: [("Dashboard General" if case == "ambiguous" else "anel", None)])
+    monkeypatch.setattr(dashboard.ui, "controls", lambda st: buttons)
+    monkeypatch.setattr(dashboard.framing, "selection", lambda *args: ([(106, 1043, 164, 1057)], [0]))
+    monkeypatch.setattr(dashboard.filters, "guard", lambda st, p, before, i: seen.append((p.pid, i)))
+    monkeypatch.setattr(dashboard, "switch", lambda st: bool(tabs) and case != "missing")
+    monkeypatch.setattr(dashboard.ui, "inspector", lambda st, pid, name: tabs.append((pid, name)))
+    if case == "verified":
+        dashboard.open_panel(view, player, state, 0)
+        assert seen == [(1, 0), (1, 0)]
+    else:
+        with pytest.raises(gui.StudioError):
+            dashboard.open_panel(view, player, state, 0)
+    assert tabs == ([] if case in ("unlinked", "ambiguous") else [(1, "dashboard")])

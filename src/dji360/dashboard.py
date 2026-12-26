@@ -87,16 +87,28 @@ def open_panel(st, player, before, idx):
                    and i["role"] == "Button" and i["enabled"]]
         tags = [box for box in visible_badges(buttons, boxes, idx, st.shot().width)
                 if any(gui.matches("dashboard general", t) for t, _ in st.ocr(box, 3))]
-        if len(tags) != 1:
-            raise gui.StudioError("Show the General dashboard badge on the selected shot")
-        return ui.center(tags[0])
+        if len(tags) > 1:
+            raise gui.StudioError("Ambiguous General dashboard badges")
+        return ui.center(tags[0]) if tags else None
 
     point = locate()
     filters.guard(st, player, before, idx)
     if framing.selection(st, clips, 1) != (boxes, selected) or locate() != point:
         raise gui.StudioError(ui.STALE)
-    st._send(st.hwnd, *point, hover=.15)
-    time.sleep(.8)
+    if point is None:
+        # The playhead can cross the badge. Keep it on the requested frame and use
+        # the same shot's inspector tab, even when it starts outside the tab strip.
+        panel = clips[idx].get("dashboard", {})
+        if not panel.get("linked") or panel.get("template") != "general":
+            raise gui.StudioError("Show the General dashboard badge on the selected shot")
+        frame = player.frame()
+        ui.inspector(st, player.pid, "dashboard")
+        filters.guard(st, player, before, idx)
+        if player.frame() != frame:
+            raise gui.StudioError(ui.STALE)
+    else:
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(.8)
     if not switch(st):
         raise gui.StudioError("Cannot verify the dashboard inspector")
 

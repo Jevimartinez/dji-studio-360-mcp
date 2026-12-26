@@ -189,3 +189,35 @@ def test_basic_uses_the_footer_and_requires_the_correct_checkbox(monkeypatch):
     check["checked"] = False
     with pytest.raises(apply_color.gui.StudioError):
         apply_color.button(st, 1, "basic")
+
+
+def test_wheels_copy_verifies_log_only_source_and_independent_offset():
+    from copy import deepcopy
+    from dji360 import draft
+
+    clips = [dict(video(k), wheels=draft.wheel_values({}),
+                  log_wheels=draft.wheel_values({"offset_b": level}, draft.LOG_WHEELS))
+             for k, level in zip("ab", (.04, -.11))]
+    before = {"tracks": [{"clips": clips}]}
+    after = deepcopy(before)
+    assert not apply_color.verified(before, after, "wheels", 1)
+    target = after["tracks"][0]["clips"][0]
+    target["log_wheels"]["offset"]["b"] = -.11
+    assert apply_color.verified(before, after, "wheels", 1)
+    target["wheels"]["offset"]["b"] = -.11
+    assert not apply_color.verified(before, after, "wheels", 1)
+
+
+def test_empty_primary_created_on_log_copy_does_not_hide_unexpected_primary_edits():
+    clips = [video(k) for k in "ab"]
+    rows = []
+    for key in "ab":
+        rows.extend([dict(id=key, filters=[dict(k="LogWheelsFilter", v="log"+key)]),
+                     dict(id="log"+key, __type__="LogWheelsFilter", parent_id=key, shadow_r=.12)])
+    doc = {"data": {"nodes": rows}}
+    rows[0]["filters"].append(dict(k="PrimaryWheelsFilter", v="empty"))
+    rows.append(dict(id="empty", __type__="PrimaryWheelsFilter", parent_id="a"))
+    left, right = apply_color.payloads(doc, clips, "wheels")
+    assert left == right == {"log_wheels": {"shadow_r": .12}}
+    rows[-1]["lift_y"] = .001
+    assert apply_color.payloads(doc, clips, "wheels")[0] != right

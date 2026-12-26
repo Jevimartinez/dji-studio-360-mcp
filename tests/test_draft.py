@@ -47,6 +47,18 @@ def test_written_clip_reads_back():
     assert c["source_in"] == 10 and c["source_out"] == 14 and c["dlogm_lut"]
     assert [k["yaw"] for k in c["keyframes"]] == [0, -10]  # the short way round
     assert [k["ease"] for k in c["keyframes"]] == [1, 3]
+    assert c["log_wheels"] == draft.wheel_values({}, draft.LOG_WHEELS)
+    for name, changes in (("PrimaryWheelsFilter", dict(offset_r=.25)),
+                          ("LogWheelsFilter", dict(shadow_r=.109999999, midtone_g=-.12, highlights_b=.13,
+                                                   offset_r=-.14, shadow_s=.03, midtone_y=-.04))):
+        clip["filters"].append({"k": name, "v": name})
+        doc["data"]["nodes"].append(dict(id=name, __type__=name, parent_id=cid, **changes))
+    updated = draft.summarize(doc)["tracks"][0]["clips"][0]
+    assert updated["wheels"]["offset"]["r"] == .25
+    log = updated["log_wheels"]
+    assert log["offset"]["r"] == -.14 and log["shadow"]["r"] == .11
+    assert log["midtone"]["g"] == -.12 and log["highlights"]["b"] == .13
+    assert log["shadow"]["s"] == .03 and log["midtone"]["y"] == -.04
 
 
 class FakeProcess:

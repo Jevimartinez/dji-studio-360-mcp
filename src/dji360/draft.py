@@ -236,11 +236,12 @@ def beauty_values(node):
 
 
 WHEELS = ("lift", "gamma", "gain", "offset")
+LOG_WHEELS = ("shadow", "midtone", "highlights", "offset")
 
 
-def wheel_values(node):
+def wheel_values(node, names=WHEELS):
     return {"enabled": not node.get("disable", False),
-            **{name: {ch: round(node.get(name+"_"+ch, 0), 6) for ch in "rgbsy"} for name in WHEELS}}
+            **{name: {ch: round(node.get(name+"_"+ch, 0), 6) for ch in "rgbsy"} for name in names}}
 
 
 HSL_COLORS = ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta")
@@ -410,6 +411,7 @@ def summarize(doc: dict) -> dict:
                 item["basic"] = basic_values(filt.get("ColorAdjustFilter", {}))
                 item["beauty"] = beauty_values(filt.get("BytedEffectsFilter", {}))
                 item["wheels"] = wheel_values(filt.get("PrimaryWheelsFilter", {}))
+                item["log_wheels"] = wheel_values(filt.get("LogWheelsFilter", {}), LOG_WHEELS)
                 item["hsl"] = hsl_values(filt.get("HslFilter", {}))
                 curve = filt.get("CurveColorFilter", {})
                 item["curves"] = {"enabled": not curve.get("disable", False)}

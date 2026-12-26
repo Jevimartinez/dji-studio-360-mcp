@@ -34,6 +34,9 @@ FILTER_TYPES = {"basic": "ColorAdjustFilter", "beauty": "BytedEffectsFilter", "h
 
 def protected_nodes(doc, ids, field):
     """Exclude only the selected inspector section. Preserve other shots and raw audio values."""
+    if field == "both_wheels":
+        primary = protected_nodes(doc, ids, "wheels")
+        return protected_nodes({"data": {"nodes": list(primary.values())}}, ids, "log_wheels")
     kind = FILTER_TYPES[field]
     nodes = doc["data"]["nodes"]
     by = {node["id"]: node for node in nodes}

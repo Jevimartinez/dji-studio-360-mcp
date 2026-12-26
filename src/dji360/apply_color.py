@@ -32,6 +32,8 @@ def payloads(doc, clips, section):
                 raise gui.StudioError("Cannot verify the filter link")
             content["resource"] = resource["locator"]
         if section == "wheels":
+            # A Log-only source may also acquire an empty Primary counterpart.
+            content.pop("__type__", None)
             log = [f["v"] for f in node.get("filters", []) if f["k"] == "LogWheelsFilter"]
             if len(log) > 1:
                 raise gui.StudioError("Ambiguous Log wheel settings")
@@ -85,6 +87,8 @@ def verified(old, after, section, idx):
     seen = set()
     for i, clip in enumerate(clips):
         clip[section] = deepcopy(source)
+        if section == "wheels":
+            clip["log_wheels"] = deepcopy(clips[idx]["log_wheels"])
         if section == "filter":
             # Studio creates a separate StyleFilter on every shot, including the source.
             identifier = rows[0][i].get(section, {}).get("id")
@@ -101,11 +105,7 @@ def protected(doc, ids, section, retained):
             keep = effects.protected_nodes(doc, key, "apply", style=True, retained=retained)
             doc = {"data": {"nodes": list(keep.values())}}
         return keep
-    keep = image_controls.protected_nodes(doc, ids, section)
-    if section == "wheels":
-        remaining = {"data": {"nodes": list(keep.values())}}
-        return image_controls.protected_nodes(remaining, ids, "log_wheels")
-    return keep
+    return image_controls.protected_nodes(doc, ids, "both_wheels" if section == "wheels" else section)
 
 
 def preserved(original, saved, ids, section):
@@ -148,6 +148,8 @@ def apply(st, pid, clip_id, ids, section, preview=False):
                 or framing.video_selection(st, old, player.scale)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
         changed = [key for key, current in zip(ids, before) if current != before[idx]]
+        if section == "wheels":
+            result["source_log_wheels"] = clips[idx]["log_wheels"]
         return {**result, "status": "preview", "different_clip_ids": changed, "source": source}
     if before == expected:
         return {**result, "status": "unchanged"}

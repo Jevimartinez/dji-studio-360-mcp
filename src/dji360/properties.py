@@ -190,6 +190,8 @@ def plan(old, source_id, target_id, sections, *, doc=None):
             raise ValueError(f"Enable {group} on both clips before pasting")
         if name == group:
             target[group] = deepcopy(source[group])
+            if group == "wheels":
+                target["log_wheels"] = deepcopy(source["log_wheels"])
         else:
             for field in FIELDS[name]:
                 target[group][field] = source[group][field]
@@ -330,7 +332,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         if layout is not None:
             changes["dashboard"] = {"before": None, "after": layout,
                                     "metrics": after["dashboard"]["metrics"]}
-        for group in ("image", "basic", "beauty", "wheels", "hsl"):
+        for group in ("image", "basic", "beauty", "wheels", "log_wheels", "hsl"):
             if before.get(group) != after.get(group):
                 changes[group] = {field: {"before": before[group][field], "after": value}
                                   for field, value in after[group].items() if before[group][field] != value}

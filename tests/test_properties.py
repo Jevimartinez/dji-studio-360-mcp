@@ -11,6 +11,7 @@ def fixture():
                           "stitching": "high_precision" if level else "optical_flow",
                           "spherical_correction": bool(level)},
                 "wheels": {"enabled": True, "offset": level},
+                "log_wheels": {"enabled": True, "offset": -level},
                 "basic": {"enabled": True, **dict.fromkeys(draft.BASIC_FIELDS, level)},
                 "beauty": {"enabled": True, **dict.fromkeys(draft.BEAUTY, level)}}
     return {"tracks": [{"clips": [clip("a", 9), clip("b", 0), clip("c", 1)]}]}

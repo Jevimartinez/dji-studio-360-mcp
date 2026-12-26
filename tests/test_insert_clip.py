@@ -5,6 +5,39 @@ import pytest
 from dji360 import gui, insert_clip as insert
 
 
+def test_append_can_verify_a_clipped_filename_against_the_real_track(monkeypatch):
+    from unittest.mock import Mock
+    from PIL import Image
+
+    st, player = Mock(), Mock(fps=30)
+    player.running.return_value = False
+    player.frame.return_value = 240
+    image = Image.new("RGB", (800, 360), (29, 29, 30))
+    st.shot.return_value = image
+    indicator = {"box": (480, 40, 489, 340), "role": "Button", "enabled": True}
+    header = {"box": (327, 180, 500, 194), "role": "Button", "enabled": False}
+    controls = [(indicator, Mock(ClassName="FrameIndicator_X")), (header, Mock(ClassName="IconTextButton_X"))]
+    monkeypatch.setattr(insert.ui, "controls", lambda st: controls)
+    monkeypatch.setattr(insert.timeline, "switches", lambda *args: (None, {"magnet": True}))
+
+    def append():
+        return insert.boundary(st, player, [{"timeline": [0, 8]}], 1)
+
+    with pytest.raises(gui.StudioError):
+        append()
+    image.paste((20, 54, 104), (85, 177, 483, 249))
+    assert append() == (509, 212)
+    image.putpixel((509, 212), (98, 125, 172))
+    with pytest.raises(gui.StudioError):
+        append()
+    image.putpixel((509, 212), (29, 29, 30))
+    player.frame.return_value = 239
+    with pytest.raises(gui.StudioError):
+        append()
+    assert not insert.clipped_end(image, 2, 180)
+    assert not insert.clipped_end(image, 484, 304)
+
+
 def test_catalog_requires_exact_path_unique_basename_and_size(tmp_path, monkeypatch):
     monkeypatch.setattr(insert.draft, "project_dir", lambda pid: tmp_path)
     source = tmp_path/"shot.OSV"

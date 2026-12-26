@@ -75,6 +75,19 @@ def insertion_index(before, ids, index):
     return index
 
 
+def clipped_end(image, x, top):
+    """Qt may expose the full filename width beyond Studio's actual clip edge."""
+    if not (x >= 12 and x+42 <= image.width and 0 <= top < image.height-68):
+        return False
+    # Require the blue shot band directly before the handle and blank track
+    # across the entire drop area beyond it, including the thumbnail row.
+    band = image.crop((x-11, top+61, x-4, top+65)).convert("RGB")
+    if not all(b > g+25 and g > r+15 for r, g, b in band.get_flattened_data()):
+        return False
+    blank = image.crop((x+6, top, x+42, top+66)).convert("RGB")
+    return all(20 <= low <= high <= 40 and high-low <= 3 for low, high in blank.getextrema())
+
+
 def boundary(st, player, clips, idx):
     player.check()
     end = idx == len(clips)
@@ -92,12 +105,13 @@ def boundary(st, player, clips, idx):
     top = indicators[0][1]
     headers = sorted(i["box"] for i, c in controls if c.ClassName.startswith("IconTextButton_")
                      and i["role"] == "Button" and not i["enabled"] and i["box"][1] > top)
+    image = st.shot()
     if (len(headers) != len(clips) or any(abs(b[1]-headers[0][1]) > 2 for b in headers)
-            or not 82 <= x < st.shot().width-70):
+            or not 82 <= x < image.width-70):
         raise gui.StudioError("Fit all video clip headers in the visible timeline")
     y = headers[0][1]+32
     if end:
-        if x < headers[-1][2]-2:
+        if x < headers[-1][2]-2 and not clipped_end(image, x, headers[-1][1]):
             raise gui.StudioError("Cannot locate the end of the last clip")
         return x+25, y
     if not 10 <= headers[idx][0]-x < 165:

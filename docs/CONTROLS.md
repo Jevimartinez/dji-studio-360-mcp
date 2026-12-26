@@ -959,6 +959,10 @@ The status tool found all 11 test jobs. The default list returned the latest fiv
 
 An OSV import briefly stalled Studio's message loop after Windows accepted the file. The source appeared once in the grid and Studio's media index confirmed its exact path, size and 25.5255 s duration. The connector now waits up to 45 seconds for the editor and checks the original project and window again. It never submits the picker a second time. Replaying a failed response probe against the populated grid recovered the same tile. Automated tests also cover persistent stalls, duplicate tiles, a different process and unexpected dialog errors.
 
+### Appending after a clipped source label
+
+On an eight-second OSV with a dashboard badge, the disabled filename label extended 16 pixels beyond the last frame. The connector checked the final frame, blue clip band and blank area across the drop position before dragging. Studio appended a 25.5255 s OSV from its grid at second 8, with the last timeline frame boundary at second 33.5 at 30 fps. Undo restored the complete original shot and dashboard. A blocked drop area, an empty track or an earlier playhead fails the fallback check.
+
 ### Local media toolbar
 
 `dji_media_library` reads the filter, sorting key and direction from native menu check marks. It checks the layout icon separately so it can also recognize an empty view.

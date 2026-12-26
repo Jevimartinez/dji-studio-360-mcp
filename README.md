@@ -345,6 +345,8 @@ To insert at the playhead, also supply `expected_frame` from `dji_player`. Studi
 
 **Replacing a movement** requires the same parameters plus `replace_group_id`. Pause inside that movement, including either endpoint. The replacement starts at the playhead. Studio assigns a new ID, so read the project again before another edit. Other movements must remain unchanged.
 
+To step through movement keys, select the shot and call `dji_animation` with `command="previous"` or `"next"` and the paused `expected_frame`. The response identifies the destination frame and its `movement_id`. On a shot with movements a null ID means the destination is a manual key. Leave out `group_id`, which is for Camera View regions. Movement presets retain their own interpolation.
+
 The response identifies the new `group`. When other groups were present, `preserved_groups` and `replaced_group` describe the change. Each entry in `joins` reports the two timeline frames, the number of empty frames between them and the change in yaw, pitch, roll, field of view and distortion. Check both sides in Studio. The values compare saved poses and cannot establish how smoothly the rendered image moves.
 
 Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.

@@ -1132,6 +1132,10 @@ At frames 270 and 391, the slider could still report the sample end of 120 even 
 
 Use `python tests/live_movements.py --edit-scratch-project ID --chain` with a disposable project named MotionBench, one Free View OSV at 30 fps lasting at least ten seconds, no keys and the player paused at zero.
 
+### Previous and Next inside movement templates
+
+On the second OSV the stdio client applied Push In at frame 270 and Pull Out at 450. Starting at 330, Previous reached 270. Three Next commands reached 390, 450 and 570. Two Previous commands returned to 450 and 390. Each response identified the correct movement. Both complete group nodes and the saved project summary remained unchanged. Undo restored the shot after each application.
+
 ### Saved movement templates
 
 The saved group references a camera template asset. Studio omits a hidden mirror tail when saving rolls and flips. On a separate two-shot sequence with a manual key at zero, Push In started one frame into the second shot. It retained the existing manual key and changed the field of view from 80° to 40° over four seconds.

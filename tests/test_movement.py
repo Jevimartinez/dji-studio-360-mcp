@@ -210,6 +210,28 @@ def test_saved_nodes_and_source_refs_are_checked_even_if_summaries_match():
         mv.saved_groups(doc, "clip", [group])
 
 
+def test_motion_navigation_includes_manual_keys_and_internal_diamonds_without_unlocking_edits():
+    first = motion_group("a", 1)
+    first["keyframes"].insert(1, {"t": 2.5})
+    first["samples"] = 3
+    shot = sequence(motion_group("b", 6), first)["tracks"][0]["clips"][0]
+    shot["keyframes"] = [{"t": 0}]
+    original = deepcopy(shot)
+    nav, owners = mv.framing.motion_navigation(shot, 30)
+    assert mv.framing.neighbors(nav, 270, 30) == (240, 315, True)
+    assert mv.framing.neighbors(nav, 400, 30) == (390, 420, False)
+    assert owners == {270: "a", 315: "a", 390: "a", 420: "b", 540: "b"}
+    assert shot == original
+    with pytest.raises(gui.StudioError):
+        mv.framing.neighbors(shot, 270, 30)
+    shot["keyframes"] = [{"t": 3.5}]
+    with pytest.raises(gui.StudioError, match="overlapping"):
+        mv.framing.motion_navigation(shot, 30)
+    shot["view_mode"] = "camera view"
+    with pytest.raises(gui.StudioError, match="Free View"):
+        mv.framing.motion_navigation(shot, 30)
+
+
 def test_join_offsets_use_absolute_timeline_frames_and_shortest_yaw():
     doc = sequence(motion_group("b", 5+1/30), motion_group("c", 12), motion_group("a", 1))
     first, second = mv.joins(doc["tracks"][0]["clips"][0], 30, "b")

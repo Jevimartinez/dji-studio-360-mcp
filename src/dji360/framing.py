@@ -619,6 +619,25 @@ def neighbors(clip, frame, fps):
             min((p for p in visible if p > frame), default=None), frame in visible)
 
 
+def motion_navigation(clip, fps):
+    """Include the visible diamonds of linked presets for Previous and Next only."""
+    from . import movement
+
+    if clip.get("view_mode") != "free view":
+        raise gui.StudioError("Select the Free View shot with camera movements")
+    keys = list(clip["keyframes"])
+    start = round(clip["timeline"][0]*fps)
+    manual = [start+round(k["t"]*fps) for k in keys]
+    owners = {}
+    for first, last, group in movement.group_ranges(clip, fps):
+        if any(first <= frame <= last for frame in manual):
+            raise gui.StudioError("Cannot navigate a manual key overlapping a camera movement")
+        for key in group["keyframes"]:
+            owners[start+round(key["t"]*fps)] = group["id"]
+            keys.append(key)
+    return dict(clip, keyframes=keys, keyframe_groups=[]), owners
+
+
 def all_keys(clips):
     if any(c.get("view_mode") != "free view" or c.get("keyframe_groups") or c.get("speed_type") == 3
            or c.get("speed", 1) != 1 or not c.get("keyframes") for c in clips):
@@ -643,6 +662,9 @@ def animation(st, pid, expected_frame, command, group_id=None):
         raise ValueError("Choose a single Camera View region interval")
     player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id)
     clip, scale = region_view(clips[idx], group_id, offset, player.fps), player.scale
+    owners = {}
+    if command in ("previous", "next") and clip.get("keyframe_groups"):
+        clip, owners = motion_navigation(clip, player.fps)
     prev, following, on_key = neighbors(clip, expected_frame, player.fps)
     x, y, _, _ = controls["rocksteady"]["box"]
 
@@ -671,9 +693,13 @@ def animation(st, pid, expected_frame, command, group_id=None):
             guard()
             player.move(goal)
         player.check()
-        if player.frame() != goal:
-            raise gui.StudioError("Keyframe navigation did not reach the expected position")
-        return {"status": "verified", "frame": goal, "clip_id": clip["clip_id"]}
+        if (player.frame() != goal or player.running() or draft.summarize(draft.load(pid)[1]) != old
+                or video_selection(st, old, scale)[1] != [idx]):
+            raise gui.StudioError("Keyframe navigation did not preserve the selected shot and expected position")
+        result = {"status": "verified", "frame": goal, "clip_id": clip["clip_id"]}
+        if owners:
+            result["movement_id"] = owners.get(goal)
+        return result
 
     if prev is None or following is None or on_key:
         raise ValueError("Position the playhead strictly between two keyframes")

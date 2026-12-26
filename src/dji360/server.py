@@ -737,7 +737,9 @@ def dji_animation(project_id: int, expected_frame: int, command: framing.Animati
                   group_id: str | None = None) -> str:
     """Navigate previous/next view keys or set Studio's keyframe animation for one interval.
     Use a normal-speed Free View shot or pass group_id for a Camera View region. Pause
-    on the selected shot. For a curve, position the playhead
+    on the selected shot. Previous and next include keys inside camera movement templates.
+    For those shots movement_id identifies the destination group or is null for a manual key.
+    For a curve, use a shot without movement templates and position the playhead
     strictly between keys. Changing a curve updates the key at the start of that interval.
     Use apply_all only when requested in Free View. It copies the curve to ALL clips and keys.
     """

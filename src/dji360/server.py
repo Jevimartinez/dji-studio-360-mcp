@@ -1127,8 +1127,14 @@ def dji_settings(page: Literal["global", "project", "shortcuts"]) -> list:
 
 
 @tool
-def dji_inspector(project_id: int, section: Literal["video", "image", "audio", "adjust", "beauty", "speed", "effects"]) -> str:
-    """Open and verify a right-hand Studio tab for the selected timeline clip. Tabs depend on clip type."""
+def dji_inspector(project_id: int,
+                  section: Literal["status", "video", "image", "audio", "adjust", "beauty",
+                                   "speed", "effects", "dashboard"]) -> str:
+    """Open and verify a right-hand Studio tab for the selected timeline clip.
+    Use status to read the current section and visible_tabs without changing tabs. The active
+    section may be outside the visible strip. Studio shows effects and dashboard for shots
+    with those resources. Audio requires an audio stream.
+    """
     with gui.studio(launch=False) as st:
         return _json(studio_ui.inspector(st, project_id, section))
 

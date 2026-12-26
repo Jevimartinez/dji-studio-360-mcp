@@ -89,7 +89,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Camera View | `dji_region_keyframe`, `dji_region_range`, `dji_reset_regions` | Create and resize regions, edit individual keys or preview and confirm a reset of all regions on the shot |
 | Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
 | Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
-| Clip inspector | `dji_inspector` | Video, image, adjust, beauty or speed. The clip determines which tabs exist. |
+| Clip inspector | `dji_inspector` | Read the active section and visible tabs or open Video, Image, Audio, Adjust, Beauty, Speed, Effects or Dashboard. |
 | Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking view | `dji_tracking_view`, `dji_player_drag`, `dji_tracking_join` | Inspect and adjust recorded paths and reduce small jumps between adjoining ranges |
@@ -425,6 +425,12 @@ Pause the timeline at 100% Windows scaling. Fit one OSV track in the window. To 
 Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name.
 
 To copy an enabled filter and its strength, select the source with `dji_select_clip` and call `dji_apply_color` with `section="filter"`, its `clip_id`, the `project_id` and every `clip_id` in timeline order as `clip_ids`. This replaces the filters across the entire OSV track. Read the project again before the next change. Studio can assign fresh filter IDs even on the source.
+
+### Check the selected shot's inspector
+
+Use `dji_inspector` with `section="status"` to read the current `section` and `visible_tabs` without clicking. A timeline badge can open a panel whose tab is outside the visible strip. For Effects and Dashboard, `enabled` reports the panel switch when Studio exposes it.
+
+To change panels, pass `video`, `image`, `audio`, `adjust`, `beauty`, `speed`, `effects` or `dashboard` as the section. The connector follows the visible labels as Studio scrolls the tab strip. Availability depends on the selected shot. Audio needs a clip with sound, and Effects and Dashboard need the corresponding resource applied. Opening a tab leaves its switch alone.
 
 ### Find a video effect
 

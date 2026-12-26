@@ -62,7 +62,7 @@ async def installed_pass(call, tracks, clip, preset):
     print("Verified", preset, list(defaults), flush=True)
 
 
-async def run(pid, film, preview=False, favorites=False, installed=None):
+async def run(pid, film, preview=False, favorites=False, installed=None, tabs=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=180) as client:
@@ -81,6 +81,27 @@ async def run(pid, film, preview=False, favorites=False, installed=None):
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        if tabs:
+            check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
+                  and clip.get("dashboard", {}).get("linked") and clip.get("effect", {}).get("preset") == "FT_Mosaic"
+                  and clip["effect"]["enabled"], "Select a Free View shot with Mosaic and the General dashboard")
+            state = await call("dji_player")
+            check(not state["playing"] and state["frame"] == 0, "Pause on frame zero")
+            for section in ("dashboard", "video", "dashboard", "image", "effects", "adjust",
+                            "dashboard", "beauty", "effects", "speed", "video"):
+                result = await call("dji_inspector", section=section)
+                current = await call("dji_inspector", section="status")
+                saved = await call("dji_read_project")
+                check(current["section"] == section and current["visible_tabs"], "Check the selected tab")
+                check(result["status"] == "verified" and result["section"] == section
+                      and saved["tracks"] == tracks and not saved["markers"], "Unexpected inspector or edit")
+                print("Verified", section, flush=True)
+            result = await call("dji_effect", action="status", clip_id=clip["clip_id"], effect_id=clip["effect"]["id"])
+            check(result["name"] == "Mosaic" and result["sliders"] == 1, "Verify Mosaic after scrolling back")
+            state = await call("dji_player")
+            check(not state["playing"] and state["frame"] == 0 and (await call("dji_read_project"))["tracks"] == tracks,
+                  "Verify the original shot and playhead")
+            return
         if installed:
             await installed_pass(call, tracks, clip, installed)
             return
@@ -162,6 +183,7 @@ if __name__ == "__main__":
     mode.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
     mode.add_argument("--preview", action="store_true", help="Preview three installed effects without applying them")
     mode.add_argument("--favorites", action="store_true", help="Inspect Favorites and reopen two categories")
+    mode.add_argument("--tabs", action="store_true", help="Navigate an OSV with Mosaic and General applied")
     mode.add_argument("--installed", choices=CASES, help="Check all rows of an applied effect at its defaults")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites, args.installed))
+    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites, args.installed, args.tabs))

@@ -54,14 +54,9 @@ def icon(image, point):
 
 
 def switch(st):
-    right = st.rel(st.by_id("playerOverlay"))[2]
-    items = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox" and i["enabled"]
-             and gui.matches("dashboard", i.get("name", "")) and i["box"][1] == 90
-             and i["box"][0]-right in (13, 21)]
-    if len(items) == 1 and type(items[0].get("checked")) is bool:
-        # The inspector can move eight pixels relative to the viewer edge.
-        # All grid and popup offsets are relative to the actual checkbox.
-        return items[0]["box"][0]-21, items[0]["checked"]
+    item = ui.inspector_switch(st, "dashboard")
+    if item:
+        return item["box"][0]-21, item["checked"]
     return None
 
 

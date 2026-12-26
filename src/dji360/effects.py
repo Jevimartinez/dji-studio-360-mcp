@@ -379,14 +379,10 @@ def verified(before, after, idx, action, preset):
 
 
 def switch(st, active, controls=None):
-    right = st.rel(st.by_id("playerOverlay"))[2]
-    if controls is None:
-        controls = ui.controls(st)
-    switches = [i for i, _ in controls if i["role"] == "CheckBox" and i["enabled"]
-                and gui.matches("effects", i.get("name", "")) and i["box"][:2] == (right+21, 97)]
-    if len(switches) != 1 or switches[0].get("checked") != active["enabled"]:
+    item = ui.inspector_switch(st, "effects", controls)
+    if not item or item["checked"] != active["enabled"]:
         raise gui.StudioError("The Effects switch does not match the saved clip")
-    return right+28, 106
+    return item["box"][0]+7, 106
 
 
 def locate(st, player, before, category, preset, download):

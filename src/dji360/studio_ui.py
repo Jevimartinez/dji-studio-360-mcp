@@ -10,7 +10,7 @@ from typing import Literal
 from PIL import ImageChops
 from pydantic import Field, model_validator
 
-from . import draft, gui, media
+from . import draft, gui, labels, media
 from .specs import _Strict
 
 Point = tuple[int, int]
@@ -715,7 +715,7 @@ def wait_import(st, state, tiles):
     return False
 
 
-SECTIONS = ("video", "image", "audio", "adjust", "beauty", "speed", "effects")
+SECTIONS = ("video", "image", "audio", "adjust", "beauty", "speed", "effects", "dashboard")
 PRESETS = ("none", "custom", "montage", "hero_moment", "bullet_time", "jump", "fast_in", "fast_out")
 
 
@@ -728,53 +728,120 @@ def _header(st):
     return x, max(0, y-round(110*st.s)), r-l-1, y-1
 
 
+def _dashboard_words(words):
+    """The Spanish tab can end at 'Panel de inst' until Studio scrolls it into view."""
+    for i, (word, box) in enumerate(words):
+        if gui.matches("dashboard", word):
+            yield box
+        elif word.casefold() == "panel" and i+2 < len(words):
+            (prefix, middle), (tail, last) = words[i+1:i+3]
+            if (prefix.casefold() == "de" and len(labels.key(tail)) >= 4
+                    and "instrumentos".startswith(labels.key(tail))
+                    and all(abs(center(a)[1]-center(b)[1]) <= 4 and 0 <= b[0]-a[2] <= 12
+                            for a, b in ((box, middle), (middle, last)))):
+                yield box[0], min(box[1], middle[1], last[1]), last[2], max(box[3], middle[3], last[3])
+
+
 def _sections(st, image):
     area = _header(st)
     words = st.ocr(area, min(4, 3600/(area[2]-area[0])), image=image, words=True)
     found = {}
-    for word, box in words:
-        for section in SECTIONS:
-            if gui.matches(section, word):
-                if section in found:
-                    raise gui.StudioError("Ambiguous inspector labels")
-                found[section] = box
+    for section in SECTIONS:
+        hits = (list(_dashboard_words(words)) if section == "dashboard"
+                else [box for word, box in words if gui.matches(section, word)])
+        if len(hits) > 1:
+            raise gui.StudioError("Ambiguous inspector labels")
+        if hits:
+            found[section] = hits[0]
     return found
 
 
+def inspector_switch(st, section, items=None):
+    """A badge can open its panel without scrolling the tab strip. Check the actual switch."""
+    right = st.rel(st.by_id("playerOverlay"))[2]
+    top = {"dashboard": 90, "effects": 97}[section]
+    if items is None:
+        items = controls(st)
+    matches = [i for i, _ in items if i["role"] == "CheckBox" and i["enabled"]
+               and gui.matches(section, i.get("name", "")) and i["box"][1] == top
+               and i["box"][0]-right in (13, 21)]
+    if len(matches) == 1 and type(matches[0].get("checked")) is bool:
+        return matches[0]
+    return None
+
+
+def _next_tab(tabs, section):
+    if section in tabs:
+        return section
+    # Studio centers the chosen tab. Walk toward the requested section even when
+    # Adjust and every tab on the opposite side have scrolled completely away.
+    visible = sorted(tabs, key=lambda name: tabs[name][0])
+    if len(visible) < 2:
+        return None
+    positions = [SECTIONS.index(name) for name in visible]
+    if positions != sorted(positions):
+        raise gui.StudioError("Unexpected inspector tab order")
+    target = SECTIONS.index(section)
+    if target < positions[0]:
+        return visible[0]
+    if target > positions[-1]:
+        return visible[-1]
+    return None
+
+
+def inspector_status(st, pid, state):
+    """Read the selected panel and the visible portion of the strip without scrolling."""
+    image = st.shot()
+    tabs = _sections(st, image)
+    items = controls(st)
+    switches = {name: item for name in ("effects", "dashboard")
+                if (item := inspector_switch(st, name, items)) is not None}
+    bright = [name for name, box in tabs.items() if image.crop(box).convert("L").getextrema()[1] > 213]
+    candidates = set(bright).union(switches)
+    if len(candidates) != 1 or editor(st, pid) != state:
+        raise gui.StudioError("Cannot verify a single active inspector on the selected shot")
+    section, = candidates
+    result = {"status": "verified", "section": section,
+              "visible_tabs": sorted(tabs, key=lambda name: tabs[name][0])}
+    if section in switches:
+        result["enabled"] = switches[section]["checked"]
+    elif section == "dashboard":
+        raise gui.StudioError("Cannot verify the Dashboard switch")
+    return result
+
+
 def inspector(st, pid, section):
-    """The right-hand tabs scroll horizontally as the selected tab changes."""
+    """Follow identified neighboring tabs and stop on missing tabs or a repeated layout."""
     state = editor(st, pid)
+    if section == "status":
+        return inspector_status(st, pid, state)
     if section not in SECTIONS:
         raise ValueError("Unknown inspector section")
-    for attempt in range(4):
+    visited = set()
+    for _ in range(len(SECTIONS)+1):
         image = st.shot()
         tabs = _sections(st, image)
-        if section in tabs:
-            box = tabs[section]
-            if image.crop(box).convert("L").getextrema()[1] > 213:
-                return {"section": section, "status": "verified"}
-        elif section == "audio" and "image" not in tabs and "adjust" in tabs and attempt < 2:
-            box = tabs["adjust"]
-        elif section == "effects" and "adjust" in tabs and attempt < 3:
-            # Effects appears to the right of Speed after a clip effect is added.
-            choices = [name for name in ("speed", "beauty", "adjust") if name in tabs]
-            box = tabs[choices[0]]
-        elif len(tabs) >= 2 and section in ("speed", "video", "image") and "adjust" in tabs:
-            # Move the tab strip by selecting an identified adjacent tab.
-            if attempt == 0:
-                box = tabs["adjust"]
-            elif section == "speed" and "beauty" in tabs:
-                box = tabs["beauty"]
-            elif section == "video" and "image" in tabs:
-                box = tabs["image"]
-            else:
-                break
-        else:
+        if section in ("effects", "dashboard") and inspector_switch(st, section):
+            if editor(st, pid) != state:
+                raise gui.StudioError(STALE)
+            return {"section": section, "status": "verified"}
+        step = _next_tab(tabs, section)
+        if step is None:
             break
+        box = tabs[step]
+        highlighted = image.crop(box).convert("L").getextrema()[1] > 213
+        if highlighted:
+            if step == section and section != "dashboard":
+                return {"section": section, "status": "verified"}
+            break
+        key = (step, tuple(sorted(tabs)))
+        if key in visited:
+            break
+        visited.add(key)
         if editor(st, pid) != state:
             raise gui.StudioError(STALE)
         st.click(*center(box))
-        time.sleep(0.65)
+        time.sleep(.65)
     raise gui.StudioError("Could not verify the requested section. Select the clip and inspect its tabs.")
 
 

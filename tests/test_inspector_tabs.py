@@ -1,0 +1,152 @@
+"""Navigation across the horizontally scrolling inspector, including attached resources."""
+from unittest.mock import Mock
+
+from PIL import Image, ImageDraw
+import pytest
+
+from dji360 import dashboard, effects, gui, studio_ui as ui
+
+
+def tabs(*names):
+    return {name: (x, 50, x+42, 63) for name, x in zip(names, range(2010, 2260, 60))}
+
+
+@pytest.mark.parametrize("names,goal,step", [
+    (("effects", "dashboard"), "video", "effects"),
+    (("speed", "effects", "dashboard"), "image", "speed"),
+    (("beauty", "speed", "effects"), "video", "beauty"),
+    (("image", "adjust", "beauty"), "video", "image"),
+    (("video", "image", "adjust", "beauty"), "dashboard", "beauty"),
+    (("adjust", "beauty", "speed"), "effects", "speed"),
+    (("adjust", "beauty", "speed"), "audio", "adjust"),
+    (("video", "audio", "adjust"), "audio", "audio"),
+    (("video", "image", "adjust", "beauty"), "audio", None),
+    (("speed",), "effects", None),
+    ((), "video", None),
+])
+def test_walk_toward_target_with_optional_tabs(names, goal, step):
+    assert ui._next_tab(tabs(*names), goal) == step
+
+
+def test_reject_reversed_navigation_order():
+    with pytest.raises(gui.StudioError):
+        ui._next_tab(tabs("speed", "adjust"), "video")
+
+
+@pytest.mark.parametrize("words,present", [
+    (["Dashboard"], True), (["Panel", "de", "instrumentos"], True),
+    (["Panel", "de", "inst"], True), (["Panel", "de", "instalación"], False),
+    (["Panel", "de", "in"], False), (["Panel", "instrumentos"], False),
+])
+def test_spanish_dashboard_header(words, present):
+    rows = [(word, (i*40, 50, i*40+35, 62)) for i, word in enumerate(words)]
+    assert bool(list(ui._dashboard_words(rows))) is present
+    if len(words) == 3:
+        rows[1] = (words[1], (40, 72, 75, 84))
+        assert not list(ui._dashboard_words(rows))
+
+
+def test_duplicate_dashboard_headers_are_ambiguous(monkeypatch):
+    st = Mock()
+    monkeypatch.setattr(ui, "_header", lambda _: (0, 30, 289, 79))
+    st.ocr.return_value = [("Dashboard", (1, 50, 70, 61)), ("Dashboard", (75, 50, 150, 61))]
+    with pytest.raises(gui.StudioError, match="Ambiguous"):
+        ui._sections(st, None)
+
+
+def control(name, pos, checked=False):
+    return (dict(role="CheckBox", enabled=True, name=name, box=(*pos, 2160, 114), checked=checked), None)
+
+
+@pytest.mark.parametrize("offset", [13, 21])
+def test_inspector_origin_follows_actual_switch(monkeypatch, offset):
+    st = Mock()
+    st.rel.return_value = (810, 80, 1999-offset, 820)
+    controls = [control("Efectos", (1999, 97)), control("Panel de instrumentos", (1999, 90), True)]
+    monkeypatch.setattr(ui, "controls", lambda _: controls)
+    assert effects.switch(st, {"enabled": False}) == (2006, 106)
+    assert dashboard.switch(st) == (1978, True)
+    with pytest.raises(gui.StudioError):
+        effects.switch(st, {"enabled": True})
+    controls.append(controls[0])
+    with pytest.raises(gui.StudioError):
+        effects.switch(st, {"enabled": False})
+    st.rel.return_value = (810, 80, 1982, 820)
+    assert dashboard.switch(st) is None
+
+
+def editor(monkeypatch, steps):
+    st = Mock()
+    st.shot.return_value = Image.new("L", (2300, 100), 0)
+    monkeypatch.setattr(ui, "editor", Mock(return_value=("fixed",)))
+    monkeypatch.setattr(ui, "_sections", Mock(side_effect=steps))
+    monkeypatch.setattr(ui, "inspector_switch", Mock(return_value=None))
+    monkeypatch.setattr(ui.time, "sleep", Mock())
+    return st
+
+
+def test_round_trip_from_far_end_requires_visible_target(monkeypatch):
+    steps = [tabs(*names.split()) for names in ("effects dashboard", "speed effects dashboard",
+             "beauty speed effects", "adjust beauty speed", "image adjust beauty", "video image adjust beauty")]
+    st = editor(monkeypatch, steps)
+    ImageDraw.Draw(st.shot.return_value).rectangle(steps[-1]["video"], fill=235)
+    # Intermediate tabs have a different position in this mock image.
+    for step in steps[:-1]:
+        name = next(iter(step))
+        step[name] = (2060, 50, 2095, 63)
+    assert ui.inspector(st, 1, "video") == {"status": "verified", "section": "video"}
+    assert st.click.call_count == 5
+
+
+def test_badge_can_activate_panel_without_moving_strip(monkeypatch):
+    st = editor(monkeypatch, [tabs("video", "image", "adjust")])
+    ui.inspector_switch.return_value = {"checked": False}
+    assert ui.inspector(st, 1, "dashboard")["status"] == "verified"
+    st.click.assert_not_called()
+
+
+def test_never_click_other_windows_or_keep_clicking_a_stuck_tab(monkeypatch):
+    layout = tabs("speed", "effects")
+    st = editor(monkeypatch, [layout, layout])
+    with pytest.raises(gui.StudioError):
+        ui.inspector(st, 1, "video")
+    st.click.assert_called_once()
+    st = editor(monkeypatch, [layout])
+    ui.editor.side_effect = [(1,), (2,)]
+    with pytest.raises(gui.StudioError, match="Studio changed"):
+        ui.inspector(st, 1, "video")
+    st.click.assert_not_called()
+
+
+@pytest.mark.parametrize("name", ["effects", "dashboard"])
+def test_status_identifies_inactive_switch_even_with_hidden_tab(monkeypatch, name):
+    layout = tabs("image", "adjust", "beauty")
+    st = editor(monkeypatch, [layout])
+    monkeypatch.setattr(ui, "controls", lambda _: [])
+    ui.inspector_switch.side_effect = lambda st, section, items: {"checked": False} if name == section else None
+    assert ui.inspector(st, 1, "status") == {
+        "status": "verified", "section": name, "visible_tabs": list(layout), "enabled": False}
+    st.click.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["missing", "ambiguous", "conflict", "dashboard", "stale", "valid"])
+def test_read_only_status_requires_unambiguous_section(monkeypatch, case):
+    layout = tabs("beauty", "speed", "effects", "dashboard")
+    st = editor(monkeypatch, [layout])
+    monkeypatch.setattr(ui, "controls", lambda _: [])
+    draw = ImageDraw.Draw(st.shot.return_value)
+    if case != "missing":
+        draw.rectangle(layout["dashboard" if case == "dashboard" else "speed"], fill=235)
+    if case == "ambiguous":
+        draw.rectangle(layout["beauty"], fill=235)
+    if case == "conflict":
+        ui.inspector_switch.side_effect = [{"checked": True}, None]
+    if case == "stale":
+        ui.editor.side_effect = [(1,), (2,)]
+    if case == "valid":
+        assert ui.inspector(st, 1, "status") == {
+            "status": "verified", "section": "speed", "visible_tabs": list(layout)}
+    else:
+        with pytest.raises(gui.StudioError):
+            ui.inspector(st, 1, "status")
+    st.click.assert_not_called()

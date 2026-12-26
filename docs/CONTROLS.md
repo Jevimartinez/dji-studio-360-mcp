@@ -405,6 +405,8 @@ Use `dji_adjust` with `action="set"` and a dictionary of integer values in Studi
 
 In a 1706 × 960 window several rows sat below the fixed footer. A single Set request reached all thirteen fields and saved the requested values from exposure 7 through vignette −19, leaving the adjacent shot at zero. After scrolling to the bottom, Qt omitted the Basic correction switch. Selecting Basic again brought it back and all thirteen levels still matched the draft.
 
+When a Log style is expanded, three additional sliders can appear above Basic correction. The connector checks their size and spacing separately, including when scrolling clips one or more of them. With Pocket 4P D-Log 2 expanded on the second OSV, a fresh client set Vignette to −9. The thirteen Basic levels matched the requested result. Native Undo restored the complete draft with the Log profile still active.
+
 Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` reports the UI sign. Disabling basic correction keeps the values. Re-enabling restores their effect. Reset sets all 13 levels to zero.
 
 ## Project watermark

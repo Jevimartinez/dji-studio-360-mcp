@@ -313,6 +313,17 @@ def correction(st, *, allow_hidden=False):
               and gui.matches("basic correction", i.get("name", ""))]
     sliders = sorted((i for i, c in items if i["role"] == "Slider"
                       and c.ClassName.startswith("LightCenterSlider_")), key=lambda i: i["box"][1])
+    # Expanded Log styles insert three wider sliders before Basic. Some or all can
+    # be clipped when scrolling to the last correction, so check the visible suffix.
+    extra = len(sliders)-len(draft.BASIC_FIELDS)
+    if 1 <= extra <= 3:
+        first = sliders[extra]["box"]
+        for index, row in enumerate(sliders[:extra]):
+            y = first[1]-round((138+28*(extra-index-1))*st.s/.4)
+            expected = (first[0]-round(8*st.s/.4), y, first[2], y+first[3]-first[1])
+            if any(abs(a-b) > 2 for a, b in zip(row["box"], expected)):
+                raise gui.StudioError("Unexpected sliders above Basic correction")
+        sliders = sliders[extra:]
     if len(sliders) != len(draft.BASIC_FIELDS) or len(checks) > 1 or (not checks and not allow_hidden):
         raise gui.StudioError("Cannot identify the Basic correction panel")
     check = checks[0] if checks else None

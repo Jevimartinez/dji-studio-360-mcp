@@ -176,3 +176,15 @@ def test_basic_scroll_stops_before_entering_a_number(monkeypatch):
     basic_panel(monkeypatch, 0)
     with pytest.raises(gui.StudioError, match="reveal"):
         image.basic_field(st, player, "vignette", lambda: None)
+
+
+@pytest.mark.parametrize("offset,count", [(0, 3), (216, 3), (244, 2), (272, 1)])
+def test_basic_below_expanded_log_style(monkeypatch, offset, count):
+    st, items = basic_panel(monkeypatch, offset-148)
+    for y in (237, 265, 293)[-count:]:
+        items.append(({"role": "Slider", "enabled": False, "value": 0, "box": (1500, y-offset, 1650, y+12-offset)},
+                      SimpleNamespace(ClassName="LightCenterSlider_QML")))
+    assert image.read_levels(st) == {"enabled": True, **dict(zip(image.draft.BASIC_FIELDS, range(13)))}
+    items[-1][0]["box"] = (1508, 293-offset, 1650, 305-offset)
+    with pytest.raises(gui.StudioError, match="sliders above"):
+        image.read_levels(st)

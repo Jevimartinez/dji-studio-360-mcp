@@ -8,7 +8,7 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import dashboard, dashboard_source, draft, filters, gui, player_drag, studio_ui as ui, timeline
+from . import dashboard, dashboard_source, draft, filters, framing, gui, player_drag, studio_ui as ui, timeline
 
 Action = Literal["status", "move", "next_unit", "hide"]
 WIDTH, HEIGHT = 1920, 1080
@@ -157,8 +157,12 @@ def selected(image, box, units=False):
             return False
     if not units:
         return True
+    # On an 868 px player the circle is only 27 px across. Sample
+    # inside its rim while still requiring both dark horizontal arrows.
+    if l < 6 or t < 10 or l+6 >= gray.width or t+10 >= gray.height:
+        return False
     for dx in (-6, 0, 6):
-        if any(gray.getpixel((l+dx, t+dy)) < 180 for dy in (-12, 0, 12)):
+        if any(gray.getpixel((l+dx, t+dy)) < 180 for dy in (-10, 0, 10)):
             return False
         for sign in (-1, 1):
             if min(gray.getpixel((l+dx, t+dy*sign)) for dy in (3, 4, 5, 6)) > 95:
@@ -233,14 +237,17 @@ def change(st, pid, clip_id, dashboard_id, frame, action="status", metric=None,
            x=None, y=None, expected_revision=None, preview=False):
     validate(action, frame, metric, x, y, expected_revision, preview)
     player, before, idx, active, right = dashboard_source.prepare(st, pid, clip_id, dashboard_id)
+    video = {"tracks": [{"clips": framing.video_layer(before)}]}
     if (before["ratio"] != [16, 9] or player.frame() != frame
-            or timeline.clip_at(before, frame, player.fps)[0] != idx):
+            or timeline.clip_at(video, frame, player.fps)[0] != idx):
         raise gui.StudioError("Pause on the requested shot in a 16:9 project")
     overlay = st.by_id("playerOverlay")
     hwnd = overlay.NativeWindowHandle
     box, render = st.rel(overlay), st.player()[0]
     view = geometry(box, render)
-    old = read(draft.load(pid)[1], clip_id, active)
+    original = draft.load(pid)[1]
+    old = read(original, clip_id, active)
+    protected = dashboard.protected_nodes(original, clip_id, active, action)
 
     def report(data):
         items = layout(data)
@@ -308,7 +315,8 @@ def change(st, pid, clip_id, dashboard_id, frame, action="status", metric=None,
         if new == old and after == before:
             continue
         width = (bounds[2]-bounds[0], view[2]) if variable else None
-        if not verified(before, after, idx, old, new, metric, target, width):
+        if (not verified(before, after, idx, old, new, metric, target, width)
+                or dashboard.protected_nodes(doc, clip_id, current, action) != protected):
             break
         guard(after, current, new)
         updated = report(new)

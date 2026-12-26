@@ -1,11 +1,12 @@
 """Operate the native General dashboard without importing external activity data."""
 from __future__ import annotations
 
+import json
 import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import clip_menu, draft, effects, filters, framing, gui, labels, studio_ui as ui, timeline
+from . import draft, effects, filters, framing, gui, labels, studio_ui as ui, timeline
 from .playback import Player
 
 Action = Literal["status", "add", "enable", "disable", "show", "hide", "reset"]
@@ -15,7 +16,7 @@ GRID = get_args(Metric)
 
 
 def target(before, clip_id, action, dashboard_id, metric, download):
-    idx = clip_menu.index_of(before, clip_id)
+    idx = framing.video_index(before, clip_id)
     active = timeline.tracks(before)[0][idx].get("dashboard")
     if action not in get_args(Action) or (action in ("show", "hide")) != (metric is not None):
         raise ValueError("Supply a metric only for show or hide")
@@ -78,11 +79,15 @@ def open_panel(st, player, before, idx):
     if switch(st):
         return
     clips = timeline.tracks(before)[0]
-    boxes, selected = framing.selection(st, clips, 1)
+    boxes, selected = framing.video_selection(st, before, 1)
     if selected != [idx]:
         raise gui.StudioError(ui.STALE)
 
     def locate():
+        # Mixed tracks expose the leading icon, not the end of the mode badge.
+        # Follow the selected clip's inspector instead of guessing its badge.
+        if any(c["type"] == "VideoClip" for c in clips):
+            return None
         buttons = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("IconTextButton_")
                    and i["role"] == "Button" and i["enabled"]]
         tags = [box for box in visible_badges(buttons, boxes, idx, st.shot().width)
@@ -93,7 +98,7 @@ def open_panel(st, player, before, idx):
 
     point = locate()
     filters.guard(st, player, before, idx)
-    if framing.selection(st, clips, 1) != (boxes, selected) or locate() != point:
+    if framing.video_selection(st, before, 1) != (boxes, selected) or locate() != point:
         raise gui.StudioError(ui.STALE)
     if point is None:
         # The playhead can cross the badge. Keep it on the requested frame and use
@@ -200,18 +205,53 @@ def add(st, player, before, idx, download):
     if not cached() or tile(st, player, before) == "download":
         raise gui.StudioError("Cannot confirm dashboard availability")
     filters.guard(st, player, before, idx)
-    boxes, selected = framing.selection(st, timeline.tracks(before)[0], 1)
+    boxes, selected = framing.video_selection(st, before, 1)
     if selected != [idx]:
         raise gui.StudioError(ui.STALE)
-    left, top = boxes[idx][:2]
-    ui._drag(st, st.hwnd, (205, 161), (left+30, top+35))
+    point = framing.video_drop(before, boxes[idx][:2])
+    if tile(st, player, before) == "download" or framing.video_selection(st, before, 1) != (boxes, selected):
+        raise gui.StudioError(ui.STALE)
+    ui._drag(st, st.hwnd, (205, 161), point)
+
+
+def protected_nodes(doc, clip_id, active, action):
+    """Preserve native nodes outside the requested dashboard, including exact audio values."""
+    nodes = doc["data"]["nodes"]
+    keep = {n["id"]: n for n in nodes}
+    if len(keep) != len(nodes) or clip_id not in keep:
+        raise gui.StudioError("Cannot verify unique project nodes")
+    clip = keep[clip_id]
+    links = clip.get("filters", [])
+    refs = [row for row in links if row["k"] == "CustomRenderFilter"]
+    if action == "add" and not active and not refs:
+        return keep
+    if not active or refs != [{"k": "CustomRenderFilter", "v": active["id"]}]:
+        raise gui.StudioError("Cannot verify the dashboard reference")
+    key = active["id"]
+    node = keep.get(key, {})
+    if (draft.dashboard_summary(node, clip_id) != active
+            or any(row["v"] == key for n in nodes if n["id"] != clip_id for row in n.get("filters", []))):
+        raise gui.StudioError("Cannot verify dashboard ownership")
+    if action == "add":
+        keep[clip_id] = dict(clip, filters=[row for row in links if row not in refs])
+        del keep[key]
+    else:
+        editable = {"custom_data"}
+        if action in ("enable", "disable"):
+            editable.add("disable")
+        keep[key] = {k: v for k, v in node.items() if k not in editable}
+        if action not in ("import", "select", "video"):
+            data = json.loads(node["custom_data"])
+            keep[key]["custom_data"] = {k: data.get(k) for k in (
+                "category", "fitDataPath", "offsetTime", "offsetTimeEnabled", "timeType")}
+    return keep
 
 
 def verified(before, after, idx, action, metric):
     expected = deepcopy(before)
     clip = timeline.tracks(expected)[0][idx]
     rows = timeline.tracks(after)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if len(rows) != len(timeline.tracks(before)) or len(rows[0]) <= idx:
         return False
     current = rows[0][idx].get("dashboard")
     if not current or not current["linked"]:
@@ -262,10 +302,11 @@ def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, do
     before = draft.summarize(doc)
     layout = draft.dashboard_controls(doc, dashboard_id) if action == "reset" else None
     idx, active = target(before, clip_id, action, dashboard_id, metric, download)
+    protected = protected_nodes(doc, clip_id, active, action)
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause at 100% Windows scaling")
-    framing.select(st, pid, clip_id)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     filters.guard(st, player, before, idx)
     if action == "add":
         backup = str(draft.backup(pid))
@@ -321,6 +362,8 @@ def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, do
         if ui.identity(st) != player.state:
             continue
         current = timeline.tracks(after)[0][idx]["dashboard"]
+        if protected_nodes(saved, clip_id, current, action) != protected:
+            break
         try:
             _, grid = controls(st, current)
         except gui.StudioError:

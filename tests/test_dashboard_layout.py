@@ -200,3 +200,19 @@ def test_drag_after_switch_allows_only_selected_text_geometry_to_reflow():
     assert dl.verified(*args, measured_width=(82, 1234))
     new["stickers"][0]["items"][0]["text"] = "other"
     assert not dl.verified(*args, measured_width=(82, 1234))
+
+
+def test_compact_unit_switch_requires_both_arrows_and_rejects_close():
+    image = Image.new("L", (160, 125))
+    box = (24, 24, 81, 94)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle(box, outline=255)
+    draw.ellipse((10, 11, 36, 37), fill=255)
+    draw.line((16, 21, 31, 21), fill=0)
+    assert not dl.selected(image, box, True)
+    draw.line((16, 27, 31, 27), fill=0)
+    assert dl.selected(image, box, True)
+    draw.ellipse((10, 11, 36, 37), fill=255)
+    for sign in (-1, 1):
+        draw.line((18, 24-6*sign, 30, 24+6*sign), fill=0, width=2)
+    assert not dl.selected(image, box, True)

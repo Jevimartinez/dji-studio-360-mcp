@@ -37,7 +37,7 @@ def prepare(st, pid, clip_id, dashboard_id):
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause at 100% Windows scaling")
-    framing.select(st, pid, clip_id)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     filters.guard(st, player, before, idx)
     dashboard.open_panel(st, player, before, idx)
     right, _ = dashboard.controls(st, active)
@@ -155,7 +155,7 @@ def saved_source(doc, dashboard_id):
 def verified(before, after, idx, external):
     expected = deepcopy(before)
     rows = timeline.tracks(after)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if len(rows) != len(timeline.tracks(before)) or len(rows[0]) <= idx:
         return False
     current = rows[0][idx].get("dashboard")
     item = timeline.tracks(expected)[0][idx]
@@ -187,7 +187,9 @@ def change(st, pid, clip_id, dashboard_id, action, file=None):
     external = action != "video"
     path, data = source(file) if external else (None, None)
     player, before, idx, active, right = prepare(st, pid, clip_id, dashboard_id)
-    previous = saved_source(draft.load(pid)[1], dashboard_id)
+    original = draft.load(pid)[1]
+    protected = dashboard.protected_nodes(original, clip_id, active, action)
+    previous = saved_source(original, dashboard_id)
     if active["external_data"] == external and (not external or previous and Path(previous) == path):
         return {"status": "unchanged", "dashboard": active, "clip_id": clip_id}
     entries = catalog()
@@ -233,7 +235,9 @@ def change(st, pid, clip_id, dashboard_id, action, file=None):
                 or not external and saved not in ("videoSource", "", None)):
             break
         current = timeline.tracks(after)[0][idx]["dashboard"]
-        framing.select(st, pid, clip_id)
+        if dashboard.protected_nodes(doc, clip_id, current, action) != protected:
+            break
+        framing.select_ids(st, pid, [clip_id], soundtrack=True)
         dashboard.open_panel(st, player, after, idx)
         _, grid = dashboard.controls(st, current)
         filters.guard(st, player, after, idx)

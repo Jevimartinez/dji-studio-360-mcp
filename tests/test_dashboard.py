@@ -233,7 +233,7 @@ def test_reset_rechecks_selection_and_layout_before_retry(monkeypatch, selection
     saved = project()
     player = SimpleNamespace(scale=1, running=lambda: False, state="editor")
     monkeypatch.setattr(dashboard, "Player", lambda st, pid: player)
-    monkeypatch.setattr(dashboard.framing, "select", lambda *args: None)
+    monkeypatch.setattr(dashboard.framing, "select_ids", lambda *args, **kwargs: None)
     monkeypatch.setattr(dashboard.filters, "guard", lambda *args: None)
     monkeypatch.setattr(dashboard, "open_panel", lambda *args: None)
     monkeypatch.setattr(dashboard, "controls", lambda *args: (0, {}))
@@ -241,6 +241,7 @@ def test_reset_rechecks_selection_and_layout_before_retry(monkeypatch, selection
     monkeypatch.setattr(dashboard, "has_selection", lambda st: selection if not st.clicks else not cleared)
     monkeypatch.setattr(dashboard.ui, "identity", lambda st: "editor")
     monkeypatch.setattr(dashboard.time, "sleep", lambda delay: None)
+    monkeypatch.setattr(dashboard, "protected_nodes", lambda *args: {})
     monkeypatch.setattr(draft, "load", lambda pid: (None, view.clicks))
     monkeypatch.setattr(draft, "summarize", lambda doc: saved)
     monkeypatch.setattr(draft, "dashboard_controls", lambda doc, key: {"id": doc >= saves_on})
@@ -263,7 +264,7 @@ def test_obscured_badge_uses_guarded_inspector(monkeypatch, case):
     view = SimpleNamespace(shot=lambda: SimpleNamespace(width=960),
                            ocr=lambda *args: [("Dashboard General" if case == "ambiguous" else "anel", None)])
     monkeypatch.setattr(dashboard.ui, "controls", lambda st: buttons)
-    monkeypatch.setattr(dashboard.framing, "selection", lambda *args: ([(106, 1043, 164, 1057)], [0]))
+    monkeypatch.setattr(dashboard.framing, "video_selection", lambda *args: ([(106, 1043, 164, 1057)], [0]))
     monkeypatch.setattr(dashboard.filters, "guard", lambda st, p, before, i: seen.append((p.pid, i)))
     monkeypatch.setattr(dashboard, "switch", lambda st: bool(tabs) and case != "missing")
     monkeypatch.setattr(dashboard.ui, "inspector", lambda st, pid, name: tabs.append((pid, name)))
@@ -274,3 +275,76 @@ def test_obscured_badge_uses_guarded_inspector(monkeypatch, case):
         with pytest.raises(gui.StudioError):
             dashboard.open_panel(view, player, state, 0)
     assert tabs == ([] if case in ("unlinked", "ambiguous") else [(1, "dashboard")])
+
+
+def mixed():
+    state = project()
+    picture, = state["tracks"]
+    picture.update(type=1, id="video")
+    picture["clips"].insert(0, {"type": "VideoClip", "clip_id": "flat", "timeline": [0, 4]})
+    picture["clips"][1]["timeline"] = [4, 12]
+    state["tracks"].append({"type": 2, "id": "audio", "clips": [
+        {"type": "AudioClip", "clip_id": "music", "timeline": [5, 10], "audio": {"extracted": False}}]})
+    return state
+
+
+def test_dashboard_targets_only_video_on_mixed_rows():
+    state = mixed()
+    assert dashboard.target(state, "flat", "add", None, None, False) == (0, None)
+    assert dashboard.target(state, "clip", "status", None, None, False)[0] == 1
+    with pytest.raises(ValueError):
+        dashboard.target(state, "music", "add", None, None, False)
+    state["tracks"][1]["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError):
+        dashboard.target(state, "clip", "status", None, None, False)
+
+
+def test_mixed_dashboard_verifies_neighbors_and_independent_soundtrack():
+    from dji360 import dashboard_source
+
+    state = mixed()
+    after = deepcopy(state)
+    panel = after["tracks"][0]["clips"][1]["dashboard"]
+    panel["metrics"].remove("date")
+    assert dashboard.verified(state, after, 1, "hide", "date")
+    assert dashboard_source.verified(state, after, 1, True)
+    for row in (0, 1):
+        changed = deepcopy(after)
+        changed["tracks"][row]["clips"][0]["volume"] = .9
+        assert not dashboard.verified(state, changed, 1, "hide", "date")
+        assert not dashboard_source.verified(state, changed, 1, True)
+    after["tracks"].pop()
+    assert not dashboard.verified(state, after, 1, "hide", "date")
+    assert not dashboard_source.verified(state, after, 1, True)
+
+
+def test_dashboard_addition_preserves_exact_native_neighbors():
+    video = {"id": "clip", "__type__": "VideoClip", "filters": [{"k": "StyleFilter", "v": "style"}]}
+    music = {"id": "music", "__type__": "AudioClip", "volume": .600001}
+    other = {"id": "other", "__type__": "PanoramaVideo", "filters": []}
+    doc = {"data": {"nodes": [video, music, other]}}
+    old = deepcopy(dashboard.protected_nodes(doc, "clip", None, "add"))
+    link = {"k": "CustomRenderFilter", "v": "id"}
+    video["filters"].insert(0, link)
+    node = sample()
+    doc["data"]["nodes"].append(node)
+    active = draft.dashboard_summary(node, "clip")
+    assert dashboard.protected_nodes(doc, "clip", active, "add") == old
+    before = deepcopy(dashboard.protected_nodes(doc, "clip", active, "move"))
+    data = json.loads(node["custom_data"])
+    data["stickers"][0]["x"] = 20
+    node["custom_data"] = json.dumps(data)
+    assert dashboard.protected_nodes(doc, "clip", active, "move") == before
+    node["custom_data"] = json.dumps(dict(data, fitDataPath="different"))
+    assert dashboard.protected_nodes(doc, "clip", active, "move") != before
+    node["custom_data"] = json.dumps(data)
+    music["volume"] += .000001
+    assert dashboard.protected_nodes(doc, "clip", active, "move") != before
+    assert dashboard.protected_nodes(doc, "clip", active, "add") != old
+    other["filters"].append(link)
+    with pytest.raises(gui.StudioError, match="ownership"):
+        dashboard.protected_nodes(doc, "clip", active, "move")
+    other["filters"].clear()
+    video["filters"].append(link)
+    with pytest.raises(gui.StudioError, match="reference"):
+        dashboard.protected_nodes(doc, "clip", active, "move")

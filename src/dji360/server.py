@@ -214,7 +214,8 @@ def dji_control(snapshot: str, action: studio_ui.Action) -> list:
 def dji_dashboard(project_id: int, clip_id: str, action: dashboard.Action = "status",
                   dashboard_id: str | None = None, metric: dashboard.Metric | None = None,
                   download: bool = False) -> str:
-    """Inspect or add Studio's General dashboard on a paused OSV shot at 100% scaling.
+    """Inspect or add Studio's General dashboard on a paused MOV, MP4 or OSV at 100% scaling.
+    Show the entire video track and any independent soundtrack. Check available metrics per clip.
     For add, allow download=true only with permission to fetch the template. Can expose recording data.
     Confirm dashboard_id for enable, disable, show, hide and reset. Show and hide require a metric.
     Reset uses Studio defaults and can reset layout. No external activity file is imported.

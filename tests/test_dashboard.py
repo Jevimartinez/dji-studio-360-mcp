@@ -7,6 +7,29 @@ from PIL import Image, ImageDraw
 from dji360 import dashboard, draft, gui
 
 
+@pytest.mark.parametrize("offset", [13, 21])
+def test_switch_anchors_grid_to_unique_checkbox(monkeypatch, offset):
+    class View:
+        def by_id(self, name):
+            assert name == "playerOverlay"
+            return (0, 80, 1000, 774)
+
+        def rel(self, obj):
+            return obj
+
+    item = dict(role="CheckBox", enabled=True, name="Panel de instrumentos",
+                box=(1000+offset, 90, 1190, 118), checked=False)
+    items = [(item, None)]
+    monkeypatch.setattr(dashboard.ui, "controls", lambda st: items)
+    assert dashboard.switch(View()) == (1000+offset-21, False)
+    items.append((dict(item, box=(1034-offset, 90, 1190, 118)), None))
+    assert dashboard.switch(View()) is None
+    for attr in [dict(box=(1014, 90, 1190, 118)), dict(box=(1013, 91, 1190, 119)),
+                 dict(enabled=False), dict(name="Filter"), dict(checked=1)]:
+        items[:] = [(dict(item, **attr), None)]
+        assert dashboard.switch(View()) is None
+
+
 def sample():
     data = {"category": "general", "enabled": True, "fitDataPath": "private",
             "stickers": [{"type": "date", "text": "private"}, {"type": "altitude"}]}

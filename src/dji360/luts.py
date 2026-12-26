@@ -388,17 +388,19 @@ def references(key):
         doc = draft.load(project.id)[1]
         if not isinstance(doc.get("data", {}).get("nodes"), list):
             raise gui.StudioError("Cannot check a Studio project for LUT references")
-        used += key.casefold() in json.dumps(doc["data"]).casefold()
+        used += key.casefold() in json.dumps(doc["data"], ensure_ascii=False).casefold()
         checked += 1
     return used, checked
 
 
-def backup_table(data):
+def backup_table(data, suffix=".cube"):
+    if suffix not in (".cube", ".3dl"):
+        raise ValueError("Unexpected LUT backup extension")
     base = draft.BACKUPS / "luts"
     if not base.is_absolute() or base.resolve() != base:
         raise gui.StudioError("Choose an absolute, unlinked backup directory")
     base.mkdir(parents=True, exist_ok=True)
-    path = Path(tempfile.mkdtemp(dir=base, prefix=time.strftime("%Y%m%d-%H%M%S-"))) / "table.cube"
+    path = Path(tempfile.mkdtemp(dir=base, prefix=time.strftime("%Y%m%d-%H%M%S-"))) / ("table"+suffix)
     with path.open("xb") as handle:
         handle.write(data)
     if read(path) != data:

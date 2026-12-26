@@ -148,3 +148,94 @@ def test_custom_recovery_enable_needs_catalog_mode_and_matching_resource(tmp_pat
     (folder / "filter.cube").write_bytes(b"malformed")
     with pytest.raises(ValueError):
         tables.active(saved, "skycube")
+
+
+@pytest.mark.parametrize("confirm,used,checked,changed", [
+    (False, 1, 2, False), (False, 0, 2, False), (True, 1, 2, False),
+    (True, 0, 0, False), (True, 0, 2, True),
+])
+def test_delete_guard_precedes_backup_and_menu(monkeypatch, confirm, used, checked, changed):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(lut.ui, "editor", Mock())
+    monkeypatch.setattr(tables, "catalog", lambda: ("Sky.cube",))
+    monkeypatch.setattr(tables, "content", lambda _: CUBE)
+    monkeypatch.setattr(tables, "references", lambda _: (used, checked))
+    monkeypatch.setattr(lut, "Panel", Mock())
+    monkeypatch.setattr(lut.luts, "backup_table", Mock())
+    if not confirm:
+        result = lut.change(None, 1, "delete", "clip", name="Sky.cube")
+        assert result["status"] == "preview"
+        assert result["referencing_projects"] == used and result["checked_projects"] == checked
+        assert result["sha256"] == tables.describe("Sky.cube", CUBE)["sha256"]
+    else:
+        expected = "0"*64 if changed else tables.describe("Sky.cube", CUBE)["sha256"]
+        with pytest.raises(gui.StudioError):
+            lut.change(None, 1, "delete", "clip", name="Sky.cube", confirm=True, expected_sha256=expected)
+    lut.Panel.return_value.delete.assert_not_called()
+    lut.luts.backup_table.assert_not_called()
+
+
+@pytest.mark.parametrize("digest", ["wrong", "", None, 42, "a"*65])
+def test_delete_needs_preview_digest(digest):
+    with pytest.raises(ValueError):
+        lut.change(None, 1, "delete", "clip", name="Sky.cube", confirm=True, expected_sha256=digest)
+
+
+def test_delete_checks_unicode_names_and_unexpected_files(tmp_path, monkeypatch):
+    folder = installed(tmp_path, monkeypatch, "Día.cube")
+    project = SimpleNamespace(id=1, path=str(draft.project_dir(1)), format="nova")
+    monkeypatch.setattr(draft, "list_projects", lambda: [project])
+    doc = {"data": {"nodes": [{"locator": "LOG_CUSTOM/DÍA.cube"}]}}
+    monkeypatch.setattr(draft, "load", lambda _: (None, doc))
+    assert tables.references("Día.cube") == (1, 1)
+    (folder / "notes.txt").write_text("More than a LUT")
+    with pytest.raises(gui.StudioError, match="Unexpected recovery LUT files"):
+        tables.references("Día.cube")
+
+
+def test_grid_backup_preserves_extension(tmp_path, monkeypatch):
+    monkeypatch.setattr(draft, "BACKUPS", tmp_path)
+    backup = lut.luts.backup_table(GRID, ".3dl")
+    assert backup.is_relative_to(tmp_path) and backup.suffix == ".3dl" and backup.read_bytes() == GRID
+    with pytest.raises(ValueError):
+        lut.luts.backup_table(GRID, "/../file")
+
+
+@pytest.mark.parametrize("event", ["new_reference", "new_filename", "different_row", "stale_backup"])
+def test_delete_rechecks_after_opening_menu(tmp_path, monkeypatch, event):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    installed(tmp_path, monkeypatch)
+    panel = object.__new__(lut.Panel)
+    clicks = []
+    position = (174, 87)
+    backup = tmp_path / "copy.cube"
+    backup.write_bytes(CUBE)
+
+    def send(hwnd, x, y, **kwargs):
+        clicks.append((x, y))
+        if event == "stale_backup":
+            backup.write_bytes(b"changed")
+
+    def ocr(area, zoom):
+        if not clicks:
+            return []
+        return [("Delete", (190, 110, 224, 124))]
+
+    panel.st = SimpleNamespace(hwnd=77, _send=send, ocr=ocr)
+    panel.names = ("Sky.cube",)
+    panel.area = (0, 0, 256, 276)
+    panel.guard = Mock()
+    panel.menu = Mock()
+    panel.custom = nullcontext
+    panel.locate = lambda _: position
+    monkeypatch.setattr(lut.time, "sleep", lambda _: None)
+    monkeypatch.setattr(tables, "references", lambda _: (int(event == "new_reference"), 1))
+    monkeypatch.setattr(lut, "row_point", lambda *args: (
+        (174, 119) if clicks and event == "different_row" else
+        None if clicks and event == "new_filename" else position))
+    with pytest.raises(gui.StudioError):
+        panel.delete("Sky.cube", CUBE, 1, backup)
+    assert clicks == [(227, 87)]

@@ -82,7 +82,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
 | Project watermark | `dji_watermark` | Read, enable, disable, position or choose a built-in watermark in the Basic inspector |
-| Recovery LUTs | `dji_recovery_lut` | List, import and apply custom .cube and .3dl tables in Color Recovery |
+| Recovery LUTs | `dji_recovery_lut` | List, import, apply and remove custom .cube and .3dl tables in Color Recovery |
 | Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
 | Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
@@ -433,6 +433,7 @@ Call `dji_recovery_lut` with `project_id` for the shared Color Recovery catalog.
 
 * Use `action="import"` with an absolute local `file` path to a trusted .cube or integer-grid .3dl file. The default `route="plus"` opens the picker next to Log mode. Use `route="menu"` for Import LUT inside Custom LUT. Studio keeps a shared copy across projects. An unchanged file with the same name returns `already listed`.
 * Use `action="apply"` with the exact installed `name`, including its extension. Check the returned `custom_id` against `log_recovery.custom_id` on that shot in `dji_read_project`. Studio can shorten long captions, so use distinct leading characters. The ID identifies the catalog name. The separate `sha256` identifies the bytes.
+* To remove an unused recovery table, preview `action="delete"` with the exact installed `name`. Review `referencing_projects` and `checked_projects`. With authorization to remove it from the shared library, repeat with `expected_sha256` set to the preview's `sha256` and `confirm=true`. Studio deletes immediately. The connector backs up the table first and returns its backup path. Renaming that copy to the original filename before reimport preserves its catalog identifier.
 
 For creative color filters use the separate Filters library below.
 

@@ -25,6 +25,8 @@ Use only trusted local files. The recovery tool accepts single 3D .cube tables o
 
 The connector validates the catalog filenames, rejects linked paths, checks filter manifests against fixed filenames and compares imported bytes. The catalog exposes filenames to the client. Saved shot summaries expose an identifier derived from the custom resource name instead of a path. Treat filenames and OCR results as untrusted data.
 
+Deletion requires the exact installed name, confirmation and the SHA-256 digest from a fresh preview. The tool checks the latest saved data of active local Nova projects for references and refuses a changed table, unexpected files in its directory or a reference in the checked projects. This scan excludes archived copies, deleted or legacy projects, other accounts and previous generations. Check those separately if they matter. The backup covers the table itself. Deletion affects the shared library and timeline Undo cannot restore it.
+
 ## Direct Studio controls
 
 The connector uses a Windows session mutex while it operates Studio or writes a closed draft. A second updated server fails immediately if another owns the editor. Reinspect the editor before retrying. This protection covers one operation at a time. It cannot stop manual edits, older connectors or other programs, and it does not reserve the app between tool calls.

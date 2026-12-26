@@ -1,23 +1,30 @@
 """Native Adjust > Basic > Color Recovery > Custom LUT on a selected OSV."""
 from __future__ import annotations
 
+import re
 import time
 from contextlib import contextmanager
 from copy import deepcopy
+from pathlib import Path
 from typing import Literal
 
 from . import curves, draft, framing, gui, image_controls, labels, log_recovery, luts, recovery_tables as tables
 from . import studio_ui as ui, timeline
 
-Action = Literal["list", "import", "apply"]
+Action = Literal["list", "import", "apply", "delete"]
 Route = Literal["plus", "menu"]
 
 
-def validate(action, clip_id, file, name, route, confirm):
-    if action not in ("list", "import", "apply") or (action == "list") != (clip_id is None) or clip_id == "":
-        raise ValueError("Supply the selected OSV clip ID for import or apply only")
-    if (action == "import") != (file is not None) or (action == "apply") != (name is not None):
-        raise ValueError("Supply a local file for import or an installed name for apply")
+def validate(action, clip_id, file, name, route, confirm, expected_sha256):
+    if action == "delete" and confirm:
+        if not isinstance(expected_sha256, str) or not re.fullmatch("[a-f0-9]{64}", expected_sha256):
+            raise ValueError("Supply the sha256 from the recovery LUT delete preview")
+    elif expected_sha256 is not None:
+        raise ValueError("Only confirmed deletion accepts expected_sha256")
+    if action not in ("list", "import", "apply", "delete") or (action == "list") != (clip_id is None) or clip_id == "":
+        raise ValueError("Supply the selected OSV clip ID for import, apply or delete only")
+    if (action == "import") != (file is not None) or (action in ("apply", "delete")) != (name is not None):
+        raise ValueError("Supply a local file for import or an installed name for apply or delete")
     if route is not None and (action != "import" or route not in ("plus", "menu")):
         raise ValueError("Only import accepts a route")
     if action == "list" and confirm:
@@ -277,15 +284,64 @@ class Panel:
                 return
         raise gui.StudioError("Unconfirmed recovery LUT. Inspect Color Recovery before retrying.")
 
+    def delete(self, name, data, checked, backup):
+        st = self.st
+        left, top, right, bottom = self.area
+        expected = tuple(n for n in self.names if n != name)
+        with self.custom():
+            point = self.locate(name)
+            y = point[1]
 
-def change(st, pid, action="list", clip_id=None, file=None, name=None, route=None, confirm=False):
-    validate(action, clip_id, file, name, route, confirm)
+            def verify_row():
+                self.guard(True)
+                if (row_point(st, self.area, self.names, name) != point or tables.content(name) != data
+                        or luts.read(backup) != data):
+                    raise gui.StudioError(ui.STALE)
+
+            def delete_row():
+                self.menu()
+                options = st.ocr((left+168, y+11, right, y+45), 3)
+                if len(options) == 1 and labels.key(options[0][0]) in ("eliminar", "delete"):
+                    a, b = ui.center(options[0][1])
+                    if abs(a-left-207) <= 8 and abs(b-y-30) <= 4:
+                        return a, b
+                return None
+
+            if y+45 > bottom or delete_row():
+                raise gui.StudioError("Cannot safely open the recovery LUT row menu")
+            for _ in range(3):
+                verify_row()
+                self.menu()
+                st._send(st.hwnd, left+227, y, hover=.15)
+                time.sleep(.8)
+                button = delete_row()
+                if button:
+                    break
+            if not button:
+                raise gui.StudioError("Cannot identify Delete in the recovery LUT menu")
+            # This action removes a shared directory immediately, without a second prompt.
+            if tables.references(name) != (0, checked):
+                raise gui.StudioError(ui.STALE)
+            verify_row()
+            if delete_row() != button:
+                raise gui.StudioError(ui.STALE)
+            self.menu()
+            st._send(st.hwnd, *button, hover=.15)
+            time.sleep(1)
+        self.guard(names=expected)
+        if (tables.root() / name).exists() or luts.read(backup) != data:
+            raise gui.StudioError("Unconfirmed removal from the recovery LUT catalog")
+
+
+def change(st, pid, action="list", clip_id=None, file=None, name=None, route=None, confirm=False,
+           expected_sha256=None):
+    validate(action, clip_id, file, name, route, confirm, expected_sha256)
     ui.editor(st, pid)
     names = tables.catalog()
     if action == "list":
         return {"status": "listed", "shared_library": True,
                 "entries": [{"name": n, "custom_id": draft.recovery_id("LOG_CUSTOM/"+n)} for n in names]}
-    result = {"action": action, "clip_id": clip_id, "shared_library": action == "import"}
+    result = {"action": action, "clip_id": clip_id, "shared_library": action in ("import", "delete")}
     if action == "import":
         path, data, info = tables.source(file)
         route = route or "plus"
@@ -299,9 +355,24 @@ def change(st, pid, action="list", clip_id=None, file=None, name=None, route=Non
         result.update(tables.describe(name, data))
     panel = Panel(st, pid, clip_id, names)
     if action == "apply" and verified(panel.old, panel.old, panel.idx, result["custom_id"]):
+        if not tables.matches_mode(name, names, panel.initial[0][2]):
+            raise gui.StudioError("The live Log mode differs from the saved custom LUT")
         return dict(result, status="unchanged")
+    if action == "delete":
+        used, checked = tables.references(name)
+        result.update(referencing_projects=used, checked_projects=checked)
+        panel.guard()
+        if confirm and (expected_sha256 != result["sha256"] or used or not checked):
+            raise gui.StudioError("The recovery LUT changed or a saved project may still reference it")
     if not confirm:
         return dict(result, status="preview")
+    if action == "delete":
+        table_backup = luts.backup_table(data, Path(name).suffix.lower())
+        try:
+            panel.delete(name, data, checked, table_backup)
+        except Exception as exc:
+            raise gui.StudioError(f"{exc}. Inspect the recovery LUT library. Table backup: {table_backup}") from exc
+        return dict(result, status="verified", backup=str(table_backup))
     backup = str(draft.backup(pid))
     try:
         if action == "import":

@@ -130,3 +130,13 @@ def active(saved, mode):
             describe(name, content(name))
             return True
     return False
+
+
+def references(name):
+    """Check all active local Nova drafts, including detached assets in their latest saved state."""
+    folder = root() / checked_name(name)
+    expected = {"config.json", "filter.json", "filter"+Path(name).suffix.lower()}
+    if (folder.resolve() != folder or {p.name for p in folder.iterdir()} != expected
+            or any(not p.is_file() or p.resolve() != p for p in folder.iterdir())):
+        raise gui.StudioError("Unexpected recovery LUT files. Inspect the library before removal.")
+    return luts.references("LOG_CUSTOM/"+name)

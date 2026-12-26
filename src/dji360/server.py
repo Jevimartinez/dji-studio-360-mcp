@@ -752,14 +752,16 @@ def dji_log_recovery(project_id: int, clip_id: str, action: log_recovery.Action 
 @tool
 def dji_recovery_lut(project_id: int, action: recovery_luts.Action = "list", clip_id: str | None = None,
                      file: str | None = None, name: str | None = None, route: recovery_luts.Route | None = None,
-                     confirm: bool = False) -> str:
+                     confirm: bool = False, expected_sha256: str | None = None) -> str:
     """Manage Custom LUTs in Adjust > Basic > Color Recovery. Separate from the creative Filter library.
-    For import or apply, select one OSV, enable recovery, preview and repeat with confirm=true.
+    For import, apply or delete, select one OSV, enable recovery, preview and repeat with confirm=true.
     Import copies one local .cube or integer-grid .3dl to the shared library via plus or menu.
     Apply uses an exact installed name. Check log_recovery.custom_id on the saved shot.
+    Delete removes that name from the shared library. Preview, check references and pass the
+    returned sha256 as expected_sha256 with confirm=true only for an authorized removal.
     """
     with gui.studio(launch=False) as st:
-        return _json(recovery_luts.change(st, project_id, action, clip_id, file, name, route, confirm))
+        return _json(recovery_luts.change(st, project_id, action, clip_id, file, name, route, confirm, expected_sha256))
 
 
 @tool

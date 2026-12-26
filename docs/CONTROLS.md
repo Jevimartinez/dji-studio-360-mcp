@@ -500,6 +500,8 @@ The native picker accepted a neutral 17-point .cube and a 17-point .3dl with a 1
 
 The tool verifies the selected shot's manual recovery flag, recovery type, factor and two-way resource link, plus the active Log caption. A digest of the installed name distinguishes two custom filters even when other settings match. Tests check saved state and controls. They do not measure numerical accuracy of the rendered transform.
 
+The ellipsis beside a custom table opens Delete inside the same popup. Studio removes the shared entry without an additional confirmation. On a disposable LUT, preview reported a reference from one of 29 active local Nova projects. After Undo, preview reported zero. The connector backed up the table, checked the saved projects again, confirmed the filename and Delete row, and verified the remaining catalog in order. The open draft and the backup bytes matched the pre-deletion checks.
+
 ## Adjust panels and tone curves
 
 `dji_color_panel` activated Basic, Wheels, HSL, Filter and Curves in sequence. A first-use tip in Studio may need dismissal. Tab activation alone does not test the content.

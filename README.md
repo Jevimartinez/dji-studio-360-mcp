@@ -631,9 +631,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.57.0 exposes 106 tools in the Studio profile and 120 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.58.0 exposes 107 tools in the Studio profile and 121 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.57.0 adds a Paste Properties preview, three Image groups and fifteen individual Beauty choices. Image and Beauty controls now work in shorter inspectors.
+Version 0.58.0 adds native Log color recovery, individual paste choices for all thirteen Basic adjustments and scrolling support for clipped rows in the Basic inspector.
+
+Version 0.57.0 added a Paste Properties preview, three Image groups and fifteen individual Beauty choices. Image and Beauty controls now work in shorter inspectors.
 
 Version 0.56.0 added inspector status, navigation to hidden tabs, the Dashboard section and the perspective dropdown in the timeline.
 

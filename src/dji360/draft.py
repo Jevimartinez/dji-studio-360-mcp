@@ -471,10 +471,17 @@ def summarize(doc: dict) -> dict:
                 if groups:
                     item["keyframe_groups"] = groups
                 item["keyframes"] = [_kf_out(k, sr[0]) for k in kfs]
-                fv = by.get(node.get(f"{prefix}_view_id"), {}).get("view_param")
+                view = by.get(node.get(f"{prefix}_view_id"), {})
+                fv = view.get("view_param")
                 # Camera View follows the recorded flight view. Its default parameters are not a static pose.
                 if fv and mode in (0, 1) and not kfs and not groups:
-                    item["static_view"] = _kf_out({"v": fv, "p": sr[0]}, sr[0])
+                    # Without keys Studio stores inspector edits in a separate vector.
+                    # Compose in native units before converting the three angles to degrees.
+                    offset = view.get("view_offset") or [0] * 5
+                    if (isinstance(fv, list) and isinstance(offset, list) and len(fv) == len(offset) == 5
+                            and all(type(v) in (float, int) and math.isfinite(v) for v in (*fv, *offset))):
+                        pose = [a+b for a, b in zip(fv, offset)]
+                        item["static_view"] = _kf_out({"v": pose, "p": sr[0]}, sr[0])
                 item["stabilize"] = bool(pf.get("stabilize_inter_frame_freedom", pf.get("stabilize_inter_frame", 0)))
                 item["horizon_correct"] = bool(pf.get("horizon_correct_freedom", pf.get("horizon_correct", 0)))
                 item["dlogm_lut"] = "LutRecoveryFilter" in filt

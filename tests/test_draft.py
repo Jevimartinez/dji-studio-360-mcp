@@ -235,3 +235,39 @@ def test_draft_changes_during_read(tmp_path, monkeypatch):
     monkeypatch.setattr(draft, "latest_generation", lambda pid: next(reads))
     monkeypatch.setattr(draft.time, "sleep", lambda delay: None)
     assert draft.load(1) == (b, {"latest": True})
+
+
+def static_clip(offset=None, *, mode=0, keys=False):
+    view = {"__type__": "PanoramaViewData", "id": "v", "view_param": [0.1, 0.2, 0, 68, 0.7]}
+    if offset is not None:
+        view["view_offset"] = offset
+    doc = {"data": {"nodes": [
+        {"__type__": "Draft", "id": "d", "tracks": ["t"]},
+        {"__type__": "Track", "id": "t", "clips": [{"id": "c", "e": 3_000_000}]},
+        {"__type__": "PanoramaVideo", "id": "c", "view_type": mode, "freedom_view_id": "v",
+         "dir_lock_view_id": "v", "viewing_view_id": "v", "freedom_kfs_id": "k"},
+        view,
+        {"__type__": "PanoramaViewKeyframes", "id": "k",
+         "keyframes": [draft._kf_in({"yaw": 11}, 0)] if keys else []},
+    ]}}
+    return draft.summarize(doc)["tracks"][0]["clips"][0]
+
+
+@pytest.mark.parametrize("mode", [0, 1])
+def test_static_view_combines_offsets_in_studio_units(mode):
+    pose = static_clip([-0.3, 0.1, 0.157079637, 3, 0.10000001], mode=mode)["static_view"]
+    assert pose == {"t": 0, "pitch": -11.46, "yaw": 17.19, "roll": 9,
+                    "fov": 71, "distortion": 0.8, "ease": 0}
+    assert static_clip(mode=mode)["static_view"]["fov"] == 68
+
+
+def test_keyframes_and_camera_view_do_not_inherit_static_offsets():
+    offset = [-0.3, 0.1, 0, 3, 0.1]
+    clip = static_clip(offset, keys=True)
+    assert clip["keyframes"][0]["yaw"] == 11 and "static_view" not in clip
+    assert "static_view" not in static_clip(offset, mode=2)
+
+
+@pytest.mark.parametrize("offset", [[0, 1], [1, 2, 3, 4, "0.5"], [0, 0, 0, float("nan"), 0], 5])
+def test_invalid_static_offsets_cannot_be_used_as_poses(offset):
+    assert "static_view" not in static_clip(offset)

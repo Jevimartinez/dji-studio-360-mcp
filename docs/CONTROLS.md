@@ -190,7 +190,7 @@ Use `dji_paste_properties` with two distinct clip IDs on one visible video track
 | basic | Light, Color and Effect together |
 | beauty | All four Beauty groups |
 | video | The Video column, which contains Select Perspective |
-| speed | The Speed row for a constant multiplier other than 1× |
+| speed | The Speed row for a constant multiplier other than 1× or a variable-speed curve |
 | speed_group | The Speed column header, including the Speed row |
 | filter | Active style filter and strength. Check the returned `filter_id` after pasting |
 | perspective | Select the same perspective using the destination shot's own poses and keys |
@@ -228,7 +228,24 @@ Select All transferred contrast +14 and a rate of 1.5× together. With the last 
 
 Inspect `retiming.timeline`, `retiming.frames` and `retiming.audio_filter_disabled` in the preview. Studio disabled the receiving AudioBasicFilter while leaving its mute switch off. For a speed change with Select All, apply with `confirm_speed=true` after reviewing the preview. To keep the rate unchanged, request the other sections individually. Enable the main track magnet before pasting onto a shot with later clips.
 
-Use contiguous shots with constant rates, no stored speed curves, markers or transitions, and a destination without keys, movement groups or separated audio. For a speed-only change the connector checks all saved nodes by ID, including source limits, audio filters and track timing. For combined changes it checks the planned summary, track, timing and audio filters together with the requested controls. Use `dji_speed` to return to 1× and `dji_speed_curve` for variable speed.
+Use contiguous shots without markers or transitions and a destination without keys, movement groups or separated audio. For a speed-only change the connector checks all saved nodes by ID, including source limits, audio filters and track timing. For combined changes it checks the planned summary, track, timing and audio filters together with the requested controls. Use `dji_speed` to return to 1× and `dji_speed_curve` to select a new preset.
+
+#### Transferring a speed curve
+
+Use `sections=["speed"]` or `sections=["speed_group"]`. The connector previews each point relative to the destination's source interval, including the first and last points. It checks every saved timestamp and multiplier along with the preset ID. The preview scales the existing playback duration by the ratio of the two source intervals. The verification window allows one frame plus the interval ratio rounded up in either direction, since the original playback length is already rounded to frames. This is a tolerance used by the connector. Studio can produce durations outside it. Studio computes the actual duration when it applies the curve. The connector checks that duration against `frame_range` and verifies the exact frame alignment and the movement of later cuts. If a paste cannot be verified, inspect the saved clips before retrying.
+
+| Test at 30 fps | Estimated frames | Saved frames |
+|---|---:|---:|
+| Montage from a four-second MOV to a three-second MP4 | 79 | 78 |
+| Montage from the MOV to a Camera View OSV | 834 | 835 |
+| Edited Custom from the MOV to the OSV | 786 | 789 |
+| Edited Custom from that OSV to the MP4 | 75 | 73 |
+
+The Custom point at 1.796875 source seconds and 2.17× moved to 14.269463 seconds on the OSV and 1.347656 seconds on the MP4. The audio filters stayed intact. The returned `retiming` keeps `estimated_frames` and `estimated_timeline` for comparison with the saved `frames` and `timeline`. Repeating each Custom paste returned `unchanged`. Undo restored the previous nodes after every edit.
+
+Pasting Montage over Jump replaced the preset and all its points. Pasting Montage onto a 1.5× MP4 preserved its inactive multiplier and re-enabled its audio filter. Pasting a 1.5× rate onto an MP4 with Montage kept the previous curve in the project as inactive data and disabled the audio filter. The preview reports the active speed setting and any change to the audio filter. The connector checks the inactive setting in the saved project too.
+
+To repeat the curve test on the mixed fixture above, use `python tests/live_mixed.py --edit-scratch-project ID --paste-curve montage`. The Spanish speed inspector abbreviates Custom to “Personal...”. The connector matches this caption only in the speed grid.
 
 An active A01 filter inserted a row above Basic correction. The same source produced 35 checkboxes while active and 34 after disabling the filter. With a blank destination, the paste created a separate linked filter. With A02 at 80% on the destination, the connector previewed A01 at 39% with a null ID. Studio replaced the filter and assigned a new ID. Repeating the request returned `unchanged`. Pasting Adjust with a disabled source filter preserved A02.
 

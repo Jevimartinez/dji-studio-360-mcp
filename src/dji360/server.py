@@ -1042,8 +1042,11 @@ def dji_paste_properties(project_id: int, source_id: str, target_id: str,
     """Copy properties between two distinct shots on one paused visible video track.
     MOV, MP4 and OSV share Adjust and Beauty. Image, Perspective and Dashboard need two OSVs.
     For OSV to flat video, all selects only the shared headers. Review unavailable before applying.
-    Use speed for the Speed row or speed_group for its header. A non-unit constant rate can
-    disable the target audio filter and shift later shots. Inspect retiming and requires_magnet.
+    Use speed for the Speed row or speed_group for its header. Copy a constant multiplier
+    or a native speed curve. Inspect retiming and requires_magnet. A non-unit constant rate
+    can disable the target audio filter. Curves rescale points to the destination source range.
+    Review estimated_frames, frame_range and estimated_timeline before pasting a curve.
+    On success, frames and timeline contain the verified duration and actual cuts.
     For Select All with a speed change, preview first and set confirm_speed=true on apply.
     Use individual Image rows when Flight mode is present. Flight mode is excluded.
     Use preview=true to compare saved values without selecting a clip or opening any menus.

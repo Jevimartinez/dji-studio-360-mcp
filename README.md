@@ -230,7 +230,9 @@ For one Basic level, use the field name from `dji_adjust` with a `basic_` prefix
 
 For a whole group, choose `image`, `adjust`, `basic`, `beauty` or `video`. Pass `sections=["all"]` alone for **Select All**. For an OSV source and a flat destination, the connector selects the shared Adjust, Beauty and available Speed headers. Between OSVs, Select All can copy the General dashboard and expose recording data. If Studio offers Flight mode, choose individual Image rows. Preview first and review `included`, `unavailable`, `changes` and any `additional_changes` hidden by the project summary.
 
-To transfer a constant rate, call `dji_paste_properties` with `sections=["speed"]` and `preview=true`. Inspect `retiming` for the duration in frames, the new cut times and the change to the audio filter. A rate other than 1× can disable that filter even when the mute switch stays off. Turn on the main track magnet if `requires_magnet` is true. When Select All changes speed, include `confirm_speed=true` to apply it.
+To transfer a constant rate or speed curve, call `dji_paste_properties` with `sections=["speed"]` and `preview=true`. Inspect `retiming` for the duration in frames, the new cut times and the change to the audio filter. A constant rate other than 1× can disable that filter even when the mute switch stays off. Turn on the main track magnet if `requires_magnet` is true. When Select All changes speed, include `confirm_speed=true` to apply it.
+
+Studio scales the speed points to the receiving clip's source interval. A curve preview includes `retiming.points`, `estimated_frames`, `frame_range` and `estimated_timeline`. After applying, use `retiming.frames` and `retiming.timeline` for the actual duration and cut positions.
 
 Use `sections=["filter"]` to copy an active style filter and its strength. Studio can replace the destination filter and assign a new `filter_id`. An inactive or missing source filter leaves the destination's filter intact. The Adjust checkbox includes color wheels, HSL, the active filter and Basic correction. Curves have no checkbox in this dialog.
 
@@ -694,9 +696,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.76.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.77.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.76.0 adds the Speed row and its group checkbox to Paste Properties. The connector previews timeline and audio changes and verifies the saved filters and cut positions.
+Version 0.77.0 transfers native speed curves through Paste Properties and recognizes the shortened Spanish Custom label in the speed inspector.
+
+Version 0.76.0 added the Speed row and its group checkbox to Paste Properties. The connector previews timeline and audio changes and verifies the saved filters and cut positions.
 
 Version 0.75.1 introduced a short vertical drag in empty timeline space to clear the selection. If Studio seeks during selection, the error includes both frame numbers.
 

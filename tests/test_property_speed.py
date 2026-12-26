@@ -136,3 +136,190 @@ def test_slow_motion_moves_source_and_intervening_shot_without_changing_their_du
     assert prediction["changes"]["audio_filter_disabled"] == {"before": True, "after": True}
     assert [c["speed"] for c in new["tracks"][0]["clips"]] == [.75, 1, .75]
     assert draft.summarize(doc) == old
+
+
+def variable_project():
+    doc = project()
+    nodes = by_id(doc)
+    nodes["sa"].update(speed_type=3, speed=1, curve_type=1,
+                       curve_speeds=[{"speed": 1}, {"speed": 1, "position": 1000000},
+                                     {"speed": 2.17, "position": 1796875},
+                                     {"speed": 1, "position": 3000000}, {"speed": 1, "position": 4000000}])
+    del nodes["va"]["disable"]
+    cuts = [0, 3300000, 35033333, 38033333]
+    for i, row in enumerate(nodes["track"]["clips"]):
+        row.update(s=cuts[i], e=cuts[i+1])
+        nodes[row["id"]]["time_range"] = cuts[i:i+2]
+    return doc
+
+
+def curve_pasted(doc):
+    result = deepcopy(doc)
+    nodes = by_id(result)
+    nodes["sb"].update(speed_type=3, curve_type=1,
+                       curve_speeds=[{"speed": 1}, {"speed": 1, "position": 7941266},
+                                     {"speed": 2.17, "position": 14269463},
+                                     {"speed": 1, "position": 23823800}, {"speed": 1, "position": 31765067}])
+    nodes["track"]["clips"][1]["e"] = 29600000
+    nodes["track"]["clips"][2].update(s=29600000, e=32600000)
+    nodes["b"]["time_range"] = [3300000, 29600000]
+    nodes["c"]["time_range"] = [29600000, 32600000]
+    return result
+
+
+@pytest.mark.parametrize("section", ["speed", "speed_group", "all"])
+def test_custom_speed_preview_separates_estimates_from_actual_cuts(section, monkeypatch):
+    doc = variable_project()
+    old = draft.summarize(doc)
+    monkeypatch.setattr(draft, "load", lambda _: (None, doc))
+    preview = properties.paste(None, 1, "a", "b", [section], preview=True)
+    view = preview["retiming"]
+    assert view["preset"] == "custom" and view["estimated_frames"] == 786
+    assert view["frame_range"] == [777, 795] and "frames" not in view and "timeline" not in view
+    assert view["audio_filter_disabled"] == {"before": False, "after": False}
+    assert view["estimated_timeline"][1]["after"] == [29.5, 32.5]
+    assert view["points"][2] == {"t": 14.269463, "rate": 2.17}
+    assert preview["changes"]["speed"] == {"before": 1, "after": view["points"]}
+    assert doc == variable_project()
+    saved = curve_pasted(doc)
+    estimate, plan = properties.prepare(old, "a", "b", [section], doc=doc)
+    actual, confirmed = property_speed.resolve(doc, saved, old, estimate, 1, plan)
+    assert confirmed["changes"]["frames"] == 789
+    assert confirmed["changes"]["timeline"][1]["after"] == [29.6, 32.6]
+    assert actual == draft.summarize(saved) and old == draft.summarize(doc)
+    assert property_speed.verified(doc, saved, confirmed, only_speed=True)
+    assert "frames" not in plan["changes"]
+    monkeypatch.setattr(draft, "load", lambda _: (None, saved))
+    assert properties.paste(None, 1, "a", "b", [section])["status"] == "unchanged"
+
+
+@pytest.mark.parametrize("field", ["speed", "position", "curve_type", "audio", "next", "source", "range"])
+def test_curve_verification_rejects_timing_filter_or_audio_drift(field):
+    doc = variable_project()
+    old = draft.summarize(doc)
+    saved = curve_pasted(doc)
+    estimate, plan = properties.prepare(old, "a", "b", ["speed"], doc=doc)
+    rows = by_id(saved)
+    if field in ("speed", "position"):
+        rows["sb"]["curve_speeds"][2][field] += 1
+    elif field == "curve_type":
+        rows["sb"]["curve_type"] = 2
+    elif field == "audio":
+        rows["vb"]["disable"] = True
+    elif field == "next":
+        rows["c"]["time_range"][0] += 1
+    elif field == "source":
+        rows["sa"]["curve_speeds"][1]["position"] += 1
+    else:
+        rows["sb"]["source_range"][0] += 1
+    _, bound = property_speed.resolve(doc, saved, old, estimate, 1, plan)
+    assert not property_speed.verified(doc, saved, bound, only_speed=False)
+
+
+@pytest.mark.parametrize("end", [29600001, 29833333, 29000000, 3300000])
+def test_curve_duration_must_be_frame_aligned_and_within_preview_bounds(end):
+    doc = variable_project()
+    old = draft.summarize(doc)
+    saved = curve_pasted(doc)
+    by_id(saved)["b"]["time_range"][1] = end
+    estimate, plan = properties.prepare(old, "a", "b", ["speed"], doc=doc)
+    assert property_speed.resolve(doc, saved, old, estimate, 1, plan) == (None, None)
+
+
+def test_trimmed_source_and_destination_scale_in_source_time():
+    source = {"source_range": [50, 150], "curve_speeds": [
+        {"speed": 1, "position": 50}, {"speed": .5, "position": 80}, {"speed": 2, "position": 150}]}
+    assert property_speed.scaled_curve(source, {"source_range": [100, 255]}) == [
+        {"speed": 1, "position": 100}, {"speed": .5, "position": 146}, {"speed": 2, "position": 255}]
+    with pytest.raises(ValueError):
+        property_speed.scaled_curve(source, {"source_range": [100, 101]})
+
+
+@pytest.mark.parametrize("problem", ["start", "end", "missing", "unknown", "negative", "nan", "overlap"])
+def test_invalid_curve_rejected_before_paste(problem):
+    doc = variable_project()
+    node = by_id(doc)["sa"]
+    points = node["curve_speeds"]
+    if problem == "missing":
+        node["curve_speeds"] = []
+    elif problem == "unknown":
+        node["curve_type"] = 8
+    elif problem in ("start", "end"):
+        points[0 if problem == "start" else -1]["position"] = 7
+    elif problem == "overlap":
+        points[2]["position"] = points[1]["position"]
+    else:
+        points[1]["speed"] = -1 if problem == "negative" else float("nan")
+    with pytest.raises(ValueError):
+        properties.plan(draft.summarize(doc), "a", "b", ["speed"], doc=doc)
+
+
+@pytest.mark.parametrize("preset", ["custom", "montage", "hero_moment", "bullet_time", "jump", "fast_in", "fast_out"])
+def test_all_speed_presets_keep_each_rate_and_rescale_times(preset):
+    from dji360 import speed_graph, studio_ui
+
+    doc = variable_project()
+    nodes = by_id(doc)
+    times, rates = speed_graph.DEFAULTS[preset]
+    nodes["sa"].update(curve_type=studio_ui.PRESETS.index(preset),
+                       curve_speeds=[{"position": t*40000, "speed": r} for t, r in zip(times, rates, strict=True)])
+    old = draft.summarize(doc)
+    expected, plan = properties.prepare(old, "a", "c", ["speed"], doc=doc)
+    target = expected["tracks"][0]["clips"][2]
+    assert "speed" not in target and target["speed_type"] == 3
+    assert target["curve_type"] == nodes["sa"]["curve_type"]
+    assert plan["changes"]["preset"] == preset
+    assert target["curve_speeds"] == [{"t": t*3/100, "rate": r} for t, r in zip(times, rates, strict=True)]
+    assert plan["filters"]["sc"]["curve_speeds"][0] == {"speed": rates[0]}
+    assert draft.summarize(doc) == old
+
+
+def test_curve_over_constant_retains_inactive_multiplier_and_restores_audio(monkeypatch):
+    doc = variable_project()
+    nodes = by_id(doc)
+    nodes["sc"]["speed"] = 1.5
+    nodes["vc"]["disable"] = True
+    nodes["track"]["clips"][2]["e"] = nodes["c"]["time_range"][1] = 37033333
+    original = deepcopy(doc)
+    old = draft.summarize(doc)
+    monkeypatch.setattr(draft, "load", lambda _: (None, doc))
+    preview = properties.paste(None, 1, "a", "c", ["speed"], preview=True)
+    assert preview["changes"]["speed"]["before"] == 1.5
+    assert preview["retiming"]["audio_filter_disabled"] == {"before": True, "after": False}
+    projected, plan = properties.prepare(old, "a", "c", ["speed"], doc=doc)
+    assert "speed" not in projected["tracks"][0]["clips"][2]
+    assert plan["filters"]["sc"]["speed"] == 1.5
+    assert "disable" not in plan["filters"]["vc"]
+    assert doc == original
+    assert nodes["vc"]["disable"] and nodes["sc"]["speed_type"] == 1
+
+
+def test_constant_paste_keeps_the_receivers_dormant_curve(monkeypatch):
+    doc = project()
+    nodes = by_id(doc)
+    rows = [{"speed": .5}, {"speed": 2, "position": 1500000}, {"speed": 1, "position": 3000000}]
+    nodes["sc"].update(speed_type=3, curve_type=1, curve_speeds=rows)
+    old = draft.summarize(doc)
+    monkeypatch.setattr(draft, "load", lambda _: (None, doc))
+    preview = properties.paste(None, 1, "a", "c", ["speed"], preview=True)
+    assert preview["changes"]["speed"] == {"before": old["tracks"][0]["clips"][2]["curve_speeds"], "after": 1.5}
+    expected, plan = properties.prepare(old, "a", "c", ["speed"], doc=doc)
+    target = expected["tracks"][0]["clips"][2]
+    assert target["speed_type"] == 1 and target["speed"] == 1.5
+    assert "curve_speeds" not in target and "curve_type" not in target
+    assert plan["filters"]["sc"]["curve_speeds"] == rows
+    assert plan["filters"]["sc"]["curve_type"] == 1 and plan["filters"]["vc"]["disable"]
+    assert draft.summarize(doc) == old
+
+
+def test_pasting_a_second_curve_preserves_the_original_speed_track():
+    doc = variable_project()
+    nodes = by_id(doc)
+    nodes["sc"].update(speed_type=3, curve_type=5, curve_speeds=[
+        {"speed": .5}, {"position": 1500000, "speed": 4}, {"position": 3000000, "speed": .5}])
+    old = draft.summarize(doc)
+    expected, plan = properties.prepare(old, "a", "c", ["speed"], doc=doc)
+    assert plan["filters"]["sc"]["curve_type"] == 1
+    assert plan["filters"]["sc"]["curve_speeds"][2] == {"position": 1347656, "speed": 2.17}
+    assert expected["tracks"][0]["clips"][0] == old["tracks"][0]["clips"][0]
+    assert draft.summarize(doc) == old

@@ -91,7 +91,7 @@ async def run(pid, options):
                 check(draft.summarize(draft.load(pid)[1]) == original, "Zoom changed the project")
             print("Verified levels 0 through 100 and restored", previous)
             return
-        if options.paste_speed:
+        if options.paste_speed or options.paste_curve:
             player = await call("player")
             check(not player["playing"] and player["frame"] == 0 and (await call("zoom"))["level"] == 17
                   and (await call("timeline_options"))["switches"]["magnet"],
@@ -104,20 +104,37 @@ async def run(pid, options):
             ids = [c["clip_id"] for c in clips]
             history = [snapshot()]
             await call("select_clip", clip_id=ids[0])
-            result = await call("speed", clip_id=ids[0], rate=1.5)
+            if options.paste_curve:
+                result = await call("speed_curve", clip_id=ids[0], preset=options.paste_curve)
+            else:
+                result = await call("speed", clip_id=ids[0], rate=1.5)
             check(result["status"] == "verified", "Check the MOV rate")
             for src, dst, section, frames in [(0, 1, "speed_group", 635), (1, 2, "speed", 60)]:
                 history.append(snapshot())
                 params = dict(source_id=ids[src], target_id=ids[dst], sections=[section])
                 preview = await call("paste_properties", **params, preview=True)
-                check(preview["retiming"]["frames"] == frames and snapshot() == history[-1],
-                      "Check the predicted duration and original nodes")
+                check(preview["status"] == "preview" and snapshot() == history[-1], "Preview changed the project")
+                timing = preview["retiming"]
+                if options.paste_curve:
+                    check(timing["preset"] == options.paste_curve and "estimated_frames" in timing,
+                          "Check the curve and predicted duration")
+                else:
+                    check(timing["frames"] == frames, "Check the expected constant duration")
                 result = await call("paste_properties", **params)
                 check(result["status"] == "verified", "Check the speed paste")
                 saved = draft.summarize(draft.load(pid)[1])["tracks"][0]["clips"]
-                check(saved[dst]["speed"] == 1.5 and saved[dst]["source_out"] == clips[dst]["source_out"]
-                      and saved[dst]["timeline"] == ([2.667, 23.833] if dst == 1 else [23.833, 25.833]),
-                      "Unexpected saved rate, cut or source interval")
+                check(saved[dst]["source_out"] == clips[dst]["source_out"], "Source interval changed")
+                if options.paste_curve:
+                    frames = result["retiming"]["frames"]
+                    low, high = timing["frame_range"]
+                    start, end = saved[dst]["timeline"]
+                    check(low <= frames <= high and round(30*(end-start)) == frames
+                          and saved[dst]["curve_type"] == ui.PRESETS.index(options.paste_curve)
+                          and saved[dst]["curve_speeds"] == timing["points"], "Check the saved curve and cuts")
+                else:
+                    check(saved[dst]["speed"] == 1.5
+                          and saved[dst]["timeline"] == ([2.667, 23.833] if dst == 1 else [23.833, 25.833]),
+                          "Unexpected saved rate or cut")
                 repeat = await call("paste_properties", **params)
                 check(repeat["status"] == "unchanged", "Unexpected repeat paste")
                 print("Verified", section, frames, "frames", flush=True)
@@ -246,6 +263,7 @@ if __name__ == "__main__":
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--markers", action="store_true", help="Add and remove video, timeline and WAV markers")
+    group.add_argument("--paste-curve", choices=ui.PRESETS[1:], help="Paste a speed curve twice and undo")
     group.add_argument("--paste-speed", action="store_true", help="Copy speed to the OSV and MP4, then undo")
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")

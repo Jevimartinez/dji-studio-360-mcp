@@ -497,7 +497,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
     if preview:
         changes = {}
         if retime:
-            changes["speed"] = {"before": before.get("speed", 1), "after": after["speed"]}
+            changes["speed"] = {"before": before.get("curve_speeds", before.get("speed", 1)),
+                                "after": after.get("curve_speeds", after.get("speed"))}
         if copy_filter and before.get("filter") != after["filter"]:
             changes["filter"] = {"before": before.get("filter"), "after": after["filter"]}
         if layout is not None:
@@ -677,16 +678,19 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
         if st.overlay() or st.dialogs():
             continue
         saved = draft.load(pid)[1]
-        resolved = (resolved_filter(original, saved, expected, idx, source, only_filter=sections == ["filter"])
-                    if copy_filter else expected)
+        resolved, timing = property_speed.resolve(original, saved, old, expected, idx, retime)
+        if resolved is not None and copy_filter:
+            resolved = resolved_filter(original, saved, resolved, idx, source, only_filter=sections == ["filter"])
         if (resolved is not None and panels_verified(original, saved, resolved, idx, layout)
                 and all(grade_payload(saved, after, key) == value for key, value in grading.items())
                 and (not only_wheels or wheels_verified(original, saved, source, after))
-                and (property_speed.verified(original, saved, retime, only_speed=included == ["speed"])
+                and (property_speed.verified(original, saved, timing, only_speed=included == ["speed"])
                      if retime else speed_nodes(saved) == rates)
                 and draft.watermark_summary(saved) == draft.watermark_summary(original)
                 and (not check_channels or channels_preserved(original, saved))):
             player.check()
+            if timing:
+                result["retiming"] = timing["changes"]
             if copy_filter:
                 result["filter_id"] = timeline.tracks(resolved)[0][idx]["filter"]["id"]
             return {**result, "status": "verified", "backup": backup}

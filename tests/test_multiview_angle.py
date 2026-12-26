@@ -258,3 +258,30 @@ def test_static_channel_rejects_ambiguous_or_unreadable_nodes(bad):
         pose["view_offset"] = [0, math.nan, 0, 0, 0]
     with pytest.raises(gui.StudioError):
         angle.static_state({"data": {"nodes": nodes}}, clip, channel)
+
+
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+@pytest.mark.parametrize("frames,expected", [([0, 2], (10, 12)), ([-1, 2], (None, 12)), ([0, 3], (10, None))])
+def test_between_keys_returns_visible_neighbors_in_absolute_frames(mode, frames, expected):
+    original = fixture(False)
+    clip = original[0]["tracks"][0]["clips"][0]
+    del clip["keyframe_groups"]
+    clip.update(view_mode=mode, timeline=[1, 1.3], keyframes=[{"t": f/10} for f in frames])
+    original[2]["keyframes"] = [{"p": 1000000+f*100000} for f in frames]
+    _, result = angle.plan(7, original, "osv", None, 11, 10, 1, PANES)
+    assert result["scope"] == "preview_only" and not result["can_apply"]
+    assert (result["previous_key_frame"], result["next_key_frame"]) == expected
+    assert "dji_timeline" in result["reason"]
+    assert not {"previous_view", "target", "expected_revision", "already_set"}.intersection(result)
+
+
+def test_tracking_gap_hides_keys_across_tracking_intervals():
+    original = fixture(False)
+    clip = original[0]["tracks"][0]["clips"][0]
+    clip.update(timeline=[0, .8], keyframe_groups=[dict(id="track", type=2, source_in=1.3, source_out=1.5)])
+    _, result = angle.plan(7, original, "osv", None, 6, 10, 1, PANES)
+    assert result["scope"] == "preview_only" and not result["can_apply"]
+    assert result["previous_key_frame"] is result["next_key_frame"] is None
+    assert "dji_tracking_keyframe" in result["reason"]
+    with pytest.raises(gui.StudioError, match="Smart Tracking"):
+        angle.plan(7, original, "osv", None, 4, 10, 1, PANES)

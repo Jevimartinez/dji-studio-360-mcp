@@ -63,6 +63,10 @@ At frame 90 of an eight-second OSV, pane 3 saved the same −90° yaw and 0.6 di
 
 In Direction Lock, pane 3 left the saved pose unchanged on a single manual key, a manual key outside a tracking interval and a tracked sample after a split. The connector returns the saved pose and a read-only preview in this mode. It omits the target and confirmation token. Use the single-view inspector for edits.
 
+### Side view previews between keys
+
+With manual keys on frames 30 and 150, separate native drags on panes 4 and 2 at frame 90 left both keys intact and created no additional key. The MCP preview at frame 90 reported neighbors 30 and 150 and refused confirmation. Two Undo operations after returning to single view removed the test keys and recovered the original shot.
+
 ### Side views on a shot without keys
 
 At frame 90 of an eight-second Free View OSV the four side panes were 188 × 106 pixels each. The preview reported `whole_shot` with timeline interval [0, 8). Selecting panes 1 through 4 in order saved the angles in the table above. Studio changed the active view offset and recorded a zero-based `clip.multiAngleIndex` on the shot. It did not create any keys. The connector compared the original view parameters, inactive channels, General dashboard and remaining project nodes at native precision. The returned thumbnails were black in this session. These checks verify saved poses and metadata, not visible image content.

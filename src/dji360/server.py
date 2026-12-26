@@ -1126,6 +1126,7 @@ def dji_multiview_angle(project_id: int, clip_id: str, expected_frame: int, pane
     Panes 1 to 4 from top to bottom set yaw to 0, 180, -90 or 90 degrees with a Wide lens.
     Provide group_id for tracking, including at a cut. For manual keys, pause on an existing key.
     Without keys or groups, scope=whole_shot changes the entire clip without adding a key.
+    Between manual keys the preview reports previous_key_frame and next_key_frame without an edit token.
     Preview returns the native thumbnail and edit scope. Confirm with its expected_revision.
     All samples of a tracked group move, even hidden ones. Return to single view for other edits.
     """

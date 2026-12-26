@@ -22,7 +22,7 @@ def manual_frames(clip, fps, *, allow_hidden=False):
     frames = [left+round(k["t"]*fps) for k in clip["keyframes"]]
     if not frames:
         return frames
-    limits = [bounds(clip, group, fps) for group in clip["keyframe_groups"]]
+    limits = [bounds(clip, group, fps) for group in clip.get("keyframe_groups", [])]
     if (frames != sorted(set(frames)) or (not allow_hidden and not left <= frames[0] <= frames[-1] < right)
             or any(a <= f < b for a, b in limits for f in frames)):
         raise gui.StudioError("Manual keys must occupy distinct frames outside Smart Tracking")

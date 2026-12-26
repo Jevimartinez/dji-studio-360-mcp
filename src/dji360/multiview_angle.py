@@ -87,12 +87,22 @@ def plan(pid, original, clip_id, group_id, frame, fps, pane, windows):
             raise gui.StudioError("Cannot verify a shot without manual keys or tracking")
         sample = static["sample"]
     else:
+        left, right = (round(t*fps) for t in clip["timeline"])
         if groups:
-            tracking_key.gap(clip, frame, fps)
-            tracking_range.manual_frames(clip, fps)
+            left, right = tracking_key.gap(clip, frame, fps)
+        keys = tracking_range.manual_frames(clip, fps, allow_hidden=not groups)
         sample = tracking_key.at_frame(channel, clip, frame, fps)
         if sample is None:
-            raise gui.StudioError("Pause on an existing manual key or supply the active tracking group ID")
+            if not clip.get("keyframes") and not groups:
+                raise gui.StudioError("Cannot verify the static framing of the selected shot")
+            visible = [f for f in keys if left <= f < right]
+            tool = "dji_tracking_keyframe" if groups else "dji_timeline"
+            result.update(scope="preview_only", can_apply=False,
+                          previous_key_frame=max((f for f in visible if f < frame), default=None),
+                          next_key_frame=min((f for f in visible if f > frame), default=None),
+                          reason="No manual key at this frame. Return to single view and seek to an existing "
+                                 f"key or add one with {tool} before choosing an angle.")
+            return idx, result
     result["previous_view"] = view.displayed(sample)
     if not result["can_apply"]:
         tool = "dji_tracking_view" if group_id is not None else "dji_view"

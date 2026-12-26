@@ -25,14 +25,29 @@ def name(item):
     return "totalMileage" if item["type"] == "totalmMileage" else item["type"]
 
 
+def timer_geometry(item):
+    """General anchors this fixed-size timer at the top center until its first edit."""
+    return (item.get("type") == "timer" and (item.get("xAlignment"), item.get("yAlignment")) == (1, 0)
+            and (item.get("xRatio"), item.get("yRatio")) == (0, .044)
+            and (item.get("width"), item.get("height")) == (426, 132))
+
+
+def centered_timer(item):
+    return (timer_geometry(item) and "graphicRatio" not in item
+            and (item.get("x"), item.get("y")) == (0, 0))
+
+
 def layout(data):
     result = {}
     for item in data["stickers"]:
         metric = name(item)
+        if centered_timer(item):
+            item = dict(item, x=(WIDTH-item["width"])/2, y=HEIGHT*item["yRatio"], graphicRatio=0)
+        alignment = item.get("xAlignment"), item.get("yAlignment")
         values = [item.get(k) for k in ("x", "y", "width", "height")]
         if (metric not in dashboard.GRID or metric in result
                 or not all(type(v) in (float, int) and 0 <= v <= WIDTH for v in values)
-                or (item.get("xAlignment"), item.get("yAlignment")) not in ((0, 0), (2, 2))
+                or (alignment not in ((0, 0), (2, 2)) and not timer_geometry(item))
                 or item.get("graphicRatio") not in (0, 1)):
             raise gui.StudioError("Unrecognized dashboard geometry")
         x, y, w, h = values
@@ -84,6 +99,8 @@ def measured(image, box):
 
 def materialized(old, new, unit_change):
     """Studio measures all text runs on the first edit after a template reset."""
+    if centered_timer(old):
+        old.update(x=(WIDTH-old["width"])/2, y=HEIGHT*old["yRatio"], graphicRatio=0)
     if old.get("graphicRatio") != 0 or new.get("graphicRatio") != 1:
         return
     if not (0 < new["width"] <= old["width"]):
@@ -135,8 +152,11 @@ def plan(items, view, action, metric, x, y):
             raise ValueError("Choose a visible switch with two or three units")
         return {"unit_index": (item["unit_index"]+1) % item["unit_count"]}, box[:2]
     dx = round((x-item["x"])*view[2]/WIDTH)
-    dy = round((y-item["y"])*view[3]/HEIGHT)
-    target = dict(item, x=item["x"]+dx*WIDTH/view[2], y=item["y"]+dy*HEIGHT/view[3])
+    # The timer uses the horizontal scale for both axes even when the
+    # displayed height has been rounded to an integer number of pixels.
+    scale_y = WIDTH/view[2] if metric == "timer" else HEIGHT/view[3]
+    dy = round((y-item["y"])/scale_y)
+    target = dict(item, x=item["x"]+dx*WIDTH/view[2], y=item["y"]+dy*scale_y)
     if not (0 <= target["x"] <= WIDTH-item["width"] and 0 <= target["y"] <= HEIGHT-item["height"]):
         raise ValueError("Keep the full indicator inside the canvas")
     for other, entry in items.items():

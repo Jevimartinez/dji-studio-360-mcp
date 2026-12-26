@@ -216,3 +216,37 @@ def test_compact_unit_switch_requires_both_arrows_and_rejects_close():
     for sign in (-1, 1):
         draw.line((18, 24-6*sign, 30, 24+6*sign), fill=0, width=2)
     assert not dl.selected(image, box, True)
+
+
+def timer_template():
+    return dict(type="timer", x=0, y=0, xAlignment=1, yAlignment=0, xRatio=0, yRatio=.044,
+                width=426, height=132, units=[""], unitOption=0, items=[dict(x=102, width=273)])
+
+
+def test_centered_timer_uses_fractional_inset_and_uniform_scale_on_first_move():
+    old = {"stickers": [timer_template()]}
+    items = dl.layout(old)
+    view = (53, 0, 868, 488)
+    assert items["timer"]["x"] == 747
+    assert items["timer"]["y"] == pytest.approx(47.52)
+    assert items["timer"]["template_width"]
+    assert dl.rect(items["timer"], view) == (391, 21, 583, 81)
+    target, end = dl.plan(items, view, "move", "timer", 465, 247)
+    assert target == pytest.approx(dict(x=466.078341, y=246.598341))
+    assert end == (292, 141)
+    new = deepcopy(old)
+    new["stickers"][0].update(**target, graphicRatio=1, shouldNoEdge=None,
+                              items=[dict(x=102, width=227.3125, fontOpacity=None)])
+    summary = {"tracks": [{"clips": [{"dashboard": {"metrics": ["timer"]}}]}]}
+    assert dl.verified(summary, summary, 0, old, new, "timer", target)
+    assert not dl.layout(new)["timer"]["template_width"]
+    assert old["stickers"][0] == timer_template()
+    new["stickers"][0]["y"] += .5
+    assert not dl.verified(summary, summary, 0, old, new, "timer", target)
+
+
+@pytest.mark.parametrize("changes", [dict(type="date"), dict(width=427), dict(x=1), dict(yRatio=.05),
+                                     dict(xAlignment=0), dict(yAlignment=2), dict(graphicRatio=None)])
+def test_reject_unknown_centered_timer_defaults(changes):
+    with pytest.raises(gui.StudioError):
+        dl.layout({"stickers": [dict(timer_template(), **changes)]})

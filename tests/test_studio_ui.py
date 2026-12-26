@@ -236,3 +236,36 @@ def test_import_waits_for_progress_only_on_same_project(monkeypatch, changed):
     result = ui.import_media(view, 3, "sample.mp4")
     assert result["status"] == ("unconfirmed" if changed else "verified")
     assert calls == [(25, 25)]
+
+
+@pytest.mark.parametrize("case", ["slow", "stuck", "changed", "error", "duplicate"])
+def test_import_observation_never_repeats_open(monkeypatch, case):
+    from unittest.mock import Mock
+
+    state = (11, 55, None, (3,), (0, 0, 1200, 800), ())
+    view = Mock(s=.4)
+    view.ocr.return_value = [("Import", (10, 20, 40, 30))]
+    tab = {"role": "TabItem", "panel": "media", "box": (20, 38, 42, 79)}
+    tile = {"role": "Button", "id": "delegateItem0", "name": "sample.osv"}
+    pick = Mock()
+    monkeypatch.setattr(ui.media, "source", lambda path, types: path)
+    monkeypatch.setattr(ui, "panel", Mock())
+    monkeypatch.setattr(ui, "editor", Mock(return_value=state))
+    monkeypatch.setattr(ui, "pick_open_file", pick)
+    monkeypatch.setattr(ui, "identity", Mock(return_value=(11, 56, *state[2:]) if case == "changed" else state))
+    busy = gui.StudioNotResponding(gui.NOT_RESPONDING)
+    dialog = Mock(side_effect=[None, busy, gui.StudioError("unexpected dialog") if case == "error" else None, None])
+    monkeypatch.setattr(ui, "file_dialog", dialog)
+    grid = [(tab, None)]
+    monkeypatch.setattr(ui, "controls", Mock(side_effect=[grid, grid, busy,
+                        grid+[(tile, None)]*(2 if case == "duplicate" else 1)]))
+    ticks = iter([0, 1, 50] if case == "stuck" else [0, 1, 5, 10, 50])
+    monkeypatch.setattr(ui, "time", SimpleNamespace(monotonic=lambda: next(ticks), sleep=lambda _: None))
+    if case == "error":
+        with pytest.raises(gui.StudioError, match="unexpected dialog"):
+            ui.import_media(view, 3, "sample.osv")
+    else:
+        result = ui.import_media(view, 3, "sample.osv")
+        assert result["status"] == ("verified" if case == "slow" else "unconfirmed")
+    view.click.assert_called_once_with(25, 25)
+    pick.assert_called_once_with(view, 3, "sample.osv")

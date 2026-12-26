@@ -689,21 +689,30 @@ def import_media(st, pid, file):
         raise gui.StudioError("Cannot verify the Import button in Studio")
     st.click(*center(hits[0]))
     pick_open_file(st, pid, path)
-    deadline = time.monotonic()+15
-    while time.monotonic() < deadline:
-        time.sleep(0.5)
-        if file_dialog(st):
-            continue
-        # The picker can close before Studio dismisses its import progress overlay.
-        # Wait without clicking, but never accept another project, process or window.
-        live = identity(st)
-        if live[:2] != state[:2] or live[3:5] != state[3:5]:
-            break
-        if live[2] or live[-1] or st.by_id("appBar_exportRectangle") is None:
-            continue
-        if len(tiles()) == 1 and identity(st) == state:
-            return {"status": "verified", "tile": name, "project_id": pid}
+    if wait_import(st, state, tiles):
+        return {"status": "verified", "tile": name, "project_id": pid}
     return {"status": "unconfirmed", "next": "Inspect the media library before retrying."}
+
+
+def wait_import(st, state, tiles):
+    """Only observe after Open. Decoding a new OSV can stall the editor's message loop."""
+    deadline = time.monotonic()+45
+    while time.monotonic() < deadline:
+        time.sleep(.5)
+        try:
+            if file_dialog(st):
+                continue
+            live = identity(st)
+            if live[:2] != state[:2] or live[3:5] != state[3:5]:
+                break
+            if live[2] or live[-1] or st.by_id("appBar_exportRectangle") is None:
+                continue
+            if len(tiles()) == 1:
+                return identity(st) == state
+        except gui.StudioNotResponding:
+            # Never repeat Import or Open. Retry only the read on the original window.
+            continue
+    return False
 
 
 SECTIONS = ("video", "image", "audio", "adjust", "beauty", "speed", "effects")

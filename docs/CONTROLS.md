@@ -955,6 +955,10 @@ A local replay supplied the first half of that MP4 and appended the remainder af
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.
 
+### Import progress
+
+An OSV import briefly stalled Studio's message loop after Windows accepted the file. The source appeared once in the grid and Studio's media index confirmed its exact path, size and 25.5255 s duration. The connector now waits up to 45 seconds for the editor and checks the original project and window again. It never submits the picker a second time. Replaying a failed response probe against the populated grid recovered the same tile. Automated tests also cover persistent stalls, duplicate tiles, a different process and unexpected dialog errors.
+
 ### Local media toolbar
 
 `dji_media_library` reads the filter, sorting key and direction from native menu check marks. It checks the layout icon separately so it can also recognize an empty view.

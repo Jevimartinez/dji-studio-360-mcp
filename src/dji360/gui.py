@@ -62,6 +62,10 @@ class StudioError(RuntimeError):
     pass
 
 
+class StudioNotResponding(StudioError):
+    """The editor failed the bounded message-loop probe."""
+
+
 class _BITMAPINFOHEADER(ctypes.Structure):
     _fields_ = [("biSize", w.DWORD), ("biWidth", w.LONG), ("biHeight", w.LONG), ("biPlanes", w.WORD),
                 ("biBitCount", w.WORD), ("biCompression", w.DWORD), ("biSizeImage", w.DWORD),
@@ -110,7 +114,7 @@ def responsive(hwnd):
 
 def require_response(hwnd):
     if not responsive(hwnd):
-        raise StudioError(NOT_RESPONDING)
+        raise StudioNotResponding(NOT_RESPONDING)
 
 
 def dialog_handles(pid):

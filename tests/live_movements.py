@@ -50,6 +50,18 @@ async def check_chain(client, call, pid, clip, tracks):
     await seek(90)
     previous = await call("dji_animation", project_id=pid, expected_frame=90, command="previous")
     check(previous["frame"] == 30 and previous["movement_id"] == first["id"], "Check the first key")
+    await seek(150)
+    pose = dict(project_id=pid, expected_frame=150, setting="yaw", value=12)
+    rejected = await client.call_tool("dji_view", dict(**pose, group_id=second["group"]["id"]))
+    check(rejected.is_error and await current() == snapshots[-1], "Wrong movement ID must leave both groups intact")
+    changed = await call("dji_view", **pose, group_id=first["id"])
+    saved = (await current())[0]["clips"][0]["keyframe_groups"]
+    check(changed["status"] == "verified" and changed["movement_id"] == first["id"]
+          and changed["view"]["yaw"] == saved[0]["last"]["yaw"] == 12
+          and saved[0]["first"] == first["first"] and saved[1] == second["group"]
+          and changed["joins"][0]["gap_frames"] == 0, "Inspect both poses at the join")
+    await call("dji_timeline", project_id=pid, command="undo", expected_frame=150)
+    check(await current() == snapshots[-1], "Verify both movements after undoing the pose edit")
     await seek(90)
     request = dict(project_id=pid, clip_id=clip["clip_id"], group_id=first["id"], expected_frame=90)
     preview = await call("dji_remove_movement", **request)
@@ -86,7 +98,7 @@ async def check_chain(client, call, pid, clip, tracks):
         snapshots.pop()
         check(await current() == snapshots[-1], "Inspect the saved track after Undo")
     await seek(0)
-    print("Verified navigation, adjacent movements, selective removal, reset, explicit replacement and history")
+    print("Verified navigation, linked pose editing, adjacent movements, selective removal, reset, explicit replacement and history")
 
 
 async def run(pid, categories, presets, preview=False, at_frame=None, chain=False):

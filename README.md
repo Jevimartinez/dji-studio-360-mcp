@@ -351,6 +351,14 @@ The response identifies the new `group`. When other groups were present, `preser
 
 Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.
 
+### Edit one key inside a camera movement
+
+Select the normal-speed Free View shot. Read the movement ID from `keyframe_groups[].id` in `dji_read_project`. Use `dji_animation` with `previous` or `next` to land on a visible key. The result gives the absolute timeline `frame` and the owning `movement_id`. Pass those to `dji_view` as `expected_frame` and `group_id`.
+
+For example, to turn the final key of Push In 12° left from zero, use `setting="yaw"` and `value=12`. The ID identifies the instance on the timeline. A catalog preset ID cannot identify which copy to edit. Use whole-degree increments for yaw, pitch, roll and field of view, or 0.01 increments for distortion. Omit `value` for lens presets and zoom buttons.
+
+Review the returned `view` and `joins`. An edit at either end can introduce a jump at the next cut or movement. Check playback on both sides. The connector checks the original timing, easing, template link and other saved poses. It refuses to edit between keys or change stabilization with a group ID.
+
 ### Remove one camera movement
 
 Select the normal-speed Free View OSV shot. Pause strictly between the target movement's first and last keys. Keep the entire shot visible at 100% Windows scaling, with enough space between the key diamonds. Call `dji_remove_movement` with `project_id`, `clip_id`, the target `group_id` from `keyframe_groups` and `expected_frame`. Check the preset, key frames, other group IDs and any manual keys in the preview.

@@ -433,6 +433,56 @@ def region_view(clip, group_id, offset, fps):
     return dict(clip, keyframes=hits[0]["keyframes"], keyframe_groups=[])
 
 
+def pose_view(clip, group_id, offset, fps):
+    """Only dji_view may use a movement ID to edit an individual linked diamond."""
+    if group_id is None or clip.get("view_mode") != "free view":
+        return region_view(clip, group_id, offset, fps)
+    _, owners = motion_navigation(clip, fps)
+    start, stop = timeline.ranges([clip], fps)[0]
+    frame = start+offset
+    if not group_id or not start <= frame < stop or owners.get(frame) != group_id:
+        raise gui.StudioError("Confirm the linked movement ID and pause exactly on one of its keys")
+    group = next(g for g in clip["keyframe_groups"] if g["id"] == group_id)
+    view = dict(clip, keyframes=group["keyframes"], keyframe_groups=[])
+    key_at(view, offset, fps)
+    return view
+
+
+def movement_snapshot(doc, shot, group_id, offset, fps):
+    from . import move_key, movement, native
+
+    groups = shot["keyframe_groups"]
+    channel = native.free_channel(doc, shot["clip_id"])
+    if len(channel.get("group_refs", [])) != len(groups):
+        raise gui.StudioError("Cannot verify all movement references")
+    group, _ = movement.saved_groups(doc, shot["clip_id"], groups)[group_id]
+    keys = group.get("keyframes", [])
+    matches = [i for i, key in enumerate(keys) if round((key.get("p", 0)/1e6-shot["source_in"])*fps) == offset]
+    if len(matches) != 1 or len(keys[matches[0]].get("v", [])) != 5:
+        raise gui.StudioError("Cannot identify one saved movement pose at this frame")
+    return move_key.nodes(doc), matches[0]
+
+
+def movement_pose_changed(snapshot, current, group_id, setting):
+    """Compare unrounded poses, timing, easing and references on every channel."""
+    from copy import deepcopy
+
+    nodes, index = snapshot
+    expected = deepcopy(nodes)
+    keys = current.get(group_id, {}).get("keyframes", [])
+    if index >= len(keys) or len(keys[index].get("v", [])) != 5:
+        return False
+    pose = expected[group_id]["keyframes"][index]["v"]
+    axes = ("pitch", "yaw", "roll", "fov", "distortion")
+    fields = (setting,) if setting in FIELDS else ("fov", "distortion")
+    if setting in PRESETS:
+        fields = ("pitch", "fov", "distortion")
+    for field in fields:
+        i = axes.index(field)
+        pose[i] = keys[index]["v"][i]
+    return expected == current and nodes != current
+
+
 def sync_endpoints(clip, group_id):
     group = next(g for g in clip["keyframe_groups"] if g["id"] == group_id)
     group.update(first=group["keyframes"][0], last=group["keyframes"][-1])
@@ -443,7 +493,7 @@ def region_change(before, after, idx, group_id, offset, fps, view):
 
     expected = deepcopy(before)
     clip = timeline.tracks(expected)[0][idx]
-    key = key_at(region_view(clip, group_id, offset, fps), offset, fps)
+    key = key_at(pose_view(clip, group_id, offset, fps), offset, fps)
     if any(key[k] != view[k] for k in ("t", "ease")):
         return False
     key.update(view)
@@ -470,18 +520,19 @@ def view_change(before, after, idx, setting, offset, fps):
     return expected == after
 
 
-def active(st, pid, expected_frame, group_id=None):
+def active(st, pid, expected_frame, group_id=None, *, pose=False):
     player = Player(st, pid)
     if player.running() or player.frame() != expected_frame:
         raise gui.StudioError("Pause at the expected frame first")
     old = draft.summarize(draft.load(pid)[1])
     clips = video_layer(old)
     idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, expected_frame, player.fps)
-    mode = "free view" if group_id is None else "camera view"
+    linked = pose and group_id is not None and clip.get("view_mode") == "free view"
+    mode = "free view" if group_id is None or linked else "camera view"
     if clip.get("view_mode") != mode or video_selection(st, old, player.scale)[1] != [idx]:
         raise gui.StudioError(f"Select the {mode} shot under the playhead with dji_select_clip")
     offset = expected_frame-start
-    region_view(clip, group_id, offset, player.fps)
+    (pose_view if pose else region_view)(clip, group_id, offset, player.fps)
     ui.inspector(st, pid, "video")
     return player, old, clips, idx, offset, switches(st)
 
@@ -493,9 +544,19 @@ def lens_changed(old, new, sign):
 
 def change(st, pid, expected_frame, setting, value, group_id=None):
     if group_id is not None and setting in SWITCHES:
-        raise ValueError("Camera View region keys do not control stabilization")
-    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id)
-    clip = region_view(clips[idx], group_id, offset, player.fps)
+        raise ValueError("Grouped keys do not control stabilization")
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id, pose=True)
+    clip = pose_view(clips[idx], group_id, offset, player.fps)
+    snapshot = None
+    details = {}
+    if group_id is not None and clip["view_mode"] == "free view":
+        from . import move_key, movement
+
+        doc = draft.load(pid)[1]
+        if draft.summarize(doc) != old:
+            raise gui.StudioError(ui.STALE)
+        snapshot = movement_snapshot(doc, clips[idx], group_id, offset, player.fps)
+        details = {"movement_id": group_id, "frame": expected_frame}
     x, y, _, _ = controls["rocksteady"]["box"]
     scale = player.scale
     magnifier = setting in ("zoom_plus", "zoom_minus")
@@ -516,11 +577,11 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             dx, dy = FIELDS[setting][:2]
             current = key[setting]
             if group_id is not None and value != current:
-                # The Camera View fields scrub relative to their displayed precision.
+                # Grouped key fields scrub relative to their displayed precision.
                 current = round(current, 2 if setting == "distortion" else 1)
             steps = delta(setting, value, current)
             if group_id is not None and not steps and value != key[setting]:
-                raise ValueError("The region key already displays this value. No drag is possible")
+                raise ValueError("The selected key already displays this value. No drag is possible")
         else:
             raise ValueError("Choose a supported setting. Omit value for a preset.")
         # Require the visible Zoom section at the expected height before using the field grid.
@@ -533,11 +594,13 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         point = x+round(dx*scale), y+round(dy*scale)
 
     if not magnifier and verified(clip, offset, player.fps, setting, value):
-        return {"status": "unchanged", "clip_id": clip["clip_id"], "setting": setting}
+        return {"status": "unchanged", "clip_id": clip["clip_id"], "setting": setting, **details}
     backup = str(draft.backup(pid))
     player.check()
+    current_doc = draft.load(pid)[1]
     if (player.running() or player.frame() != expected_frame or switches(st) != controls
-            or video_selection(st, old, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
+            or video_selection(st, old, scale)[1] != [idx] or draft.summarize(current_doc) != old
+            or snapshot and move_key.nodes(current_doc) != snapshot[0]):
         raise gui.StudioError(ui.STALE)
     if setting in FIELDS:
         # Studio's popup can silently parse fractional text as a different number.
@@ -553,7 +616,11 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             player.check()
             if player.frame() != expected_frame or player.running() or video_selection(st, old, scale)[1] != [idx]:
                 raise gui.StudioError(ui.STALE)
-            st._send(st.hwnd, *point, hover=.03)
+            if snapshot:
+                current_doc = draft.load(pid)[1]
+                if draft.summarize(current_doc) != old or move_key.nodes(current_doc) != snapshot[0]:
+                    break
+            st._send(st.hwnd, *point, hover=.15 if snapshot else .03)
             time.sleep(.65)
             icon = st.shot().crop((a-d, b-d, a+d, b+d))
             colors = icon.convert("RGB").getcolors(maxcolors=icon.width*icon.height)
@@ -567,13 +634,14 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            saved = draft.summarize(draft.load(pid)[1])
+            saved_doc = draft.load(pid)[1]
+            saved = draft.summarize(saved_doc)
             rows = timeline.tracks(saved)
         except (ValueError, OSError):
             continue
         if len(rows) != len(timeline.tracks(old)) or len(rows[0]) != len(clips):
             break
-        updated = region_view(rows[0][idx], group_id, offset, player.fps)
+        updated = pose_view(rows[0][idx], group_id, offset, player.fps)
         if updated["clip_id"] != clip["clip_id"]:
             break
         if magnifier:
@@ -586,6 +654,10 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
                 break
             if group_id is None and not view_change(old, saved, idx, setting, offset, player.fps):
                 break
+            if snapshot:
+                if not movement_pose_changed(snapshot, move_key.nodes(saved_doc), group_id, setting):
+                    break
+                details["joins"] = movement.joins(rows[0][idx], player.fps, group_id)
             # A tooltip or the player may be recreated during a save. Only repeat
             # this read-only check, never the gesture that produced the edit.
             try:
@@ -594,7 +666,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             except COMError:
                 continue
             return {"status": "verified", "clip_id": clip["clip_id"], "setting": setting,
-                    "rocksteady": updated["stabilize"], "horizon": updated["horizon_correct"],
+                    **details, "rocksteady": updated["stabilize"], "horizon": updated["horizon_correct"],
                     "view": None if setting in SWITCHES else key_at(updated, offset, player.fps),
                     "backup": backup}
     raise gui.StudioError(f"Unconfirmed {setting}. Inspect the saved clip before retrying. Backup: {backup}")

@@ -1136,6 +1136,28 @@ Use `python tests/live_movements.py --edit-scratch-project ID --chain` with a di
 
 On the second OSV the stdio client applied Push In at frame 270 and Pull Out at 450. Starting at 330, Previous reached 270. Three Next commands reached 390, 450 and 570. Two Previous commands returned to 450 and 390. Each response identified the correct movement. Both complete group nodes and the saved project summary remained unchanged. Undo restored the shot after each application.
 
+### Edit a camera movement key in Manual Framing
+
+The stdio client applied Push In at frame 30 on an eight-second Free View OSV. It rejected an unknown movement ID at 30, the right ID between keys at 90 and a missing ID at 150. It then tested each control separately. After every change, Undo restored the complete summary, movement nodes and view channels.
+
+| Control | Timeline frame | Saved result |
+|---|---:|---|
+| Yaw | 30 | 12° |
+| Pitch | 150 | −15° |
+| Roll | 150 | 10° |
+| Field of view | 30 | 72° |
+| Distortion | 150 | 0.90 |
+| Wide | 30 | 60° field of view, 0.60 distortion |
+| Ultra Wide | 150 | 78° field of view, 0.50 distortion |
+| Spherical Correction | 30 | 80° field of view, 0.20 distortion |
+| Asteroid | 150 | −90° pitch, 138° field of view, 1.00 distortion |
+| Zoom minus | 30 | 73.5° field of view, 0.95 distortion |
+| Zoom plus | 150 | 46.5° field of view, 1.00 distortion |
+
+The endpoint was stored one microsecond before the displayed time. The connector matches the timeline frame and verifies that the exact source timestamp survives the edit. Numeric drags and zoom clicks run once. Studio can take longer than two seconds to save. The readback compares all saved framing channels, including precision absent from the summary.
+
+A second template, Out & In, had keys at frames 30, 105 and 180. Next moved from the first to the middle key. The stdio client turned that key from 0° to 10° yaw. The saved first and last poses stayed identical. Undo restored all raw channel data.
+
 ### Delete a single camera movement
 
 Right-clicking the orange area opened a clip menu with **Delete clip**. Right-clicking an endpoint did not expose a movement menu. A compact movement displayed two thin orange lines. Once selected, the highlight covered the height of the shot and the end diamonds turned white. The removal command verifies the saved interval, the selected shot outline, room between keys and the highlight before sending Delete once to the Studio window. It refuses to delete with a text field focused, a different selection or an expired preview.

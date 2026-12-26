@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Literal
 
-from . import curves, draft, framing, gui, image_controls, studio_ui as ui
+from . import curves, draft, gui, image_controls, studio_ui as ui
 
 Color = Literal["red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta"]
 Command = Literal["select", "set", "enable", "disable", "reset", "reset_all"]
@@ -71,6 +71,7 @@ def levels(items):
 
 def change(st, pid, clip_id, command, color, values):
     player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
+    edit = image_controls.PictureEdit(st, player, old, idx, "hsl")
     before = clips[idx]["hsl"]
     goal = target(before, command, color, values)
     curves.tab(st, pid, "hsl")
@@ -88,13 +89,12 @@ def change(st, pid, clip_id, command, color, values):
         return {**result, "status": "verified" if command == "select" else "unchanged"}
 
     def guard():
-        player.check()
-        if (player.running() or framing.selection(st, clips, player.scale, allow_flat=True)[1] != [idx]
-                or panel(st)[0] != check):
+        edit.check()
+        if panel(st)[0] != check:
             raise gui.StudioError(ui.STALE)
 
     guard()
-    if draft.summarize(draft.load(pid)[1]) != old:
+    if edit.read() != old:
         raise gui.StudioError(ui.STALE)
     x, y = check["box"][0], ui.center(check["box"])[1]
     scale = player.scale
@@ -123,18 +123,18 @@ def change(st, pid, clip_id, command, color, values):
             guard()
             st._send(st.hwnd, *point, hover=.03)
             time.sleep(.6)
-            if levels(panel(st)[1]) != levels(sliders) or draft.summarize(draft.load(pid)[1]) != old:
+            if levels(panel(st)[1]) != levels(sliders) or edit.read() != old:
                 break
     clips[idx]["hsl"] = goal
     end = time.monotonic()+16
     while time.monotonic() < end:
         time.sleep(.35)
         try:
-            if draft.summarize(draft.load(pid)[1]) != old:
+            if edit.read() != old:
                 continue
         except (ValueError, OSError):
             continue
-        player.check()
+        edit.check()
         check_after, items = panel(st)
         if check_after["checked"] == goal["enabled"] and (not color or levels(items) == goal["colors"][color]):
             return {**result, "status": "verified", "backup": backup}

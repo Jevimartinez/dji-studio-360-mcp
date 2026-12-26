@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Literal
 
-from . import draft, framing, gui, image_controls, studio_ui as ui, timeline
+from . import draft, gui, image_controls, studio_ui as ui, timeline
 
 Channel = Literal["linked", "y", "r", "g", "b"]
 Operation = Literal["select", "add", "move", "enable", "disable", "reset", "reset_all"]
@@ -166,6 +166,7 @@ def close_to(actual, target):
 
 def change(st, pid, clip_id, action, channel, x, y, index):
     player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
+    edit = image_controls.PictureEdit(st, player, old, idx, "curves")
     before = clips[idx]["curves"]
     target = plan(before, action, channel, x, y, index)
     tab(st, pid, "curves")
@@ -179,10 +180,9 @@ def change(st, pid, clip_id, action, channel, x, y, index):
         return {"status": "unchanged", "curves": before, "channel": selected(st, buttons, scale)
                 if before["enabled"] else None}
     backup = str(draft.backup(pid))
-    player.check()
+    edit.check()
     doc = draft.load(pid)[1]
-    if (draft.summarize(doc) != old or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]
-            or player.running() or controls(st) != (check, buttons)):
+    if edit.read(doc) != old or controls(st) != (check, buttons):
         raise gui.StudioError(ui.STALE)
     a = check["box"][0]
     b = ui.center(buttons["y"]["box"])[1]
@@ -194,8 +194,8 @@ def change(st, pid, clip_id, action, channel, x, y, index):
         else:
             point = a+round(245*scale), b
         for _ in range(3):
-            player.check()
-            if draft.summarize(draft.load(pid)[1]) != old:
+            edit.check()
+            if edit.read() != old:
                 break
             st._send(st.hwnd, *point, hover=.03)
             time.sleep(.65)
@@ -215,20 +215,20 @@ def change(st, pid, clip_id, action, channel, x, y, index):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            new = draft.summarize(draft.load(pid)[1])
+            new = edit.read()
         except (ValueError, OSError):
             continue
         if new == old:
             continue
         rows = timeline.tracks(new)
-        if len(rows) != 1 or len(rows[0]) != len(clips):
+        if not rows or len(rows[0]) != len(clips):
             break
         actual = rows[0][idx]["curves"]
         if not close_to(actual, target):
             break
         clips[idx]["curves"] = actual
         if new == old:
-            player.check()
+            edit.check()
             return {"status": "verified", "clip_id": clip_id, "curves": actual, "backup": backup}
         break
     raise gui.StudioError(f"Unconfirmed curve change. Read the actual points before retrying. Backup: {backup}")

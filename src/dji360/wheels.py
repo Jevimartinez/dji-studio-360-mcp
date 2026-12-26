@@ -5,7 +5,7 @@ import math
 import time
 from typing import Literal
 
-from . import curves, draft, framing, gui, image_controls, studio_ui as ui, timeline
+from . import curves, draft, gui, image_controls, studio_ui as ui, timeline
 
 Wheel = Literal["lift", "gamma", "gain", "offset"]
 Command = Literal["saturation", "luminance", "tint", "primary", "log", "set", "reset", "enable", "disable", "reset_all"]
@@ -69,6 +69,7 @@ def moved(before, after, command, dy):
 
 def change(st, pid, clip_id, command, wheel, values):
     player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
+    edit = image_controls.PictureEdit(st, player, old, idx, "wheels")
     before = clips[idx]["wheels"]
     curves.tab(st, pid, "wheels")
     check, combo = panel(st)
@@ -78,13 +79,12 @@ def change(st, pid, clip_id, command, wheel, values):
         if values is not None or wheel is not None or not combo["enabled"]:
             raise ValueError("Select the grading mode with the group enabled and no other fields")
         if not gui.matches("grading "+command, combo.get("name", "")):
-            player.check()
-            if (player.running() or framing.selection(st, clips, player.scale, allow_flat=True)[1] != [idx]
-                    or draft.summarize(draft.load(pid)[1]) != old):
+            edit.check()
+            if edit.read() != old:
                 raise gui.StudioError(ui.STALE)
             draft.backup(pid)
             image_controls.choose_menu(st, pid, combo, command, player.scale, "grading ", ("primary", "log"))
-            player.check()
+            edit.check()
             if not gui.matches("grading "+command, panel(st)[1].get("name", "")):
                 raise gui.StudioError("Studio did not confirm the requested grading mode")
         return {"status": "verified", "clip_id": clip_id, "mode": command}
@@ -106,9 +106,8 @@ def change(st, pid, clip_id, command, wheel, values):
         row = y + round((72+index//2*172)*scale)
 
     def guard():
-        player.check()
-        if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]
-                or panel(st) != (check, combo) or draft.summarize(draft.load(pid)[1]) != old):
+        edit.check()
+        if panel(st) != (check, combo) or edit.read() != old:
             raise gui.StudioError(ui.STALE)
 
     def verify():
@@ -116,11 +115,11 @@ def change(st, pid, clip_id, command, wheel, values):
         while time.monotonic() < deadline:
             time.sleep(.35)
             try:
-                if draft.summarize(draft.load(pid)[1]) != old:
+                if edit.read() != old:
                     continue
             except (ValueError, OSError):
                 continue
-            player.check()
+            edit.check()
             return
         raise gui.StudioError(f"Unconfirmed color wheel change. Check partial edits. Backup: {backup}")
 
@@ -142,20 +141,20 @@ def change(st, pid, clip_id, command, wheel, values):
         while time.monotonic() < deadline:
             time.sleep(.4)
             try:
-                saved = draft.summarize(draft.load(pid)[1])
+                saved = edit.read()
             except (OSError, ValueError):
                 continue
             if saved == old:
                 continue
             rows = timeline.tracks(saved)
-            if len(rows) != 1 or len(rows[0]) != len(clips):
+            if not rows or len(rows[0]) != len(clips):
                 break
             after = rows[0][idx]["wheels"][wheel]
             if not moved(before[wheel], after, command, dy):
                 break
             clips[idx]["wheels"] = {**before, wheel: after}
             if saved == old:
-                player.check()
+                edit.check()
                 return {"clip_id": clip_id, "status": "verified", "wheels": clips[idx]["wheels"], "backup": backup}
             break
         raise gui.StudioError(f"Unconfirmed drag. Read back the saved levels. Backup: {backup}")
@@ -179,7 +178,7 @@ def change(st, pid, clip_id, command, wheel, values):
                 guard()
                 st._send(st.hwnd, *point, hover=.06)
                 time.sleep(.8)
-                if draft.summarize(draft.load(pid)[1]) != old:
+                if edit.read() != old:
                     break
         clips[idx]["wheels"] = goal
         verify()

@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Literal
 
-from . import draft, framing, gui, image_controls, studio_ui as ui
+from . import draft, gui, image_controls, studio_ui as ui
 
 Command = Literal["set", "minimum", "default", "medium", "maximum", "enable", "disable", "reset"]
 
@@ -85,6 +85,7 @@ def scroll(st, player, bottom):
 
 def change(st, pid, clip_id, action, values):
     player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "beauty", allow_flat=True)
+    edit = image_controls.PictureEdit(st, player, old, idx, "beauty")
     before = clips[idx]["beauty"]
     goal = target(before, action, values)
     scale = player.scale
@@ -98,12 +99,12 @@ def change(st, pid, clip_id, action, values):
     backup = str(draft.backup(pid))
 
     def guard():
-        player.check()
-        if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx] or read(st, scale) != current):
+        edit.check()
+        if read(st, scale) != current:
             raise gui.StudioError(ui.STALE)
 
     try:
-        if draft.summarize(draft.load(pid)[1]) != old:
+        if edit.read() != old:
             raise gui.StudioError(ui.STALE)
         if action == "set":
             _, top, _, bottom = st.rel(st.by_id("playerOverlay"))
@@ -151,11 +152,11 @@ def change(st, pid, clip_id, action, values):
         while time.monotonic() < deadline:
             time.sleep(.4)
             try:
-                new = draft.summarize(draft.load(pid)[1])
+                new = edit.read()
             except (OSError, ValueError):
                 continue
             if new == old and read(st, scale) == goal:
-                player.check()
+                edit.check()
                 return {**result, "status": "verified", "backup": backup}
         raise gui.StudioError("Studio did not confirm the requested Beauty levels")
     except Exception as exc:

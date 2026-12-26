@@ -13,14 +13,122 @@ def image_panel(st, pid, clip_id, section="image", *, allow_flat=False):
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(old)
-    if len(rows) != 1 or player.running():
+    if player.running() or (not allow_flat and len(rows) != 1):
         raise gui.StudioError("Pause on a fully visible video track")
-    clips = rows[0]
-    _, active = framing.selection(st, clips, player.scale, allow_flat=allow_flat)
+    if allow_flat:
+        clips = framing.video_layer(old)
+        _, active = framing.video_selection(st, old, player.scale)
+    else:
+        clips = rows[0]
+        _, active = framing.selection(st, clips, player.scale, allow_flat=False)
     if len(active) != 1 or clips[active[0]]["clip_id"] != clip_id:
         raise gui.StudioError("First select the specified clip with dji_select_clip")
     ui.inspector(st, pid, section)
     return player, old, clips, active[0]
+
+
+FILTER_TYPES = {"basic": "ColorAdjustFilter", "beauty": "BytedEffectsFilter", "hsl": "HslFilter",
+                "curves": "CurveColorFilter", "wheels": "PrimaryWheelsFilter", "transform": "TransformFilter"}
+
+
+def protected_nodes(doc, ids, field):
+    """Exclude only the selected inspector section. Preserve other shots and raw audio values."""
+    kind = FILTER_TYPES[field]
+    nodes = doc["data"]["nodes"]
+    by = {node["id"]: node for node in nodes}
+    if len(by) != len(nodes):
+        raise gui.StudioError("Ambiguous inspector nodes")
+    for cid in ids:
+        shot = by.get(cid, {})
+        if shot.get("__type__") not in ("VideoClip", "PanoramaVideo"):
+            raise gui.StudioError("Cannot identify the selected video clip")
+        rows = shot.get("filters", [])
+        refs = [row["v"] for row in rows if row["k"] == kind]
+        if not refs:
+            continue
+        node = by.get(refs[0], {})
+        if len(refs) != 1 or node.get("__type__") != kind or node.get("parent_id") != cid:
+            raise gui.StudioError("Cannot verify ownership of the selected adjustment")
+        if field == "beauty":
+            aid = node.get("resource_asset")
+            asset = by.get(aid, {})
+            links = asset.get("ref_nodes", [])
+            roots = [n for n in by.values() if n["__type__"] == "Draft"]
+            name = "FT_ImageBeauty"
+            if (not aid or len(roots) != 1 or roots[0].get("assets", []).count(aid) != 1
+                    or links.count(refs[0]) != 1 or len(links) != len(set(links))
+                    or asset != dict(id=aid, __type__="Asset", type=7, scheme=5, name=name,
+                                     locator=name, ref_nodes=links)):
+                raise gui.StudioError("Cannot verify the native Beauty resource")
+            if len(links) > 1:
+                by[aid] = dict(asset, ref_nodes=[k for k in links if k != refs[0]])
+            else:
+                root = roots[0]
+                by[root["id"]] = dict(root, assets=[k for k in root["assets"] if k != aid])
+                del by[aid]
+        if field == "curves" and node.get("metadata_id"):
+            meta = by.get(node["metadata_id"], {})
+            entries = meta.get("entries", {})
+            channel = entries.get("filter.curveColorChannel")
+            if (meta.get("__type__") != "Metadata" or meta.get("parent_id") != refs[0]
+                    or set(entries) != {"filter.curveColorChannel"}
+                    or type(channel) is not int or not 0 <= channel <= 4):
+                raise gui.StudioError("Cannot verify the curve channel metadata")
+            del by[node["metadata_id"]]
+        by[cid] = dict(shot, filters=[row for row in rows if row["k"] != kind])
+        del by[refs[0]]
+    return by
+
+
+def preserved(before, after, field):
+    """Studio can register its built-in wheel resource on first use."""
+    if before == after:
+        return True
+    if field != "wheels" or len(after) != len(before)+1 or not before.keys() < after.keys():
+        return False
+    key, = after.keys()-before.keys()
+    name = "FT_PrimaryWheel"
+    if (not key or after[key] != dict(id=key, __type__="Asset", type=7, scheme=5, name=name, locator=name)
+            or any(n.get("locator") == name for n in before.values())):
+        return False
+    changed = [n for n in before if before[n] != after[n]]
+    if len(changed) != 1 or before[changed[0]]["__type__"] != "Draft":
+        return False
+    old, new = before[changed[0]], after[changed[0]]
+    ids = new.get("assets", [])
+    return (ids.count(key) == 1 and key not in old.get("assets", [])
+            and dict(new, assets=[n for n in ids if n != key]) == old)
+
+
+class PictureEdit:
+    """Check selection and playback throughout an edit, even with separate audio below the shot."""
+
+    def __init__(self, st, player, summary, idx, field):
+        self.st, self.player, self.summary, self.idx = st, player, summary, idx
+        self.field = field
+        clips = framing.video_layer(summary)
+        self.ids = [clips[idx]["clip_id"]]
+        self.frame = player.frame()
+        original = draft.load(player.pid)[1]
+        if draft.summarize(original) != summary:
+            raise gui.StudioError(ui.STALE)
+        self.keep = protected_nodes(original, self.ids, field)
+
+    def check(self):
+        p = self.player
+        p.check()
+        if (p.running() or p.frame() != self.frame
+                or framing.video_selection(self.st, self.summary, p.scale)[1] != [self.idx]):
+            raise gui.StudioError(ui.STALE)
+
+        self.read()
+
+    def read(self, doc=None):
+        if doc is None:
+            doc = draft.load(self.player.pid)[1]
+        if not preserved(self.keep, protected_nodes(doc, self.ids, self.field), self.field):
+            raise gui.StudioError("A different adjustment or track changed. Check the saved project")
+        return draft.summarize(doc)
 
 
 def scroll_image(st, player, *, bottom):
@@ -233,6 +341,7 @@ def enter_number(st, pid, point, number, scale, *, compact=False):
 
 def transform(st, pid, clip_id, action, value):
     player, old, clips, idx = image_panel(st, pid, clip_id, allow_flat=True)
+    edit = PictureEdit(st, player, old, idx, "transform")
     before = clips[idx].get("transform")
     if not before:
         raise gui.StudioError("This legacy clip lacks a Transform filter. Import a fresh copy in Studio.")
@@ -263,9 +372,8 @@ def transform(st, pid, clip_id, action, value):
     point = x+round(dx*scale), y+round(dy*scale)
     ui.check_point(point, st.shot().size)
     backup = str(draft.backup(pid))
-    player.check()
-    if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]
-            or draft.summarize(draft.load(pid)[1]) != old):
+    edit.check()
+    if edit.read() != old:
         raise gui.StudioError(ui.STALE)
     if action in LIMITS:
         enter_number(st, pid, point, value, scale)
@@ -275,9 +383,7 @@ def transform(st, pid, clip_id, action, value):
         area = (x, y-round(12*scale), x+round(190*scale), y+round(113*scale)+round(36*scale)*(len(items)-1))
         initial = st.shot().crop(area)
         for _ in range(4):
-            player.check()
-            if framing.selection(st, clips, scale, allow_flat=True)[1] != [idx]:
-                raise gui.StudioError(ui.STALE)
+            edit.check()
             st._send(st.hwnd, *point, hover=.03)
             time.sleep(.5)
             if ImageChops.difference(initial, st.shot().crop(area)).getbbox():
@@ -288,16 +394,16 @@ def transform(st, pid, clip_id, action, value):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            saved = draft.summarize(draft.load(pid)[1])
+            saved = edit.read()
         except (OSError, ValueError):
             continue
         rows = timeline.tracks(saved)
-        if len(rows) != 1 or len(rows[0]) != len(clips) or rows[0][idx]["clip_id"] != clip_id:
+        if not rows or len(rows[0]) != len(clips) or rows[0][idx]["clip_id"] != clip_id:
             break
         after = rows[0][idx].get("transform", {})
         clips[idx]["transform"] = after
         if same_transform(target, after) and saved == old:
-            player.check()
+            edit.check()
             return {"status": "verified", "clip_id": clip_id, "transform": after, "backup": backup}
     raise gui.StudioError(f"Unconfirmed transform. Check the saved clip. Backup: {backup}")
 
@@ -385,6 +491,7 @@ def read_levels(st):
 def adjust(st, pid, clip_id, action, values):
     from .curves import tab
     player, old, clips, idx = image_panel(st, pid, clip_id, "adjust", allow_flat=True)
+    edit = PictureEdit(st, player, old, idx, "basic")
     tab(st, pid, "basic")
     scroll_image(st, player, bottom=False)
     check, _ = correction(st)
@@ -402,8 +509,8 @@ def adjust(st, pid, clip_id, action, values):
     current = before.copy()
 
     def guard():
-        player.check()
-        if (player.running() or framing.selection(st, clips, scale, allow_flat=True)[1] != [idx] or read_levels(st) != current):
+        edit.check()
+        if read_levels(st) != current:
             raise gui.StudioError(ui.STALE)
 
     try:
@@ -439,11 +546,11 @@ def adjust(st, pid, clip_id, action, values):
         while time.monotonic() < deadline:
             time.sleep(.35)
             try:
-                new = draft.summarize(draft.load(pid)[1])
+                new = edit.read()
             except (OSError, ValueError):
                 continue
             if new == old and read_levels(st) == goal:
-                player.check()
+                edit.check()
                 return {"status": "verified", "clip_id": clip_id, "basic": goal, "backup": backup}
         raise gui.StudioError("Cannot verify saved correction levels")
     except Exception as exc:

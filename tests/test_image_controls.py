@@ -60,7 +60,7 @@ def test_panel_requires_opt_in_and_matching_selection_on_mixed_video(monkeypatch
     opened = []
     monkeypatch.setattr(image.ui, "inspector", lambda st, pid, section: opened.append(section))
 
-    def selection(st, rows, scale, *, allow_flat):
+    def selection(st, rows, scale, *, allow_flat, overlay_bottom=None):
         if not allow_flat:
             raise gui.StudioError("OSV only")
         return [], [0]

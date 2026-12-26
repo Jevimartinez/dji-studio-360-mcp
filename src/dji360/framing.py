@@ -1117,7 +1117,7 @@ def video_selection(st, summary, scale, *, overlay_bottom=None):
         image = st.shot()
         timeline.check_pair(image, boxes[0][1], scale, summary["tracks"])
         if any(active for _, active in audio_bands(image, boxes[0][1]+81, summary["tracks"][1]["clips"])):
-            raise gui.StudioError("Select just the OSV clip without music")
+            raise gui.StudioError("Select just the video clip without audio")
     return boxes, selected
 
 

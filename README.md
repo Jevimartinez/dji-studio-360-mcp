@@ -608,9 +608,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.54.0 exposes 105 tools in the Studio profile and 119 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.55.0 exposes 106 tools in the Studio profile and 120 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.54.0 adds the Manual Framing reset arrow for Free View shots with camera movements. The preview lists every affected movement and manual key before confirmation.
+Version 0.55.0 extends `dji_view` to individual camera movement keys, including lens presets, zoom and numeric adjustments. Use `dji_movement_range` to retime a template with its orange handles.
+
+Version 0.54.0 introduced the Manual Framing reset arrow for Free View shots with camera movements. The preview lists every affected movement and manual key before confirmation.
 
 Version 0.53.0 introduced Previous and Next navigation through movement keys, previewed removal of a single movement and separate reporting for template resources in Studio's history.
 

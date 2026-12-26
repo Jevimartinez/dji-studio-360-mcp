@@ -348,8 +348,9 @@ def parameter_info(preset):
 
 
 def target(before, action, clip_id, effect_id, category, preset, download):
-    idx = clip_menu.index_of(before, clip_id)
-    active = timeline.tracks(before)[0][idx].get("effect")
+    clips = framing.video_layer(before)
+    idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
+    active = clips[idx].get("effect")
     if active and (not active.get("linked") or not effect_id or active["id"] != effect_id):
         raise ValueError("Confirm the exact current effect ID from dji_read_project")
     if action == "apply":
@@ -364,10 +365,50 @@ def target(before, action, clip_id, effect_id, category, preset, download):
     return idx, active
 
 
+def protected_nodes(doc, clip_id, action):
+    """Compare native nodes by ID, including unrounded audio, framing and overlay data."""
+    nodes = doc["data"]["nodes"]
+    keep = {n["id"]: n for n in nodes}
+    if len(keep) != len(nodes) or clip_id not in keep:
+        raise gui.StudioError("Cannot verify unique project nodes")
+    clip = keep[clip_id]
+    filters = clip.get("filters", [])
+    refs = [row["v"] for row in filters if row["k"] == "EffectFilter"]
+    if not refs and action == "apply":
+        return keep
+    if len(refs) != 1:
+        raise gui.StudioError("Expected one effect reference on the target shot")
+    fx = keep.get(refs[0], {})
+    if fx.get("__type__") != "EffectFilter" or fx.get("parent_id") != clip_id:
+        raise gui.StudioError("Cannot verify effect ownership")
+    if action != "apply":
+        field = "disable" if action in ("enable", "disable") else "effect_params"
+        keep[fx["id"]] = {k: v for k, v in fx.items() if k != field}
+        return keep
+
+    # A replacement may reuse an asset shared by another shot. Ignore only
+    # the selected shot's link. Keep every other reference and its metadata.
+    asset = keep.get(fx.get("resource_asset"), {})
+    links = asset.get("ref_nodes", [])
+    roots = [n for n in nodes if n["__type__"] == "Draft"]
+    if (asset.get("__type__") != "Asset" or asset.get("type") != 6 or links.count(fx["id"]) != 1
+            or len(roots) != 1 or roots[0].get("assets", []).count(asset["id"]) != 1):
+        raise gui.StudioError("Cannot verify the effect resource links")
+    keep[clip_id] = dict(clip, filters=[row for row in filters if row["k"] != "EffectFilter"])
+    del keep[fx["id"]]
+    if len(links) > 1:
+        keep[asset["id"]] = dict(asset, ref_nodes=[key for key in links if key != fx["id"]])
+    else:
+        root = roots[0]
+        keep[root["id"]] = dict(root, assets=[key for key in root["assets"] if key != asset["id"]])
+        del keep[asset["id"]]
+    return keep
+
+
 def verified(before, after, idx, action, preset):
     a, b = deepcopy(before), deepcopy(after)
     rows = timeline.tracks(b)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if not rows or len(rows[0]) <= idx:
         return False
     old = timeline.tracks(a)[0][idx].pop("effect", None)
     new = rows[0][idx].pop("effect", None)
@@ -586,24 +627,27 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
         return effect_controls.change(st, pid, clip_id, action, effect_id, value, parameter)
     if value is not None or parameter is not None:
         raise ValueError("Supply parameter and value only for Effects inspector adjustments")
-    before = draft.summarize(draft.load(pid)[1])
+    doc = draft.load(pid)[1]
+    before = draft.summarize(doc)
     idx, active = target(before, action, clip_id, effect_id, category, preset, download)
+    protected = protected_nodes(doc, clip_id, action)
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause at 100% Windows scaling")
-    clips = timeline.tracks(before)[0]
+    frame = player.frame()
 
     def guard():
         player.check()
-        if (player.running() or draft.summarize(draft.load(pid)[1]) != before
-                or framing.selection(st, clips, 1)[1] != [idx]):
+        boxes, selected = framing.video_selection(st, before, 1)
+        if (player.running() or player.frame() != frame or draft.load(pid)[1] != doc or selected != [idx]):
             raise gui.StudioError(ui.STALE)
+        return boxes[idx][:2]
 
-    framing.select(st, pid, clip_id)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     guard()
     if action == "apply":
         x, y, items = locate(st, player, before, category, preset, download)
-        left, top = framing.selection(st, clips, 1)[0][idx][:2]
+        left, top = guard()
         check(st, player, before)
         _, _, direct = page(st, items)
         if direct.get(preset) != (x-40, y-40) or not cached(preset):
@@ -615,11 +659,14 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
         if active["enabled"] == (action == "enable"):
             return {"status": "unchanged", "clip_id": clip_id, "effect": active}
     backup = str(draft.backup(pid))
-    guard()
+    position = guard()
     if action == "apply":
-        if framing.selection(st, clips, 1)[0][idx][:2] != (left, top):
+        if position != (left, top):
             raise gui.StudioError(ui.STALE)
-        ui._drag(st, st.hwnd, (x, y), (left+30, top+35))
+        # Mixed tracks use the leading icon. Even the shortest verified band
+        # has 22 pixels, so drop inside its first ten.
+        offset = 10 if any(c["type"] == "VideoClip" for c in framing.video_layer(before)) else 30
+        ui._drag(st, st.hwnd, (x, y), (left+offset, top+35))
     else:
         if switch(st, active) != point:
             raise gui.StudioError(ui.STALE)
@@ -627,10 +674,12 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.5)
-        after = draft.summarize(draft.load(pid)[1])
+        saved = draft.load(pid)[1]
+        after = draft.summarize(saved)
         if after == before:
             continue
-        if verified(before, after, idx, action, preset):
+        if (verified(before, after, idx, action, preset)
+                and protected_nodes(saved, clip_id, action) == protected):
             # A replacement can save before its transient notification disappears.
             live = ui.identity(st)
             if live[:2] != player.state[:2] or live[3:5] != player.state[3:5]:
@@ -638,6 +687,8 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
             if live != player.state:
                 continue
             player.check()
+            if player.running() or player.frame() != frame:
+                break
             result = timeline.tracks(after)[0][idx]["effect"]
             return {"status": "verified", "clip_id": clip_id, "effect": result, "backup": backup}
         break

@@ -76,6 +76,14 @@ def test_require_unique_effect_and_consistent_slider():
             ctl.slider_values(100, rows, ["blur"])
 
 
+def test_sliders_allow_only_float_roundoff_on_identical_rows():
+    live = {"style_factor": .41, "speed": .7}
+    assert ctl.sliders_match(live, {"style_factor": .41000000000000003, "speed": .7000000000000001})
+    for saved in [None, {}, {"speed": .7}, dict(live, extra=0), dict(live, speed=.700001),
+                  dict(live, speed=True), dict(live, speed=float("nan")), dict(live, speed="0.7")]:
+        assert not ctl.sliders_match(live, saved)
+
+
 def test_every_hundredth_is_reachable_in_at_most_two_verified_edits():
     skipped = set()
     for start in range(101):
@@ -177,13 +185,15 @@ def test_stop_before_stepper_when_project_changes_after_slider(monkeypatch):
     player.frame.return_value = 0
     before = {"tracks": [{"clips": [{"clip_id": "clip", "type": "PanoramaVideo", "effect": mosaic()}]}]}
     node = {"id": "fx", "__type__": "EffectFilter", "effect_params": {"blur": .5}}
-    render = {"summary": before, "data": {"nodes": [node]}}
+    node["parent_id"] = "clip"
+    shot = {"id": "clip", "filters": [{"k": "EffectFilter", "v": "fx"}]}
+    render = {"summary": before, "data": {"nodes": [node, shot]}}
     monkeypatch.setattr(ctl.draft, "load", lambda _: (None, deepcopy(render)))
     monkeypatch.setattr(ctl.draft, "summarize", lambda doc: doc["summary"])
     monkeypatch.setattr(ctl.draft, "backup", Mock(return_value="backup"))
     monkeypatch.setattr(effects, "catalog", lambda _: [{"name": "Mosaic", "preset": "FT_Mosaic"}])
     monkeypatch.setattr(ctl, "Player", lambda *a: player)
-    monkeypatch.setattr(ctl.framing, "select", Mock())
+    monkeypatch.setattr(ctl.framing, "select_ids", Mock())
     monkeypatch.setattr(ctl.framing, "video_selection", lambda *a: ([], [0]))
     monkeypatch.setattr(ctl.ui, "inspector", Mock())
     monkeypatch.setattr(ctl.time, "sleep", lambda _: None)

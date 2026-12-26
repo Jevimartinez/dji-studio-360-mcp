@@ -447,3 +447,101 @@ def test_download_only_verifies_installed_effect_and_playhead(monkeypatch):
     with pytest.raises(gui.StudioError):
         effects.download_effect(st, 42, "basic", "FT_First")
     st._send.assert_not_called()
+
+
+def mixed_state():
+    summary = clip_state(False)
+    video = summary["tracks"][0]
+    video.update(id="picture", type=1)
+    video["clips"].append({"clip_id": "flat", "type": "VideoClip", "timeline": [8, 11]})
+    sound = {"clip_id": "sound", "type": "AudioClip", "timeline": [0, 5], "audio": {"extracted": False}}
+    summary["tracks"].append({"id": "bed", "type": 2, "clips": [sound]})
+    return summary
+
+
+def test_effect_on_second_video_leaves_osv_and_soundtrack_intact():
+    before, after = mixed_state(), mixed_state()
+    assert effects.target(before, "apply", "flat", None, "retro", "FT_BlackFilm", False) == (1, None)
+    shot = after["tracks"][0]["clips"][1]
+    shot["effect"] = dict(id="fx", preset="FT_BlackFilm", enabled=True, linked=True)
+    assert effects.verified(before, after, 1, "apply", "FT_BlackFilm")
+    assert effects.target(after, "disable", "flat", "fx", None, None, False) == (1, shot["effect"])
+    assert not effects.verified(before, after, 0, "apply", "FT_BlackFilm")
+    after["tracks"][1]["clips"][0]["timeline"][1] = 4
+    assert not effects.verified(before, after, 1, "apply", "FT_BlackFilm")
+    after["tracks"].pop()
+    assert not effects.verified(before, after, 1, "apply", "FT_BlackFilm")
+
+
+def test_effect_refuses_audio_targets_extracted_audio_and_extra_tracks():
+    before = mixed_state()
+    with pytest.raises(ValueError):
+        effects.target(before, "apply", "sound", None, "basic", "FT_Snow1", False)
+    before["tracks"][1]["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError):
+        effects.target(before, "apply", "clip", None, "basic", "FT_Snow1", False)
+    before = mixed_state()
+    before["tracks"].append(before["tracks"][0])
+    with pytest.raises(gui.StudioError):
+        effects.target(before, "apply", "clip", None, "basic", "FT_Snow1", False)
+
+
+def effect_doc(shared=False):
+    return {"data": {"nodes": [
+        {"id": "root", "__type__": "Draft", "assets": ["main", "asset"]},
+        {"id": "clip", "__type__": "VideoClip", "filters": [{"k": "EffectFilter", "v": "fx"}]},
+        {"id": "asset", "__type__": "Asset", "type": 6, "ref_nodes": ["fx", "other"] if shared else ["fx"]},
+        {"id": "fx", "__type__": "EffectFilter", "parent_id": "clip", "resource_asset": "asset",
+         "effect_params": {"strength": .7}, "layer": 1},
+        {"id": "bed", "__type__": "AudioBasicFilter", "volume": .12345678},
+    ]}}
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_effect_resource_guards_shared_references_and_raw_audio(shared):
+    new = effect_doc(shared)
+    old = effect_doc(shared)
+    nodes = old["data"]["nodes"]
+    nodes[1]["filters"] = []
+    nodes.pop(3)
+    if shared:
+        nodes[2]["ref_nodes"] = ["other"]
+    else:
+        nodes.pop(2)
+        nodes[0]["assets"] = ["main"]
+    expected = effects.protected_nodes(old, "clip", "apply")
+    assert effects.protected_nodes(new, "clip", "apply") == expected
+    assert new == effect_doc(shared)
+    new["data"]["nodes"][-1]["volume"] += 1e-8
+    assert effects.protected_nodes(new, "clip", "apply") != expected
+    new = effect_doc(shared)
+    new["data"]["nodes"][2]["ref_nodes"].append("unexpected")
+    assert effects.protected_nodes(new, "clip", "apply") != expected
+
+
+@pytest.mark.parametrize("action,key,value", [("set", "effect_params", {"strength": .3}), ("disable", "disable", True)])
+def test_effect_inspector_keeps_all_unrelated_raw_fields(action, key, value):
+    expected = effects.protected_nodes(effect_doc(), "clip", action)
+    doc = effect_doc()
+    fx = doc["data"]["nodes"][3]
+    fx[key] = value
+    assert effects.protected_nodes(doc, "clip", action) == expected
+    fx["layer"] = 2
+    assert effects.protected_nodes(doc, "clip", action) != expected
+    fx["parent_id"] = "other"
+    with pytest.raises(gui.StudioError):
+        effects.protected_nodes(doc, "clip", action)
+
+
+def test_effect_rejects_duplicate_or_dangling_links():
+    for field in ("duplicate", "dangling", "ambiguous"):
+        doc = effect_doc()
+        nodes = doc["data"]["nodes"]
+        if field == "duplicate":
+            nodes.append(nodes[-1])
+        elif field == "dangling":
+            nodes[2]["ref_nodes"] = []
+        else:
+            nodes[1]["filters"] *= 2
+        with pytest.raises(gui.StudioError):
+            effects.protected_nodes(doc, "clip", "apply")

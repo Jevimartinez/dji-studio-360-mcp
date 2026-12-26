@@ -141,6 +141,14 @@ def slider_values(right, rows, config):
     return values
 
 
+def sliders_match(values, saved):
+    # The UI and the draft can encode the same hundredth differently.
+    return (isinstance(saved, dict) and values.keys() == saved.keys()
+            and all(type(v) in (float, int) and type(saved[k]) in (float, int)
+                    and math.isfinite(v) and math.isclose(v, saved[k], rel_tol=0, abs_tol=1e-12)
+                    for k, v in values.items()))
+
+
 def check_labels(st, right, config):
     image = st.shot()
     for i, key in enumerate(config):
@@ -208,6 +216,7 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
     before = draft.summarize(doc)
     idx, active = effects.target(before, "enable", clip_id, effect_id, None, None, False)
     old_node = node(doc, active)
+    protected = effects.protected_nodes(doc, clip_id, action)
     config = configuration(active["preset"])
     goal = desired(active, action, value, parameter, config=config)
     names = {row["name"] for cat in effects.CATEGORIES for row in effects.catalog(cat)
@@ -229,11 +238,11 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
         guard()
         saved = draft.load(pid)[1]
         if (draft.summarize(saved) != before or node(saved, active) != old_node
+                or effects.protected_nodes(saved, clip_id, action) != protected
                 or list(configuration(active["preset"]).items()) != list(config.items())):
             raise gui.StudioError(ui.STALE)
 
-    if framing.video_selection(st, before, 1)[1] != [idx]:
-        framing.select(st, pid, clip_id)
+    framing.select_ids(st, pid, [clip_id], soundtrack=True)
     unchanged()
     ui.inspector(st, pid, "effects")
     right, rows = inspector(st, active, name)
@@ -241,7 +250,7 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
     result = {"clip_id": clip_id, "effect": active, "name": name, "sliders": len(rows)}
     if config and active["enabled"] and set(active.get("parameters", {})) == set(config):
         check_labels(st, right, config)
-        if slider_values(right, rows, config) != active["parameters"]:
+        if not sliders_match(slider_values(right, rows, config), active["parameters"]):
             raise gui.StudioError("The Effects sliders differ from the saved parameters")
         result["controls"] = []
         for key, default in config.items():
@@ -296,7 +305,8 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
                 observed, updated = inspector(st, active, name)
                 new_node = node(saved, active)
                 saved_params = new_node.get("effect_params")
-                if (observed != right or slider_values(right, updated, config) != saved_params
+                if (observed != right or not sliders_match(slider_values(right, updated, config), saved_params)
+                        or effects.protected_nodes(saved, clip_id, action) != protected
                         or not verify(before, after, idx, old_node, new_node, key, wanted)):
                     raise gui.StudioError(f"Unexpected change during {method}.")
                 before, old_node, rows = after, new_node, updated

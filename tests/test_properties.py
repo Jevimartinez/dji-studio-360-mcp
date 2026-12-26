@@ -665,3 +665,54 @@ def test_speed_and_video_columns_cannot_silently_select_speed():
     properties.verify_labels(lines, boxes, 1)
     with pytest.raises(gui.StudioError):
         properties.verify_labels([("Panel de instrumentos", lines[0][1]), lines[1]], boxes, 1)
+
+
+@pytest.mark.parametrize("flat", ["a", "b", "ab"])
+def test_mixed_preview_restricts_paste_to_shared_controls(monkeypatch, flat):
+    old = fixture()
+    old["data"] = {"nodes": [{"id": k} for k in "ab"]}
+    a, b, _ = old["tracks"][0]["clips"]
+    for clip in (a, b):
+        if clip["clip_id"] in flat:
+            clip["type"] = "VideoClip"
+            del clip["view_mode"], clip["image"]
+        else:
+            clip["view_mode"] = "camera view"
+            clip["dashboard"] = {"id": "private"}
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    preview = properties.paste(None, 1, "a", "b", ["all"], preview=True)
+    assert set(preview["changes"]) == {"basic", "beauty", "wheels", "log_wheels", "hsl"}
+    assert set(preview["unavailable"]) == {*properties.IMAGE, "perspective", "dashboard", "filter"}
+    assert properties.plan(old, "a", "b", ["all"]) == properties.plan(old, "a", "b", ["adjust", "beauty"])
+    result = properties.paste(None, 1, "a", "b", ["image", "video", "dashboard"])
+    assert result["included"] == [] and result["status"] == "unchanged"
+
+
+def test_two_flat_columns_match_native_adjust_and_beauty_positions():
+    items = layout(False)[4:31]
+    for i, item in enumerate(items):
+        a, b, c, d = item["box"]
+        dx = 184 if i < 7 else 158
+        item["box"] = (a-dx, b, c-dx, d)
+        item["checked"] = True
+    items.append(layout(False)[-1])
+    area = (0, 0, 468, 460)
+    boxes = properties.validate_layout(items, area, 1, [], video=False, dashboard=False)
+    assert properties.scroll_distance(boxes) == 0
+    assert properties.selected(boxes) == set(properties.LEAVES["all"])-{1, 2, 3, 32, 34, 48}
+    with pytest.raises(gui.StudioError):
+        properties.validate_layout(items, area, 1, [], video=True, dashboard=False)
+
+
+def test_extra_flight_mode_row_cannot_pass_as_chromatic_correction():
+    raw = layout(False)
+    raw.insert(4, {"enabled": True, "checked": False, "box": (41, 195, 55, 209)})
+    area = (0, 0, 600, 460)
+    with pytest.raises(gui.StudioError):
+        properties.validate_layout(raw, area, 1, [1, 2, 3], dashboard=False)
+    boxes = properties.validate_layout(raw, area, 1, [51, 1, 2, 3], dashboard=False)
+    assert properties.ui.center(boxes[1]["box"]) == (48, 146)
+    boxes[51]["checked"] = True
+    assert properties.selected(boxes) == {51}
+    assert gui.matches("flight mode", "Modo de vuelo")

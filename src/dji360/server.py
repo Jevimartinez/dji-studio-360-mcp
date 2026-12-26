@@ -1038,7 +1038,10 @@ def dji_delete_clips(project_id: int, remove_ids: list[str], clip_ids: list[str]
 @tool
 def dji_paste_properties(project_id: int, source_id: str, target_id: str,
                          sections: list[properties.Section], preview: bool = False) -> str:
-    """Copy properties between two distinct shots on one paused visible OSV track.
+    """Copy properties between two distinct shots on one paused visible video track.
+    MOV, MP4 and OSV share Adjust and Beauty. Image, Perspective and Dashboard need two OSVs.
+    For OSV to flat video, all selects only the shared headers. Review unavailable before applying.
+    Select individual rows when the dialog includes Flight mode or Speed. Neither is copied.
     Use preview=true to compare saved values without selecting a clip or opening any menus.
     Use image, adjust, basic, beauty or video for a group checkbox. Review included and unavailable.
     Use ["all"] alone for Select All. This can include the Dashboard and its recording data.

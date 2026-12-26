@@ -35,7 +35,8 @@ def index_of(summary, clip_id, *, allow_flat=False):
 def invoke(st, pid, old, clip_id, command, *, expected_magnet=None, clip_ids=None):
     if command == "delete clip" and expected_magnet is None:
         raise ValueError("Confirm the magnet before deleting a shot")
-    allow_flat = command in ("show in media", "delete clip", "export selected clips")
+    allow_flat = command in ("show in media", "delete clip", "export selected clips",
+                             "copy properties", "paste properties")
     index = index_of(old, clip_id, allow_flat=allow_flat)
     clips = timeline.tracks(old)[0]
     if clip_ids is None:

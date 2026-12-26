@@ -180,11 +180,11 @@ The mixed MOV, OSV and MP4 project kept its WAV at [224, 374). A preview planned
 
 ### Copy and Paste Properties
 
-Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections. Studio selects the source, copies its properties and opens Paste Properties on the destination. Use `preview=true` to see the changed target fields and their before and after values. The preview reads the saved project without opening the menu. On apply, the connector clears the previous selection and checks every selected subgroup, including the state of offscreen options, before submitting. Studio keeps the destination selected. Each edit is compared against the saved project summary.
+Use `dji_paste_properties` with two distinct clip IDs on one visible video track and a list of sections. MOV, MP4 and OSV shots share Adjust and Beauty. Image, Perspective and Dashboard require two OSVs. Studio selects the source, copies its properties and opens Paste Properties on the destination. Use `preview=true` to see the changed target fields and their before and after values. The preview reads the saved project without opening the menu. On apply, the connector clears the previous selection and checks every selected subgroup, including the state of offscreen options, before submitting. Studio keeps the destination selected. Each edit is compared against the saved project summary.
 
 | Section | Included fields |
 |---|---|
-| all | Select All in the footer. Use alone. Includes the optional General dashboard when available |
+| all | Use alone. Select All in the footer can include the General dashboard. From OSV to flat video, the connector selects the shared Adjust and Beauty headers instead |
 | image | The available chromatic, stitching and spherical correction rows |
 | adjust | Wheels, HSL, active Filter and all three Basic groups |
 | basic | Light, Color and Effect together |
@@ -213,6 +213,12 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 Choose either a parent group or specific entries within that group. For example, `["skin", "beauty_head"]` is valid. Combining `skin` with `beauty_tan` would toggle the same field twice and is rejected before the menu opens.
 
 Group requests report the component rows in `included` and omitted choices in `unavailable`. Check the optional `additional_changes` for differences that a rounded wheel value or an HSL preset summary can hide. The connector checks both wheel modes and the saved HSL selections on copy. Even with a green curve on the source, this Studio version offered no Curves checkbox. The connector checks the destination curve payload when transferring grading controls.
+
+Disabling Wheels, HSL, Basic and Beauty in turn reduced the OSV dialog from 34 checkboxes to 33, 32, 27 and finally seven. Select All then changed only stitching on the receiving shot. In the opposite direction, pasting Adjust and Beauty enabled all four groups. Pasting only Contrast and Smoothing enabled Basic and Beauty and left Wheels and HSL disabled. Check `enabled` in the preview even for an individual field.
+
+A MOV source showed 28 checkboxes across two columns. Select All copied contrast +14, smoothing 11 and red hue +19 to an MP4. Requesting the same three adjustments and Image on a Camera View OSV applied the three levels and listed the Image rows in `unavailable`. In the opposite direction the OSV showed 35 checkboxes, including Flight mode. Selecting only the shared headers with `all` returned all three MOV levels to zero. Each paste preserved the speed filters and framing channels. Repeating each request returned `unchanged`.
+
+Studio can display extra Flight mode and Speed checkboxes. The saved-project preview covers the supported properties. If the dialog contains either extra option, the connector refuses a footer selection that would include it. For Flight mode it also refuses the Image header. Choose individual rows or use `dji_speed` for retiming.
 
 An active A01 filter inserted a row above Basic correction. The same source produced 35 checkboxes while active and 34 after disabling the filter. With a blank destination, the paste created a separate linked filter. With A02 at 80% on the destination, the connector previewed A01 at 39% with a null ID. Studio replaced the filter and assigned a new ID. Repeating the request returned `unchanged`. Pasting Adjust with a disabled source filter preserved A02.
 

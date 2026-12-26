@@ -100,7 +100,7 @@ def project_mode(doc, target, mode):
     shot, = [n for n in nodes if n.get("id") == target["clip_id"]]
     shot["view_type"] = value
     summary = draft.summarize(projected)
-    selected = timeline.tracks(summary)[0][clip_menu.index_of(summary, target["clip_id"])]
+    selected = timeline.tracks(summary)[0][clip_menu.index_of(summary, target["clip_id"], allow_flat=True)]
     if not shot.get(prefix+"_view_id") and mode != "camera view" and not shot.get(prefix+"_kfs_id"):
         # Studio creates a neutral pose on first use of a static channel.
         selected["static_view"] = draft._kf_out({}, 0)
@@ -190,6 +190,14 @@ def adjustment_group(name):
     return None
 
 
+def panorama_pair(source, target):
+    return source["type"] == target["type"] == "PanoramaVideo"
+
+
+def panorama_only(name):
+    return name in IMAGE or name in ("perspective", "dashboard")
+
+
 def plan(old, source_id, target_id, sections, *, doc=None):
     if (source_id == target_id or not sections or not set(sections) <= INDEX.keys()
             or len(set(sections)) != len(sections)):
@@ -197,12 +205,14 @@ def plan(old, source_id, target_id, sections, *, doc=None):
     leaves = [index for name in sections for index in LEAVES[name]]
     if len(leaves) != len(set(leaves)):
         raise ValueError("Choose either a parent group or individual entries within that group")
-    si = clip_menu.index_of(old, source_id)
-    ti = clip_menu.index_of(old, target_id)
+    si = clip_menu.index_of(old, source_id, allow_flat=True)
+    ti = clip_menu.index_of(old, target_id, allow_flat=True)
     expected = deepcopy(old)
     clips = timeline.tracks(expected)[0]
     source, target = clips[si], clips[ti]
     for name in expand(sections):
+        if panorama_only(name) and not panorama_pair(source, target):
+            continue
         if name == "filter":
             style = source.get("filter", {})
             if style.get("enabled"):
@@ -318,7 +328,7 @@ def validate_layout(items, area, scale, rows, *, shift=0, has_filter=False, disa
 
 
 def selected(boxes):
-    leaves = {i for leaf in LEAVES.values() for i in leaf} | {50}
+    leaves = {i for leaf in LEAVES.values() for i in leaf} | {50, 51}
     result = {i for i in leaves & boxes.keys() if boxes[i]["checked"]}
     for group in BASIC:
         if INDEX[group] in boxes and LEAVES[group][0] not in boxes and boxes[INDEX[group]]["checked"]:
@@ -422,21 +432,23 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     original = draft.load(pid)[1]
     old = draft.summarize(original)
     expected = plan(old, source_id, target_id, sections, doc=original)
-    source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id)]
-    rows = image_rows(source["image"])
+    source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id, allow_flat=True)]
+    video = source["type"] == "PanoramaVideo"
+    rows = image_rows(source["image"]) if video else []
     members = expand(sections)
     disabled = {key for key in ("wheels", "hsl", "basic", "beauty") if not source[key]["enabled"]}
-    skipped = [name for name in members if adjustment_group(name) in disabled
-               or name in IMAGE and IMAGE[name] not in rows]
-    idx = clip_menu.index_of(old, target_id)
+    idx = clip_menu.index_of(old, target_id, allow_flat=True)
     before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
+    pair = panorama_pair(source, before)
+    skipped = [name for name in members if adjustment_group(name) in disabled
+               or panorama_only(name) and not pair or name in IMAGE and IMAGE[name] not in rows]
     has_filter = bool(source.get("filter", {}).get("enabled"))
     if "filter" in members and not has_filter:
         skipped.append("filter")
     copy_filter = "filter" in members and has_filter
     result = {"source_id": source_id, "target_id": target_id, "sections": sections, "unavailable": skipped}
     layout = None
-    if "dashboard" in members:
+    if "dashboard" in members and pair:
         layout = panel_layout(original, source)
         if layout is None:
             skipped.append("dashboard")
@@ -490,13 +502,14 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     scale = player.scale
     if (min(abs(right-left-width*scale) for width in (468, 600)) > 3 or abs(bottom-top-460*scale) > 3
             or not native._find(st, area, "paste properties") or not native._find(st, area, "select all")):
-        raise gui.StudioError("Cannot verify the OSV Paste Properties layout")
+        raise gui.StudioError("Cannot verify the Paste Properties layout")
 
     def guard():
         if ui.identity(st) != state or draft.load(pid)[1] != original:
             raise gui.StudioError(ui.STALE)
 
     shift = 0
+    dialog_rows = rows.copy()
 
     def read():
         items = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox"]
@@ -504,9 +517,10 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         headers = {round((ui.center(i["box"])[0]-left+shift*scale-48*scale)/(184*scale))
                    for i in items if abs(ui.center(i["box"])[1]-top-84*scale) <= 3}
         adjust = has_filter or not {"wheels", "hsl", "basic"}.issubset(disabled)
-        count = 2+int(adjust)+int("beauty" not in disabled)+int("dashboard" in source)
-        return validate_layout(items, area, scale, rows, shift=shift, has_filter=has_filter,
-                               disabled=disabled, dashboard="dashboard" in source, speed=len(headers) == count+1)
+        count = 2*int(video)+int(adjust)+int("beauty" not in disabled)+int("dashboard" in source)
+        return validate_layout(items, area, scale, dialog_rows, shift=shift, has_filter=has_filter,
+                               disabled=disabled, video=video, dashboard="dashboard" in source,
+                               speed=len(headers) == count+1)
 
     def reveal():
         nonlocal shift
@@ -554,6 +568,15 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     submit = False
     footer = right-round(220*scale), bottom-round(76*scale), right, bottom
     try:
+        # Some OSVs offer Flight mode before chromatic correction. Account for
+        # its checkbox but never let a shared adjustment copy this extra setting.
+        if video:
+            column = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox"
+                      and abs(ui.center(i["box"])[0]-left-48*scale) <= 3]
+            first = (left+round(55*scale), top+round(104*scale),
+                     left+round(201*scale), top+round(132*scale))
+            if len(column) == len(rows)+2 and native._find(st, first, "flight mode"):
+                dialog_rows.insert(0, 51)
         # Open from the bottom so that inserting children leaves earlier buttons in place.
         for group in reversed(BASIC):
             children = LEAVES[group]
@@ -569,7 +592,10 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             raise gui.StudioError("Cannot clear Studio's previous property choices")
         wanted = set()
         # Expanded Basic children have IDs above 34 but are in the left columns.
-        for name in sorted(sections, key=lambda n: (INDEX[n] in (31, 32, 34), INDEX[n])):
+        # Studio shows the source's full list even for a flat target. Use the
+        # two shared headers so no panorama-only control is selected.
+        choices = ("adjust", "beauty") if video and not pair and "all" in sections else sections
+        for name in sorted(choices, key=lambda n: (INDEX[n] in (31, 32, 34), INDEX[n])):
             if (name in skipped or (name == "dashboard" and layout is None)
                     or name in GROUPS and not set(GROUPS[name]).intersection(included)):
                 continue
@@ -578,6 +604,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             read_boxes = read()
             if INDEX[name] not in read_boxes:
                 raise gui.StudioError(f"Studio omitted the {name} row")
+            if name in ("all", "image") and 51 in read_boxes:
+                raise gui.StudioError("Choose individual sections when Studio offers Flight mode")
             if name == "all" and 50 in read_boxes:
                 raise gui.StudioError("Choose individual sections when Studio offers speed")
             if name == "all" and (34 in read_boxes) != ("dashboard" in source):
@@ -604,7 +632,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             cancel = native._find(st, footer, "cancel still", contrast=True)
             if cancel and ui.identity(st) == state:
                 st._send(state[2], *cancel, hover=.06)
-    check_channels = "perspective" in members or layout is not None
+    check_channels = not pair or "perspective" in members or layout is not None
     rates = speed_nodes(original)
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:

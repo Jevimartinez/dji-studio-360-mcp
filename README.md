@@ -86,7 +86,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
 | Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
-| Image | `dji_image` | Select a stitching method, set deflicker and toggle chromatic, composition or spherical correction |
+| Image | `dji_image` | Choose FPV or Follow in Camera View, select stitching, set deflicker and toggle chromatic, composition or spherical correction |
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |
 | Move a framing key | `dji_move_keyframe` | Slide one diamond to a different timeline frame and verify the full saved pose |
 | Camera View | `dji_region_keyframe`, `dji_region_range`, `dji_reset_regions` | Create and resize regions, edit individual keys or preview and confirm a reset of all regions on the shot |
@@ -224,11 +224,17 @@ All positions are pixels relative to the reported surface. Global settings may a
 
 4. Check the returned image and saved state. A `sent` result only confirms input delivery. Inspect again before another gesture. Tokens expire after three minutes and are consumed on use. A different project, changed target pixels or a moved control invalidates the action.
 
+### Flight mode in Camera View
+
+Pause inside an OSV, select it with `dji_select_clip` and choose `camera_view` with `dji_perspective`. Call `dji_image` with `setting="flight_mode"` and `value="status"`. Read `active_flight_mode` for the switch Studio displays. The saved `image.flight_mode` can still be `auto`. Use `value="fpv"` or `value="follow"` to change the switch. Choosing the active switch leaves the saved value intact.
+
 ### Copy properties between two video clips
 
 For one Basic level, use the field name from `dji_adjust` with a `basic_` prefix. For instance, `sections=["basic_exposure", "basic_temperature", "basic_vignette"]` copies just three values. Use `beauty_brightness` for skin brightness and `basic_brightness` for the whole image. Omit a parent group when choosing fields within it.
 
-For a whole group, choose `image`, `adjust`, `basic`, `beauty` or `video`. Pass `sections=["all"]` alone for **Select All**. For an OSV source and a flat destination, the connector selects the shared Adjust, Beauty and available Speed headers. Between OSVs, Select All can copy the General dashboard and expose recording data. If Studio offers Flight mode, choose individual Image rows. Preview first and review `included`, `unavailable`, `changes` and any `additional_changes` hidden by the project summary.
+For a whole group, choose `image`, `adjust`, `basic`, `beauty` or `video`. Pass `sections=["all"]` alone for **Select All**. For an OSV source and a flat destination, the connector selects the shared Adjust, Beauty and available Speed headers. Between OSVs, Select All can copy the General dashboard and expose recording data. Preview first and review `included`, `unavailable`, `changes` and any `additional_changes` hidden by the project summary.
+
+To copy Flight mode between Camera View shots, use `sections=["flight_mode"]`. Include `"perspective"` to put the destination in Camera View in the same paste. Otherwise Studio ignores Flight mode outside Camera View. The Image and Select All checkboxes include this setting when available. For an automatic source, keep its Flight mode switches visible after the status check above. Preview and apply both read the active switch. Studio saves that choice explicitly on the destination.
 
 To transfer a constant rate or speed curve, call `dji_paste_properties` with `sections=["speed"]` and `preview=true`. Inspect `retiming` for the duration in frames, the new cut times and the change to the audio filter. A constant rate other than 1× can disable that filter even when the mute switch stays off. Turn on the main track magnet if `requires_magnet` is true. When Select All changes speed, include `confirm_speed=true` to apply it.
 
@@ -696,7 +702,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.77.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.78.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.78.0 adds Camera View flight switches and selective Flight mode transfers through Paste Properties.
 
 Version 0.77.0 transfers native speed curves through Paste Properties and recognizes the shortened Spanish Custom label in the speed inspector.
 

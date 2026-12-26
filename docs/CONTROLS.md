@@ -185,7 +185,7 @@ Use `dji_paste_properties` with two distinct clip IDs on one visible video track
 | Section | Included fields |
 |---|---|
 | all | Use alone. Select All in the footer can include the General dashboard. From OSV to flat video, the connector selects the shared Adjust, Beauty and available Speed headers instead |
-| image | The available chromatic, stitching and spherical correction rows |
+| image | The available Flight mode, chromatic, stitching and spherical correction rows |
 | adjust | Wheels, HSL, active Filter and all three Basic groups |
 | basic | Light, Color and Effect together |
 | beauty | All four Beauty groups |
@@ -195,6 +195,7 @@ Use `dji_paste_properties` with two distinct clip IDs on one visible video track
 | filter | Active style filter and strength. Check the returned `filter_id` after pasting |
 | perspective | Select the same perspective using the destination shot's own poses and keys |
 | dashboard | Copy General indicators, positions and units to a shot without a dashboard using that shot's video data |
+| flight_mode | Copy FPV or Follow from Camera View. Include Perspective if the destination uses a different view |
 | chromatic | Active chromatic correction and active deflicker level |
 | stitching | Optical flow or high precision |
 | spherical_correction | Enable spherical correction when present on the source |
@@ -220,7 +221,11 @@ Disabling Wheels, HSL, Basic and Beauty in turn reduced the OSV dialog from 34 c
 
 A MOV source showed 28 checkboxes across two columns. Select All copied contrast +14, smoothing 11 and red hue +19 to an MP4. Requesting the same three adjustments and Image on a Camera View OSV applied the three levels and listed the Image rows in `unavailable`. In the opposite direction the OSV showed 35 checkboxes, including Flight mode. Selecting only the shared headers with `all` returned all three MOV levels to zero. Each paste preserved the speed filters and framing channels. Repeating each request returned `unchanged`.
 
-The Flight mode row remains excluded. If the dialog shows it, choose individual Image rows. The connector refuses to click the Image header or a Select All checkbox that would also enable Flight mode.
+On two OSVs, Studio offered 35 checkboxes with the source in Camera View and 34 in Free View or Direction Lock. The connector checks the first Image label and the row count before selecting any boxes. Pasting Flight mode alone to Free View had no effect. The preview lists it in `unavailable`. Pasting it together with Perspective switched the destination to Camera View and applied FPV. Its framing keys and movement groups survived.
+
+The Image header also transferred FPV between Camera View shots. With the destination in Free View, Select All applied both FPV and Camera View. The final project summary matched a paste of just those two rows. Select All also created an empty Basic color filter and replaced an empty HSL filter. Choose individual rows to keep unrelated filter IDs intact.
+
+With both shots in Camera View, copying FPV and Follow separately changed only the destination panorama filter's `base_mode`. With an automatic source showing Follow, Studio wrote explicit Follow to both an automatic destination and an FPV destination. For an automatic source, select the source, pause on it and use `dji_image` with `setting="flight_mode"` and `value="status"`. Keep these switches visible for preview and apply. The connector reads them without changing the selection and reports `active_flight_mode`. After a paste, select the source again before repeating that check.
 
 A 1× MP4 with the constant-speed flag set offered no Speed checkbox. A 1.5× MOV added both a Speed header and a Speed row. Pasting the row shortened a three-second MP4 to 60 frames at 30 fps. Pasting the header onto a Camera View OSV set its duration to 635 frames. The following MP4 moved from 34.400–37.400 to 23.833–26.833 seconds. The retimed OSV then offered 37 checkboxes. The connector scrolled right, checked the Speed labels and pasted that rate onto the MP4. Each repeat returned `unchanged`. Undo restored each saved state.
 
@@ -478,11 +483,16 @@ Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The 
 
 | Setting | Tested values | Saved evidence |
 |---|---|---|
+| flight_mode | status, fpv, follow | Active switch and the saved panorama filter mode |
 | chromatic_correction | false, true | Color adjustment flag |
 | deflicker | default, high, off | Deflicker filter, its high level flag, or no filter |
 | stitching | high_precision, optical_flow | Precise stitching flag |
 | composition_correction | true, false | Calibration present or absent. The project reader omits calibration details. |
 | spherical_correction | false, true | Distortion correction flag |
+
+For Flight mode, pause on the selected Camera View OSV. The two switches are mutually exclusive. On the test shot, `status` read Follow with `image.flight_mode="auto"`. Choosing Follow again kept the automatic value. Switching to FPV and back to Follow saved 1 and 0 respectively. The connector verified both labels, both switches and every saved node. Repeats left the draft unchanged and Undo restored each previous state.
+
+On a MOV, OSV and MP4 track, the client paused at frame 165 inside the OSV. It read Follow in automatic mode and selected FPV. Only the OSV's panorama filter changed. A second request returned `unchanged` and Undo restored all three shots.
 
 In a 1706 × 960 window, the spherical switch initially sat below the visible panel. The connector scrolled Image down, verified all five switches and changed the three correction flags on one OSV. It then scrolled up to Transform, changed proportional scale to 103% and verified that Undo restored both axes to 100%.
 

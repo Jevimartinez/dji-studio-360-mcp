@@ -427,9 +427,13 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             new = draft.summarize(saved)
         except (OSError, ValueError):
             continue
-        layout_changed = history and new == old and (
-            draft.dashboard_controls(saved, include_source=True) != layout
-            or draft.watermark_summary(saved) != draft.watermark_summary(doc))
+        layout_changed = history and new == old and draft.dashboard_controls(saved, include_source=True) != layout
+        if history and old == new:
+            prior_mark, mark = draft.watermark_summary(doc), draft.watermark_summary(saved)
+            if prior_mark != mark:
+                details.update(history_change="watermark", track_changed=False,
+                               previous_watermark=prior_mark, watermark=mark)
+                layout_changed = True
         resource = asset_history(doc, saved) if history and old == new and not layout_changed else None
         if new == old and not layout_changed and not resource:
             continue

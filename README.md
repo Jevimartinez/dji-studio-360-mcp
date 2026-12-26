@@ -81,7 +81,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
-| Project watermark | `dji_watermark` | Read, enable, disable or move the project watermark using the Basic inspector |
+| Project watermark | `dji_watermark` | Read, enable, disable, position or choose a built-in watermark in the Basic inspector |
 | Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
 | Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
@@ -413,6 +413,8 @@ For an active FIT source, read `dashboard.offset_ms` and pass that value as `exp
 ### Position a project watermark
 
 Select one OSV and call `dji_watermark` with `project_id` and `clip_id`. The selection opens Adjust > Basic. **The watermark affects the entire project.** Changes preview by default. To enable it, call `action="enable"` and repeat with `confirm=true`. Use `action="position"` with `position="top_left"`, `"top"`, `"top_right"`, `"bottom_left"`, `"bottom"` or `"bottom_right"`. Choose `action="disable"` to hide it. Check the mark against any dashboard or title at the same edge. Use a single regular timeline export for a watermarked video.
+
+For another logo, preview `action="design", design="osmo_360_2"`. Repeat with `confirm=true` to apply the change. Studio replaces the project resource and can record several Undo steps for a single design change. Inspect `history_change` and `dji_read_project` after each Undo. See [the verified design list](docs/CONTROLS.md#project-watermark) for the available names.
 
 ### Recover Log footage in Studio
 

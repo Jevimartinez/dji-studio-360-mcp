@@ -722,13 +722,15 @@ def dji_curves(project_id: int, clip_id: str, action: curves.Operation, channel:
 
 @tool
 def dji_watermark(project_id: int, clip_id: str, action: watermark.Action = "status",
-                  position: watermark.Position | None = None, confirm: bool = False) -> str:
+                  position: watermark.Position | None = None, design: watermark.designs.Design | None = None,
+                  confirm: bool = False) -> str:
     """Inspect or change the project watermark in Adjust > Basic at 100% Windows scaling.
     Select one OSV to open the inspector. Changes apply to the entire project. Preview by default,
-    then pass confirm=true to enable, disable or move the mark. Enable before changing position.
+    then pass confirm=true to enable, disable or change the mark. Enable before using position or design.
+    Action design selects the installed icon by its exact built-in name, for example avata_360_2.
     """
     with gui.studio(launch=False) as st:
-        return _json(watermark.change(st, project_id, clip_id, action, position, confirm))
+        return _json(watermark.change(st, project_id, clip_id, action, position, confirm, design))
 
 
 @tool
@@ -902,6 +904,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
                  clip_id: str | None = None, preview: bool = False, expected_magnet: bool | None = None,
                  marker_scope: timeline.MarkerScope | None = None) -> str:
     """Edit a paused Studio timeline at the exact frame reported by dji_player. Backs up before clicking.
+    Undo and redo may change only the project watermark or a detached watermark asset. Check
+    history_change and read the project before another history action.
     For add_marker and remove_marker, set marker_scope="timeline" to clear selection or supply
     clip_id for a marker on that normal-speed clip. Preview either target without selecting it.
     Omitting both uses the current selection. Avoid overlapping markers.

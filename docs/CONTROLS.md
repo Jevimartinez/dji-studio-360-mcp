@@ -413,6 +413,21 @@ Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` rep
 
 On two OSVs, a fresh MCP client enabled the watermark, selected all six positions and disabled it. The draft matched its original contents after returning to the starting position and disabling the mark. The single-file export preview reflected the enabled mark at the top center. No export job was submitted. Studio can split a design change into several native Undo steps, including an intermediate state with no watermark and an unlinked resource. Read the project after each step.
 
+Use `action="design"` while the mark is enabled. The last number selects a variant under the model heading, in UI order. The capital P in `osmo_pocket4P` is part of the installed name.
+
+| Series | Designs |
+|---|---|
+| DJI | `dji` |
+| Avata | `avata_360_1`, `avata_360_2` |
+| 360 | `osmo_360_1`, `osmo_360_2`, `osmo_3602_1`, `osmo_3602_2` |
+| Nano | `osmo_nano_1`, `osmo_nano_2` |
+| Action | `osmo_action3_1`, `osmo_action3_2`, `osmo_action3_3`, `osmo_action4_1`, `osmo_action4_2`, `osmo_action4_3`, `osmo_action5_1`, `osmo_action5_2`, `osmo_action5_3`, `osmo_action6_1`, `osmo_action6_2` |
+| Pocket | `osmo_pocket3_1`, `osmo_pocket3_2`, `osmo_pocket3_3`, `osmo_pocket4_1`, `osmo_pocket4_2`, `osmo_pocket4P_1`, `osmo_pocket4P_2` |
+
+The Name menu uses icons. The connector checks the series and matches the icon against its local preview from the running Studio installation. It also checks for extra lettering to distinguish Osmo 360 from Osmo 360 II. No DJI artwork is distributed with this project.
+
+A fresh stdio client previewed and selected `osmo_360_2` from the Avata 360 starting design. The same native selection routine then chose the remaining 26 entries, including the last Action and Pocket rows after scrolling. Each saved project linked the requested asset in both directions. The top-left position, both OSV shots and the dashboard stayed unchanged. This test checks the saved project and controls. It does not render 27 exports.
+
 ## Log color recovery
 
 `dji_log_recovery` operates the selected OSV's **Adjust > Basic > Color Recovery** panel. A new client read the automatic switch, applied Avata 360 D-Log M, disabled recovery, re-enabled it and reset to automatic. Disabling removed the clip's filter link even though the project retained an unused resource. Re-enabling restored the manual profile. Reset removed the link on this test shot, for which automatic detection showed None. Undoing all four edits restored the original draft, including the resource list.

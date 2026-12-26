@@ -4,14 +4,19 @@ from __future__ import annotations
 import time
 from typing import Literal
 
-from . import curves, draft, export_controls, framing, gui, image_controls, studio_ui as ui
+from . import curves, draft, export_controls, framing, gui, image_controls, studio_ui as ui, watermark_design as designs
 
-Action = Literal["status", "enable", "disable", "position"]
+Action = Literal["status", "enable", "disable", "position", "design"]
 Position = export_controls.Position
 POSITIONS = export_controls.POSITIONS
 
 
-def validate(action, position):
+def validate(action, position, design=None):
+    if action == "design" and position is None:
+        designs.family(design)
+        return
+    if design is not None:
+        raise ValueError("Only design accepts a watermark design")
     if action == "position":
         if position not in POSITIONS:
             raise ValueError("Choose one of the six watermark positions")
@@ -70,10 +75,15 @@ def choose_position(st, box, position, check):
     raise gui.StudioError("Studio kept the position menu open")
 
 
-def dropdown(st, player, anchor, position, guard):
+def dropdown(st, player, anchor, position, design, guard):
     x, y = anchor
-    point = x+242, y+79
-    box = x+70, y+95, x+256, y+291
+    if design:
+        template = designs.icon(st, design)
+        point = x+242, y+42
+        box = x, y+59, x+268, y+335
+    else:
+        point = x+242, y+79
+        box = x+70, y+95, x+256, y+291
     for _ in range(3):
         guard()
         st._send(st.hwnd, *point, hover=.06)
@@ -82,37 +92,48 @@ def dropdown(st, player, anchor, position, guard):
             break
     menu_area(st, player, box)
 
-    def check():
-        guard(popup=True)
+    def check(*, navigation=False):
+        if not navigation:
+            guard(popup=True)
         menu_area(st, player, box)
 
     try:
-        choose_position(st, box, position, check)
+        if design:
+            designs.choose(st, box, design, check, template)
+        else:
+            choose_position(st, box, position, check)
     finally:
         if ui.identity(st) == (*player.state[:-1], (box,)):
             st._send(st.hwnd, *point, hover=.06)
             time.sleep(.5)
 
 
-def target(before, action, position):
-    if not before or not before["linked"] or not before["design"] or not before["position"]:
+def target(before, action, position, design=None):
+    if before is None:
+        if action in ("enable", "status", "disable"):
+            return {"enabled": action == "enable"}
+        raise ValueError("Enable the project watermark first")
+    if not before["linked"] or not before["design"] or not before["position"]:
         raise gui.StudioError("Expected a linked built-in project watermark")
     expected = {key: before[key] for key in ("design", "position", "enabled")}
     if action in ("enable", "disable"):
         expected["enabled"] = action == "enable"
-    elif action == "position":
+    elif action in ("position", "design"):
         if not before["enabled"]:
             raise ValueError("Enable the project watermark first")
-        expected["position"] = position
+        expected[action] = position if action == "position" else design
     return expected
 
 
 def matches(saved, expected):
-    return bool(saved and saved["linked"] and all(saved[k] == v for k, v in expected.items()))
+    if saved is None:
+        return expected == {"enabled": False}
+    return bool(saved["linked"] and saved["position"] and saved["design"]
+                and all(saved[k] == v for k, v in expected.items()))
 
 
-def change(st, pid, clip_id, action, position, confirm):
-    validate(action, position)
+def change(st, pid, clip_id, action, position, confirm, design=None):
+    validate(action, position, design)
     player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
     if player.scale != 1:
         raise gui.StudioError("Use 100% Windows scaling for watermark edits")
@@ -121,9 +142,11 @@ def change(st, pid, clip_id, action, position, confirm):
     initial = panel(st)
     anchor, enabled, current = initial
     document = draft.load(pid)[1]
+    if draft.summarize(document) != old:
+        raise gui.StudioError(ui.STALE)
     before = draft.watermark_summary(document)
-    expected = target(before, action, position)
-    if (enabled, current) != (before["enabled"], before["position"]):
+    expected = target(before, action, position, design)
+    if (before is None and enabled) or (before and (enabled, current) != (before["enabled"], before["position"])):
         raise gui.StudioError("Watermark panel and saved project disagree")
     frame = player.frame()
 
@@ -144,8 +167,8 @@ def change(st, pid, clip_id, action, position, confirm):
         return {**result, "status": "preview", "target": expected}
     backup = str(draft.backup(pid))
     try:
-        if action == "position":
-            dropdown(st, player, anchor, position, guard)
+        if action in ("position", "design"):
+            dropdown(st, player, anchor, position, design, guard)
         else:
             guard()
             st._send(st.hwnd, anchor[0]+7, anchor[1]+9, hover=.06)
@@ -159,7 +182,7 @@ def change(st, pid, clip_id, action, position, confirm):
                     or draft.dashboard_controls(saved, include_source=True)
                     != draft.dashboard_controls(document, include_source=True)):
                 raise gui.StudioError(ui.STALE)
-            if (matches(mark, expected) and panel(st) == (anchor, mark["enabled"], mark["position"])
+            if (mark and matches(mark, expected) and panel(st) == (anchor, mark["enabled"], mark["position"])
                     and framing.selection(st, clips, 1)[1] == [idx]):
                 return {"scope": "project", "status": "verified", "watermark": mark, "backup": backup}
         raise gui.StudioError("Unconfirmed project watermark")

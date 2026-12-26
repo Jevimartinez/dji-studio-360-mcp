@@ -107,6 +107,16 @@ def test_speed_grid_rejects_missing_or_moved_labels():
         ui._preset_point(labels+labels, "jump", 0.4)
 
 
+def test_spanish_custom_curve_caption_is_specific_to_the_speed_grid():
+    labels = [("Ninguno", (25, 118, 73, 130)), ("Montaje", (159, 118, 207, 130)),
+              ("Saltar", (92, 205, 140, 217)), ("Personal...", (92, 118, 140, 130))]
+    assert ui._preset_point(labels, "custom", .4) == (116, 80)
+    assert not gui.matches("custom", "Personal...")
+    assert gui.matches("custom", "Personalizada")
+    with pytest.raises(gui.StudioError):
+        ui._preset_point(labels+labels[-1:], "custom", .4)
+
+
 def test_native_curve_uses_source_relative_times():
     nodes = [
         {"id": "d", "__type__": "Draft", "tracks": ["t"]},

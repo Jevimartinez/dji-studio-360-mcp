@@ -135,7 +135,7 @@ LABELS = {
     "speed": ("Speed", "Velocidad"),
     "variable speed": ("Variable speed", "Curve speed", "Velocidad variable"),
     "none": ("None", "Ninguno"),
-    "custom": ("Custom", "Personal...", "Personalizado"),
+    "custom speed": ("Custom", "Personal...", "Personalizado", "Personalizada"),
     "montage": ("Montage", "Montaje"),
     "hero_moment": ("Hero moment", "Hero mo...", "Moment...", "Momento"),
     "bullet_time": ("Bullet time", "Bullet...", "Tiempo..."),

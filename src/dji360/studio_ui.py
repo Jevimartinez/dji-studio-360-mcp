@@ -886,7 +886,8 @@ def _preset_point(labels, preset, scale):
     """Use the localized caption and the two-row layout to reject a partial or shifted grid."""
     coords = {}
     for name in PRESETS:
-        hits = [center(box) for label, box in labels if gui.matches(name, label)]
+        caption = "custom speed" if name == "custom" else name
+        hits = [center(box) for label, box in labels if gui.matches(caption, label)]
         if len(hits) == 1:
             coords[name] = hits[0]
     if not all(name in coords for name in ("none", "montage", "jump", preset)):

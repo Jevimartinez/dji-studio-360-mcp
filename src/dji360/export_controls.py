@@ -407,7 +407,7 @@ def open_scope(st, pid, old, clip_id, clip_ids, individual):
 
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
             noise_priority=None, watermark_position=None, individual_clips=None,
-            bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None, preset=None):
+            bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None, preset=None, capture=None):
     export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
     if preset:
         panorama = bool(panorama)
@@ -437,7 +437,7 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
             raise gui.StudioError(ui.STALE)
         original_kind = bool(switches(st)[1][1])
         change_kind = panorama is not None and panorama != original_kind
-        if change_kind or noise_priority or watermark_position or individual_clips is not None or change_rate or preset:
+        if capture or change_kind or noise_priority or watermark_position or individual_clips is not None or change_rate or preset:
             gui._activate_export(st)
         if change_kind:
             gui.set_kind(st, panorama)
@@ -472,6 +472,10 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
             if ((bitrate_mbps is not None and settings.get("bitrate_mbps") != bitrate_mbps)
                     or (bitrate is not None and bitrate_mode(settings["bitrate"]) != bitrate_mode(bitrate))):
                 raise gui.StudioError("The bitrate changed during preview")
+            if capture:
+                if ui.identity(st) != state or draft.summarize(draft.load(pid)[1]) != old:
+                    raise gui.StudioError(ui.STALE)
+                capture(settings)
             if "clips" in selected:
                 settings.update(selected)
         finally:

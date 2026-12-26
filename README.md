@@ -471,6 +471,10 @@ With one paused project open, call `dji_export_settings` with its project ID. Fo
 
 Call `dji_export_preset` to list personal presets saved by Studio. Pass the returned `saved_preset` reference and matching `panorama` flag to `dji_export_settings` at 100% Windows scaling. Check the actual settings before using the same arguments with `dji_export`. Omit `preset`, resolution, frame rate and bitrate controls. The reference changes when Studio edits the preset. The connector requires a unique, fully readable name on the last page of My Presets. Clipped or ambiguous labels stop selection.
 
+To create a personal preset, pause one project with Custom selected. Use `dji_export_preset(action="save", project_id=…, name="TravelHD", resolution="1080P", fps=30, bitrate="recommended")`. Check the returned settings and repeat with the same arguments plus `confirm=true` and the returned `expected_preview`. Use `panorama=true` for the separate panoramic collection. The preview dismisses Save as Preset and the export form. Confirmation saves one persistent preset through Studio. Neither call renders a file.
+
+Use a new name of 1–14 ASCII letters, digits, spaces, underscores or hyphens starting with a letter. Short, distinct names help Studio display the whole label. Save checks the active format, bitrate, color depth, noise reduction and watermark settings. If confirmation is interrupted, list presets before trying again.
+
 To see the official export presets, call `dji_export_settings` with `preset="custom"` at 100% Windows scaling. Set `panorama=true` for the panoramic menu. The response includes `available_presets`. Pass one of those names to preview it. The connector checks the menu tick, preset caption, resolution and bitrate, cancels and reopens the same export scope to verify restoration. Check the returned frame rate and ten-bit switch before rendering.
 
 | Type | High bitrate | Recommended bitrate |

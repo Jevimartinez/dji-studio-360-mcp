@@ -17,15 +17,16 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
+def normalized(pid):
+    doc = draft.load(pid)[1]
+    doc.pop("signature", None)
+    doc["data"]["nodes"].sort(key=lambda node: node["id"])
+    return doc
+
+
 async def check_image(call, pid, original):
     """Use the OSV between two flat shots. Check the entire saved project after each Undo."""
-    def normalized():
-        doc = draft.load(pid)[1]
-        doc.pop("signature", None)
-        doc["data"]["nodes"].sort(key=lambda node: node["id"])
-        return doc
-
-    baseline = normalized()
+    baseline = normalized(pid)
     shot = original["tracks"][0]["clips"][1]
     key = shot["clip_id"]
     cases = [("chromatic_correction", False), ("spherical_correction", False),
@@ -47,26 +48,63 @@ async def check_image(call, pid, original):
         check(frame < min(round(c["timeline"][1]*30) for c in (shot, sound)), "Overlap the OSV and WAV")
     check((await call("player", command="seek", frame=frame))["frame"] == frame, "Check the paused playhead")
     for setting, value in cases:
-        check(normalized() == baseline, "The fixture changed")
+        check(normalized(pid) == baseline, "The fixture changed")
         await call("select_clip", clip_id=key)
         params = dict(clip_id=key, setting=setting)
         read = await call("image", **params, value="status")
-        check(read["status"] == "verified" and read["image"] == shot["image"] and normalized() == baseline,
+        check(read["status"] == "verified" and read["image"] == shot["image"] and normalized(pid) == baseline,
               "Reading the setting changed the fixture")
         result = await call("image", **params, value=value)
         expected = deepcopy(original)
         expected["tracks"][0]["clips"][1]["image"][setting] = value
-        edited = normalized()
+        edited = normalized(pid)
         check(result["status"] == "verified" and draft.summarize(edited) == expected,
               "Check the Image setting and unrelated tracks")
         repeat = await call("image", **params, value=value)
-        check(repeat["status"] == "unchanged" and normalized() == edited, "Repeated setting changed the project")
+        check(repeat["status"] == "unchanged" and normalized(pid) == edited, "Repeated setting changed the project")
         await call("timeline", command="undo", expected_frame=frame)
-        check(normalized() == baseline, "Undo did not restore all nodes")
+        check(normalized(pid) == baseline, "Undo did not restore all nodes")
         print("Verified", setting, value, flush=True)
     await call("select_clip", clip_ids=[])
     check((await call("player", command="seek", frame=start["frame"]))["frame"] == start["frame"]
-          and normalized() == baseline, "Check the final playhead and project")
+          and normalized(pid) == baseline, "Check the final playhead and project")
+
+
+async def check_recovery(call, pid, original, index):
+    """Apply a test profile, re-read its timeline badge and undo on a disposable mixed track."""
+    baseline = normalized(pid)
+    shot = original["tracks"][0]["clips"][index]
+    key = shot["clip_id"]
+    check(not shot["dlogm_lut"], "Use a clip without a recovery filter")
+    start = await call("player")
+    check(not start["playing"], "Pause the timeline")
+    await call("select_clip", clip_id=key)
+    prior = await call("log_recovery", clip_id=key)
+    check(prior["mode"] in ("off", "auto", "none") and not prior["filter"], "Use a default test clip")
+    if not prior["enabled"]:
+        enabled = await call("log_recovery", clip_id=key, action="enable")
+        check(enabled["enabled"] and not enabled["filter"], "Check automatic detection before applying a test profile")
+    check(normalized(pid) == baseline, "The fixture changed before choosing a profile")
+    params = dict(clip_id=key, action="apply", profile="avata_360")
+    result = await call("log_recovery", **params)
+    saved = normalized(pid)
+    check(result["status"] == "verified" and result["filter"]["profile"] == "LOG_Avata360_DLogM",
+          "Verify the Avata 360 resource")
+    expected = deepcopy(original)
+    expected["tracks"][0]["clips"][index].update(log_recovery=result["filter"], dlogm_lut=True)
+    check(draft.summarize(saved) == expected, "Other clips or audio settings changed")
+    check((await call("log_recovery", **params))["status"] == "unchanged" and normalized(pid) == saved,
+          "The same profile changed the project")
+    await call("timeline", command="undo", expected_frame=start["frame"])
+    check(normalized(pid) == baseline, "Undo did not restore the project")
+    await call("select_clip", clip_id=key)
+    current = await call("log_recovery", clip_id=key)
+    if current["mode"] != prior["mode"]:
+        action = "disable" if not prior["enabled"] else prior["mode"]
+        current = await call("log_recovery", clip_id=key, action=action)
+    check(current["mode"] == prior["mode"] and normalized(pid) == baseline, "Check the restored Log switch")
+    await call("select_clip", clip_ids=[])
+    print("Verified Color Recovery, the linked profile and Undo", index, flush=True)
 
 
 async def run(pid, options):
@@ -83,14 +121,17 @@ async def run(pid, options):
               "Open only the scratch project named InsertBench")
         original = draft.summarize(draft.load(pid)[1])
         tracks = original["tracks"]
-        check(original["fps"] == [30, 1] and not original["markers"]
-              and (len(tracks) in (1, 2) if options.image else len(tracks) == (2 if options.markers else 1))
+        counts = (1, 2) if options.image or options.recovery else (2,) if options.markers else (1,)
+        check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) in counts
               and len(tracks[0]["clips"]) == 3, "Use three test videos on one track at 30 fps")
         clips = tracks[0]["clips"]
         check([Path(c["file"]).suffix.lower() for c in clips] == [".mov", ".osv", ".mp4"]
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.recovery:
+            await check_recovery(call, pid, original, ("mov", "osv", "mp4").index(options.recovery))
+            return
         if options.image:
             await check_image(call, pid, original)
             return
@@ -324,6 +365,7 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
+    group.add_argument("--recovery", choices=("mov", "osv", "mp4"), help="Check a test Log profile and undo")
     group.add_argument("--image", action="store_true", help="Check OSV Image controls with an optional WAV")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
     group.add_argument("--separate-export-preview", action="store_true", help="Preview the MOV and MP4 only")

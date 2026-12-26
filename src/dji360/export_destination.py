@@ -67,7 +67,17 @@ def pick(st, pid, panorama, new, before, summary):
     if (state[3] != (pid,) or preferences() != before or local_folder(new) != new
             or draft.summarize(draft.load(pid)[1]) != summary or button(st, panorama) != point):
         raise gui.StudioError(ui.STALE)
-    ui.choose_folder(st, state, point, new)
+    try:
+        ui.choose_folder(st, state, point, new)
+    except ui.FolderPickerNotOpened:
+        # Retry only Change, never a confirmation or a partially completed selection.
+        if ui.file_dialog(st) or ui.identity(st) != state:
+            raise gui.StudioError(ui.STALE)
+        gui._activate_export(st)
+        if (button(st, panorama) != point or local_folder(new) != new or preferences() != before
+                or draft.summarize(draft.load(pid)[1]) != summary or ui.file_dialog(st)):
+            raise gui.StudioError(ui.STALE)
+        ui.choose_folder(st, state, point, new)
     for _ in range(24):
         current = preferences()
         if current == (new, before[1]) or panorama and current == (before[0], new):
@@ -118,7 +128,9 @@ def change(st, pid, panorama=False, folder=None, expected_folder=None, confirm=F
     choose(st, pid, new, before, original)
     after = preferences()
     player.check()
-    if (player.running() or player.frame() != frame or draft.summarize(draft.load(pid)[1]) != original
-            or after[index] != new or after[1-index] != before[1-index]):
+    if after[index] != new or after[1-index] != before[1-index]:
         raise gui.StudioError("Studio changed during folder selection. Check both destinations before exporting")
+    if player.running() or player.frame() != frame or draft.summarize(draft.load(pid)[1]) != original:
+        raise gui.StudioError("Studio saved the folder, but the timeline or playback position changed. "
+                              "Inspect the project before exporting")
     return {**result, "status": "verified", "previous_folder": str(current), "configured_folder": str(new)}

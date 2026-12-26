@@ -841,9 +841,13 @@ The accessibility toggle reported a checked watermark and accepted a position, b
 
 The next save retained the enabled watermark, its selected device, the top-left position and Quality priority. A preview initially left the watermark enabled after Cancel. Restoring the switches before closing fixed this. Starting with Individual clips, Speed priority and the watermark off, a fresh client selected the new preset as a single file, read Quality and the active top-left watermark and verified restoration on reopening. The method menu once remained visible on a click-through overlay. The connector rechecks activation before changing methods, switches and advanced choices.
 
+Another preview with a bottom-left watermark initially missed the method popup, then an advanced menu. The connector waits for the popup and can click the dropdown arrow once more if the same form is still visible and the menu has not appeared. A new run verified the bottom-left position, the active settings after canceling, the queue, the project, the player and the unchanged catalog.
+
 Run `python tests/live_export_options.py --scratch-project ID --position top_left` on the paused disposable project to preview Quality and a watermark, cancel, reopen and compare the project, player, queue, preset registry and active export settings.
 
 ### Change the export folder
+
+In a later restoration check the folder field changed before confirmation. A second check encountered a missed click on Change. The picker now waits for the initial value to settle and checks the requested path twice on the same Studio-owned dialog. A mismatched field triggers Cancel only if the same picker is still present. An ignored Change click can be retried once on the same verified form. Selection and export confirmation are never repeated. One early return to the original folder saved the right path but the playhead moved to the end of the clip. This is reported separately. After using a trailing directory separator, a new MCP round trip to a path containing spaces and back verified both preferences, the queue, the saved timeline and frame zero.
 
 The native Change button opened Studio's Windows folder picker at 100% scaling. A regular video selection persisted through Cancel. The connector preview left the queue and both preferences intact. A stale `expected_folder` stopped before opening the export form. The full timeline and individual files tests produced eight-second H.264 outputs with 240 frames at 1920 × 1080 and 30 fps. Reusing the base name for a batch produced a suffixed folder and left the first file intact.
 

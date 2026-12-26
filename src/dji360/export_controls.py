@@ -22,6 +22,32 @@ def scope(values, selected):
     raise gui.StudioError("Cannot verify the requested export range and method")
 
 
+def _dropdown(st, over, point, unchanged):
+    """Wait for a popup. Retry only an ignored arrow on a verified, unchanged form."""
+    for _attempt in range(2):
+        gui._activate_export(st)
+        if not unchanged() or gui._export_surface(st)[0] != over:
+            raise gui.StudioError(ui.STALE)
+        st._send(over, *point)
+        for _ in range(8):
+            time.sleep(.2)
+            count = len(gui._export_dialogs(st))
+            if st.overlay() != over or count not in (1, 2):
+                raise gui.StudioError(ui.STALE)
+            if count == 2:
+                time.sleep(.35)
+                if len(gui._export_dialogs(st)) != 2 or st.overlay() != over:
+                    raise gui.StudioError(ui.STALE)
+                return
+    raise gui.StudioError("Cannot verify the export dropdown")
+
+
+def _method_popup(st, over, box):
+    _, y, right, _ = box
+    point = right-round(19*st.s/.4), y+round(146*st.s/.4)
+    _dropdown(st, over, point, lambda: st.rel(gui._form(st)[1]["EditControl"]) == box)
+
+
 def method(st, selected, *, prepare=False, preview=False, individual=False):
     """Studio remembers the batch method even after exporting only one shot."""
     over, _ = gui._export_surface(st)
@@ -35,14 +61,7 @@ def method(st, selected, *, prepare=False, preview=False, individual=False):
     if not selected and not preview and (current[1] == "individual_clips") != individual:
         if not prepare:
             raise gui.StudioError("Studio did not select the requested export method")
-        # Closing Save as Preset can leave the export overlay click-through.
-        gui._activate_export(st)
-        if gui._export_surface(st)[0] != over:
-            raise gui.StudioError(ui.STALE)
-        st._send(over, right-round(19*scale), y+round(146*scale))
-        time.sleep(.6)
-        if len(gui._export_dialogs(st)) != 2 or st.overlay() != over:
-            raise gui.StudioError("Cannot verify Studio's export method list")
+        _method_popup(st, over, (x, y, right, bottom))
         try:
             menu = (x+round(25*scale), y+round(162*scale), right, y+round(232*scale))
             items = st.ocr(menu, 3)
@@ -164,15 +183,10 @@ def _select(st, options, value):
     current, box = _choice(st, options)
     if current == value:
         return
-    gui._activate_export(st)
     x, y, right, bottom = box
     scale = st.s / .4
-    if gui._export_surface(st)[0] != over:
-        raise gui.StudioError(ui.STALE)
-    st._send(over, right-round(18*scale), (y+bottom)//2)
-    time.sleep(.6)
-    if len(gui._export_dialogs(st)) != 2 or st.overlay() != over:
-        raise gui.StudioError("Expected one export options menu")
+    point = right-round(18*scale), (y+bottom)//2
+    _dropdown(st, over, point, lambda: _choice(st, options) == (current, box))
     try:
         if options == POSITIONS:
             l, t, r, b = st.rel(gui._export_dialogs(st)[1])

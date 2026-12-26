@@ -212,3 +212,39 @@ def test_refuse_a_different_folder_between_setup_and_submit(form, tmp_path, monk
     with pytest.raises(gui.StudioError, match="destination changed"):
         gui.start_export(st, 1, "test", False, None, None, None)
     assert events == ["open", "cancel"]
+
+
+@pytest.mark.parametrize("reason", ["ignored", "later_dialog", "changed_point", "unconfirmed"])
+def test_change_button_retry_is_scoped_to_an_unopened_picker(tmp_path, player, monkeypatch, reason):
+    before = tuple(player)
+    monkeypatch.setattr(dest.ui, "identity", lambda _: (0, 0, 0, (1,)))
+    monkeypatch.setattr(dest.ui, "file_dialog", lambda _: reason == "later_dialog")
+    monkeypatch.setattr(gui, "_activate_export", Mock())
+    points = [(50, 20)] * 2 + [(51 if reason == "changed_point" else 50, 20)]
+    monkeypatch.setattr(dest, "button", Mock(side_effect=points))
+    monkeypatch.setattr(dest.export_controls, "switches", lambda _: ([], [1, 0]))
+
+    def open_dialog(*_):
+        if picker.call_count == 1:
+            if reason == "unconfirmed":
+                raise gui.StudioError("confirmation missing")
+            raise dest.ui.FolderPickerNotOpened("no window")
+        player[0] = tmp_path
+
+    picker = Mock(side_effect=open_dialog)
+    monkeypatch.setattr(dest.ui, "choose_folder", picker)
+    if reason == "ignored":
+        assert dest.pick(None, 1, False, tmp_path, before, {}) == (tmp_path, before[1])
+        assert picker.call_count == 2
+    else:
+        with pytest.raises(gui.StudioError):
+            dest.pick(None, 1, False, tmp_path, before, {})
+        picker.assert_called_once()
+
+
+def test_changed_frame_reports_already_applied_destination(tmp_path, player):
+    dest.Player().frame.side_effect = [10, 11]
+    dest.choose.side_effect = lambda *a: player.__setitem__(0, tmp_path)
+    with pytest.raises(gui.StudioError, match="saved the folder"):
+        dest.change(None, 1, False, str(tmp_path), str(player[0]), True)
+    dest.choose.assert_called_once()

@@ -578,6 +578,10 @@ def file_dialog(st):
     return next(iter(found.values()), None)
 
 
+class FolderPickerNotOpened(gui.StudioError):
+    """No Windows dialog appeared after clicking Change."""
+
+
 def choose_folder(st, state, point, folder):
     if identity(st) != state:
         raise gui.StudioError(STALE)
@@ -587,17 +591,51 @@ def choose_folder(st, state, point, folder):
         dialog = file_dialog(st)
         if dialog:
             break
-    if not dialog or not gui.matches("select folder", dialog.Name):
+    if not dialog:
+        raise FolderPickerNotOpened("Studio did not open the folder picker")
+    if not gui.matches("select folder", dialog.Name):
         raise gui.StudioError("Cannot verify Studio's folder picker")
     edit = dialog.EditControl(AutomationId="1152")
     button = dialog.ButtonControl(AutomationId="1")
     if (not edit.Exists(2) or not button.Exists(2) or not gui.matches("select folder", button.Name)
             or edit.IsPassword or dialog.ProcessId != state[1]):
         raise gui.StudioError("Unexpected folder picker controls")
+    handle = dialog.NativeWindowHandle
+
+    def check_picker():
+        current = file_dialog(st)
+        if (not current or current.NativeWindowHandle != handle or current.ProcessId != state[1]
+                or not gui.matches("select folder", current.Name) or not dialog.Exists(.2)
+                or st.overlay() != state[2] or tuple(draft.open_project_ids()) != state[3]):
+            raise gui.StudioError(STALE)
+
+    # Windows initializes the location asynchronously and can overwrite an
+    # early edit. Check the same value again after the picker settles.
     pattern = edit.GetValuePattern()
-    pattern.SetValue(str(folder))
-    if (pattern.Value != str(folder) or not dialog.Exists(.2) or st.overlay() != state[2]
-            or tuple(draft.open_project_ids()) != state[3]):
+    previous = pattern.Value
+    for _ in range(6):
+        time.sleep(.2)
+        check_picker()
+        value = pattern.Value
+        if value == previous:
+            break
+        previous = value
+    else:
+        raise gui.StudioError("Studio's folder picker is still changing")
+    # Mark the final component as a directory to avoid a partial-name completion.
+    requested = str(folder).rstrip("\\/") + "\\"
+    pattern.SetValue(requested)
+    for delay in (.1, .25):
+        time.sleep(delay)
+        check_picker()
+        if pattern.Value != requested:
+            cancel = dialog.ButtonControl(AutomationId="2")
+            if cancel.Exists(1) and gui.matches("cancel export", cancel.Name) and cancel.IsEnabled:
+                check_picker()
+                cancel.GetInvokePattern().Invoke()
+                time.sleep(.6)
+            raise gui.StudioError("The folder field changed. Check Studio's destination before trying again")
+    if not button.IsEnabled or not gui.matches("select folder", button.Name):
         raise gui.StudioError(STALE)
     if not button.GetInvokePattern().Invoke():
         raise gui.StudioError("Studio rejected the folder selection")

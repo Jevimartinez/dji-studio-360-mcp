@@ -41,7 +41,7 @@ def fixture(tracked):
     else:
         clip["keyframes"] = [dict(t=i/10) for i in range(3)]
         channel["keyframes"] = samples
-    return {"tracks": [{"type": 1, "clips": [clip]}]}, paths, channel
+    return {"tracks": [{"type": 1, "clips": [clip]}]}, paths, channel, None
 
 
 def plan(original, pane=1, group="track"):
@@ -79,7 +79,7 @@ def test_manual_key_checks_neighbor_and_interpolation():
 
 
 def test_read_the_locked_channel_and_refuse_unknown_or_camera_view_shots(monkeypatch):
-    summary, _, keys = fixture(False)
+    summary, _, keys, _ = fixture(False)
     clip = summary["tracks"][0]["clips"][0]
     clip["view_mode"] = "direction lock"
     locked = dict(keys, __type__="PanoramaViewKeyframes", view_type=1, parent_id="osv")
@@ -175,3 +175,86 @@ def test_direction_lock_reads_the_current_pose_without_offering_edits(monkeypatc
     drag.assert_not_called()
     backup.assert_not_called()
     st._capture.assert_called_once_with(103)
+
+
+def static_fixture(pane=None):
+    summary, _, _, _ = fixture(False)
+    clip = summary["tracks"][0]["clips"][0]
+    clip.update(keyframes=[], static_view={"yaw": 0.0, "distortion": 1.0})
+    shot = dict(id="osv", __type__="PanoramaVideo", freedom_kfs_id="keys", freedom_view_id="pose")
+    keys = dict(id="keys", __type__="PanoramaViewKeyframes", parent_id="osv")
+    pose = dict(id="pose", __type__="PanoramaViewData", parent_id="osv", view_param=[0, 0, 0, 60, 1],
+                view_offset=[0, 0, 0, 0, 0])
+    nodes = [shot, pose, dict(id="audio", __type__="AudioClip", volume=.123456), keys]
+    if pane is not None:
+        shot["metadata_id"] = "meta"
+        nodes.append(dict(id="meta", __type__="Metadata", parent_id="osv",
+                          entries={"clip.multiAngleIndex": str(pane-1)}))
+        yaw = angle.ANGLES[pane-1]
+        pose["view_offset"] = [0, math.radians(yaw), 0, 0, -.4]
+        clip["static_view"] = {"yaw": yaw, "distortion": .6}
+    return summary, {}, keys, angle.static_state({"data": {"nodes": nodes}}, clip, keys)
+
+
+@pytest.mark.parametrize("pane", [1, 2, 3, 4])
+def test_unkeyed_angle_requires_a_whole_shot_preview_and_exact_pose(pane):
+    old = static_fixture()
+    result = plan(old, pane, None)
+    assert result["scope"] == "whole_shot" and result["timeline"] == [0, .3]
+    assert not result["already_set"] and result["target"] == angle.target(pane)
+    new = static_fixture(pane)
+    assert angle.verified(old, new, 0, result, 10)
+    assert plan(new, pane, None)["already_set"]
+    new[3]["sample"]["v"][1] += .00001
+    assert not angle.verified(old, new, 0, result, 10)
+    assert not plan(new, pane, None)["already_set"]
+
+
+@pytest.mark.parametrize("field", ["index", "audio", "metadata", "base", "channel"])
+def test_verify_only_the_angle_and_static_offset(field):
+    old, new = static_fixture(), static_fixture(3)
+    result = plan(old, 3, None)
+    if field == "index":
+        new[3]["angle"] = "1"
+    elif field == "audio":
+        new[3]["protected"]["audio"]["volume"] += .000001
+    elif field == "metadata":
+        new[3]["protected"]["osv"]["metadata_id"] = "unrelated"
+    elif field == "base":
+        new[3]["protected"]["pose"]["view_param"][0] += .00001
+    else:
+        new[2]["keyframes"] = [{"p": 1000000}]
+    assert not angle.verified(old, new, 0, result, 10)
+    assert plan(old, 3, None)["expected_revision"] != plan(new, 3, None)["expected_revision"]
+
+
+def test_unkeyed_direction_lock_is_read_only():
+    old = static_fixture()
+    old[0]["tracks"][0]["clips"][0]["view_mode"] = "direction lock"
+    result = plan(old, 4, None)
+    assert result["scope"] == "preview_only" and not result["can_apply"]
+    assert "expected_revision" not in result and "target" not in result
+    with pytest.raises(gui.StudioError):
+        plan(old, 4, "foreign")
+
+
+@pytest.mark.parametrize("bad", ["duplicate", "owner", "hidden_keys", "hidden_group", "metadata", "pose"])
+def test_static_channel_rejects_ambiguous_or_unreadable_nodes(bad):
+    summary, _, channel, state = static_fixture()
+    clip = summary["tracks"][0]["clips"][0]
+    nodes = list(state["protected"].values())
+    shot, pose, _, keys = nodes
+    if bad == "duplicate":
+        nodes.append(shot)
+    elif bad == "owner":
+        pose["parent_id"] = "elsewhere"
+    elif bad == "hidden_keys":
+        keys["keyframes"] = [{"p": -1}]
+    elif bad == "hidden_group":
+        keys["group_refs"] = [{"g": "track"}]
+    elif bad == "metadata":
+        shot["metadata_id"] = "missing"
+    else:
+        pose["view_offset"] = [0, math.nan, 0, 0, 0]
+    with pytest.raises(gui.StudioError):
+        angle.static_state({"data": {"nodes": nodes}}, clip, channel)

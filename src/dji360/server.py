@@ -1120,11 +1120,12 @@ def dji_multiview(project_id: int, enabled: bool | None = None) -> str:
 def dji_multiview_angle(project_id: int, clip_id: str, expected_frame: int, pane: int,
                         group_id: str | None = None, expected_revision: str | None = None,
                         confirm: bool = False) -> list:
-    """Preview a side view. Apply it in Free View to one key or an entire Smart Tracking group.
+    """Preview a side view. Apply it in Free View to a static shot, one key or a Smart Tracking group.
     Direction Lock is preview-only. Return to single view and use dji_view or dji_tracking_view.
     Select the normal-speed OSV in single view, pause at 100% scaling, then enable dji_multiview.
     Panes 1 to 4 from top to bottom set yaw to 0, 180, -90 or 90 degrees with a Wide lens.
-    Provide group_id for tracking, including at a cut. Otherwise pause on an existing manual key.
+    Provide group_id for tracking, including at a cut. For manual keys, pause on an existing key.
+    Without keys or groups, scope=whole_shot changes the entire clip without adding a key.
     Preview returns the native thumbnail and edit scope. Confirm with its expected_revision.
     All samples of a tracked group move, even hidden ones. Return to single view for other edits.
     """

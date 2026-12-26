@@ -63,6 +63,12 @@ At frame 90 of an eight-second OSV, pane 3 saved the same −90° yaw and 0.6 di
 
 In Direction Lock, pane 3 left the saved pose unchanged on a single manual key, a manual key outside a tracking interval and a tracked sample after a split. The connector returns the saved pose and a read-only preview in this mode. It omits the target and confirmation token. Use the single-view inspector for edits.
 
+### Side views on a shot without keys
+
+At frame 90 of an eight-second Free View OSV the four side panes were 188 × 106 pixels each. The preview reported `whole_shot` with timeline interval [0, 8). Selecting panes 1 through 4 in order saved the angles in the table above. Studio changed the active view offset and recorded a zero-based `clip.multiAngleIndex` on the shot. It did not create any keys. The connector compared the original view parameters, inactive channels, General dashboard and remaining project nodes at native precision. The returned thumbnails were black in this session. These checks verify saved poses and metadata, not visible image content.
+
+An invalid revision was rejected and reapplying pane 1 with a fresh preview returned `unchanged`. Four Undo operations in single view restored the original nodes in reverse order. On the same shot in Direction Lock an exploratory drag left the saved framing unchanged. The MCP preview omitted its confirmation token and refused to apply the angle.
+
 ### Full-screen player
 
 `dji_fullscreen` has its own transport in the native overlay. Live checks entered from the paused first frame, rejected an attempt to control the hidden editor, sought to frames 90, 135 and 0, then started playback. Studio reported frame 22 while playing and frame 47 after pausing. Seeking back to 0 and exiting restored the paused timeline. Escape is sent to Studio's window only.

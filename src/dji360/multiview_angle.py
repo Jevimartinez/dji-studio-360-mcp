@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from copy import deepcopy
 
 from . import draft, framing, gui, multiview, native, player_drag, studio_ui as ui, timeline
 from . import tracking_key, tracking_range, tracking_reset, tracking_view as view
@@ -17,18 +18,59 @@ def target(pane):
     return dict(yaw=ANGLES[pane-1], pitch=0, roll=0, fov=60, distortion=.6)
 
 
+def static_state(doc, clip, channel):
+    """Keep the other channels, clip metadata and soundtrack at native precision."""
+    cid = clip["clip_id"]
+    nodes = doc["data"]["nodes"]
+    keep = {n["id"]: n for n in nodes}
+    shot = keep.get(cid, {}).copy()
+    mode = {"free view": 0, "direction lock": 1}[clip["view_mode"]]
+    prefix = "dir_lock" if mode else "freedom"
+    ref = shot.get(f"{prefix}_view_id")
+    pose = keep.get(ref, {})
+    if (len(keep) != len(nodes) or shot.get("__type__") != "PanoramaVideo"
+            or shot.get("view_type", 0) != mode or not ref or pose.get("__type__") != "PanoramaViewData"
+            or pose.get("parent_id") != cid or pose.get("view_type", 0) != mode
+            or channel.get("parent_id") != cid or channel.get("view_type", 0) != mode
+            or channel.get("keyframes") or channel.get("group_refs")):
+        raise gui.StudioError("Cannot verify the static framing channel")
+    base, offset = pose.get("view_param"), pose.get("view_offset", [0]*5)
+    for values in (base, offset):
+        view.pose({"v": values})
+    sample = {"v": [a+b for a, b in zip(base, offset)]}
+    keep[ref] = {k: v for k, v in pose.items() if k != "view_offset"}
+    mid = shot.get("metadata_id")
+    angle = None
+    if mid:
+        meta = keep.get(mid, {})
+        if (meta.get("__type__") != "Metadata" or meta.get("parent_id") != cid
+                or not isinstance(meta.get("entries"), dict)):
+            raise gui.StudioError("Cannot verify the selected shot's angle metadata")
+        entries = meta["entries"].copy()
+        angle = entries.pop("clip.multiAngleIndex", None)
+        if not entries and set(meta) == {"id", "__type__", "parent_id", "entries"}:
+            del keep[mid], shot["metadata_id"]
+        else:
+            keep[mid] = dict(meta, entries=entries)
+    keep[cid] = shot
+    return {"sample": sample, "angle": angle, "metadata_id": mid, "protected": keep}
+
+
 def saved(doc, clip_id):
     summary = draft.summarize(doc)
     paths = native.originals(doc, native.paths_on_track(summary))
     shots = [c for c in framing.video_layer(summary) if c.get("clip_id") == clip_id]
     if len(shots) != 1:
         raise gui.StudioError("Choose one visible panoramic shot")
-    return summary, paths, native.tracking_channel(doc, shots[0])
+    clip = shots[0]
+    channel = native.tracking_channel(doc, clip)
+    static = static_state(doc, clip, channel) if clip.get("static_view") else None
+    return summary, paths, channel, static
 
 
 def plan(pid, original, clip_id, group_id, frame, fps, pane, windows):
     goal = target(pane)
-    before, paths, channel = original
+    before, paths, channel, static = original
     idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
     if not clip_id or clip.get("speed_type") == 3 or clip.get("speed") != 1:
@@ -40,6 +82,10 @@ def plan(pid, original, clip_id, group_id, frame, fps, pane, windows):
         _, _, group, index = view.target(before, local, clip_id, group_id, frame, fps)
         samples = paths[group_id]["keyframes"]
         sample = samples[index]
+    elif static is not None:
+        if groups or clip.get("keyframes") or not clip.get("static_view"):
+            raise gui.StudioError("Cannot verify a shot without manual keys or tracking")
+        sample = static["sample"]
     else:
         if groups:
             tracking_key.gap(clip, frame, fps)
@@ -64,22 +110,33 @@ def plan(pid, original, clip_id, group_id, frame, fps, pane, windows):
                     raise gui.StudioError("This angle could exceed the lens or pitch limits on part of the path")
         result.update(scope="whole_tracking_group", recorded_samples=group["samples"],
                       active_samples=group["active_samples"])
+    elif static is not None:
+        result.update(scope="whole_shot", timeline=clip["timeline"])
     else:
         result.update(scope="manual_key")
     revision = tracking_reset.revision(pid, clip_id, frame, before,
-                                       [paths, channel, group_id, fps, pane, windows, goal])
+                                       [paths, channel, static, group_id, fps, pane, windows, goal])
     return idx, {**result, "target": goal, "expected_revision": revision,
                  "already_set": view.pose_matches(sample, goal)}
 
 
 def verified(original, updated, idx, result, fps):
-    before, paths, channel = original
-    after, new, current = updated
+    before, paths, channel, static = original
+    after, new, current, updated_static = updated
     frame, group_id = result["frame"], result["group_id"]
     rows = timeline.tracks(after)
     if not rows or len(rows[0]) <= idx:
         return False
     clip = rows[0][idx]
+    if static is not None:
+        if (result["scope"] != "whole_shot" or group_id is not None or not updated_static
+                or channel != current or paths != new or static["protected"] != updated_static["protected"]
+                or static["metadata_id"] and static["metadata_id"] != updated_static["metadata_id"]
+                or updated_static["angle"] != str(result["pane"]-1)):
+            return False
+        expected = deepcopy(before)
+        timeline.tracks(expected)[0][idx]["static_view"] = clip.get("static_view")
+        return expected == after and view.pose_matches(updated_static["sample"], result["target"])
     if group_id is not None:
         if channel != current or not view.verified(before, after, idx, group_id, paths, new, view.CHANNELS):
             return False

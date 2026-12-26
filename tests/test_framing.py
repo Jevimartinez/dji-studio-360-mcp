@@ -189,7 +189,7 @@ def test_marquee_requires_blank_space_and_skips_playhead():
     boxes = [(92, 250, 104, 264), (143, 250, 155, 264), (551, 250, 563, 264)]
     assert f.marquee(image, boxes, [0, 1]) == ((98, 223), (155, 270))
     assert f.marquee(image, boxes, [1]) == ((149, 223), (155, 270))
-    assert f.marquee(image, boxes, []) == ((98, 223), (128, 230))
+    assert f.marquee(image, boxes, []) == ((98, 223), (102, 199))
     ImageDraw.Draw(image).line((98, 130, 98, 310), fill=220)
     assert f.marquee(image, boxes, [0, 1])[0] == (94, 223)
     assert f.marquee(image, boxes, [])[0] == (102, 223)
@@ -302,3 +302,38 @@ def test_busy_selection_rechecks_without_a_second_gesture(monkeypatch, outcome):
         with pytest.raises(gui.StudioError):
             f.select_ids(st, 1, ["video"])
     st.click.assert_called_once_with(141, 285)
+
+
+def test_clear_selection_checks_the_entire_vertical_drag():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("L", (720, 480), 32)
+    boxes = [(92, 250, 104, 264), (143, 250, 155, 264)]
+    ImageDraw.Draw(image).line((90, 201, 111, 201), fill=220)
+    assert f.marquee(image, boxes, []) == ((149, 223), (153, 199))
+    with pytest.raises(gui.StudioError):
+        f.marquee(image, boxes[:1], [])
+    with pytest.raises(gui.StudioError):
+        f.marquee(image, [(92, 50, 104, 64)], [])
+
+
+@pytest.mark.parametrize("final_frame,message", [(110, "moved from frame 0 to 110"), (0, "selection at frame 0")])
+def test_failed_clear_reports_frame_or_selection_without_retry(monkeypatch, final_frame, message):
+    from PIL import Image
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1)
+    st.shot.return_value = Image.new("L", (720, 480), 32)
+    player.running.return_value = False
+    player.frame.side_effect = [0, 0, final_frame]
+    summary = {"tracks": [{"clips": [{"clip_id": "video", "type": "VideoClip"}]}]}
+    monkeypatch.setattr(f, "Player", lambda *_: player)
+    monkeypatch.setattr(f.draft, "load", lambda _: (None, summary))
+    monkeypatch.setattr(f.draft, "summarize", lambda data: data)
+    monkeypatch.setattr(f, "selection", lambda *args, **kw: ([(92, 250, 104, 264)], [0]))
+    monkeypatch.setattr(f.time, "sleep", lambda _: None)
+    drag = Mock()
+    monkeypatch.setattr(f.ui, "_drag", drag)
+    with pytest.raises(gui.StudioError, match=message):
+        f.select_ids(st, 1, [])
+    drag.assert_called_once_with(st, st.hwnd, (98, 223), (102, 199))

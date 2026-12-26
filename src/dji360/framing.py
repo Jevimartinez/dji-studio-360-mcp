@@ -147,8 +147,12 @@ def marquee(image, boxes, indices):
                     continue
                 area = a-3, b-3, a+4, b+4
             else:
-                end = a+30, b+7
-                area = a-3, b-3, a+34, b+11
+                # Keep the clearing gesture mostly vertical in verified empty
+                # space. A horizontal drag can scrub the timeline instead.
+                end = a+4, b-24
+                area = a-3, b-27, a+8, b+4
+                if area[1] < 0:
+                    continue
             low, high = image.crop(area).convert("L").getextrema()
             if 15 <= low <= high <= 49 and high-low <= 3:
                 return start, end
@@ -365,9 +369,15 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
     while True:
         try:
             player.check()
-            if (state()[1] != desired or draft.summarize(draft.load(pid)[1]) != original
-                    or player.frame() != frame or player.running()):
-                raise gui.StudioError("Cannot verify clip selection and playhead position")
+            selected = state()[1]
+            if draft.summarize(draft.load(pid)[1]) != original or player.running():
+                raise gui.StudioError(ui.STALE)
+            current = player.frame()
+            if current != frame:
+                raise gui.StudioError(f"Playhead moved from frame {frame} to {current}. "
+                                      "Check the selection and frame before continuing.")
+            if selected != desired:
+                raise gui.StudioError(f"Cannot verify the requested selection at frame {frame}")
             break
         except gui.StudioNotResponding:
             if active == desired or time.monotonic() >= deadline:

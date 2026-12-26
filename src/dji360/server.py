@@ -812,7 +812,7 @@ def dji_perspective(project_id: int, clip_id: str, mode: framing.Perspective, ap
 
 @tool
 def dji_clear_view_keys(project_id: int, expected_frame: int, clip_id: str, expected_keys: int) -> str:
-    """Remove ALL framing keys of the selected Free View clip, leaving a static view.
+    """Remove ALL manual keys in the active Free View or Direction Lock channel, leaving a static view.
     Only use for explicit removal. Confirm the ID and count with dji_read_project. Reject tracked shots.
     """
     with gui.studio(launch=False) as st:
@@ -823,12 +823,13 @@ def dji_clear_view_keys(project_id: int, expected_frame: int, clip_id: str, expe
 def dji_animation(project_id: int, expected_frame: int, command: framing.Animation,
                   group_id: str | None = None) -> str:
     """Navigate previous/next view keys or set Studio's keyframe animation for one interval.
-    Use a normal-speed Free View shot or pass group_id for a Camera View region. Pause
+    Use normal-speed Free View or Direction Lock, or pass group_id for a Camera View region. Pause
     on the selected shot. Previous and next include keys inside camera movement templates.
     For those shots movement_id identifies the destination group or is null for a manual key.
     For a curve, use a shot without movement templates and position the playhead
     strictly between keys. Changing a curve updates the key at the start of that interval.
-    Use apply_all only when requested in Free View. It copies the curve to ALL clips and keys.
+    Only use apply_all on explicit request. It copies the curve to ALL clips and keys in one
+    shared mode, either Free View or Direction Lock.
     """
     with gui.studio(launch=False) as st:
         return _json(framing.animation(st, project_id, expected_frame, command, group_id))
@@ -837,14 +838,14 @@ def dji_animation(project_id: int, expected_frame: int, command: framing.Animati
 @tool
 def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
              value: bool | float | None = None, group_id: str | None = None) -> str:
-    """Operate Free View on a selected paused shot. For a linked camera movement or Camera View
+    """Operate Free View or Direction Lock on a selected paused shot. For a linked camera movement or Camera View
     region, pass its group_id and pause exactly on one of its visible keys. A movement edit
     returns movement_id and pose changes across adjacent movements in joins.
     In Free View, set rocksteady or horizon with a boolean. At a normal-speed keyframe, set yaw,
     pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments. With no keys or
-    groups, a Free View pose edit changes the entire normal-speed shot without adding keys.
+    groups, a pose edit changes the entire normal-speed shot without adding keys.
     Use the displayed angle rounded to one decimal on grouped keys and static shots.
-    Use reset_static without value or group_id to reset only an unkeyed Free View shot.
+    Use reset_static without value or group_id to reset only an unkeyed shot in these two modes.
     Omit value for a preset or the native zoom_plus and zoom_minus magnifiers. Check the returned values as some controls interact.
     """
     with gui.studio(launch=False) as st:
@@ -1100,7 +1101,7 @@ def dji_guides(project_id: int, guide: guides.Guide | None = None, enabled: bool
 def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expected_frame: int,
                     dx: int = 0, dy: int = 0, group_id: str | None = None) -> str:
     """Choose the player globe mode and optionally drag from the center in pixels, right and down positive.
-    Reframe changes yaw/pitch on an existing Free View key. On an unkeyed, untracked Free View
+    Reframe changes yaw/pitch on an existing Free View or Direction Lock key. On an unkeyed, untracked
     shot it changes the static framing of the entire shot. For a manual key in a tracking gap,
     omit group_id and move at least four pixels on one axis. For an entire Smart Tracking range
     pass its group_id and drag at least four pixels on an active sample in reframe mode.

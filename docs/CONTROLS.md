@@ -306,6 +306,14 @@ The video inspector offers three modes. Pause inside the selected shot before ch
 
 On a normal-speed OSV without groups, `dji_timeline` can add and remove manual diamonds in Direction Lock. The preview and the verified edit both report `key_frames` in timeline frames. At 30 fps, a shot trimmed from source second 16 stored timeline frame 90 at source second 19 in its own Direction Lock channel. A second key at frame 150 moved to 165 with `dji_move_keyframe`, changing its time from 5 to 5.5 seconds. Undo restored the original nodes. Removing the second key left just frame 90, exactly as previewed. The Free View and Camera View channels stayed unchanged.
 
+On the second key, `dji_view` set yaw to 25° and Ultra Wide changed FOV to 78° and distortion to 0.5. A 45 by −24 pixel `dji_player_drag` reframe changed yaw to 40.93° and pitch to −9.8° without changing the lens or the first key. RockSteady and horizon leveling were checked but disabled in this mode.
+
+At frame 120, Previous and Next reached frames 90 and 150. Selecting Linear at frame 120 changed just the first outgoing code from 3 to 1. Apply to all changed the second key to 1. Undo restored the pair of codes to 1 and 3. Slow In Fast Out then changed only the first code to 7. The circular arrow in `dji_clear_view_keys` removed the two keys after checking their count and left a neutral static view. Studio retained the lens-change metadata flag at zero.
+
+Without keys, pitch changed to −17°. Wide restored pitch to zero and set distortion to 0.6. A player drag of 45 by −24 pixels produced yaw 15.85° and pitch −9.77°. The static reset restored zero angles, FOV 60° and distortion 1 and left this channel without any keys.
+
+In the 1706 × 960 window, the curve grid fell below the visible inspector. Scrolling to the bottom removed the RockSteady anchor from accessibility. The connector checks the animation heading above the timeline, verifies a unique highlighted cell against the saved curve and returns the panel to the top. It stops on an unrecognized layout or a mismatch.
+
 ### Switching perspectives
 
 The round trip used Direction Lock, Free View and Camera View on the first clip. Applying Camera View to both clips and then applying Free View to both restored each original view key. Pass `apply_all=true` only when the selected shot already has the desired perspective.

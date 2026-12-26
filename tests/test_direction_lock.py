@@ -79,3 +79,62 @@ def test_direction_lock_timing_requires_manual_keys_and_normal_speed(change):
         timeline.key_plan(before, "add_keyframe", "c", 210, 30)
     with pytest.raises(ValueError):
         move_key.plan(clip, None, 150, 165, 30)
+
+
+def test_direction_lock_static_pose_does_not_change_free_view():
+    doc = project()
+    node(doc, "dir_lock_kfs_id").pop("keyframes")
+    node(doc, "dir_lock_view_id")["view_offset"][3] = 12
+    before = draft.summarize(doc)
+    shot = timeline.tracks(before)[0][0]
+    assert framing.pose_at(shot, 30, 30)["fov"] == 72
+    node(doc, "dir_lock_view_id")["view_offset"][3] = 16
+    after = draft.summarize(doc)
+    assert framing.view_change(before, after, 0, "fov", 30, 30)
+    node(doc, "c")["view_type"] = 0
+    assert timeline.tracks(draft.summarize(doc))[0][0]["keyframes"][0]["yaw"] == 0
+
+
+def test_locked_keyframe_uses_only_the_pose_at_the_active_frame():
+    from dji360 import player_drag
+
+    doc = project()
+    before = draft.summarize(doc)
+    shot = timeline.tracks(before)[0][0]
+    assert framing.verified(shot, 90, 30, "yaw", 12)
+    node(doc, "dir_lock_kfs_id")["keyframes"][0]["v"][1] = 0.4
+    after = draft.summarize(doc)
+    assert player_drag.confirm(shot, timeline.tracks(after)[0][0], "reframe", 90, 30, None)
+    assert framing.view_change(before, after, 0, "yaw", 90, 30)
+    with pytest.raises(gui.StudioError):
+        framing.pose_at(shot, 89, 30)
+
+
+def test_animation_scope_excludes_hidden_keys_and_rejects_mixed_modes():
+    doc = project()
+    clip = timeline.tracks(draft.summarize(doc))[0][0]
+    assert len(framing.all_keys([clip, deepcopy(clip)])) == 2
+    with pytest.raises(gui.StudioError):
+        framing.all_keys([clip, {**clip, "view_mode": "free view"}])
+    saved = deepcopy(doc)
+    node(saved, "dir_lock_kfs_id")["keyframes"][0]["e"] = 7
+    original = framing.animation_channels(doc, ["c"])
+    assert framing.animation_channels(saved, ["c"]) == original
+    for channel, field in [("freedom", "e"), ("viewing", "e"), ("dir_lock", "p")]:
+        changed = deepcopy(saved)
+        node(changed, channel+"_kfs_id")["keyframes"][0][field] = 1
+        assert framing.animation_channels(changed, ["c"]) != original
+    node(saved, "dir_lock_kfs_id")["keyframes"][0]["v"][0] += 0.00001
+    assert framing.animation_channels(saved, ["c"]) != original
+
+
+@pytest.mark.parametrize("setting", ["horizon", "rocksteady"])
+def test_locked_stabilization_cannot_be_toggled(monkeypatch, setting):
+    from types import SimpleNamespace
+
+    old = draft.summarize(project())
+    player = SimpleNamespace(scale=1, fps=30)
+    controls = {"rocksteady": {"box": (20, 40, 100, 54)}}
+    monkeypatch.setattr(framing, "active", lambda *a, **k: (player, old, timeline.tracks(old)[0], 0, 90, controls))
+    with pytest.raises(ValueError, match="locks"):
+        framing.change(None, 22, 150, setting, False)

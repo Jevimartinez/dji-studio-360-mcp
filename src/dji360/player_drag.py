@@ -104,6 +104,8 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         from . import tracking_key
 
         _, target, _, _ = timeline.clip_at({"tracks": [{"clips": framing.video_layer(old)}]}, frame, player.fps)
+        if target.get("view_mode") == "direction lock" and target.get("keyframe_groups"):
+            raise ValueError("Choose Direction Lock without linked groups")
         if target.get("keyframe_groups"):
             return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
     idx, clip, left, _ = timeline.clip_at(old, frame, player.fps)
@@ -120,12 +122,13 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
 
     guard()
     static = action == "reframe" and bool(clip.get("static_view"))
+    locked = action == "reframe" and clip.get("view_mode") == "direction lock"
     if action == "reframe":
-        if clip.get("view_mode") != "free view":
-            raise ValueError("Reframe requires Free View")
+        if clip.get("view_mode") not in ("free view", "direction lock"):
+            raise ValueError("Reframe requires Free View or Direction Lock")
         framing.pose_at(clip, frame-left, player.fps)
-        if static:
-            channels = framing.static_channels(original, clip_id)
+        if static or locked:
+            channels = framing.manual_channels(original, clip_id, keys=not static, offset=static)
     elif "transform" not in clip or old["ratio"] != [16, 9]:
         raise ValueError("Translate requires a 16:9 canvas with an existing transform")
     render, _ = st.player()
@@ -139,7 +142,7 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         return {**result, "status": "verified"}
     backup = str(draft.backup(pid))
     guard()
-    if st.player()[0] != render or (static and draft.load(pid)[1] != original):
+    if st.player()[0] != render or ((static or locked) and draft.load(pid)[1] != original):
         raise gui.StudioError(ui.STALE)
     drag(st, overlay, start, end)
     deadline = time.monotonic()+15
@@ -156,7 +159,9 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         if len(rows) != 1 or len(rows[0]) != len(clips):
             break
         actual = rows[0][idx]
-        if static and (not actual.get("static_view") or framing.static_channels(saved, clip_id) != channels):
+        if static and not actual.get("static_view"):
+            break
+        if (static or locked) and framing.manual_channels(saved, clip_id, keys=not static, offset=static) != channels:
             break
         if not confirm(clip, actual, action, frame-left, player.fps, (2*dx/width, 2*dy/height)):
             break

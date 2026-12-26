@@ -391,7 +391,7 @@ def key_at(clip, offset, fps):
 
 def pose_at(clip, offset, fps):
     """Manual controls act on the whole shot only before its first key."""
-    if (clip.get("view_mode") == "free view" and not clip.get("keyframes")
+    if (clip.get("view_mode") in ("free view", "direction lock") and not clip.get("keyframes")
             and not clip.get("keyframe_groups") and clip.get("static_view")
             and clip.get("speed_type") != 3 and clip.get("speed", 1) == 1):
         return clip["static_view"]
@@ -587,12 +587,20 @@ def active(st, pid, expected_frame, group_id=None, *, pose=False):
     idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, expected_frame, player.fps)
     linked = pose and group_id is not None and clip.get("view_mode") == "free view"
     mode = "free view" if group_id is None or linked else "camera view"
+    if group_id is None and clip.get("view_mode") == "direction lock":
+        if clip.get("keyframe_groups"):
+            raise gui.StudioError("Use Direction Lock without tracking or linked groups")
+        mode = "direction lock"
     if clip.get("view_mode") != mode or video_selection(st, old, player.scale)[1] != [idx]:
         raise gui.StudioError(f"Select the {mode} shot under the playhead with dji_select_clip")
     offset = expected_frame-start
     (pose_view if pose else region_view)(clip, group_id, offset, player.fps)
     ui.inspector(st, pid, "video")
-    return player, old, clips, idx, offset, switches(st)
+    controls = switches(st)
+    if mode == "direction lock":
+        left, _, right, top = ui._header(st)
+        mode_label(st.ocr((left, top+round(44*player.scale), right, top+round(80*player.scale)), 3), mode)
+    return player, old, clips, idx, offset, controls
 
 
 def lens_changed(old, new, sign):
@@ -623,6 +631,11 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
     scale = player.scale
     magnifier = setting in ("zoom_plus", "zoom_minus")
     static = setting not in SWITCHES and group_id is None and bool(clip.get("static_view"))
+    locked = clip.get("view_mode") == "direction lock"
+    if locked:
+        if setting in SWITCHES:
+            raise ValueError("Studio locks RockSteady and horizon leveling in Direction Lock")
+        details["view_mode"] = "direction lock"
     if static:
         details["scope"] = "static"
         details["previous"] = clip["static_view"]
@@ -668,8 +681,8 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             or video_selection(st, old, scale)[1] != [idx] or draft.summarize(current_doc) != old
             or snapshot and move_key.nodes(current_doc) != snapshot[0]):
         raise gui.StudioError(ui.STALE)
-    if static:
-        channels = static_channels(current_doc, clip["clip_id"])
+    if static or locked:
+        channels = manual_channels(current_doc, clip["clip_id"], keys=not static, offset=static)
     if setting in FIELDS:
         # Studio's popup can silently parse fractional text as a different number.
         # Scrub the actual field instead and verify the saved keyframe.
@@ -684,7 +697,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             player.check()
             if player.frame() != expected_frame or player.running() or video_selection(st, old, scale)[1] != [idx]:
                 raise gui.StudioError(ui.STALE)
-            if static and draft.load(pid)[1] != current_doc:
+            if (static or locked) and draft.load(pid)[1] != current_doc:
                 break
             if snapshot:
                 current_doc = draft.load(pid)[1]
@@ -714,8 +727,9 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         updated = pose_view(rows[0][idx], group_id, offset, player.fps)
         if updated["clip_id"] != clip["clip_id"]:
             break
-        if static and (not updated.get("static_view")
-                       or static_channels(saved_doc, clip["clip_id"]) != channels):
+        if static and not updated.get("static_view"):
+            break
+        if (static or locked) and manual_channels(saved_doc, clip["clip_id"], keys=not static, offset=static) != channels:
             break
         if magnifier:
             changed = lens_changed(key, pose_at(updated, offset, player.fps), 1 if setting == "zoom_plus" else -1)
@@ -752,6 +766,9 @@ EASING = {"none": (0, 0), "smooth": (1, 3), "fast_in_slow_out": (2, 8), "slow_in
           "fast_in_fast_out": (4, 37), "slow_in_slow_out": (5, 9), "linear": (6, 1)}
 
 
+EASING_BY_INDEX = {index: code for index, code in EASING.values()}
+
+
 def neighbors(clip, frame, fps):
     if (clip.get("speed_type") == 3 or clip.get("speed", 1) != 1 or clip.get("keyframe_groups")):
         raise gui.StudioError("Use an untracked normal-speed shot")
@@ -784,18 +801,40 @@ def motion_navigation(clip, fps):
 
 
 def all_keys(clips):
-    if any(c.get("view_mode") != "free view" or c.get("keyframe_groups") or c.get("speed_type") == 3
-           or c.get("speed", 1) != 1 or not c.get("keyframes") for c in clips):
-        raise gui.StudioError("Apply all requires only normal-speed, untracked Free View clips with keys")
+    modes = {c.get("view_mode") for c in clips}
+    if (modes not in ({"free view"}, {"direction lock"})
+            or any(c.get("keyframe_groups") or c.get("speed_type") == 3
+                   or c.get("speed", 1) != 1 or not c.get("keyframes") for c in clips)):
+        raise gui.StudioError("Apply all requires normal-speed manual keys in one shared perspective")
     return [k for c in clips for k in c["keyframes"]]
 
 
-def confirm_animation(st, pid, state, expected, result, backup):
+def animation_channels(doc, ids):
+    """Only easing may change on the selected Direction Lock channels."""
+    from . import move_key
+
+    channels = move_key.nodes(doc).copy()
+    for cid in ids:
+        channel = move_key.channel(doc, cid, None)
+        node = channels.get(channel, {})
+        if (node.get("parent_id") != cid or node.get("view_type") != 1
+                or node.get("__type__") != "PanoramaViewKeyframes" or not node.get("keyframes")):
+            raise gui.StudioError("Cannot verify Direction Lock animation keys")
+        frames = [{k: v for k, v in key.items() if k != "e"} for key in node["keyframes"]]
+        channels[channel] = dict(node, keyframes=frames)
+    views = {n["id"]: n for n in doc["data"]["nodes"] if n["__type__"] == "PanoramaViewData"}
+    return channels, views
+
+
+def confirm_animation(st, pid, state, expected, result, backup, protected=None):
     deadline = time.monotonic()+16
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            if draft.summarize(draft.load(pid)[1]) == expected and not st.overlay() and ui.editor(st, pid) == state:
+            saved = draft.load(pid)[1]
+            if draft.summarize(saved) == expected and not st.overlay() and ui.editor(st, pid) == state:
+                if protected and animation_channels(saved, result.get("clip_ids", [result["clip_id"]])) != protected:
+                    break
                 return {**result, "status": "verified", "backup": backup}
         except (OSError, ValueError, COMError):
             continue
@@ -851,51 +890,65 @@ def animation(st, pid, expected_frame, command, group_id=None):
     key_offset = prev - (expected_frame-offset)
     current = key_at(clip, key_offset, player.fps)["ease"]
     result = {"clip_id": clip["clip_id"], "from_frame": prev, "to_frame": following}
-    area = (*point(0, 437), *point(256, 479))
-    if not any("fotogramasclave" in label.lower().replace(" ", "") or "keyframe" in label.lower()
-               for label, _ in st.ocr(area, 3)):
-        raise gui.StudioError("Cannot confirm the keyframe animation section")
-    if command == "apply_all":
+    from . import animation_grid
+
+    apply_all = command == "apply_all"
+    if apply_all:
         keys = all_keys(clips)
         result.update(ease=current, affected_keys=len(keys), clip_ids=[c["clip_id"] for c in clips])
         if all(k["ease"] == current for k in keys):
             return {**result, "status": "unchanged"}
-        area = (*point(183, 445), *point(257, 479))
-        if not any(label.lower().replace(" ", "") in ("applytoall", "aplicaratodo", "aplicaratodos")
-                   for label, _ in st.ocr(area, 3)):
-            raise gui.StudioError("Cannot identify the animation Apply to all button")
-        backup = str(draft.backup(pid))
-        for _ in range(3):
-            guard()
-            st._send(st.hwnd, *point(222, 462), hover=.03)
-            time.sleep(.55)
-            if st.overlay() or draft.summarize(draft.load(pid)[1]) != old:
-                break
-        for key in keys:
-            key["ease"] = current
-        return confirm_animation(st, pid, player.state, old, result, backup)
+    else:
+        index, code = EASING[command]
+        result.update(ease=code)
+        if current == code:
+            return {**result, "status": "unchanged"}
 
-    index, code = EASING[command]
-    result.update(ease=code)
-    if current == code:
-        return {**result, "status": "unchanged"}
-    a, b = point(28+67*(index % 4), 500+67*(index//4))
-    ui.check_point((a, b), st.shot().size)
-    backup = str(draft.backup(pid))
-    d = round(17*scale)
-    for _ in range(4):
-        guard()
-        st._send(st.hwnd, a, b, hover=.03)
-        time.sleep(.65)
-        icon = st.shot().crop((a-d, b-d, a+d, b+d)).convert("RGB")
-        colors = icon.getcolors(maxcolors=icon.width*icon.height)
-        if sum(n for n, (r, g, _) in colors if r > 170 and g < 100) > 4:
-            break
-    # Only the outgoing interpolation at the left endpoint may change.
-    key_at(clip, key_offset, player.fps)["ease"] = code
-    if group_id is not None:
-        sync_endpoints(clips[idx], group_id)
-    return confirm_animation(st, pid, player.state, old, result, backup)
+    original = draft.load(pid)[1]
+    if draft.summarize(original) != old:
+        raise gui.StudioError(ui.STALE)
+    protected = None
+    if clip.get("view_mode") == "direction lock":
+        protected = animation_channels(original, result.get("clip_ids", [clip["clip_id"]]))
+
+    def verify():
+        player.check()
+        if (player.running() or player.frame() != expected_frame or draft.load(pid)[1] != original
+                or video_selection(st, old, scale)[1] != [idx]):
+            raise gui.StudioError(ui.STALE)
+
+    with animation_grid.reveal(st, player, (x, y), guard) as read:
+        origin, selected = read()
+        if EASING_BY_INDEX[selected] != current:
+            raise gui.StudioError("Studio's active curve differs from the saved outgoing key")
+        x, y = origin
+        if apply_all:
+            area = (*point(183, 445), *point(257, 479))
+            if not any(gui.matches("apply all", label) for label, _ in st.ocr(area, 3)):
+                raise gui.StudioError("Cannot identify the animation Apply to all button")
+            target = point(222, 462)
+        else:
+            target = animation_grid.point(origin, scale, index)
+        ui.check_point(target, st.shot().size)
+        backup = str(draft.backup(pid))
+        for _ in range(4):
+            if read() != (origin, selected):
+                raise gui.StudioError(ui.STALE)
+            verify()
+            st._send(st.hwnd, *target, hover=.06)
+            time.sleep(.8)
+            if st.overlay() or st.dialogs() or draft.load(pid)[1] != original:
+                break
+            if not apply_all and animation_grid.highlighted(st.shot(), origin, scale, index):
+                break
+        if apply_all:
+            for key in keys:
+                key["ease"] = current
+        else:
+            key_at(clip, key_offset, player.fps)["ease"] = code
+            if group_id is not None:
+                sync_endpoints(clips[idx], group_id)
+        return confirm_animation(st, pid, player.state, old, result, backup, protected)
 
 
 def reset_arrow(st, player, old, idx, controls, expected_frame, original):
@@ -928,7 +981,7 @@ def reset_static(st, pid, expected_frame):
     player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
     clip = clips[idx]
     if clip.get("keyframes") or clip.get("keyframe_groups") or not clip.get("static_view"):
-        raise gui.StudioError("Static reset requires a Free View shot without any keys or groups")
+        raise gui.StudioError("Static reset requires Free View or Direction Lock without any keys or groups")
     previous = pose_at(clip, offset, player.fps)
     original = draft.load(pid)[1]
     if draft.summarize(original) != old:
@@ -936,7 +989,8 @@ def reset_static(st, pid, expected_frame):
     cid = clip["clip_id"]
     channels = static_channels(original, cid)
     nodes, _ = channels
-    view = nodes[nodes[cid]["freedom_view_id"]]
+    ref = "dir_lock_view_id" if clip["view_mode"] == "direction lock" else "freedom_view_id"
+    view = nodes[nodes[cid][ref]]
     result = {"clip_id": cid, "setting": "reset_static", "scope": "static", "previous": previous}
     neutral = draft._kf_out({}, 0)
     if previous == neutral:
@@ -968,16 +1022,22 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
     original = draft.load(pid)[1]
     if draft.summarize(original) != old:
         raise gui.StudioError(ui.STALE)
+    locked = clip["view_mode"] == "direction lock"
+    if locked:
+        channels = manual_channels(original, clip_id, keys=True, offset=True)
     backup = reset_arrow(st, player, old, idx, controls, expected_frame, original)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            new = draft.summarize(draft.load(pid)[1])
+            saved = draft.load(pid)[1]
+            new = draft.summarize(saved)
         except (ValueError, OSError):
             continue
         if new == old:
             continue
+        if locked and manual_channels(saved, clip_id, keys=True, offset=True) != channels:
+            break
         rows = timeline.tracks(new)
         if len(rows) != len(timeline.tracks(old)) or len(rows[0]) != len(clips):
             break

@@ -407,6 +407,24 @@ In a 1706 × 960 window several rows sat below the fixed footer. A single Set re
 
 Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` reports the UI sign. Disabling basic correction keeps the values. Re-enabling restores their effect. Reset sets all 13 levels to zero.
 
+## Log color recovery
+
+`dji_log_recovery` operates the selected OSV's **Adjust > Basic > Color Recovery** panel. A new client read the automatic switch, applied Avata 360 D-Log M, disabled recovery, re-enabled it and reset to automatic. Disabling removed the clip's filter link even though the project retained an unused resource. Re-enabling restored the manual profile. Reset removed the link on this test shot, for which automatic detection showed None. Undoing all four edits restored the original draft, including the resource list.
+
+The connector identifies the camera series, checks the model headings separately from repeated mode captions, and compares the saved filter's parent, resource reference in both directions, manual selection flag and factor with the expected edit. The legacy `dlogm_lut` field indicates the presence of a recovery filter. Use `log_recovery.profile` on the saved shot for the actual built-in resource. Custom paths are omitted.
+
+| Profile | Native mode | Observed saved resource |
+|---|---|---|
+| avata_360 | D-Log M | LOG_Avata360_DLogM |
+| avata_2 | D-Log M | LOG_Avata2_DLogM |
+| avata | D-Cinelike | LOG_Avata_DCinelike |
+| osmo_360 | D-Log M | LOG_Osmo360_DLogM |
+| osmo_360_ii | D-Log M | LOG_Osmo360_DLogM (equivalent) |
+
+The Osmo 360 II row saved the original Osmo 360 identifier. Reopening the menu showed a check beside the first camera. The two installed LUTs on this Studio build were byte-identical (1,042,315 bytes each). This case returns `equivalent` with the requested profile and the actual saved resource. The comparison uses the running Studio version and fails on missing, ambiguous or different tables.
+
+These checks verify menu routing and project state on a disposable two-shot OSV timeline. They do not measure the color accuracy of footage from the five cameras. Other device series and the custom recovery import button are outside this tool's current coverage.
+
 ## Adjust panels and tone curves
 
 `dji_color_panel` activated Basic, Wheels, HSL, Filter and Curves in sequence. A first-use tip in Studio may need dismissal. Tab activation alone does not test the content.

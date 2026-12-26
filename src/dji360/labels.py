@@ -95,6 +95,8 @@ LABELS = {
     "grading primary": ("Primary", "Principal"),
     "grading log": ("Log", "Registro"),
     "wheels": ("Color grading", "Color wheels", "Gradación de color"),
+    "color recovery": ("Color recovery", "Color restoration", "Recuperación del color"),
+    "log mode": ("Log mode", "Modo Log"),
     "basic correction": ("Basic correction", "Basic adjustments", "Corrección básica"),
     "text settings": ("Text settings", "Configuración de texto"),
     "audio": ("Audio",),

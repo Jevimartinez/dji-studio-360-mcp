@@ -442,6 +442,25 @@ def summarize(doc: dict) -> dict:
                 item["stabilize"] = bool(pf.get("stabilize_inter_frame_freedom", pf.get("stabilize_inter_frame", 0)))
                 item["horizon_correct"] = bool(pf.get("horizon_correct_freedom", pf.get("horizon_correct", 0)))
                 item["dlogm_lut"] = "LutRecoveryFilter" in filt
+                if "LutRecoveryFilter" in filt:
+                    recovery = filt["LutRecoveryFilter"]
+                    resource = by.get(recovery.get("resource_asset"), {})
+                    flags = by.get(node.get("metadata_id"), {}).get("entries", {})
+                    locator = resource.get("locator")
+                    # Never expose a custom LUT's path as a built-in camera profile.
+                    builtin = (resource.get("scheme") == 5 and isinstance(locator, str)
+                               and locator.startswith("LOG_") and locator.isascii()
+                               and locator.isidentifier() and len(locator) <= 80)
+                    item["log_recovery"] = {
+                        "profile": locator if builtin else None,
+                        "manual": flags.get("clip.colorRestoreManual") is True,
+                        "linked": (recovery.get("__type__") == "LutRecoveryFilter"
+                                   and recovery.get("parent_id") == c["id"]
+                                   and resource.get("__type__") == "Asset" and resource.get("type") == 17
+                                   and recovery.get("id") in resource.get("ref_nodes", [])),
+                        "enabled": not recovery.get("disable", False),
+                        "factor": recovery.get("factor"),
+                    }
                 item["image"] = {
                     "chromatic_correction": bool(pf.get("stitcher_color_adjust")),
                     "stitching": "high_precision" if pf.get("stitcher_precise") else "optical_flow",

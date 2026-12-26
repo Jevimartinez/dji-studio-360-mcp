@@ -81,6 +81,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
+| Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
 | Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
 | Image | `dji_image` | Select a stitching method, set deflicker and toggle chromatic, composition or spherical correction |
@@ -407,6 +408,14 @@ Use `dji_dashboard_activities` with the project, clip and dashboard IDs to check
 To remove a registration from the shared list, put the shot on video data, then pass `action="remove"` and the absolute local `file` path. Review the preview and reference counts. Only with permission, repeat with `confirm=true` and `expected_preview` set to the returned `preview`. Studio's trash button acts immediately. This build kept the original FIT file. Undo in the editor did not recover its list entry. Import it again if needed. The reference check covers current local Nova drafts, excluding archived or recycled projects and older generations.
 
 For an active FIT source, read `dashboard.offset_ms` and pass that value as `expected_offset_ms` to `dji_dashboard_alignment` with the project, clip and dashboard IDs. Select `unit` from `100ms`, `1s`, `10s`, `1min`, `10min` or `60min`. Use `step=1` for plus, `step=-1` for minus or omit the step to change only the unit. Read back the saved offset before each change. The unit can save even if the offset step fails.
+
+### Recover Log footage in Studio
+
+Select one OSV with `dji_select_clip` and call `dji_log_recovery` with its `project_id` and `clip_id`. The response separates the live `enabled` switch and `mode` from the saved `filter`. Automatic detection can show `enabled=true`, `mode="auto"` and `filter=null` on a shot with no recovery filter.
+
+Use `action="enable"` if necessary. For footage recorded in Avata 360 D-Log M, use `action="apply", profile="avata_360"`. Supported D-Log M profiles also include `avata_2`, `osmo_360` and `osmo_360_ii`. The original `avata` profile uses D-Cinelike. For Osmo 360 II, Studio can save the Osmo 360 resource. The tool reports `equivalent` only after comparing both installed LUT files byte for byte. Check the recording mode first. A matching camera name alone does not establish that the source is Log footage.
+
+`action="disable"` turns off recovery. Re-enabling it can recall a previous manual choice. Use `action="reset"` while enabled to restore automatic detection. This tool uses the native Adjust panel at 100% Windows scaling. For creative LUTs use the separate Filter tab below.
 
 ### Use a custom LUT
 

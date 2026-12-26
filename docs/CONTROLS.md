@@ -1055,6 +1055,12 @@ On the same viewer, median optical flow rose from 0.291 to 5.949 pixels at the f
 
 On the Spanish build the inactive overlay ignored the tracking rectangle. Its dimmed button included the target icon in the OCR bounds. The connector checks the original point against the new label and opens the task panel if the overlay still ignores input. With the panel and selection prompt both visible, the client verified a clear target rectangle and Start button before tracking. It dismissed the remaining panel without selecting a job.
 
+### Choosing a tracking target from a native JPEG
+
+On a paused eight-second Free View OSV the player capture was entirely black. The client passed a new `snapshot_output` to `dji_smart_track` without a box. The tool opened Studio's single-view snapshot dialog, saved a 1920 × 1080 reframed JPEG and returned its image alongside the 868 × 488 player size. The saved file matched a separate native snapshot at the same frame byte for byte. The connector checks aspect ratio to within one viewer pixel and attaches `expected_preview` only for a nonblack image.
+
+A stale token stopped before target selection. With the current token, the client drew a normalized box, canceled, verified the unchanged project, then started a real pass using that same box and token. Studio saved 150 distinct samples on frames [90, 240) at 30 fps. Native snapshots at frames 90, 165 and 239 showed the subject near the lower left throughout those checks, with some drift. This verifies coverage and three rendered frames. Check composition and motion on each recording. The raw player capture can still be black, including the image returned after Cancel.
+
 ### Speed multiplier tracking and Cancel
 
 After drawing the target, Studio displayed a truncated caption. Accessibility exposed the full Speed Multiplier Tracking name and a checkable state. On the same shot and box at frame 60, the client verified both states, the Start button and the separate Cancel button. A preview toggled the checkbox back before cancellation and left the three existing tracking paths, project summary and queue intact.

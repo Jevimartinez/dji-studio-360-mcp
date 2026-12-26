@@ -387,16 +387,53 @@ def tracking_channel(doc, clip):
 def preview_warning(image):
     if image.getbbox() is None:
         return {"preview_warning": "The captured player is entirely black. Check the same paused frame "
-                                   "with dji_snapshot (panorama=false, new JPEG output) before choosing a box."}
+                                   "using snapshot_output or dji_snapshot with a new JPEG before choosing a box."}
     return {}
 
 
+def tracking_preview(st, player, original, clip_id, position, frame, image, output):
+    """Match normalized target coordinates to the same paused native view."""
+    from . import snapshot, tracking_reset
+
+    def guard():
+        player.check()
+        if (player.running() or player.frame() != position or st.player()[0] != frame
+                or draft.load(player.pid)[1] != original):
+            raise gui.StudioError("The tracking frame changed. Check any saved JPEG before previewing again.")
+
+    info = {"preview_source": "player", "player_size": image.size}
+    if output is not None:
+        guard()
+        receipt, image = snapshot.capture(st, player.pid, position, False, "1080P", output, include_image=True)
+        width, height = info["player_size"]
+        w, h = image.size
+        if (receipt["panorama"] or receipt["frame"] != position or receipt["status"] != "saved"
+                or abs(w*height-h*width) > max(w, h)):
+            raise gui.StudioError("The saved JPEG does not match the tracking player. Check the output.")
+        info.update(preview_source="snapshot", snapshot=receipt)
+    guard()
+    info["preview_size"] = image.size
+    if image.getbbox() is None:
+        if output is None:
+            info.update(preview_warning(image))
+        else:
+            info["preview_warning"] = "The native JPEG is entirely black. Check the frame before tracking."
+    else:
+        info["expected_preview"] = tracking_reset.revision(player.pid, clip_id, position, original, frame)
+    return info, image
+
+
 def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_groups=None,
-                expected_end_frame=None, speed_multiplier=None, preview_box=False):
+                expected_end_frame=None, speed_multiplier=None, preview_box=False,
+                snapshot_output=None, expected_preview=None):
     """Preview or track the selected shot, guarding the playhead and neighboring clips."""
-    from . import tracking_cut, tracking_prompt
+    from . import tracking_cut, tracking_prompt, tracking_reset
 
     tracking_prompt.validate(box, speed_multiplier, preview_box)
+    if snapshot_output is not None and (box is not None or not clip_id or expected_frame is None):
+        raise ValueError("Use snapshot_output only without a box and with clip_id and expected_frame")
+    if expected_preview is not None and (box is None or not clip_id or expected_frame is None):
+        raise ValueError("Confirm the preview with a box, clip_id and expected_frame")
     player_state = Player(st, pid)
     position = player_state.frame()
     if player_state.running():
@@ -409,13 +446,17 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     if box is not None or expected_end_frame is not None:
         confirm_range(available, expected_end_frame)
     frame, image = st.player()
+    if expected_preview is not None and expected_preview != tracking_reset.revision(
+            pid, clip["clip_id"], position, original, frame):
+        raise gui.StudioError("Tracking preview expired. Preview the current frame before drawing the box.")
 
     protected = paths_on_track(old)
     preserved = originals(original, protected)
     locked = locked_channels(original, clip)
     if box is None:
-        return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size,
-                **preview_warning(image),
+        info, image = tracking_preview(st, player_state, original, clip["clip_id"], position, frame, image,
+                                       snapshot_output)
+        return {"project_id": pid, "clip": clip, "frame": position, **info,
                 "available_range": available, "joins": tracking_joins(clip, player_state.fps),
                 "cut_joins": tracking_cut.joins(old, idx, preserved, player_state.fps)}, image
     existing = clip.get("keyframe_groups", [])
@@ -438,6 +479,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     player_state.check()
     current = draft.load(pid)[1]
     if (st.player()[0] != frame or player_state.running() or player_state.frame() != position
+            or (expected_preview is not None and current != original)
             or draft.summarize(current) != old
             or locked_channels(current, clip) != locked
             or framing.video_selection(st, old, player_state.scale)[1] != [idx]
@@ -470,6 +512,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         _guard(st, pid)
         current = draft.load(pid)[1]
         if (st.overlay() != overlay or st.player()[0] != frame or player_state.frame() != position
+                or (expected_preview is not None and current != original)
                 or draft.summarize(current) != old or originals(current, protected) != preserved
                 or locked_channels(current, clip) != locked):
             raise gui.StudioError(ui.STALE)

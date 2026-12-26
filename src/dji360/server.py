@@ -1693,7 +1693,8 @@ def dji_remove_tracking(project_id: int, clip_id: str, group_id: str, expected_f
 def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: str | None = None,
                     expected_frame: int | None = None, expected_groups: list[str] | None = None,
                     expected_end_frame: int | None = None, speed_multiplier: bool | None = None,
-                    preview_box: bool = False) -> list:
+                    preview_box: bool = False, snapshot_output: str | None = None,
+                    expected_preview: str | None = None) -> list:
     """Use native Smart Tracking on the Free View or Direction Lock OSV shot under the paused playhead.
 
     Use one visible video track, optionally with independent audio. Select a normal-speed OSV
@@ -1703,8 +1704,11 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
     as expected_end_frame to confirm the exclusive limit before starting. This cannot set an arbitrary stop.
     A partial result is already saved. Check coverage, joins and cut_joins before another edit.
     If coverage.remaining_range is present, seek to its start_frame and preview a new box there.
-    Call without box for the clip ID, frame and preview. For a black preview, use dji_snapshot
-    with a new JPEG output at the same frame and perspective. Confirm clip_id and expected_frame when
+    Call without box for the clip ID, frame and preview. For a black preview, repeat without box
+    with clip_id, expected_frame and snapshot_output set to a new local .jpg. Studio saves a 1080P
+    reframed JPEG and returns it for target selection. Studio may remember its folder and settings.
+    With a box, reuse expected_preview to reject changes to the draft, frame or viewer bounds.
+    Omit snapshot_output when supplying a box. Confirm clip_id and expected_frame when
     editing a multi-clip track or working over a soundtrack. Pass box [left, top, right, bottom] from 0 to 1 in that
     player image, measured from its top left. With a box, set speed_multiplier to toggle Studio's
     Speed Multiplier Tracking checkbox or omit it to keep the current state. With preview_box=true,
@@ -1714,7 +1718,8 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
     """
     with gui.studio(launch=False) as st:
         result, image = native.smart_track(st, project_id, box, clip_id, expected_frame, expected_groups,
-                                           expected_end_frame, speed_multiplier, preview_box)
+                                           expected_end_frame, speed_multiplier, preview_box,
+                                           snapshot_output, expected_preview)
     return [_json(result), _img(image)]
 
 

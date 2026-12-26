@@ -397,7 +397,8 @@ def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: 
 @tool
 def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "recommended",
                         preset: str | None = None, clip_id: str | None = None, preview: bool = False,
-                        expected_frame: int | None = None) -> list:
+                        expected_frame: int | None = None, expected_groups: list[str] | None = None,
+                        replace_group_id: str | None = None) -> list:
     """Browse, preview or apply Studio's native 360 camera movements to a Free View shot.
     Pass category alone to list preset IDs and durations. Use favorites alone to see saved IDs.
     To preview a sample pass preset and preview=true without a clip ID. Returns a sample image
@@ -405,8 +406,13 @@ def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "r
     To press Add at the playhead instead, also pass expected_frame from dji_player. Leave room
     for the complete preset after that frame and move past any existing first-frame key.
     Pause at 100% Windows scaling, show the whole OSV track from zero and leave room for the full motion.
-    Use a normal-speed shot with no transitions, tracking or existing motion. A single key at zero is preserved.
+    Use a normal-speed shot without transitions or tracking. A single manual key at zero is preserved.
+    For additional movements include expected_frame and all existing movement IDs in saved order as
+    expected_groups. Keep both endpoints clear. To replace a movement, pause within its range and
+    explicitly pass its replace_group_id. Check joins for changes in framing between templates.
     """
+    if (expected_groups is not None or replace_group_id is not None) and expected_frame is None:
+        raise ValueError("Confirm the timeline frame to edit a shot with existing movements")
     if expected_frame is not None and (preview or category == "favorites" or not preset or not clip_id):
         raise ValueError("Use expected_frame only when applying a movement to a shot")
     if preview and (not preset or clip_id is not None or category == "favorites"):
@@ -419,7 +425,8 @@ def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "r
                 raise ValueError("Browse Favorites without a preset or clip")
             result, image = favorites.list_page(st, project_id, "motion")
         else:
-            result, image = movement.movement(st, project_id, category, preset, clip_id, expected_frame)
+            result, image = movement.movement(st, project_id, category, preset, clip_id, expected_frame,
+                                              expected_groups, replace_group_id)
     return [_json(result)] if image is None else [_json(result), _img(image)]
 
 

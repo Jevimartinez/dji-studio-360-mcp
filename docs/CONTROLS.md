@@ -1120,6 +1120,20 @@ The Flight heading shifted in OCR when the sample was selected. Reading the same
 
 A fresh client added a manual framing key at zero, then used Add for Push In at frame 30. The original manual key stayed identical and the movement saved keys at seconds 1 and 5. The first Undo restored the shot with its manual key. The second restored the original shot.
 
+### Multiple movements on one shot
+
+Studio silently replaced a movement when Add was pressed on its final key. On the eight-second test shot, Push In from 0 to 4 seconds disappeared after Pull Out was added at second 4. Undo recovered the original group. A separate test started the replacement inside a movement on the second OSV. Studio assigned a new ID at the requested frame. Both endpoints therefore count as occupied when planning a new movement. The connector requires the saved group IDs in order, plus the specific replacement ID for a deliberate overwrite.
+
+The second OSV started at timeline frame 240. Push In occupied frames 270 to 390. The stdio client rejected missing and stale IDs, a start at 390 and a replacement that would have extended into another movement. Pull Out at 391 kept the complete first group and its source reference. The saved field of view matched across frames 390 and 391. Explicit replacement of Pull Out with Push In kept the first movement but introduced a 40° change. Three Undo operations restored each previous state. These checks cover saved poses. Inspect playback on both sides of each join.
+
+A second stdio run added Push In at 270, Pull Out at 620 and then CCW Orbit at 450. The new interval ended at 600. The client verified both neighboring groups and reported 59 empty frames before the orbit and 19 after it. Replacing the first movement preserved the two later groups.
+
+At frames 270 and 391, the slider could still report the sample end of 120 even though the timeline handle had not moved. The connector rechecks the editor, paused state, handle and saved edit before correcting the slider. Both frames were verified through a separate player read.
+
+Use `python tests/live_movements.py --edit-scratch-project ID --chain` with a disposable project named MotionBench, one Free View OSV at 30 fps lasting at least ten seconds, no keys and the player paused at zero.
+
+### Saved movement templates
+
 The saved group references a camera template asset. Studio omits a hidden mirror tail when saving rolls and flips. On a separate two-shot sequence with a manual key at zero, Push In started one frame into the second shot. It retained the existing manual key and changed the field of view from 80° to 40° over four seconds.
 
 To repeat on an expendable project named MotionBench, pause at frame zero with one eight-second OSV in Free View at 30 fps. Use default speed and no keys. Run `python tests/live_movements.py --edit-scratch-project ID --category classic --preset Camera_360_05`. Append `--at-frame 45` to test the Add button on Push In. Omit both optional filters for all unique presets. The test stops on an unconfirmed change. Inspect the shot before resuming.

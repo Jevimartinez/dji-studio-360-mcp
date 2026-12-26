@@ -337,9 +337,15 @@ Call `dji_camera_movement` with a project ID and a category. Choose `recommended
 
 To watch Studio's sample without applying the movement, pause at 100% Windows scaling with the playhead visible. Send `category="classic"`, `preset="Camera_360_05"` and `preview=true`. Omit `clip_id`. The response contains an image from the sample, its frame number and the original timeline frame. The connector checks the paused position and saved project after returning.
 
-Pause a single OSV track, fit the entire track in the window from zero and use 100% Windows scaling. For example, pass `category="classic"`, `preset="Camera_360_05"` and the target `clip_id` for Push In. Use Free View at normal speed with no adjacent transitions or existing groups. The connector drags the preset onto the start of the shot. Leave room for the entire preset. An existing first-frame key needs an extra frame.
+Pause a single OSV track, fit the entire track in the window from zero and use 100% Windows scaling. For example, pass `category="classic"`, `preset="Camera_360_05"` and the target `clip_id` for Push In. For the first movement, use Free View at normal speed with no adjacent transitions or existing groups. The connector drags the preset onto the start of the shot. Leave room for the entire preset. An existing first-frame key needs an extra frame.
 
 To insert at the playhead, also supply `expected_frame` from `dji_player`. Studio starts the movement at this absolute timeline frame. For example, on an eight-second shot starting at zero at 30 fps, seek to frame 45 and pass `expected_frame=45` with the Push In preset and clip ID. The connector opens the sample, checks its red **+** button and presses it once. The movement runs from 1.5 to 5.5 seconds. The playhead must be past any first-frame key with enough room left on the same shot.
+
+**Adding another movement to the same shot** requires `expected_frame` and `expected_groups`. Read `keyframe_groups` in `dji_read_project` and pass all the movement IDs in saved order. Both endpoints are occupied. If the last key is at timeline frame 390, seek to 391 or later. A template must fit entirely before the next occupied frame. Tracking groups and manual keys after frame zero are unsupported on this shot.
+
+**Replacing a movement** requires the same parameters plus `replace_group_id`. Pause inside that movement, including either endpoint. The replacement starts at the playhead. Studio assigns a new ID, so read the project again before another edit. Other movements must remain unchanged.
+
+The response identifies the new `group`. When other groups were present, `preserved_groups` and `replaced_group` describe the change. Each entry in `joins` reports the two timeline frames, the number of empty frames between them and the change in yaw, pitch, roll, field of view and distortion. Check both sides in Studio. The values compare saved poses and cannot establish how smoothly the rendered image moves.
 
 Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.
 

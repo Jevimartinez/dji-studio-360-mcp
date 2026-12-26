@@ -137,6 +137,87 @@ def test_heading_retries_the_same_image_without_relaxing_alignment():
         mv.heading(st, "flight", image)
 
 
+def motion_group(identity, start):
+    pose = dict(yaw=0, pitch=0, roll=0, distortion=1, fov=60)
+    return {"id": identity, "type": 1, "movement": {"preset": ITEM["preset"]}, "samples": 2,
+            "source_in": 16+start, "source_out": 20+start,
+            "first": dict(pose, yaw=-179, fov=80), "last": dict(pose, yaw=179),
+            "keyframes": [{"t": start}, {"t": start+4}]}
+
+
+def sequence(*groups):
+    doc = before()
+    clip = doc["tracks"][0]["clips"][0]
+    clip.pop("static_view")
+    clip.update(timeline=[8, 33], keyframe_groups=list(groups))
+    return doc
+
+
+@pytest.mark.parametrize("frame,ids,replace", [
+    (391, None, None), (391, [], None), (391, ["other"], None), (None, ["a"], None),
+    (390, ["a"], None), (270, ["a"], None), (300, ["a"], "missing"), (391, ["a"], "a"),
+    (300, ["a"], None), (260, ["a"], None)])
+def test_add_requires_saved_ids_and_cannot_touch_a_single_existing_key(frame, ids, replace):
+    with pytest.raises((ValueError, gui.StudioError)):
+        mv.target(sequence(motion_group("a", 1)), "id", ITEM, 30, frame, ids, replace)
+
+
+def test_replace_within_a_movement_only_and_protect_next_first_key():
+    old = sequence(motion_group("a", 1), motion_group("b", 10))
+    assert mv.target(old, "id", ITEM, 30, 390, ["a", "b"], "a") == 0
+    assert mv.target(old, "id", ITEM, 30, 391, ["a", "b"]) == 0
+    with pytest.raises(ValueError):
+        mv.target(old, "id", ITEM, 30, 420, ["a", "b"])
+    with pytest.raises(gui.StudioError):
+        mv.target(old, "id", ITEM, 30, 391, ["b", "a"])
+    near = sequence(motion_group("a", 1), motion_group("b", 6))
+    with pytest.raises(ValueError):
+        mv.target(near, "id", ITEM, 30, 300, ["a", "b"], "a")
+
+
+@pytest.mark.parametrize("change", [{"type": 2}, {"type": 3}, {"movement": {}}, {"samples": 3},
+                                     {"source_out": 20}, {"keyframes": []}, {"id": ""}])
+def test_add_refuses_unknown_or_partial_groups(change):
+    clip = sequence(dict(motion_group("a", 1), **change))["tracks"][0]["clips"][0]
+    with pytest.raises(gui.StudioError):
+        mv.group_ranges(clip, 30)
+
+
+def test_readback_matches_only_one_new_movement_and_all_survivors():
+    a, b = motion_group("a", 1), motion_group("b", 10)
+    incoming = motion_group("c", 2)
+    assert mv.confirmed(sequence(b), sequence(incoming, b), 0, ITEM, 30, 300)
+    assert mv.confirmed(sequence(a, b), sequence(incoming, b), 0, ITEM, 30, 300, "a")
+    for groups in [(incoming,), (a, incoming, b), (incoming, incoming, b), (dict(incoming, id="a"), b),
+                   (incoming, dict(b, samples=3))]:
+        assert not mv.confirmed(sequence(a, b), sequence(*groups), 0, ITEM, 30, 300, "a")
+
+
+def test_saved_nodes_and_source_refs_are_checked_even_if_summaries_match():
+    group = motion_group("a", 1)
+    shot = {"id": "clip", "__type__": "PanoramaVideo", "freedom_kfs_id": "channel"}
+    channel = {"id": "channel", "__type__": "PanoramaViewKeyframes", "group_refs": [{"g": "a", "ss": 1}]}
+    node = {"id": "a", "__type__": "PanoramaKeyframeGroup", "keyframes": [{"hidden": True}]}
+    doc = {"data": {"nodes": [shot, channel, node]}}
+    original = deepcopy(mv.saved_groups(doc, "clip", [group]))
+    node["keyframes"][0]["hidden"] = False
+    assert mv.saved_groups(doc, "clip", [group]) != original
+    node["keyframes"][0]["hidden"] = True
+    channel["group_refs"][0]["ss"] = 2
+    assert mv.saved_groups(doc, "clip", [group]) != original
+    channel["group_refs"].append({"g": "a"})
+    with pytest.raises(gui.StudioError):
+        mv.saved_groups(doc, "clip", [group])
+
+
+def test_join_offsets_use_absolute_timeline_frames_and_shortest_yaw():
+    doc = sequence(motion_group("b", 5+1/30), motion_group("c", 12), motion_group("a", 1))
+    first, second = mv.joins(doc["tracks"][0]["clips"][0], 30, "b")
+    assert (first["last_frame"], first["first_frame"], first["gap_frames"]) == (390, 391, 0)
+    assert first["delta"]["yaw"] == 2 and first["delta"]["fov"] == 20
+    assert second["gap_frames"] == 88 and second["next_group"] == "c"
+
+
 def test_add_badge_requires_cross_and_red_background():
     from PIL import Image, ImageDraw
 

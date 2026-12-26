@@ -6,7 +6,7 @@ import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import clip_menu, draft, effects, framing, gui, labels, studio_ui as ui, timeline
+from . import clip_menu, draft, effects, framing, gui, labels, native, studio_ui as ui, timeline
 from .playback import Player
 
 Category = Literal["recommended", "classic", "creative", "asteroid", "forward", "rotation", "flight"]
@@ -129,26 +129,102 @@ def start_offset(clip, fps, frame):
     return max(requested, 1 if clip["keyframes"] else 0)/fps
 
 
-def target(summary, clip_id, item, fps, frame=None):
+def group_ranges(clip, fps):
+    """Treat both endpoints as occupied. Add on the final key replaces the whole template."""
+    left, right = timeline.ranges([clip], fps)[0]
+    groups = clip.get("keyframe_groups", [])
+    ids = [g.get("id") for g in groups]
+    if not all(ids) or len(set(ids)) != len(ids):
+        raise gui.StudioError("Cannot identify unique camera movements")
+    spans = []
+    for group in groups:
+        points = group.get("keyframes", [])
+        if (group.get("type") != 1 or not group.get("movement", {}).get("preset")
+                or len(points) < 2 or len(points) != group.get("samples")
+                or not group.get("first") or not group.get("last")):
+            raise gui.StudioError("Use only complete camera movements on this Free View shot")
+        start, end = [left+round((group[k]-clip["source_in"])*fps) for k in ("source_in", "source_out")]
+        times = [left+round(k["t"]*fps) for k in points]
+        if (not left <= start < end <= right or times[0] != start or times[-1] != end
+                or any(a >= b for a, b in zip(times, times[1:]))):
+            raise gui.StudioError("Cannot verify the saved movement interval")
+        spans.append((start, end, group))
+    spans.sort(key=lambda row: row[0])
+    if any(a[1] >= b[0] for a, b in zip(spans, spans[1:])):
+        raise gui.StudioError("Cannot edit overlapping camera movements")
+    return spans
+
+
+def joins(clip, fps, added_id):
+    """Report the saved poses around the new movement, including any gap between them."""
+    ranges = group_ranges(clip, fps)
+    result = []
+    for (_, end, left), (start, _, right) in zip(ranges, ranges[1:]):
+        if added_id not in (left["id"], right["id"]):
+            continue
+        delta = {}
+        for field in ("yaw", "pitch", "roll", "fov", "distortion"):
+            change = right["first"][field]-left["last"][field]
+            if field in ("yaw", "roll"):
+                change = (change+180) % 360 - 180
+            delta[field] = round(change, 3)
+        result.append({"previous_group": left["id"], "next_group": right["id"],
+                       "last_frame": end, "first_frame": start, "gap_frames": start-end-1, "delta": delta})
+    return result
+
+
+def check_intervals(clip, fps, frame, item, expected_groups, replace_group_id):
+    groups = clip.get("keyframe_groups", [])
+    if not groups and expected_groups is None and replace_group_id is None:
+        return
+    if (frame is None or expected_groups != [g.get("id") for g in groups]
+            or replace_group_id is not None and replace_group_id not in expected_groups):
+        raise gui.StudioError("Confirm the playhead and every saved movement ID in order")
+    stop = frame+round(item["seconds"]*fps)
+    for start, end, group in group_ranges(clip, fps):
+        if group["id"] == replace_group_id:
+            if not start <= frame <= end:
+                raise ValueError("To replace a movement, pause within its saved interval")
+        elif start <= stop and frame <= end:
+            raise ValueError("This would overlap a movement. Start at least one frame past its last key")
+
+
+def saved_groups(doc, clip_id, groups):
+    """Keep the original group data and source ranges, including fields omitted from the summary."""
+    if not groups:
+        return {}
+    nodes = native.originals(doc, groups)
+    references = native.free_channel(doc, clip_id).get("group_refs", [])
+    result = {}
+    for key in nodes:
+        matches = [r for r in references if r.get("g") == key]
+        if len(matches) != 1:
+            raise gui.StudioError("Cannot identify a unique source range for each movement")
+        result[key] = (nodes[key], matches[0])
+    return result
+
+
+def target(summary, clip_id, item, fps, frame=None, expected_groups=None, replace_group_id=None):
     idx = clip_menu.index_of(summary, clip_id)
     clips = timeline.tracks(summary)[0]
     clip = clips[idx]
     keys = clip["keyframes"]
     if (clip.get("view_mode") != "free view" or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
-            or clip.get("keyframe_groups") or len(keys) > 1 or (keys and keys[0]["t"] != 0)
+            or len(keys) > 1 or (keys and keys[0]["t"] != 0)
             or clip.get("transition_out") or (idx and clips[idx-1].get("transition_out"))):
-        raise gui.StudioError("Use a normal-speed Free View shot without transitions, groups or keys after zero")
+        raise gui.StudioError("Use a normal-speed Free View shot without transitions or manual keys after zero")
     if frame is not None and (type(frame) is not int or timeline.clip_at(summary, frame, fps)[0] != idx):
         raise ValueError("Pause on the target shot")
     if frame is not None and keys and frame == round(clip["timeline"][0]*fps):
         raise ValueError("Move past the existing first-frame key before pressing Add")
+    check_intervals(clip, fps, frame, item, expected_groups, replace_group_id)
     offset = start_offset(clip, fps, frame)
     if clip["timeline"][1]-clip["timeline"][0] < item["seconds"] + offset - .001:
         raise ValueError("Leave enough time for the full preset and any first-frame key")
     return idx
 
 
-def confirmed(old, new, idx, item, fps, frame=None):
+def confirmed(old, new, idx, item, fps, frame=None, replace_group_id=None):
     a, b = deepcopy(old), deepcopy(new)
     before = timeline.tracks(a)[0][idx]
     rows = timeline.tracks(b)
@@ -157,9 +233,15 @@ def confirmed(old, new, idx, item, fps, frame=None):
     after = rows[0][idx]
     groups = after.pop("keyframe_groups", [])
     before.pop("static_view", None)
-    if a != b or len(groups) != 1:
+    existing = before.pop("keyframe_groups", [])
+    ids = {g["id"] for g in existing}
+    keep = [g for g in existing if g["id"] != replace_group_id]
+    retained = [g for g in groups if g.get("id") in ids]
+    added = [g for g in groups if g.get("id") not in ids]
+    if (a != b or retained != keep or len(added) != 1
+            or replace_group_id is not None and replace_group_id not in ids):
         return False
-    group = groups[0]
+    group = added[0]
     offset = group["source_in"] - before["source_in"]
     points = group.get("keyframes", [])
     if len(points) != len(item["key_times"]) or any(
@@ -189,7 +271,7 @@ def plus_badge(image, x, y):
     return False
 
 
-def add_at_player(st, player, before, category, item, index, point, frame):
+def add_at_player(st, player, before, category, item, index, point, frame, *, original=None):
     """Press Add only on the confirmed sample while the timeline handle stays at frame."""
     from . import playback
 
@@ -214,9 +296,14 @@ def add_at_player(st, player, before, category, item, index, point, frame):
         if row != y or tile(st, category, item, index, st.shot()) != point:
             raise gui.StudioError(ui.STALE)
         image = st.shot()
+        saved = draft.load(pid)[1]
+        if original is not None:
+            clip_id, existing, snapshot = original
+            if saved_groups(saved, clip_id, existing) != snapshot:
+                raise gui.StudioError(ui.STALE)
         if (not plus_badge(image, x+26, y+26) or not effects.selected_sample(image, x, y)
                 or ui.editor(st, pid) != player.state or player.indicator.IsEnabled
-                or st.rel(player.indicator) != handle or draft.summarize(draft.load(pid)[1]) != before):
+                or st.rel(player.indicator) != handle or draft.summarize(saved) != before):
             raise gui.StudioError("Cannot verify the Add button on the selected movement")
         pressed = True
         st._send(st.hwnd, x+26, y+26, hover=.15)
@@ -225,6 +312,7 @@ def add_at_player(st, player, before, category, item, index, point, frame):
                 and st.rel(player.indicator) == handle and draft.summarize(draft.load(pid)[1]) == before):
             playback.return_to_timeline(st, pid)
             effects.restore_frame(st, pid, player.state, before, frame, handle)
+    return handle
 
 
 def preview(st, pid, category, preset):
@@ -256,12 +344,16 @@ def preview(st, pid, category, preset):
             "timeline_frame": origin, "seconds": item["seconds"]}, sample
 
 
-def movement(st, pid, category, preset=None, clip_id=None, expected_frame=None):
+def movement(st, pid, category, preset=None, clip_id=None, expected_frame=None,
+             expected_groups=None, replace_group_id=None):
+    if (expected_groups is not None or replace_group_id is not None) and expected_frame is None:
+        raise ValueError("Confirm the timeline frame to edit a shot with existing movements")
     if expected_frame is not None and (not preset or not clip_id):
         raise ValueError("Provide the movement preset and target clip with expected_frame")
     if (preset is None) != (clip_id is None) or preset == "" or clip_id == "":
         raise ValueError("Supply both a movement preset and target clip ID, or neither to browse")
-    before = draft.summarize(draft.load(pid)[1])
+    original = draft.load(pid)[1]
+    before = draft.summarize(original)
     player = Player(st, pid)
     items = catalog(category)
     if preset is None:
@@ -272,7 +364,11 @@ def movement(st, pid, category, preset=None, clip_id=None, expected_frame=None):
     if index is None:
         raise ValueError("Check the movement preset ID in this category")
     item = items[index]
-    idx = target(before, clip_id, item, player.fps, expected_frame)
+    idx = target(before, clip_id, item, player.fps, expected_frame, expected_groups, replace_group_id)
+    existing = timeline.tracks(before)[0][idx].get("keyframe_groups", [])
+    snapshot = saved_groups(original, clip_id, existing)
+    keep = [g for g in existing if g["id"] != replace_group_id]
+    preserved = {g["id"]: snapshot[g["id"]] for g in keep}
     if expected_frame is not None and (player.frame() != expected_frame or player.running()):
         raise gui.StudioError("Pause on the expected frame before adding a movement")
     show(st, player, before, category)
@@ -290,20 +386,30 @@ def movement(st, pid, category, preset=None, clip_id=None, expected_frame=None):
     if expected_frame is None:
         ui._drag(st, st.hwnd, start, (x-21, y+34))
     else:
-        add_at_player(st, player, before, category, item, index, start, expected_frame)
+        handle = add_at_player(st, player, before, category, item, index, start, expected_frame,
+                               original=(clip_id, existing, snapshot))
     deadline = time.monotonic()+16
     while time.monotonic() < deadline:
         time.sleep(.5)
-        new = draft.summarize(draft.load(pid)[1])
+        saved = draft.load(pid)[1]
+        new = draft.summarize(saved)
         if new == before:
             continue
-        if confirmed(before, new, idx, item, player.fps, expected_frame):
+        if confirmed(before, new, idx, item, player.fps, expected_frame, replace_group_id):
             if expected_frame is not None and not player.indicator.IsEnabled:
                 continue
-            player.check()
-            if expected_frame is not None and (player.frame() != expected_frame or player.running()):
+            if saved_groups(saved, clip_id, keep) != preserved:
                 break
-            group = timeline.tracks(new)[0][idx]["keyframe_groups"][0]
-            return {"status": "verified", "clip_id": clip_id, "group": group, "backup": backup}, None
+            player.check()
+            shot = timeline.tracks(new)[0][idx]
+            group, = [g for g in shot["keyframe_groups"] if g["id"] not in snapshot]
+            if expected_frame is not None:
+                effects.restore_frame(st, pid, player.state, new, expected_frame, handle)
+            result = {"status": "verified", "clip_id": clip_id, "group": group, "backup": backup}
+            if existing:
+                result["preserved_groups"] = [g["id"] for g in keep]
+                result["replaced_group"] = replace_group_id
+                result["joins"] = joins(shot, player.fps, group["id"])
+            return result, None
         break
     raise gui.StudioError(f"Unconfirmed movement. Inspect the shot before retrying. Backup: {backup}")

@@ -1,4 +1,4 @@
-"""Exercise native camera movements only on a disposable eight-second MotionBench fixture."""
+"""Exercise native camera movements only on a disposable MotionBench fixture."""
 import argparse
 import asyncio
 import json
@@ -15,7 +15,53 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, categories, presets, preview=False, at_frame=None):
+async def check_chain(client, call, pid, clip, tracks):
+    snapshots = [tracks]
+    common = dict(project_id=pid, category="classic", clip_id=clip["clip_id"])
+
+    async def current():
+        saved = await call("dji_read_project", project_id=pid)
+        check(not saved["markers"], "Unexpected markers")
+        return saved["tracks"]
+
+    async def seek(frame):
+        state = await call("dji_player", project_id=pid, command="seek", frame=frame)
+        check(state["frame"] == frame and not state["playing"], "Pause at the test frame")
+        check(await current() == snapshots[-1], "The saved track changed")
+
+    async def add(frame, preset, **options):
+        await seek(frame)
+        report = await call("dji_camera_movement", **common, preset=preset, expected_frame=frame, **options)
+        result = await current()
+        check(report["status"] == "verified" and report["group"] in result[0]["clips"][0]["keyframe_groups"],
+              "Inspect the saved movement before continuing")
+        snapshots.append(result)
+        return report
+
+    first = (await add(30, "Camera_360_05"))["group"]
+    await seek(150)
+    rejected = await client.call_tool("dji_camera_movement", dict(**common, expected_frame=150,
+                                      preset="Camera_360_06", expected_groups=[first["id"]]))
+    check(rejected.is_error and "overlap" in rejected.content[0].text and await current() == snapshots[-1],
+          "Inspect the last key of the first movement")
+    second = await add(151, "Camera_360_06", expected_groups=[first["id"]])
+    check(second["preserved_groups"] == [first["id"]] and second["joins"][0]["gap_frames"] == 0,
+          "The first movement or the join changed")
+    groups = snapshots[-1][0]["clips"][0]["keyframe_groups"]
+    replacement = await add(151, "Camera_360_05", expected_groups=[g["id"] for g in groups],
+                            replace_group_id=second["group"]["id"])
+    check(replacement["replaced_group"] == second["group"]["id"]
+          and replacement["preserved_groups"] == [first["id"]], "Unexpected movement replacement")
+    for frame in (151, 151, 30):
+        await seek(frame)
+        await call("dji_timeline", project_id=pid, command="undo", expected_frame=frame)
+        snapshots.pop()
+        check(await current() == snapshots[-1], "Inspect the saved track after Undo")
+    await seek(0)
+    print("Verified adjacent movements, explicit replacement and three Undo operations")
+
+
+async def run(pid, categories, presets, preview=False, at_frame=None, chain=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -32,11 +78,15 @@ async def run(pid, categories, presets, preview=False, at_frame=None):
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
-        check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
+        duration_ok = (clip["timeline"][0] == 0 and clip["timeline"][1] >= 10 if chain
+                       else clip["timeline"] == [0, 8])
+        check(clip.get("view_mode") == "free view" and duration_ok
               and not clip.get("keyframes") and not clip.get("keyframe_groups")
-              and clip.get("speed") == 1, "Use an eight-second Free View shot without keys")
+              and clip.get("speed") == 1, "Use a keyless Free View shot of 8 seconds or at least 10 for --chain")
         state = await call("dji_player", project_id=pid)
         check(not state["playing"] and state["frame"] == 0, "Pause on frame zero")
+        if chain:
+            return await check_chain(client, call, pid, clip, tracks)
         tested = set()
         for category in categories:
             params = {"project_id": pid, "category": category}
@@ -102,7 +152,10 @@ if __name__ == "__main__":
     parser.add_argument("--category", action="append", choices=CATEGORIES)
     parser.add_argument("--preset", action="append")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--chain", action="store_true", help="Test adjacent movements on a 10+ second shot")
     mode.add_argument("--at-frame", type=int, help="Press Add at this timeline frame instead of dragging")
     mode.add_argument("--preview", action="store_true", help="Preview one preset per category or the requested IDs")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.category or CATEGORIES, args.preset, args.preview, args.at_frame))
+    if args.chain and (args.category or args.preset):
+        parser.error("--chain uses its own presets")
+    asyncio.run(run(args.edit_scratch_project, args.category or CATEGORIES, args.preset, args.preview, args.at_frame, args.chain))

@@ -1,11 +1,12 @@
 import pytest
+from PIL import Image, ImageDraw
 
 from dji360 import clip_menu, draft, gui, properties
 
 
 def fixture():
     def clip(name, level):
-        return {"clip_id": name, "type": "PanoramaVideo", "hsl": {"enabled": True, "colors": [level]},
+        return {"clip_id": name, "type": "PanoramaVideo", "view_mode": "free view", "hsl": {"enabled": True, "colors": [level]},
                 "image": {"chromatic_correction": bool(level), "deflicker": "high" if level else "off",
                           "stitching": "high_precision" if level else "optical_flow",
                           "spherical_correction": bool(level)},
@@ -311,3 +312,36 @@ def test_disclosure_requires_unique_enabled_button_on_parent_row():
                     [(item, SimpleNamespace(ClassName="Unknown"))]]:
         with pytest.raises(gui.StudioError):
             properties.disclosure(invalid, parent, 1)
+
+
+@pytest.mark.parametrize("dashboard, distance", [(True, 368), (False, 184)])
+@pytest.mark.parametrize("expanded", [(), properties.BASIC])
+def test_scroll_and_identify_final_rows(dashboard, distance, expanded):
+    area = (0, 0, 600, 460)
+    items = expanded_layout(expanded, [2], dashboard, True)
+    boxes = properties.validate_layout(items, area, 1, [2])
+    assert properties.scroll_distance(boxes) == distance
+    boxes[10]["checked"] = True
+    expected = properties.selected(boxes)
+    for item in items[:-1]:
+        a, b, c, d = item["box"]
+        item["box"] = a-distance, b, c-distance, d
+    moved = properties.validate_layout(items, area, 1, [2], shift=distance)
+    assert properties.selected(moved) == expected
+    x = 600-distance
+    labels = [("Seleccionarperspectiva", (x+12, 112, x+145, 123))]
+    if dashboard:
+        labels += [("Panel de instrumentos", (428, y, 560, y+11)) for y in (78, 112)]
+    properties.verify_labels(labels, moved, 1)
+    for malformed in (labels[1:], labels+labels, [("Select Perspective", (x+12, 78, x+144, 90))]):
+        with pytest.raises(gui.StudioError):
+            properties.verify_labels(malformed, moved, 1)
+    with pytest.raises(gui.StudioError):
+        properties.validate_layout(items, area, 1, [2])
+    im = Image.new("L", (600, 460), 48)
+    with pytest.raises(gui.StudioError):
+        properties.verify_scrollbar(im, area, 1, distance)
+    ImageDraw.Draw(im).rectangle((28, 366, 368 if dashboard else 435, 371), 70)
+    properties.verify_scrollbar(im, area, 1, distance)
+    with pytest.raises(gui.StudioError):
+        properties.verify_scrollbar(im, area, 1, 552-distance)

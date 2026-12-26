@@ -154,6 +154,7 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 
 | Section | Included fields |
 |---|---|
+| perspective | Select the same perspective using the destination shot's own poses and keys |
 | chromatic | Active chromatic correction and active deflicker level |
 | stitching | Optical flow or high precision |
 | spherical_correction | Enable spherical correction when present on the source |
@@ -179,6 +180,10 @@ The source had nonzero values for all fifteen Beauty fields. Two alternating sel
 Studio leaves inactive Image corrections out of the copy buffer. A completely omitted group appears in `unavailable`. Use `dji_image` to turn a correction off or set composition correction. The `effect` section does not apply or remove a video effect.
 
 Two OSVs produced two different 34-checkbox layouts. One had three Image rows and no Dashboard column. The other had one Image row and a Dashboard column. The connector checks the column and row positions against the source settings before clicking. It includes the hidden Perspective and Dashboard boxes when clearing the selection.
+
+The rightmost columns require a horizontal scroll after any Basic and Beauty choices. Studio moved the columns by 184 pixels without a Dashboard and 368 with one at 100% Windows scaling. The connector checks both the positions and the row labels after scrolling. The fixed Select All box must stay in place.
+
+Selecting Free View from a source with a 12° yaw key at 3 seconds switched the destination from Direction Lock to its own neutral Free View. The source key stayed on the source. The preview shows the destination channel that will become active. The connector checks previously saved poses and key channels including those that become hidden.
 
 A combined paste transferred high deflicker and high-precision stitching. The source had chromatic and spherical corrections off, so both stayed on at the destination. The reverse paste enabled both switches and copied optical flow without clearing high deflicker. Composition correction stayed local to each shot. Repeating each request returned `unchanged`. Undo restored both shots after each edit.
 

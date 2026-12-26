@@ -7,7 +7,7 @@ from typing import Literal
 
 from . import clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
 
-Section = Literal["chromatic", "stitching", "spherical_correction",
+Section = Literal["perspective", "chromatic", "stitching", "spherical_correction",
                   "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
                   "beauty_smooth", "beauty_brightness", "beauty_tan", "beauty_slim_face",
                   "beauty_eyes", "beauty_eye_bags", "beauty_nose", "beauty_mouth", "beauty_teeth",
@@ -18,9 +18,9 @@ Section = Literal["chromatic", "stitching", "spherical_correction",
                   "basic_saturation", "basic_vibrance", "basic_sharpness", "basic_vignette"]
 # Stable logical IDs, independent of how many rows Studio currently exposes.
 IMAGE = {"chromatic": 1, "stitching": 2, "spherical_correction": 3}
-INDEX = {**IMAGE, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
+INDEX = {**IMAGE, "perspective": 32, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
          "skin": 12, "face": 16, "makeup": 24, "body": 28}
-LEAVES = {**{k: (v,) for k, v in IMAGE.items()},
+LEAVES = {"perspective": (32,), **{k: (v,) for k, v in IMAGE.items()},
           "wheels": (5,), "hsl": (6,), "light": (8,), "color": (9,), "effect": (10,),
           "skin": (13, 14, 15), "face": tuple(range(17, 24)), "makeup": (25, 26, 27), "body": (29, 30)}
 FIELDS = {"light": draft.BASIC_FIELDS[:7], "color": draft.BASIC_FIELDS[7:11], "effect": draft.BASIC_FIELDS[11:],
@@ -68,7 +68,48 @@ def copy_image(source, target, name):
             target["image"][key] = value
 
 
-def plan(old, source_id, target_id, sections):
+MODES = {"free view": (0, "freedom"), "direction lock": (1, "dir_lock"), "camera view": (2, "viewing")}
+VIEW_FIELDS = ("view_mode", "static_view", "keyframes", "keyframe_groups")
+
+
+def project_mode(doc, target, mode):
+    """Select the destination's own channel, including dormant keys. Never write the draft."""
+    if mode not in MODES or target.get("view_mode") not in MODES:
+        raise ValueError("Both shots need a recognized Studio perspective")
+    if mode == target["view_mode"]:
+        return
+    value, prefix = MODES[mode]
+    projected = deepcopy(doc)
+    nodes = projected["data"]["nodes"]
+    shot, = [n for n in nodes if n.get("id") == target["clip_id"]]
+    shot["view_type"] = value
+    summary = draft.summarize(projected)
+    selected = timeline.tracks(summary)[0][clip_menu.index_of(summary, target["clip_id"])]
+    if not shot.get(prefix+"_view_id") and mode != "camera view" and not shot.get(prefix+"_kfs_id"):
+        # Studio creates a neutral pose on first use of a static channel.
+        selected["static_view"] = draft._kf_out({}, 0)
+    for field in VIEW_FIELDS:
+        if field in selected:
+            target[field] = selected[field]
+        else:
+            target.pop(field, None)
+
+
+def channels_preserved(original, saved):
+    """Existing poses, movement groups and keys must survive even on inactive channels."""
+    by_id = {n["id"]: n for n in saved["data"]["nodes"] if "id" in n}
+    for node in original["data"]["nodes"]:
+        current = by_id.get(node.get("id"), {})
+        if node["__type__"] in ("PanoramaViewData", "PanoramaViewKeyframes", "PanoramaKeyframeGroup"):
+            if node != current:
+                return False
+        elif node["__type__"] == "PanoramaVideo":
+            if any(current.get(k) != v for k, v in node.items() if k.endswith(("_kfs_id", "_view_id"))):
+                return False
+    return True
+
+
+def plan(old, source_id, target_id, sections, *, doc=None):
     if (source_id == target_id or not sections or not set(sections) <= INDEX.keys()
             or len(set(sections)) != len(sections)):
         raise ValueError("Choose distinct source and target clips and unique property sections")
@@ -81,6 +122,9 @@ def plan(old, source_id, target_id, sections):
     clips = timeline.tracks(expected)[0]
     source, target = clips[si], clips[ti]
     for name in sections:
+        if name == "perspective":
+            project_mode(doc, target, source.get("view_mode"))
+            continue
         if name in IMAGE:
             copy_image(source, target, name)
             continue
@@ -98,7 +142,7 @@ def plan(old, source_id, target_id, sections):
     return expected
 
 
-def validate_layout(items, area, scale, rows):
+def validate_layout(items, area, scale, rows, *, shift=0):
     """Match the visible and offscreen columns, returning stable logical checkbox IDs."""
     if len(items)-len(rows) not in range(31, 47) or not all(i["enabled"] and "checked" in i for i in items):
         raise gui.StudioError("Expected the OSV Paste Properties dialog")
@@ -107,7 +151,8 @@ def validate_layout(items, area, scale, rows):
     tail = items[1+len(rows):-1]
 
     def at_x(item, dx):
-        return abs(ui.center(item["box"])[0]-left-dx*scale) <= 3
+        offset = 0 if item is items[-1] else shift
+        return abs(ui.center(item["box"])[0]-left-(dx-offset)*scale) <= 3
 
     # A fully expanded Basic section inserts 7, 4 and 2 children respectively.
     # Require the correct indentation AND the exact child count for every open group.
@@ -147,6 +192,8 @@ def validate_layout(items, area, scale, rows):
         check(33, 784, 84)
         check(34, 784, 118)
     check(-1, 36, 416)
+    if shift and shift != scroll_distance(boxes):
+        raise gui.StudioError("Unexpected Paste Properties horizontal scroll position")
     return boxes
 
 
@@ -160,6 +207,35 @@ def selected(boxes):
     return result
 
 
+def scroll_distance(boxes):
+    return 368 if 34 in boxes else 184
+
+
+def verify_scrollbar(image, area, scale, distance):
+    """Match the left-aligned thumb before dragging inside the modal."""
+    left, top, _, _ = area
+    gray = image.convert("L")
+
+    def sample(x):
+        return gray.getpixel((left+round(x*scale), top+round(369*scale)))
+
+    background = sample(515)
+    if (sample(110)-background < 12 or sample(335)-background < 12
+            or (sample(400)-background >= 12) != (distance == 184)):
+        raise gui.StudioError("Cannot verify the Paste Properties scrollbar")
+
+
+def verify_labels(lines, boxes, scale):
+    for index, name in ((32, "select perspective"), (34, "dashboard")):
+        if index not in boxes:
+            continue
+        x, y = ui.center(boxes[index]["box"])
+        hits = [r for text, r in lines if gui.matches(name, text)
+                and 6*scale < r[0]-x < 30*scale and abs(ui.center(r)[1]-y) < 9*scale]
+        if len(hits) != 1:
+            raise gui.StudioError(f"Cannot verify the {name} row")
+
+
 def disclosure(controls, parent, scale):
     x, y = ui.center(parent["box"])
     points = [ui.center(item["box"]) for item, control in controls
@@ -171,8 +247,9 @@ def disclosure(controls, parent, scale):
 
 
 def paste(st, pid, source_id, target_id, sections, *, preview=False):
-    old = draft.summarize(draft.load(pid)[1])
-    expected = plan(old, source_id, target_id, sections)
+    original = draft.load(pid)[1]
+    old = draft.summarize(original)
+    expected = plan(old, source_id, target_id, sections, doc=original)
     source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id)]
     rows = image_rows(source["image"])
     skipped = [name for name in sections if name in IMAGE and IMAGE[name] not in rows]
@@ -185,6 +262,9 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             if before.get(group) != after.get(group):
                 changes[group] = {field: {"before": before[group][field], "after": value}
                                   for field, value in after[group].items() if before[group][field] != value}
+        if before.get("view_mode") != after.get("view_mode"):
+            changes["perspective"] = {field: {"before": before.get(field), "after": after.get(field)}
+                                      for field in VIEW_FIELDS if before.get(field) != after.get(field)}
         return {**result, "status": "preview", "changes": changes}
     if expected == old:
         return {**result, "status": "unchanged"}
@@ -202,12 +282,31 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         raise gui.StudioError("Cannot verify the OSV Paste Properties layout")
 
     def guard():
-        if ui.identity(st) != state or draft.summarize(draft.load(pid)[1]) != old:
+        if ui.identity(st) != state or draft.load(pid)[1] != original:
             raise gui.StudioError(ui.STALE)
+
+    shift = 0
 
     def read():
         items = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox"]
-        return validate_layout(items, area, scale, rows)
+        return validate_layout(items, area, scale, rows, shift=shift)
+
+    def reveal():
+        nonlocal shift
+        items = read()
+        distance = scroll_distance(items)
+        verify_scrollbar(st.shot(), area, scale, distance)
+        y = top+round(369*scale)
+        guard()
+        ui._drag(st, state[2], (left+round(110*scale), y), (left+round(515*scale), y))
+        time.sleep(.8)
+        shift = distance
+        guard()
+        revealed = read()
+        if selected(items) != selected(revealed) or items.keys() != revealed.keys():
+            raise gui.StudioError("The property selection changed during the scroll")
+        region = left+round(236*scale), top+round(67*scale), right-round(30*scale), top+round(136*scale)
+        verify_labels(st.ocr(region, 3), revealed, scale)
 
     def toggle(index, *, expand=False):
         items = read()
@@ -250,9 +349,14 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         if selected(read()):
             raise gui.StudioError("Cannot clear Studio's previous property choices")
         wanted = set()
-        for name in sorted(sections, key=INDEX.get):
+        # Expanded Basic children have IDs above 34 but are in the left columns.
+        for name in sorted(sections, key=lambda n: (INDEX[n] in (32, 34), INDEX[n])):
             if name in skipped:
                 continue
+            if INDEX[name] in (32, 34) and not shift:
+                reveal()
+            if INDEX[name] not in read():
+                raise gui.StudioError(f"Studio omitted the {name} row")
             toggle(INDEX[name])
             wanted.update(LEAVES[name])
             if selected(read()) != wanted:
@@ -272,7 +376,12 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.4)
-        if not st.overlay() and not st.dialogs() and draft.summarize(draft.load(pid)[1]) == expected:
+        if st.overlay() or st.dialogs():
+            continue
+        saved = draft.load(pid)[1]
+        if (draft.summarize(saved) == expected
+                and draft.watermark_summary(saved) == draft.watermark_summary(original)
+                and ("perspective" not in sections or channels_preserved(original, saved))):
             player.check()
             return {**result, "status": "verified", "backup": backup}
     raise gui.StudioError(f"Unconfirmed property paste. Check both clips before retrying. Backup: {backup}")

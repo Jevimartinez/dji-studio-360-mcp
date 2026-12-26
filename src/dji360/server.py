@@ -1023,6 +1023,7 @@ def dji_paste_properties(project_id: int, source_id: str, target_id: str,
     Chromatic copies active chromatic correction and deflicker. Stitching copies the stitching method.
     Spherical correction copies the enabled switch. Studio omits disabled Image groups (unavailable).
     Use dji_image to turn a correction off or to set composition correction.
+    Perspective selects the source mode using the destination's own poses and keys.
     Effect copies Basic sharpness and vignette only.
     Light and color are also Basic subgroups. For an individual adjustment use basic_ plus the
     dji_adjust field, such as basic_exposure, basic_temperature or basic_vignette. Skin, face, makeup and body

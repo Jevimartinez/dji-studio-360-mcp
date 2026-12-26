@@ -38,6 +38,7 @@ LABELS = {
     "effect light": ("Light", "Luz"),
     "effect retro": ("Retro",),
     "copy properties": ("Copy properties", "Copiar propiedades"),
+    "select perspective": ("Select perspective", "Seleccionar perspectiva"),
     "paste properties": ("Paste properties", "Pegar propiedades"),
     "replace": ("Replace", "Sustituir"),
     "keep video effects": ("Apply original video effects", "Aplicar efectos de vídeo originales"),

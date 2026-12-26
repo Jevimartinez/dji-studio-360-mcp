@@ -76,7 +76,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
-| Copy properties | `dji_paste_properties` | Preview or copy Image, color and Beauty groups or individual Basic and Beauty settings between OSV shots |
+| Copy properties | `dji_paste_properties` | Preview or copy perspective, Image, color and Beauty groups or individual Basic and Beauty settings between OSV shots |
 | Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels, HSL, Filter or Beauty) from the selected OSV across a confirmed track |
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |

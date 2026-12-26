@@ -5,10 +5,10 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import apply_color, clip_menu, draft, gui, image_controls, native, property_speed, studio_ui as ui, timeline
+from . import apply_color, clip_menu, draft, flight_mode, gui, image_controls, native, property_speed, studio_ui as ui, timeline
 
 Section = Literal["image", "adjust", "basic", "beauty", "video", "all", "speed", "speed_group",
-                  "filter", "perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
+                  "filter", "perspective", "dashboard", "flight_mode", "chromatic", "stitching", "spherical_correction",
                   "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
                   "beauty_smooth", "beauty_brightness", "beauty_tan", "beauty_slim_face",
                   "beauty_eyes", "beauty_eye_bags", "beauty_nose", "beauty_mouth", "beauty_teeth",
@@ -18,7 +18,7 @@ Section = Literal["image", "adjust", "basic", "beauty", "video", "all", "speed",
                   "basic_shadows", "basic_whites", "basic_blacks", "basic_temperature", "basic_tint",
                   "basic_saturation", "basic_vibrance", "basic_sharpness", "basic_vignette"]
 # Stable logical IDs, independent of how many rows Studio currently exposes.
-IMAGE = {"chromatic": 1, "stitching": 2, "spherical_correction": 3}
+IMAGE = {"flight_mode": 51, "chromatic": 1, "stitching": 2, "spherical_correction": 3}
 INDEX = {**IMAGE, "speed": 50, "filter": 48, "perspective": 32, "dashboard": 34, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
          "skin": 12, "face": 16, "makeup": 24, "body": 28}
 LEAVES = {"speed": (50,), "filter": (48,), "perspective": (32,), "dashboard": (34,), **{k: (v,) for k, v in IMAGE.items()},
@@ -63,17 +63,34 @@ def expand(sections):
     return [member for name in sections for member in GROUPS.get(name, (name,))]
 
 
-def image_rows(image):
+def can_paste_flight(source, target, members):
+    # Studio evaluates the destination perspective before applying Flight mode.
+    return (panorama_pair(source, target) and source.get("view_mode") == "camera view"
+            and (target.get("view_mode") == "camera view" or "perspective" in members))
+
+
+def image_rows(image, *, camera=False):
     """Studio omits disabled groups and combines active chromatic and deflicker settings."""
     rows = [IMAGE["stitching"]]
     if image["chromatic_correction"] or image["deflicker"] != "off":
         rows.insert(0, IMAGE["chromatic"])
     if image["spherical_correction"]:
         rows.append(IMAGE["spherical_correction"])
+    if camera:
+        rows.insert(0, IMAGE["flight_mode"])
     return rows
 
 
-def copy_image(source, target, name):
+def copy_image(source, target, name, *, read_auto=None):
+    if name == "flight_mode":
+        if any(c.get("image", {}).get(name) not in draft.FLIGHT_MODES.values() for c in (source, target)):
+            raise ValueError("Check both saved Camera View flight modes")
+        mode = source["image"][name]
+        if mode == "auto":
+            if read_auto is None or (mode := read_auto()) not in ("follow", "fpv"):
+                raise ValueError("Check the active flight mode on the source OSV")
+        target["image"][name] = mode
+        return
     fields = ("chromatic_correction", "deflicker") if name == "chromatic" else (name,)
     for key in fields:
         for clip in (source, target):
@@ -206,7 +223,7 @@ def offers_speed(source):
     return source.get("speed_type") == 3 or source.get("speed", 1) != 1
 
 
-def prepare(old, source_id, target_id, sections, *, doc):
+def prepare(old, source_id, target_id, sections, *, doc, read_auto=None):
     if (source_id == target_id or not sections or not set(sections) <= INDEX.keys()
             or len(set(sections)) != len(sections)):
         raise ValueError("Choose distinct source and target clips and unique property sections")
@@ -219,7 +236,11 @@ def prepare(old, source_id, target_id, sections, *, doc):
     clips = timeline.tracks(expected)[0]
     source, target = clips[si], clips[ti]
     retime = None
-    for name in expand(sections):
+    members = expand(sections)
+    flight = can_paste_flight(source, target, members)
+    for name in members:
+        if name == "flight_mode" and not flight:
+            continue
         if name == "speed":
             if offers_speed(source):
                 retime = property_speed.project(doc, expected, clips, source, ti)
@@ -244,7 +265,7 @@ def prepare(old, source_id, target_id, sections, *, doc):
             project_mode(doc, target, source.get("view_mode"))
             continue
         if name in IMAGE:
-            copy_image(source, target, name)
+            copy_image(source, target, name, read_auto=read_auto)
             continue
         group = adjustment_group(name)
         if not source[group]["enabled"]:
@@ -341,7 +362,7 @@ def validate_layout(items, area, scale, rows, *, shift=0, has_filter=False, disa
 
 
 def selected(boxes):
-    leaves = {i for leaf in LEAVES.values() for i in leaf} | {51}
+    leaves = {i for leaf in LEAVES.values() for i in leaf}
     result = {i for i in leaves & boxes.keys() if boxes[i]["checked"]}
     for group in BASIC:
         if INDEX[group] in boxes and LEAVES[group][0] not in boxes and boxes[INDEX[group]]["checked"]:
@@ -447,10 +468,14 @@ def resolved_filter(original, saved, expected, idx, source, *, only_filter):
 def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_speed=False):
     original = draft.load(pid)[1]
     old = draft.summarize(original)
-    expected, retime = prepare(old, source_id, target_id, sections, doc=original)
+
+    def read_auto():
+        return flight_mode.read_source(st, pid, old, source_id)
+
+    expected, retime = prepare(old, source_id, target_id, sections, doc=original, read_auto=read_auto)
     source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id, allow_flat=True)]
     video = source["type"] == "PanoramaVideo"
-    rows = image_rows(source["image"]) if video else []
+    rows = image_rows(source["image"], camera=source.get("view_mode") == "camera view") if video else []
     members = expand(sections)
     if "all" in sections and not offers_speed(source):
         members.remove("speed")
@@ -459,7 +484,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
     before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
     pair = panorama_pair(source, before)
     skipped = [name for name in members if adjustment_group(name) in disabled
-               or panorama_only(name) and not pair or name in IMAGE and IMAGE[name] not in rows]
+               or panorama_only(name) and not pair or name in IMAGE and IMAGE[name] not in rows
+               or name == "flight_mode" and not can_paste_flight(source, before, members)]
     if "speed" in members and not offers_speed(source):
         skipped.append("speed")
     has_filter = bool(source.get("filter", {}).get("enabled"))
@@ -484,6 +510,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
                 }
             layout = None
     included = [name for name in members if name not in skipped]
+    if "flight_mode" in included and source["image"]["flight_mode"] == "auto":
+        result["active_flight_mode"] = after["image"]["flight_mode"]
     grading, hidden = grading_plan(original, source, before, included)
     if hidden:
         result["additional_changes"] = hidden
@@ -519,6 +547,9 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
     magnet = result.get("requires_magnet") or None
     if copy_filter:
         apply_color.protected(original, [target_id], "filter", ())
+    flight_nodes = None
+    if included == ["flight_mode"]:
+        flight_nodes = flight_mode.projected_nodes(original, target_id, after["image"]["flight_mode"])
     only_wheels = list(sections) == ["wheels"]
     if only_wheels:
         image_controls.protected_nodes(original, [source_id, target_id], "both_wheels")
@@ -540,7 +571,6 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
             raise gui.StudioError(ui.STALE)
 
     shift = 0
-    dialog_rows = rows.copy()
 
     def read():
         items = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox"]
@@ -549,7 +579,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
                    for i in items if abs(ui.center(i["box"])[1]-top-84*scale) <= 3}
         adjust = has_filter or not {"wheels", "hsl", "basic"}.issubset(disabled)
         count = 2*int(video)+int(adjust)+int("beauty" not in disabled)+int("dashboard" in source)
-        return validate_layout(items, area, scale, dialog_rows, shift=shift, has_filter=has_filter,
+        return validate_layout(items, area, scale, rows, shift=shift, has_filter=has_filter,
                                disabled=disabled, video=video, dashboard="dashboard" in source,
                                speed=len(headers) == count+1)
 
@@ -604,15 +634,15 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
     submit = False
     footer = right-round(220*scale), bottom-round(76*scale), right, bottom
     try:
-        # Some OSVs offer Flight mode before chromatic correction. Account for
-        # its checkbox but never let a shared adjustment copy this extra setting.
+        # A missing correction can leave the same count with a different first row.
         if video:
             column = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox"
                       and abs(ui.center(i["box"])[0]-left-48*scale) <= 3]
             first = (left+round(55*scale), top+round(104*scale),
                      left+round(201*scale), top+round(132*scale))
-            if len(column) == len(rows)+2 and native._find(st, first, "flight mode"):
-                dialog_rows.insert(0, 51)
+            if (len(column) != len(rows)+1
+                    or bool(native._find(st, first, "flight mode")) != (IMAGE["flight_mode"] in rows)):
+                raise gui.StudioError("Image rows and Camera View flight mode disagree")
         # Open from the bottom so that inserting children leaves earlier buttons in place.
         for group in reversed(BASIC):
             children = LEAVES[group]
@@ -641,8 +671,6 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
             read_boxes = read()
             if INDEX[name] not in read_boxes:
                 raise gui.StudioError(f"Studio omitted the {name} row")
-            if name in ("all", "image") and 51 in read_boxes:
-                raise gui.StudioError("Choose individual sections when Studio offers Flight mode")
             if name == "all" and (50 in read_boxes) != ("speed" in included):
                 raise gui.StudioError("Speed column and source disagree")
             if name == "all" and (34 in read_boxes) != ("dashboard" in source):
@@ -670,7 +698,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
             cancel = native._find(st, footer, "cancel still", contrast=True)
             if cancel and ui.identity(st) == state:
                 st._send(state[2], *cancel, hover=.06)
-    check_channels = retime is not None or not pair or "perspective" in members or layout is not None
+    check_channels = (retime is not None or not pair or "perspective" in members
+                      or "flight_mode" in included or layout is not None)
     rates = speed_nodes(original)
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
@@ -678,6 +707,10 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_spe
         if st.overlay() or st.dialogs():
             continue
         saved = draft.load(pid)[1]
+        if flight_nodes is not None:
+            nodes = saved["data"]["nodes"]
+            if len(nodes) != len(flight_nodes) or {n["id"]: n for n in nodes} != flight_nodes:
+                continue
         resolved, timing = property_speed.resolve(original, saved, old, expected, idx, retime)
         if resolved is not None and copy_filter:
             resolved = resolved_filter(original, saved, resolved, idx, source, only_filter=sections == ["filter"])

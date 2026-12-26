@@ -1051,7 +1051,9 @@ def dji_paste_properties(project_id: int, source_id: str, target_id: str,
     Review estimated_frames, frame_range and estimated_timeline before pasting a curve.
     On success, frames and timeline contain the verified duration and actual cuts.
     For Select All with a speed change, preview first and set confirm_speed=true on apply.
-    Use individual Image rows when Flight mode is present. Flight mode is excluded.
+    Use flight_mode between Camera View shots. Include perspective to switch the destination first.
+    For an automatic source, pause on it, select it and read dji_image setting=flight_mode value=status
+    before preview or apply. Studio copies the active switch. Image and Select All include this row.
     Use preview=true to compare saved values without selecting a clip or opening any menus.
     Use image, adjust, basic, beauty or video for a group checkbox. Review included and unavailable.
     Use ["all"] alone for Select All. This can include the Dashboard and its recording data.

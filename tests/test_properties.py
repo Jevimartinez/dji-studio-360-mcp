@@ -222,7 +222,7 @@ def test_paste_scroll_keeps_mouth_and_head_visible(monkeypatch):
     monkeypatch.setattr(ui, "controls", controls)
     monkeypatch.setattr(ui, "identity", lambda _: state)
     monkeypatch.setattr(properties.time, "sleep", lambda _: None)
-    monkeypatch.setattr(properties.native, "_find", lambda *a, **k: (532, 416))
+    monkeypatch.setattr(properties.native, "_find", lambda *a, **k: None if a[2] == "flight mode" else (532, 416))
     monkeypatch.setattr(clip_menu, "invoke", lambda *a, **kw: player)
     monkeypatch.setattr(draft, "load", lambda _: (None, saved))
     monkeypatch.setattr(draft, "summarize", lambda doc: doc)
@@ -516,7 +516,7 @@ def test_select_all_preview_reports_omitted_rows_and_hidden_columns(monkeypatch)
     monkeypatch.setattr(draft, "load", lambda _: (None, old))
     monkeypatch.setattr(draft, "summarize", lambda doc: doc)
     result = properties.paste(None, 1, "b", "a", ["all"], preview=True)
-    assert result["unavailable"] == ["chromatic", "spherical_correction", "filter", "dashboard"]
+    assert result["unavailable"] == ["flight_mode", "chromatic", "spherical_correction", "filter", "dashboard"]
     assert result["included"] == ["stitching", "wheels", "hsl", "light", "color", "effect",
                                    "skin", "face", "makeup", "body", "perspective"]
     assert set(result["changes"]) == {"image", "wheels", "log_wheels", "hsl", "basic", "beauty"}
@@ -546,7 +546,8 @@ def test_hidden_grading_differences_are_reported_even_when_summaries_match(monke
     assert grade["hsl"]["presets"] == nodes[-3]["presets"]
 
 
-def test_partial_basic_header_selection_cancels_without_pasting(monkeypatch):
+@pytest.mark.parametrize("mismatch", [None, "unexpected_flight", "missing_flight"])
+def test_conflicting_image_rows_or_partial_basic_selection_cancel_without_pasting(monkeypatch, mismatch):
     from types import SimpleNamespace
     from dji360 import studio_ui as ui
 
@@ -555,6 +556,11 @@ def test_partial_basic_header_selection_cancels_without_pasting(monkeypatch):
     state = (None, None, 17, (1,), (), (area,))
     player = SimpleNamespace(state=state, scale=1, check=lambda: None)
     boxes = layout(False)
+    if mismatch == "missing_flight":
+        # The same three positions now represent Flight, Stitching and Spherical.
+        source = old["tracks"][0]["clips"][0]
+        source["view_mode"] = "camera view"
+        source["image"].update(chromatic_correction=False, deflicker="off", flight_mode="fpv")
     clicks = []
 
     def send(hwnd, x, y, **kwargs):
@@ -568,16 +574,17 @@ def test_partial_basic_header_selection_cancels_without_pasting(monkeypatch):
     monkeypatch.setattr(ui, "controls", lambda _: [(item, None) for item in boxes])
     monkeypatch.setattr(ui, "identity", lambda _: state)
     monkeypatch.setattr(properties.time, "sleep", lambda _: None)
-    monkeypatch.setattr(properties.native, "_find",
-                        lambda st, area, name, **kw: (444, 416) if name == "cancel still" else (532, 416))
+    labels = {"cancel still": (444, 416), "flight mode": (123, 118) if mismatch == "unexpected_flight" else None}
+    monkeypatch.setattr(properties.native, "_find", lambda st, area, name, **kw: labels.get(name, (532, 416)))
     monkeypatch.setattr(clip_menu, "invoke", lambda *a, **kw: player)
     monkeypatch.setattr(draft, "load", lambda _: (None, old))
     monkeypatch.setattr(draft, "summarize", lambda doc: doc)
     monkeypatch.setattr(draft, "backup", lambda _: "backup")
-    with pytest.raises(gui.StudioError, match="Cannot confirm the basic"):
+    message = "flight mode disagree" if mismatch else "Cannot confirm the basic"
+    with pytest.raises(gui.StudioError, match=message):
         properties.paste(st, 1, "a", "b", ["basic"])
-    assert clicks == [(232, 174), (444, 416)]
-    assert old == fixture()
+    assert clicks == ([(444, 416)] if mismatch else [(232, 174), (444, 416)])
+    assert old["tracks"][0]["clips"][1:] == fixture()["tracks"][0]["clips"][1:]
 
 
 @pytest.mark.parametrize("disabled,columns", [
@@ -703,7 +710,7 @@ def test_two_flat_columns_match_native_adjust_and_beauty_positions():
     area = (0, 0, 468, 460)
     boxes = properties.validate_layout(items, area, 1, [], video=False, dashboard=False)
     assert properties.scroll_distance(boxes) == 0
-    assert properties.selected(boxes) == set(properties.LEAVES["all"])-{1, 2, 3, 32, 34, 48, 50}
+    assert properties.selected(boxes) == set(properties.LEAVES["all"])-{1, 2, 3, 32, 34, 48, 50, 51}
     with pytest.raises(gui.StudioError):
         properties.validate_layout(items, area, 1, [], video=True, dashboard=False)
 
@@ -743,3 +750,62 @@ def test_six_columns_keep_speed_perspective_and_dashboard_separate():
     properties.verify_labels(labels, moved, 1)
     moved[50]["checked"] = True
     assert properties.selected(moved) == {50}
+
+
+@pytest.mark.parametrize("source,dest", [
+    ("free view", "camera view"), ("direction lock", "camera view"),
+    ("camera view", "free view"), ("camera view", "direction lock"),
+])
+def test_unavailable_flight_mode_does_not_open_menus(monkeypatch, source, dest):
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    a["view_mode"], b["view_mode"] = source, dest
+    a["image"]["flight_mode"], b["image"]["flight_mode"] = "fpv", "follow"
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    result = properties.paste(None, 1, "a", "b", ["flight_mode"])
+    assert result["status"] == "unchanged" and result["unavailable"] == ["flight_mode"]
+    assert properties.plan(old, "a", "b", ["image"])["tracks"][0]["clips"][1]["image"]["flight_mode"] == "follow"
+
+
+@pytest.mark.parametrize("sections", [
+    ["flight_mode", "perspective"], ["video", "flight_mode"], ["image", "video"], ["all"],
+])
+def test_pasting_camera_perspective_enables_flight_regardless_of_checkbox_order(monkeypatch, sections):
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    a["view_mode"] = "camera view"
+    a["image"]["flight_mode"], b["image"]["flight_mode"] = "fpv", "auto"
+    monkeypatch.setattr(properties, "project_mode", lambda doc, clip, mode: clip.update(view_mode=mode))
+    target = properties.plan(old, "a", "b", sections)["tracks"][0]["clips"][1]
+    assert target["image"]["flight_mode"] == "fpv" and target["view_mode"] == "camera view"
+    assert b["image"]["flight_mode"] == "auto" and b["view_mode"] == "free view"
+
+
+@pytest.mark.parametrize("source,target", [("auto", "fpv"), ("follow", "auto"), ("fpv", "follow")])
+def test_camera_flight_preview_only_changes_the_stored_mode(monkeypatch, source, target):
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    a["view_mode"] = b["view_mode"] = "camera view"
+    a["image"]["flight_mode"], b["image"]["flight_mode"] = source, target
+    assert properties.image_rows(a["image"], camera=True) == [51, 1, 2, 3]
+    assert properties.image_rows(b["image"], camera=True) == [51, 2]
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    if source == "auto":
+        with pytest.raises(ValueError, match="active flight mode"):
+            properties.plan(old, "a", "b", ["flight_mode"])
+        monkeypatch.setattr(properties.flight_mode, "read_source", lambda *args: "follow")
+    result = properties.paste(None, 1, "a", "b", ["flight_mode"], preview=True)
+    assert result["unavailable"] == []
+    expected = "follow" if source == "auto" else source
+    assert result["changes"] == {"image": {"flight_mode": {"before": target, "after": expected}}}
+    if source == "auto":
+        assert result["active_flight_mode"] == expected
+    assert a["image"]["flight_mode"] == source
+    assert b["image"]["flight_mode"] == target
+    b["image"]["flight_mode"] = "unknown"
+    with pytest.raises(ValueError, match="flight modes"):
+        properties.plan(old, "a", "b", ["image"])
+    with pytest.raises(ValueError, match="parent group"):
+        properties.plan(old, "a", "b", ["image", "flight_mode"])

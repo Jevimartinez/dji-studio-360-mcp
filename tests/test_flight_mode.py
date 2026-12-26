@@ -115,3 +115,25 @@ def test_status_or_edit_from_default_preserves_other_nodes(monkeypatch, action, 
 def test_flight_switches_are_exclusive(value):
     with pytest.raises(ValueError):
         image_controls.validate("flight_mode", value)
+
+
+@pytest.mark.parametrize("selection,active", [([0], "fpv"), ([0], "follow"), ([], "fpv")])
+def test_read_auto_requires_the_source_switches_without_selecting(monkeypatch, selection, active):
+    original = fixture()
+    old = draft.summarize(original)
+    player = Mock(pid=19, scale=1, fps=30)
+    player.running.return_value = False
+    player.frame.return_value = 45
+    st, backup = Mock(), Mock()
+    monkeypatch.setattr(flight, "Player", lambda *_: player)
+    monkeypatch.setattr(draft, "load", lambda _: (None, deepcopy(original)))
+    monkeypatch.setattr(draft, "backup", backup)
+    monkeypatch.setattr(flight.framing, "video_selection", lambda *_: ([], selection))
+    monkeypatch.setattr(flight, "switches", lambda *_: (active, {}))
+    if selection:
+        assert flight.read_source(st, 19, old, "shot") == active
+    else:
+        with pytest.raises(gui.StudioError, match="value=status"):
+            flight.read_source(st, 19, old, "shot")
+    assert not st.mock_calls
+    backup.assert_not_called()

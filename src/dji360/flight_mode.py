@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 
 from . import draft, framing, gui, studio_ui as ui
+from .playback import Player
 
 
 def switches(st, scale):
@@ -50,6 +51,20 @@ def projected_nodes(original, clip_id, mode):
     codes = {label: code for code, label in draft.FLIGHT_MODES.items()}
     nodes[refs[0]] = dict(node, base_mode=codes[mode])
     return nodes
+
+
+def read_source(st, pid, old, source_id):
+    """Paste writes the active switch even when the source has an automatic mode."""
+    clips = framing.video_layer(old)
+    idx = framing.video_index(old, source_id)
+    try:
+        # Keep preview read-only. The caller must expose these switches first.
+        return change(st, Player(st, pid), old, clips, idx, "status")["active_flight_mode"]
+    except (ValueError, gui.StudioError) as exc:
+        raise gui.StudioError(
+            "Automatic flight mode. Pause on the source, select it and call dji_image "
+            "with setting=flight_mode and value=status before previewing or pasting"
+        ) from exc
 
 
 def change(st, player, old, clips, idx, value):

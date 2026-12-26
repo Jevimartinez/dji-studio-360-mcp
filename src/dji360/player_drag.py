@@ -1,6 +1,7 @@
 """Operate the native player globe switch and drag on the player overlay."""
 from __future__ import annotations
 
+import math
 import time
 from typing import Literal
 
@@ -30,7 +31,7 @@ def confirm(clip, actual, action, offset, fps, delta):
     if action == "translate":
         t, after = clip["transform"], actual.get("transform", {})
         expect = {**t, "translate_x": t["translate_x"]+delta[0], "translate_y": t["translate_y"]+delta[1]}
-        if set(expect) != set(after) or any(abs(expect[k]-after[k]) > .0001 for k in expect):
+        if set(expect) != set(after) or any(not math.isclose(expect[k], after[k], abs_tol=.0001) for k in expect):
             return False
         return {**clip, "transform": after} == actual
     key = framing.pose_at(clip, offset, fps)
@@ -43,6 +44,70 @@ def confirm(clip, actual, action, offset, fps, delta):
     keys = [{**k, "yaw": updated["yaw"], "pitch": updated["pitch"]} if k is key else k
             for k in clip["keyframes"]]
     return {**clip, "keyframes": keys} == actual
+
+
+def translation(width, height, dx, dy):
+    # The 16:9 canvas fits inside the integer render window. On a
+    # height-limited player its logical width can be a fraction of a pixel.
+    if abs(width - height*16/9) <= 1:
+        width = min(width, height*16/9)
+        height = width*9/16
+    return 2*dx/width, 2*dy/height
+
+
+def protected(doc, clip, action, offset, fps, *, predict=False):
+    """Compare every saved node outside the drag axes and the requested globe setting."""
+    nodes = doc["data"]["nodes"]
+    keep = {n["id"]: n for n in nodes}
+    cid = clip["clip_id"]
+    shot = keep.get(cid, {})
+    if not cid or len(keep) != len(nodes) or shot.get("__type__") != clip["type"]:
+        raise gui.StudioError("Cannot identify a unique player drag target")
+    # Studio can persist the globe switch alongside the next edit, and Undo
+    # restores the pose without restoring that switch. Predict only this flag.
+    settings = [n for n in nodes if n["__type__"] == "DraftSettings"]
+    if len(settings) != 1:
+        raise gui.StudioError("Cannot identify the player gesture setting")
+    item, = settings
+    setting = item.get("panorama_gesture_mode", 0)
+    if type(setting) is not int or setting not in (0, 1):
+        raise gui.StudioError("Unknown player gesture setting")
+    if predict and clip["type"] == "PanoramaVideo":
+        setting = int(action == "translate")
+    keep[item["id"]] = dict(item, panorama_gesture_mode=setting)
+    if action == "translate":
+        matches = [n for n in nodes if n.get("parent_id") == cid and n["__type__"] == "TransformFilter"]
+        if len(matches) != 1:
+            raise gui.StudioError("Cannot identify a unique image transform")
+        transform, = matches
+        keep[transform["id"]] = {k: v for k, v in transform.items() if k not in ("translate_x", "translate_y")}
+        return keep
+
+    pose = framing.pose_at(clip, offset, fps)
+    static = bool(clip.get("static_view"))
+    prefix = {"free view": "freedom", "direction lock": "dir_lock"}[clip["view_mode"]]
+    channel = keep.get(shot.get(prefix + ("_view_id" if static else "_kfs_id")), {})
+    kind = "PanoramaViewData" if static else "PanoramaViewKeyframes"
+    if (channel.get("parent_id") != cid or channel.get("__type__") != kind
+            or channel.get("view_type", 0) != shot.get("view_type", 0)):
+        raise gui.StudioError("Cannot identify the active view channel")
+    if static:
+        vector = channel.get("view_offset", [0] * 5)
+    else:
+        keys = list(channel.get("keyframes", []))
+        if len(keys) != len(clip["keyframes"]):
+            raise gui.StudioError("Cannot match the saved framing keys")
+        index = clip["keyframes"].index(pose)
+        vector = keys[index].get("v")
+    if (not isinstance(vector, list) or len(vector) != 5
+            or not all(type(v) in (float, int) and math.isfinite(v) for v in vector)):
+        raise gui.StudioError("Cannot verify all five view components")
+    if static:
+        keep[channel["id"]] = dict(channel, view_offset=vector[2:])
+    else:
+        keys[index] = dict(keys[index], v=vector[2:])
+        keep[channel["id"]] = dict(channel, keyframes=keys)
+    return keep
 
 
 def drag(st, overlay, start, end):
@@ -100,48 +165,51 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     player = Player(st, pid)
     original = draft.load(pid)[1]
     old = draft.summarize(original)
-    if action == "reframe":
+    clips = framing.video_layer(old)
+    idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, player.fps)
+    if action == "reframe" and clip.get("keyframe_groups"):
         from . import tracking_key
 
-        _, target, _, _ = timeline.clip_at({"tracks": [{"clips": framing.video_layer(old)}]}, frame, player.fps)
-        if target.get("keyframe_groups"):
-            return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
-    idx, clip, left, _ = timeline.clip_at(old, frame, player.fps)
-    clips = timeline.tracks(old)[0]
+        return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
+    flat = clip["type"] == "VideoClip"
+    if framing.video_index(old, clip_id) != idx:
+        raise gui.StudioError("Pause on the specified video clip")
+    if flat and action != "translate":
+        raise ValueError("Flat video clips support only whole-image translation")
     overlay = st.by_id("playerOverlay")
     box = st.rel(overlay)
 
     def guard():
         player.check()
         if (player.running() or player.frame() != frame or st.rel(overlay) != box
-                or clip["clip_id"] != clip_id or framing.selection(st, clips, player.scale)[1] != [idx]
-                or draft.summarize(draft.load(pid)[1]) != old):
-            raise gui.StudioError("Pause on the specified frame and select its OSV shot")
+                or framing.video_selection(st, old, player.scale)[1] != [idx]
+                or draft.load(pid)[1] != original):
+            raise gui.StudioError("Pause on the specified frame and select only its video clip")
 
     guard()
     static = action == "reframe" and bool(clip.get("static_view"))
-    locked = action == "reframe" and clip.get("view_mode") == "direction lock"
     if action == "reframe":
         if clip.get("view_mode") not in ("free view", "direction lock"):
             raise ValueError("Reframe requires Free View or Direction Lock")
-        framing.pose_at(clip, frame-left, player.fps)
-        if static or locked:
-            channels = framing.manual_channels(original, clip_id, keys=not static, offset=static)
-    elif "transform" not in clip or old["ratio"] != [16, 9]:
+    elif action != "translate" or "transform" not in clip or old["ratio"] != [16, 9]:
         raise ValueError("Translate requires a 16:9 canvas with an existing transform")
+    keep = protected(original, clip, action, frame-left, player.fps, predict=True)
     render, _ = st.player()
     start, end = points(box, render, dx, dy)
     width, height = render[2]-render[0], render[3]-render[1]
-    mode(st, player, overlay, action)
-    result = {"mode": action, "frame": frame, "clip_id": clip_id, "width": width, "height": height}
+    # Flat clips have no globe button. Their player drag always moves the image.
+    if not flat:
+        mode(st, player, overlay, action)
+    result = {"mode": action, "frame": frame, "clip_id": clip_id, "width": width, "height": height,
+              "globe": not flat}
     if static:
         result.update(scope="static", previous=clip["static_view"])
+    backup = str(draft.backup(pid)) if dx or dy else None
+    guard()
+    if st.player()[0] != render:
+        raise gui.StudioError(ui.STALE)
     if not dx and not dy:
         return {**result, "status": "verified"}
-    backup = str(draft.backup(pid))
-    guard()
-    if st.player()[0] != render or ((static or locked) and draft.load(pid)[1] != original):
-        raise gui.StudioError(ui.STALE)
     drag(st, overlay, start, end)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
@@ -154,18 +222,24 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         if new == old:
             continue
         rows = timeline.tracks(new)
-        if len(rows) != 1 or len(rows[0]) != len(clips):
+        if len(rows) != len(timeline.tracks(old)) or len(rows[0]) != len(clips):
             break
         actual = rows[0][idx]
         if static and not actual.get("static_view"):
             break
-        if (static or locked) and framing.manual_channels(saved, clip_id, keys=not static, offset=static) != channels:
-            break
-        if not confirm(clip, actual, action, frame-left, player.fps, (2*dx/width, 2*dy/height)):
+        try:
+            if protected(saved, clip, action, frame-left, player.fps) != keep:
+                break
+            delta = translation(width, height, dx, dy) if action == "translate" else None
+            if not confirm(clip, actual, action, frame-left, player.fps, delta):
+                break
+        except (gui.StudioError, KeyError, ValueError, TypeError):
             break
         clips[idx] = actual
         if new == old:
             player.check()
+            if player.running() or player.frame() != frame:
+                break
             value = (actual["transform"] if action == "translate"
                      else framing.pose_at(actual, frame-left, player.fps))
             return {**result, "status": "verified", "saved": value, "backup": backup}

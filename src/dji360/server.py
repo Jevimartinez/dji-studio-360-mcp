@@ -1159,13 +1159,14 @@ def dji_guides(project_id: int, guide: guides.Guide | None = None, enabled: bool
 @tool
 def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expected_frame: int,
                     dx: int = 0, dy: int = 0, group_id: str | None = None) -> str:
-    """Choose the player globe mode and optionally drag from the center in pixels, right and down positive.
+    """Drag from the player center in pixels, right and down positive. Select only the video clip
+    and pause on expected_frame. One video track can mix OSV, MOV and MP4 above an independent soundtrack.
     Reframe changes yaw/pitch on an existing Free View or Direction Lock key. On an unkeyed, untracked
     shot it changes the static framing of the entire shot. For a manual key in a tracking gap,
     omit group_id and move at least four pixels on one axis. For an entire Smart Tracking range
     pass its group_id and drag at least four pixels on an active sample in reframe mode.
-    Translate moves the whole 16:9 image
-    and can expose black borders. Select the shot and pause on expected_frame first.
+    Translate moves the whole 16:9 image and can expose black borders. Flat video supports only
+    translate and has no globe button. Omit both distances to check the mode and size or switch the OSV globe.
     """
     with gui.studio(launch=False) as st:
         return _json(player_drag.change(st, project_id, clip_id, mode, expected_frame, dx, dy, group_id))

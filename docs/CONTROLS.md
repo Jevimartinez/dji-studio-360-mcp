@@ -120,7 +120,22 @@ Use `dji_player_drag` with the selected clip ID and expected timeline frame. Omi
 | translate | Red | On a 1234 by 694 preview, stored translation X 0.129683 and Y 0.115274. This moved the image as a whole, exposing black edges. |
 | reframe | White | On the existing Free View key, yaw changed from 59 to 77.29 and pitch from -37 to -25.67. Other framing fields stayed unchanged. |
 
-Translation requires a 16:9 canvas with an existing transform. Reframe requires an existing key and normal playback speed. Camera response depends on the lens and the current view.
+Translation requires a 16:9 canvas with an existing transform. To reframe, use a normal-speed OSV in Free View or Direction Lock. With no keys or groups the edit applies to the whole shot. Otherwise pause exactly on the target manual key or follow the Smart Tracking instructions below. Camera response depends on the lens and current view.
+
+The mixed test had an MP4, an OSV and a MOV on the same row, with a five-second independent WAV starting at frame 165. At 30 fps the OSV began on frame 120. Each test selected only the video clip and paused inside it. The player measured 868 × 488 pixels.
+
+| Native drag | Timeline frame | Pixels right, down | Saved result |
+|---|---:|---|---|
+| MP4 translation | 60 | 137, 31 | X +0.315830, Y +0.127049 |
+| Free View without keys | 165 | 36, −18 | Yaw +12.73°, pitch −7.11° |
+| Free View first key | 165 | −40, 20 | Yaw −14.32°, pitch +8.01°. The key at frame 210 stayed unchanged. |
+| Direction Lock without keys | 165 | −45, 22 | Yaw −15.91°, pitch +8.91° |
+| Direction Lock key | 165 | 36, −18 | Yaw +12.72°, pitch −7.11° |
+| Free View translation | 165 | −45, 25 | X −0.103740, Y +0.102459 |
+| Camera View translation | 165 | 173, 35 | X +0.398822, Y +0.143443 |
+| MOV translation | 1110 | −137, −31 | X −0.315830, Y −0.127049 |
+
+Flat clips have no globe switch. They accept translation directly and reject a reframe request. The logical canvas width in this player is 488 × 16/9, slightly smaller than the rounded window width. Using 868 directly for a long horizontal drag would incorrectly reject the saved position. The connector checks the saved transform against the canvas and compares all other draft nodes, including the soundtrack. For manual framing, it allows changes only to yaw and pitch in the active pose and the requested globe setting.
 
 Studio can save a globe switch in the same draft update as a drag and still keep separate history entries. On a mixed timeline with a WAV soundtrack, Undo restored the image translation while retaining the Translate switch. A later Undo changed only the globe. Redo restored Reframe, then separate Undo steps restored Translate and Reframe. In each mode-only step, `dji_timeline` reported `history_change="player_drag_mode"`, `previous_mode`, `mode` and `track_changed=false`. The connector compares all saved nodes by ID and requires the only difference to be `DraftSettings.panorama_gesture_mode`.
 

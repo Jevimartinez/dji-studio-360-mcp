@@ -37,7 +37,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Player layout | `dji_multiview` | Switch between single view and four additional views. Inspect all angles with `dji_screenshot`. |
 | Side view | `dji_multiview_angle` | Preview a pane in Free View, Direction Lock or Camera View. Apply its angle to a static Free View shot, one key or a tracked path. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
-| Drag mode | `dji_player_drag` | Choose the globe state, rotate a static view or an existing key, or move the whole image |
+| Drag mode | `dji_player_drag` | Choose the OSV globe state, rotate a static view or an existing key, or move an OSV, MP4 or MOV image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
 | Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
@@ -190,6 +190,8 @@ With an audio row below the video, list video IDs first and audio IDs second. Ke
 1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
 2. For a fixed view throughout an untracked, normal-speed Free View or Direction Lock shot, leave it without keys. For animation, move to an existing key or add one using `dji_timeline`. Pass `clip_id`, `expected_frame` and `command="add_keyframe"` or `"remove_keyframe"` for a targeted edit over music. Set `preview=true` to see the resulting `key_frames` in absolute timeline frames without changing selection. Keep the Video inspector scrolled to the top.
 3. Call `dji_view` with `project_id`, `expected_frame`, `setting` and `value`. For example, use `"pitch"` with `-30` or `"distortion"` with `0.35`. Check the returned view before choosing another parameter. Changing RockSteady in Free View can also change the horizon switch. Studio locks both switches in Direction Lock. For a preset, omit `value` and choose `asteroid`, `ultra_wide`, `wide` or `spherical_correction`.
+
+Select just the video clip and pause on `expected_frame`. The player works on a mixed video track above an independent soundtrack. Use `dji_player_drag` with `mode="translate"` to shift the whole image on a 16:9 canvas. This can reveal black borders. Positive `dx` moves right and positive `dy` moves down in player pixels. Omit both to check the player size and choose the globe mode on OSV. Flat video supports translation directly and returns `globe=false`.
 
 Studio can record the globe switch separately from a player drag. If `dji_timeline` returns `history_change="player_drag_mode"` after Undo or Redo, check `previous_mode` and `mode`. The tracks are unchanged. Read the project before another history step.
 

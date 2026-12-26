@@ -1553,7 +1553,7 @@ def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_fra
     Omit setting to read the pose, visible_range, visible_samples, joins inside the shot and
     cut_joins with tracked neighbors. A split can hide part of a path. Edits affect even the
     hidden samples of the selected group. Select a normal-speed
-    Free View OSV and pause at 100% scaling. Use a whole-degree change from the displayed yaw,
+    Free View or Direction Lock OSV and pause at 100% scaling. Use a whole-degree change from the displayed yaw,
     pitch, roll or fov, or a 0.01 increment for distortion. Omit value for a lens preset or a zoom button.
     Preview checks the saved target without selecting or editing. Applying offsets the full group.
     """
@@ -1564,7 +1564,7 @@ def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_fra
 @tool
 def dji_tracking_range(project_id: int, clip_id: str, group_id: str, edge: tracking_range.Edge,
                        expected_frame: int, frame: int) -> str:
-    """Drag one green Smart Tracking handle on a paused, fully visible OSV shot at 100%.
+    """Drag one green Smart Tracking handle in Free View or Direction Lock on a paused, fully visible OSV at 100%.
     Confirm the current edge in timeline frames, not the playhead. Start is inclusive and end exclusive.
     Trim or restore samples without crossing another group or covering a manual key. Zoom in for small changes.
     Inspect the saved range before retrying if Studio snaps to a different frame.

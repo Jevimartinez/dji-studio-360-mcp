@@ -15,10 +15,11 @@ def shot():
             "keyframe_groups": [early, late]}
 
 
-def test_trim_and_restore_only_existing_samples_in_timeline_frames():
-    assert ranges.plan(shot(), "early", "end", 180, 210, 30)[1:] == ((90, 180), (90, 210))
-    assert ranges.plan(shot(), "late", "start", 210, 240, 30)[1:] == ((210, 330), (240, 330))
-    clip = shot()
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_trim_and_restore_only_existing_samples_in_timeline_frames(mode):
+    clip = dict(shot(), view_mode=mode)
+    assert ranges.plan(clip, "early", "end", 180, 210, 30)[1:] == ((90, 180), (90, 210))
+    assert ranges.plan(clip, "late", "start", 210, 240, 30)[1:] == ((210, 330), (240, 330))
     clip["keyframe_groups"][1]["source_in"] = 19.5
     with pytest.raises(ValueError, match="overlap"):
         ranges.plan(clip, "early", "end", 180, 210, 30)
@@ -59,7 +60,12 @@ def test_check_changed_boundary_and_all_recorded_samples():
     saved["early"]["source_end"] = 20000000
     args = old, after, 0, "early", "end", (90, 210), 30, original, saved
     assert ranges.verified(*args)
+    snapped = (*args[:5], (90, 211), *args[6:])
+    assert not ranges.verified(*snapped)
+    with pytest.raises(gui.StudioError, match="end edge at frame 210 instead of 211"):
+        ranges.verified(*snapped, backup="copy")
     saved["early"]["keyframes"][1] = 4
+    assert not ranges.verified(*snapped, backup="copy")
     assert not ranges.verified(*args)
     saved["early"]["keyframes"][1] = 2
     saved["late"]["source_start"] = 21000000
@@ -86,6 +92,22 @@ def test_exterior_trims_and_restores(key, edge, prev, frame, limits):
 ])
 def test_insets(a, b, edge, prev, frame, desired, points):
     assert ranges.drag_points(84, 484, a, b, 0, 240, edge, prev, frame, desired) == points
+
+
+def test_locked_group_checks_manual_keys_in_its_own_channel():
+    clip = dict(shot(), clip_id="c", view_mode="direction lock", keyframes=[{"t": 3.5}])
+    nodes = [{"__type__": "PanoramaVideo", "id": "c", "view_type": 1, "dir_lock_kfs_id": "k",
+              "dir_lock_view_id": "v", "freedom_kfs_id": "f"},
+             {"__type__": "PanoramaViewData", "id": "v", "view_type": 1, "parent_id": "c"},
+             {"__type__": "PanoramaViewKeyframes", "id": "f", "parent_id": "c", "keyframes": [{"p": 0}]},
+             {"__type__": "PanoramaViewKeyframes", "id": "k", "parent_id": "c", "view_type": 1,
+              "keyframes": [{"p": 19500000}]}]
+    assert ranges.manual_keys({"data": {"nodes": nodes}}, clip) == [{"p": 19500000}]
+    with pytest.raises(ValueError, match="manual key"):
+        ranges.plan(clip, "early", "end", 180, 210, 30)
+    clip["view_mode"] = "camera view"
+    with pytest.raises(ValueError, match="Direction Lock"):
+        ranges.plan(clip, "early", "end", 180, 185, 30)
 
 
 def test_small_or_ambiguous_near_edge_drags_are_refused():

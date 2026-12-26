@@ -27,8 +27,10 @@ def fixture():
     return before, nodes
 
 
-def test_identify_the_exact_tracking_sample_at_a_shared_boundary():
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_identify_the_exact_tracking_sample_at_a_shared_boundary(mode):
     before, nodes = fixture()
+    before["tracks"][0]["clips"][1]["view_mode"] = mode
     idx, _, group, pos = view.target(before, nodes, "osv", "late", 33, 10)
     assert (idx, group["id"], pos) == (1, "late", 0)
     assert view.target(before, nodes, "osv", "early", 32, 10)[3] == 2

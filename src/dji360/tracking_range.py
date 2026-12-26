@@ -17,7 +17,7 @@ def bounds(clip, group, fps):
 
 
 def manual_frames(clip, fps):
-    """Keep Free View keys outside the active portions of all tracked paths."""
+    """Keep manual keys outside the active portions of all tracked paths."""
     left, right = (round(t*fps) for t in clip["timeline"])
     frames = [left+round(k["t"]*fps) for k in clip["keyframes"]]
     if not frames:
@@ -32,7 +32,13 @@ def manual_frames(clip, fps):
 def manual_keys(doc, clip):
     if not clip["keyframes"]:
         return []
-    keys = native.free_channel(doc, clip["clip_id"]).get("keyframes", [])
+    locked = native.locked_channels(doc, clip)
+    if locked is None:
+        channel = native.free_channel(doc, clip["clip_id"])
+    else:
+        nodes, _ = locked
+        channel = nodes[nodes[clip["clip_id"]]["dir_lock_kfs_id"]]
+    keys = channel.get("keyframes", [])
     if len(keys) != len(clip["keyframes"]):
         raise gui.StudioError("Cannot verify all manual keys on the tracked shot")
     return keys
@@ -40,10 +46,11 @@ def manual_keys(doc, clip):
 
 def plan(clip, group_id, edge, expected_frame, frame, fps):
     groups = clip.get("keyframe_groups", [])
-    if (clip.get("view_mode") != "free view" or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
+    if (clip.get("view_mode") not in ("free view", "direction lock")
+            or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
             or not groups or any(g["type"] != 2 for g in groups)
             or len({g["id"] for g in groups}) != len(groups)):
-        raise ValueError("Use a normal-speed Free View OSV shot with only Smart Tracking ranges")
+        raise ValueError("Use a normal-speed Free View or Direction Lock OSV shot with only Smart Tracking ranges")
     hits = [g for g in groups if g["id"] == group_id]
     if len(hits) != 1 or edge not in ("start", "end") or type(frame) is not int or type(expected_frame) is not int:
         raise ValueError("Confirm the tracking group, edge and frame numbers")
@@ -149,14 +156,14 @@ def drag_points(left, right, a, b, first, last, edge, current, frame, desired):
     return x, end
 
 
-def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nodes):
+def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nodes, *, backup=None):
     expected = deepcopy(before)
     rows = timeline.tracks(after)
     if not rows or len(rows) != len(timeline.tracks(before)) or len(rows[0]) <= idx:
         return False
     clip = timeline.tracks(expected)[0][idx]
     matches = [g for g in rows[0][idx].get("keyframe_groups", []) if g["id"] == group_id]
-    if len(matches) != 1 or bounds(clip, matches[0], fps) != limits or matches[0].get("active_samples", 0) < 2:
+    if len(matches) != 1 or matches[0].get("active_samples", 0) < 2:
         return False
     current = matches[0]
     target = next(g for g in clip["keyframe_groups"] if g["id"] == group_id)
@@ -171,7 +178,15 @@ def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nod
         return False
     nodes = dict(old_nodes)
     nodes[group_id] = dict(nodes[group_id], **{key: round(current[field]*1e6)})
-    return nodes == new_nodes
+    if nodes != new_nodes:
+        return False
+    actual = bounds(clip, current, fps)
+    if actual != limits and backup:
+        index = 0 if edge == "start" else 1
+        raise gui.StudioError(
+            f"Studio saved the {edge} edge at frame {actual[index]} instead of {limits[index]}. "
+            f"Read the saved range with dji_read_project and zoom in before adjusting it. Backup: {backup}")
+    return actual == limits
 
 
 def refine(player, frame, left, right, x):
@@ -210,6 +225,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
     groups = clip["keyframe_groups"]
     old_nodes = native.originals(doc, groups)
+    locked = native.locked_channels(doc, clip)
+    retained = native.locked_channels(doc, clip, group_id)
     manual = manual_keys(doc, clip)
     result = {"clip_id": clip_id, "edge": edge, "frame": frame}
     if limits == desired:
@@ -220,7 +237,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         current = draft.load(pid)[1]
         boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [idx] or player.running() or draft.summarize(current) != before
-                or native.originals(current, groups) != old_nodes or manual_keys(current, clip) != manual):
+                or native.originals(current, groups) != old_nodes or manual_keys(current, clip) != manual
+                or native.locked_channels(current, clip) != locked):
             raise gui.StudioError(ui.STALE)
         return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, limits, player.fps)
 
@@ -249,8 +267,9 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         if after == before:
             continue
         nodes = native.originals(saved, groups)
-        if (verified(before, after, idx, group_id, edge, desired, player.fps, old_nodes, nodes)
-                and manual_keys(saved, clip) == manual):
+        if (manual_keys(saved, clip) == manual and native.locked_channels(saved, clip, group_id) == retained
+                and verified(before, after, idx, group_id, edge, desired, player.fps, old_nodes, nodes,
+                             backup=backup)):
             player.check()
             current = timeline.tracks(after)[0][idx]
             updated = next(g for g in current["keyframe_groups"] if g["id"] == group_id)

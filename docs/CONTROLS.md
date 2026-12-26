@@ -801,6 +801,8 @@ On an eight-second OSV at 30 fps, the Spanish Video inspector showed Smart Track
 
 Starting the pass at 150 produced 90 distinct samples through frame 239, source seconds 21 through 24. Studio created one type 2 group under the Direction Lock keyframe channel. Free View, Camera View and dashboard data stayed intact. The delete button at 175 held the pose of sample 25 as a static view (5.82° yaw, −2.51° pitch). The verifier checks this pose when removing the last Direction Lock group. Undo restored the exact saved draft with its 90 samples.
 
+At frame 175, `dji_tracking_view` changed displayed yaw from 5.8° to 8.8°. All 90 samples shifted uniformly by 2.98326° and the other four channels stayed fixed. Undo restored the path. At timeline zoom 18, the start handle snapped to 179 when asked for 180. The connector rejected the mismatch. Replaying that draft through the updated verifier reported both frames. At zoom 24, trimming the start to 180 left 60 active samples. Restoring it to 150 recovered the original draft. Moving the end to 210 and back to 240 also restored every sample and the original draft.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

@@ -28,7 +28,7 @@ def displayed(sample):
 
 
 def target(before, nodes, clip_id, group_id, frame, fps):
-    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False)
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
     hits = [g for g in groups if tracking_range.bounds(clip, g, fps)[0] <= frame
             < tracking_range.bounds(clip, g, fps)[1]]
@@ -213,7 +213,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         raise gui.StudioError("Pause on the expected tracking frame at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    _, shot = native.tracking_target(before, expected_frame, fps, clip_id, expected_frame, False)
+    _, shot = native.tracking_target(before, expected_frame, fps, clip_id, expected_frame, False, direction_lock=True)
     groups = shot.get("keyframe_groups", [])
     from . import tracking_cut
 
@@ -224,6 +224,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     local = native.originals(doc, groups)
     idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps)
     span = tracking_cut.visible(clip, group, fps)
+    locked = native.locked_channels(doc, clip)
+    retained = native.locked_channels(doc, clip, group_id)
     manual = tracking_range.manual_keys(doc, clip)
     sample = old[group_id]["keyframes"][index]
     steps, channels = field_plan(sample, setting, value)
@@ -251,6 +253,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
                 or native.originals(saved, protected) != old or tracking_range.manual_keys(saved, clip) != manual
+                or native.locked_channels(saved, clip) != locked
                 or selected and expected_state is not None and st.player()[0] != expected_state[2]
                 or selected and framing.video_selection(st, before, 1)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
@@ -291,6 +294,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
             continue
         changes = verified(before, after, idx, group_id, old, new, channels)
         if (not changes or tracking_range.manual_keys(saved, clip) != manual
+                or native.locked_channels(saved, clip, group_id) != retained
                 or (drag is not None and not direction(changes, *drag))):
             break
         key = new[group_id]["keyframes"][index]

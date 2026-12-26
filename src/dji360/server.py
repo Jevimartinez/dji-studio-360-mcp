@@ -1037,11 +1037,15 @@ def dji_delete_clips(project_id: int, remove_ids: list[str], clip_ids: list[str]
 
 @tool
 def dji_paste_properties(project_id: int, source_id: str, target_id: str,
-                         sections: list[properties.Section], preview: bool = False) -> str:
+                         sections: list[properties.Section], preview: bool = False,
+                         confirm_speed: bool = False) -> str:
     """Copy properties between two distinct shots on one paused visible video track.
     MOV, MP4 and OSV share Adjust and Beauty. Image, Perspective and Dashboard need two OSVs.
     For OSV to flat video, all selects only the shared headers. Review unavailable before applying.
-    Select individual rows when the dialog includes Flight mode or Speed. Neither is copied.
+    Use speed for the Speed row or speed_group for its header. A non-unit constant rate can
+    disable the target audio filter and shift later shots. Inspect retiming and requires_magnet.
+    For Select All with a speed change, preview first and set confirm_speed=true on apply.
+    Use individual Image rows when Flight mode is present. Flight mode is excluded.
     Use preview=true to compare saved values without selecting a clip or opening any menus.
     Use image, adjust, basic, beauty or video for a group checkbox. Review included and unavailable.
     Use ["all"] alone for Select All. This can include the Dashboard and its recording data.
@@ -1065,7 +1069,8 @@ def dji_paste_properties(project_id: int, source_id: str, target_id: str,
     can turn on its entire destination group. Review enabled changes in the preview.
     """
     with gui.studio(launch=False) as st:
-        return _json(properties.paste(st, project_id, source_id, target_id, sections, preview=preview))
+        return _json(properties.paste(st, project_id, source_id, target_id, sections,
+                                      preview=preview, confirm_speed=confirm_speed))
 
 
 @tool

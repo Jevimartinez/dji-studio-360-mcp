@@ -5,9 +5,9 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import apply_color, clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
+from . import apply_color, clip_menu, draft, gui, image_controls, native, property_speed, studio_ui as ui, timeline
 
-Section = Literal["image", "adjust", "basic", "beauty", "video", "all",
+Section = Literal["image", "adjust", "basic", "beauty", "video", "all", "speed", "speed_group",
                   "filter", "perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
                   "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
                   "beauty_smooth", "beauty_brightness", "beauty_tan", "beauty_slim_face",
@@ -19,9 +19,9 @@ Section = Literal["image", "adjust", "basic", "beauty", "video", "all",
                   "basic_saturation", "basic_vibrance", "basic_sharpness", "basic_vignette"]
 # Stable logical IDs, independent of how many rows Studio currently exposes.
 IMAGE = {"chromatic": 1, "stitching": 2, "spherical_correction": 3}
-INDEX = {**IMAGE, "filter": 48, "perspective": 32, "dashboard": 34, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
+INDEX = {**IMAGE, "speed": 50, "filter": 48, "perspective": 32, "dashboard": 34, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
          "skin": 12, "face": 16, "makeup": 24, "body": 28}
-LEAVES = {"filter": (48,), "perspective": (32,), "dashboard": (34,), **{k: (v,) for k, v in IMAGE.items()},
+LEAVES = {"speed": (50,), "filter": (48,), "perspective": (32,), "dashboard": (34,), **{k: (v,) for k, v in IMAGE.items()},
           "wheels": (5,), "hsl": (6,), "light": (8,), "color": (9,), "effect": (10,),
           "skin": (13, 14, 15), "face": tuple(range(17, 24)), "makeup": (25, 26, 27), "body": (29, 30)}
 FIELDS = {"light": draft.BASIC_FIELDS[:7], "color": draft.BASIC_FIELDS[7:11], "effect": draft.BASIC_FIELDS[11:],
@@ -50,11 +50,11 @@ for group in ("skin", "face", "makeup", "body"):
 
 # Map the actual column headers and Select All to their independent rows.
 # The Basic header is nested inside Adjust. Optional rows are resolved per source.
-HEADERS = {"image": 0, "adjust": 4, "basic": 7, "beauty": 11, "video": 31, "all": -1}
+HEADERS = {"image": 0, "adjust": 4, "basic": 7, "beauty": 11, "video": 31, "speed_group": 49, "all": -1}
 INDEX.update(HEADERS)
 GROUPS = {"image": tuple(IMAGE), "basic": BASIC, "adjust": ("wheels", "hsl", "filter", *BASIC),
-          "beauty": ("skin", "face", "makeup", "body"), "video": ("perspective",)}
-GROUPS["all"] = (*GROUPS["image"], *GROUPS["adjust"], *GROUPS["beauty"], "perspective", "dashboard")
+          "beauty": ("skin", "face", "makeup", "body"), "video": ("perspective",), "speed_group": ("speed",)}
+GROUPS["all"] = (*GROUPS["image"], *GROUPS["adjust"], *GROUPS["beauty"], "perspective", "dashboard", "speed")
 for group, members in GROUPS.items():
     LEAVES[group] = tuple(i for member in members for i in LEAVES[member])
 
@@ -199,6 +199,14 @@ def panorama_only(name):
 
 
 def plan(old, source_id, target_id, sections, *, doc=None):
+    return prepare(old, source_id, target_id, sections, doc=doc)[0]
+
+
+def offers_speed(source):
+    return source.get("speed_type") == 3 or source.get("speed", 1) != 1
+
+
+def prepare(old, source_id, target_id, sections, *, doc):
     if (source_id == target_id or not sections or not set(sections) <= INDEX.keys()
             or len(set(sections)) != len(sections)):
         raise ValueError("Choose distinct source and target clips and unique property sections")
@@ -210,7 +218,12 @@ def plan(old, source_id, target_id, sections, *, doc=None):
     expected = deepcopy(old)
     clips = timeline.tracks(expected)[0]
     source, target = clips[si], clips[ti]
+    retime = None
     for name in expand(sections):
+        if name == "speed":
+            if offers_speed(source):
+                retime = property_speed.project(doc, expected, clips, source, ti)
+            continue
         if panorama_only(name) and not panorama_pair(source, target):
             continue
         if name == "filter":
@@ -244,7 +257,7 @@ def plan(old, source_id, target_id, sections, *, doc=None):
         else:
             for field in FIELDS[name]:
                 target[group][field] = source[group][field]
-    return expected
+    return expected, retime
 
 
 def validate_layout(items, area, scale, rows, *, shift=0, has_filter=False, disabled=(),
@@ -328,7 +341,7 @@ def validate_layout(items, area, scale, rows, *, shift=0, has_filter=False, disa
 
 
 def selected(boxes):
-    leaves = {i for leaf in LEAVES.values() for i in leaf} | {50, 51}
+    leaves = {i for leaf in LEAVES.values() for i in leaf} | {51}
     result = {i for i in leaves & boxes.keys() if boxes[i]["checked"]}
     for group in BASIC:
         if INDEX[group] in boxes and LEAVES[group][0] not in boxes and boxes[INDEX[group]]["checked"]:
@@ -349,13 +362,16 @@ def verify_scrollbar(image, area, scale, distance):
         return gray.getpixel((left+round(x*scale), top+round(369*scale)))
 
     background = sample(515)
-    if (sample(110)-background < 12 or sample(335)-background < 12
+    # Each extra 184 px column shortens the thumb. With Speed and Dashboard
+    # both present it ends before the sample at x=335.
+    if (distance not in (184, 368, 552) or sample(110)-background < 12 or sample(280)-background < 12
+            or (sample(335)-background >= 12) != (distance < 552)
             or (sample(400)-background >= 12) != (distance == 184)):
         raise gui.StudioError("Cannot verify the Paste Properties scrollbar")
 
 
 def verify_labels(lines, boxes, scale):
-    for index, name in ((50, "speed"), (32, "select perspective"), (34, "dashboard")):
+    for index, name in ((49, "speed"), (50, "speed"), (32, "select perspective"), (34, "dashboard")):
         if index not in boxes:
             continue
         x, y = ui.center(boxes[index]["box"])
@@ -428,20 +444,24 @@ def resolved_filter(original, saved, expected, idx, source, *, only_filter):
     return result
 
 
-def paste(st, pid, source_id, target_id, sections, *, preview=False):
+def paste(st, pid, source_id, target_id, sections, *, preview=False, confirm_speed=False):
     original = draft.load(pid)[1]
     old = draft.summarize(original)
-    expected = plan(old, source_id, target_id, sections, doc=original)
+    expected, retime = prepare(old, source_id, target_id, sections, doc=original)
     source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id, allow_flat=True)]
     video = source["type"] == "PanoramaVideo"
     rows = image_rows(source["image"]) if video else []
     members = expand(sections)
+    if "all" in sections and not offers_speed(source):
+        members.remove("speed")
     disabled = {key for key in ("wheels", "hsl", "basic", "beauty") if not source[key]["enabled"]}
     idx = clip_menu.index_of(old, target_id, allow_flat=True)
     before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
     pair = panorama_pair(source, before)
     skipped = [name for name in members if adjustment_group(name) in disabled
                or panorama_only(name) and not pair or name in IMAGE and IMAGE[name] not in rows]
+    if "speed" in members and not offers_speed(source):
+        skipped.append("speed")
     has_filter = bool(source.get("filter", {}).get("enabled"))
     if "filter" in members and not has_filter:
         skipped.append("filter")
@@ -469,8 +489,15 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         result["additional_changes"] = hidden
     if any(name in GROUPS for name in sections):
         result["included"] = included
+    if retime:
+        result["retiming"] = retime["changes"]
+        result["requires_magnet"] = idx+1 < len(timeline.tracks(old)[0])
+        if "all" in sections:
+            result["requires_confirm_speed"] = True
     if preview:
         changes = {}
+        if retime:
+            changes["speed"] = {"before": before.get("speed", 1), "after": after["speed"]}
         if copy_filter and before.get("filter") != after["filter"]:
             changes["filter"] = {"before": before.get("filter"), "after": after["filter"]}
         if layout is not None:
@@ -486,6 +513,9 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         return {**result, "status": "preview", "changes": changes}
     if expected == old and not hidden:
         return {**result, "status": "unchanged"}
+    if retime and "all" in sections and not confirm_speed:
+        raise ValueError("Review retiming in the preview and set confirm_speed=true for Select All")
+    magnet = result.get("requires_magnet") or None
     if copy_filter:
         apply_color.protected(original, [target_id], "filter", ())
     only_wheels = list(sections) == ["wheels"]
@@ -493,7 +523,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         image_controls.protected_nodes(original, [source_id, target_id], "both_wheels")
     backup = str(draft.backup(pid))
     clip_menu.invoke(st, pid, old, source_id, "copy properties").check()
-    player = clip_menu.invoke(st, pid, old, target_id, "paste properties")
+    player = clip_menu.invoke(st, pid, old, target_id, "paste properties", expected_magnet=magnet)
     state = ui.identity(st)
     if not state[2] or state[3] != (pid,) or len(state[-1]) != 1 or state[4] != player.state[4]:
         raise gui.StudioError("Expected one Paste Properties dialog")
@@ -522,11 +552,17 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
                                disabled=disabled, video=video, dashboard="dashboard" in source,
                                speed=len(headers) == count+1)
 
+    def check_labels(items):
+        region = left+round(51*scale), top+round(67*scale), right-round(30*scale), top+round(136*scale)
+        verify_labels(st.ocr(region, 3), items, scale)
+
     def reveal():
         nonlocal shift
         items = read()
         distance = scroll_distance(items)
         if not distance:
+            if 50 in items:
+                check_labels(items)
             return
         verify_scrollbar(st.shot(), area, scale, distance)
         y = top+round(369*scale)
@@ -538,14 +574,13 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         revealed = read()
         if selected(items) != selected(revealed) or items.keys() != revealed.keys():
             raise gui.StudioError("The property selection changed during the scroll")
-        region = left+round(51*scale), top+round(67*scale), right-round(30*scale), top+round(136*scale)
-        verify_labels(st.ocr(region, 3), revealed, scale)
+        check_labels(revealed)
 
     def toggle(index, *, expand=False):
         items = read()
         x, y = ui.center(items[index]["box"])
         # Small steps keep the first clipped row from slipping under the fixed header.
-        if 5 <= index <= 10 or 12 <= index <= 30 or index >= 35:
+        if 5 <= index <= 10 or 12 <= index <= 30 or 35 <= index <= 48:
             for _ in range(8):
                 if top+108*scale <= y <= top+352*scale:
                     break
@@ -593,26 +628,28 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         wanted = set()
         # Expanded Basic children have IDs above 34 but are in the left columns.
         # Studio shows the source's full list even for a flat target. Use the
-        # two shared headers so no panorama-only control is selected.
-        choices = ("adjust", "beauty") if video and not pair and "all" in sections else sections
-        for name in sorted(choices, key=lambda n: (INDEX[n] in (31, 32, 34), INDEX[n])):
+        # shared headers so no panorama-only control is selected.
+        choices = ("adjust", "beauty", "speed_group") if video and not pair and "all" in sections else sections
+        right_columns = (31, 32, 34, 49, 50)
+        for name in sorted(choices, key=lambda n: (INDEX[n] in right_columns, INDEX[n])):
             if (name in skipped or (name == "dashboard" and layout is None)
                     or name in GROUPS and not set(GROUPS[name]).intersection(included)):
                 continue
-            if INDEX[name] in (31, 32, 34) and not shift:
+            if (INDEX[name] in right_columns or name == "all" and "speed" in included) and not shift:
                 reveal()
             read_boxes = read()
             if INDEX[name] not in read_boxes:
                 raise gui.StudioError(f"Studio omitted the {name} row")
             if name in ("all", "image") and 51 in read_boxes:
                 raise gui.StudioError("Choose individual sections when Studio offers Flight mode")
-            if name == "all" and 50 in read_boxes:
-                raise gui.StudioError("Choose individual sections when Studio offers speed")
+            if name == "all" and (50 in read_boxes) != ("speed" in included):
+                raise gui.StudioError("Speed column and source disagree")
             if name == "all" and (34 in read_boxes) != ("dashboard" in source):
                 raise gui.StudioError("Dashboard column and source disagree")
             toggle(INDEX[name])
             # Verify individual rows even when a header checkbox is checked.
-            for member in GROUPS.get(name, (name,)):
+            components = members if name == "all" else GROUPS.get(name, (name,))
+            for member in components:
                 if INDEX[member] not in read_boxes:
                     if member in skipped:
                         continue
@@ -632,7 +669,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             cancel = native._find(st, footer, "cancel still", contrast=True)
             if cancel and ui.identity(st) == state:
                 st._send(state[2], *cancel, hover=.06)
-    check_channels = not pair or "perspective" in members or layout is not None
+    check_channels = retime is not None or not pair or "perspective" in members or layout is not None
     rates = speed_nodes(original)
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
@@ -645,7 +682,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         if (resolved is not None and panels_verified(original, saved, resolved, idx, layout)
                 and all(grade_payload(saved, after, key) == value for key, value in grading.items())
                 and (not only_wheels or wheels_verified(original, saved, source, after))
-                and speed_nodes(saved) == rates
+                and (property_speed.verified(original, saved, retime, only_speed=included == ["speed"])
+                     if retime else speed_nodes(saved) == rates)
                 and draft.watermark_summary(saved) == draft.watermark_summary(original)
                 and (not check_channels or channels_preserved(original, saved))):
             player.check()

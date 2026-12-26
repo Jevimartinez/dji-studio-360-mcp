@@ -223,7 +223,7 @@ def test_paste_scroll_keeps_mouth_and_head_visible(monkeypatch):
     monkeypatch.setattr(ui, "identity", lambda _: state)
     monkeypatch.setattr(properties.time, "sleep", lambda _: None)
     monkeypatch.setattr(properties.native, "_find", lambda *a, **k: (532, 416))
-    monkeypatch.setattr(clip_menu, "invoke", lambda *a: player)
+    monkeypatch.setattr(clip_menu, "invoke", lambda *a, **kw: player)
     monkeypatch.setattr(draft, "load", lambda _: (None, saved))
     monkeypatch.setattr(draft, "summarize", lambda doc: doc)
     monkeypatch.setattr(draft, "backup", lambda _: "backup")
@@ -570,7 +570,7 @@ def test_partial_basic_header_selection_cancels_without_pasting(monkeypatch):
     monkeypatch.setattr(properties.time, "sleep", lambda _: None)
     monkeypatch.setattr(properties.native, "_find",
                         lambda st, area, name, **kw: (444, 416) if name == "cancel still" else (532, 416))
-    monkeypatch.setattr(clip_menu, "invoke", lambda *a: player)
+    monkeypatch.setattr(clip_menu, "invoke", lambda *a, **kw: player)
     monkeypatch.setattr(draft, "load", lambda _: (None, old))
     monkeypatch.setattr(draft, "summarize", lambda doc: doc)
     monkeypatch.setattr(draft, "backup", lambda _: "backup")
@@ -661,10 +661,13 @@ def test_speed_and_video_columns_cannot_silently_select_speed():
         a, b, c, d = item["box"]
         item["box"] = (a-368, b, c-368, d)
     boxes = properties.validate_layout(raw, area, 1, [1, 2, 3], speed=True, dashboard=False, shift=368)
-    lines = [("Velocidad", (244, 112, 314, 124)), ("Seleccionar perspectiva", (428, 112, 554, 124))]
+    lines = [("Velocidad", (244, 78, 314, 90)), ("Velocidad", (244, 112, 314, 124)),
+             ("Seleccionar perspectiva", (428, 112, 554, 124))]
     properties.verify_labels(lines, boxes, 1)
     with pytest.raises(gui.StudioError):
-        properties.verify_labels([("Panel de instrumentos", lines[0][1]), lines[1]], boxes, 1)
+        properties.verify_labels([("Panel de instrumentos", lines[0][1]), *lines[1:]], boxes, 1)
+    with pytest.raises(gui.StudioError):
+        properties.verify_labels([lines[0], lines[2]], boxes, 1)
 
 
 @pytest.mark.parametrize("flat", ["a", "b", "ab"])
@@ -700,7 +703,7 @@ def test_two_flat_columns_match_native_adjust_and_beauty_positions():
     area = (0, 0, 468, 460)
     boxes = properties.validate_layout(items, area, 1, [], video=False, dashboard=False)
     assert properties.scroll_distance(boxes) == 0
-    assert properties.selected(boxes) == set(properties.LEAVES["all"])-{1, 2, 3, 32, 34, 48}
+    assert properties.selected(boxes) == set(properties.LEAVES["all"])-{1, 2, 3, 32, 34, 48, 50}
     with pytest.raises(gui.StudioError):
         properties.validate_layout(items, area, 1, [], video=True, dashboard=False)
 
@@ -716,3 +719,27 @@ def test_extra_flight_mode_row_cannot_pass_as_chromatic_correction():
     boxes[51]["checked"] = True
     assert properties.selected(boxes) == {51}
     assert gui.matches("flight mode", "Modo de vuelo")
+
+
+def test_six_columns_keep_speed_perspective_and_dashboard_separate():
+    items = layout(True)
+    items[-1:-1] = [{"enabled": True, "checked": False, "box": (961, y-7, 975, y+7)}
+                    for y in (84, 118)]
+    area = (0, 0, 600, 460)
+    boxes = properties.validate_layout(items, area, 1, [1, 2, 3], speed=True, dashboard=True)
+    assert properties.scroll_distance(boxes) == 552
+    im = Image.new("L", (600, 460), 48)
+    ImageDraw.Draw(im).rectangle((28, 366, 303, 371), 70)
+    properties.verify_scrollbar(im, area, 1, 552)
+    for wrong in [184, 368, 736]:
+        with pytest.raises(gui.StudioError):
+            properties.verify_scrollbar(im, area, 1, wrong)
+    for item in items[:-1]:
+        a, b, c, d = item["box"]
+        item["box"] = a-552, b, c-552, d
+    moved = properties.validate_layout(items, area, 1, [1, 2, 3], speed=True, dashboard=True, shift=552)
+    labels = [("Speed", (60, 78, 111, 90)), ("Speed", (60, 112, 111, 124)),
+              ("Select perspective", (244, 112, 378, 124)), ("Dashboard", (428, 112, 560, 124))]
+    properties.verify_labels(labels, moved, 1)
+    moved[50]["checked"] = True
+    assert properties.selected(moved) == {50}

@@ -184,12 +184,14 @@ Use `dji_paste_properties` with two distinct clip IDs on one visible video track
 
 | Section | Included fields |
 |---|---|
-| all | Use alone. Select All in the footer can include the General dashboard. From OSV to flat video, the connector selects the shared Adjust and Beauty headers instead |
+| all | Use alone. Select All in the footer can include the General dashboard. From OSV to flat video, the connector selects the shared Adjust, Beauty and available Speed headers instead |
 | image | The available chromatic, stitching and spherical correction rows |
 | adjust | Wheels, HSL, active Filter and all three Basic groups |
 | basic | Light, Color and Effect together |
 | beauty | All four Beauty groups |
 | video | The Video column, which contains Select Perspective |
+| speed | The Speed row for a constant multiplier other than 1× |
+| speed_group | The Speed column header, including the Speed row |
 | filter | Active style filter and strength. Check the returned `filter_id` after pasting |
 | perspective | Select the same perspective using the destination shot's own poses and keys |
 | dashboard | Copy General indicators, positions and units to a shot without a dashboard using that shot's video data |
@@ -218,7 +220,15 @@ Disabling Wheels, HSL, Basic and Beauty in turn reduced the OSV dialog from 34 c
 
 A MOV source showed 28 checkboxes across two columns. Select All copied contrast +14, smoothing 11 and red hue +19 to an MP4. Requesting the same three adjustments and Image on a Camera View OSV applied the three levels and listed the Image rows in `unavailable`. In the opposite direction the OSV showed 35 checkboxes, including Flight mode. Selecting only the shared headers with `all` returned all three MOV levels to zero. Each paste preserved the speed filters and framing channels. Repeating each request returned `unchanged`.
 
-Studio can display extra Flight mode and Speed checkboxes. The saved-project preview covers the supported properties. If the dialog contains either extra option, the connector refuses a footer selection that would include it. For Flight mode it also refuses the Image header. Choose individual rows or use `dji_speed` for retiming.
+The Flight mode row remains excluded. If the dialog shows it, choose individual Image rows. The connector refuses to click the Image header or a Select All checkbox that would also enable Flight mode.
+
+A 1× MP4 with the constant-speed flag set offered no Speed checkbox. A 1.5× MOV added both a Speed header and a Speed row. Pasting the row shortened a three-second MP4 to 60 frames at 30 fps. Pasting the header onto a Camera View OSV set its duration to 635 frames. The following MP4 moved from 34.400–37.400 to 23.833–26.833 seconds. The retimed OSV then offered 37 checkboxes. The connector scrolled right, checked the Speed labels and pasted that rate onto the MP4. Each repeat returned `unchanged`. Undo restored each saved state.
+
+Select All transferred contrast +14 and a rate of 1.5× together. With the last MP4 set to 0.75×, pasting Speed onto the first MOV extended it from 120 to 160 frames and moved both later shots forward by 40 frames. To repeat the two Speed checkbox checks on the disposable mixed fixture, pause at frame zero with zoom 17 and the main track magnet on. Run `python tests/live_mixed.py --edit-scratch-project ID --paste-speed`. The test checks each Undo against the saved nodes.
+
+Inspect `retiming.timeline`, `retiming.frames` and `retiming.audio_filter_disabled` in the preview. Studio disabled the receiving AudioBasicFilter while leaving its mute switch off. For a speed change with Select All, apply with `confirm_speed=true` after reviewing the preview. To keep the rate unchanged, request the other sections individually. Enable the main track magnet before pasting onto a shot with later clips.
+
+Use contiguous shots with constant rates, no stored speed curves, markers or transitions, and a destination without keys, movement groups or separated audio. For a speed-only change the connector checks all saved nodes by ID, including source limits, audio filters and track timing. For combined changes it checks the planned summary, track, timing and audio filters together with the requested controls. Use `dji_speed` to return to 1× and `dji_speed_curve` for variable speed.
 
 An active A01 filter inserted a row above Basic correction. The same source produced 35 checkboxes while active and 34 after disabling the filter. With a blank destination, the paste created a separate linked filter. With A02 at 80% on the destination, the connector previewed A01 at 39% with a null ID. Studio replaced the filter and assigned a new ID. Repeating the request returned `unchanged`. Pasting Adjust with a disabled source filter preserved A02.
 

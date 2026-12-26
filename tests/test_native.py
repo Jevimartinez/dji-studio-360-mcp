@@ -394,6 +394,29 @@ def test_distinct_frame_coverage_ignores_trimmed_samples(timestamps, end, missin
     assert report["saved_end_frame"] == 180+end
 
 
+@pytest.mark.parametrize("count,stop,duplicate,key,open_tail", [
+    (65, 65, False, False, True), (65, 65, True, False, False),
+    (65, 65, False, True, False), (89, 89, False, False, False),
+    (64, 65, False, False, False), (90, 90, False, False, False),
+])
+def test_partial_tracking_only_offers_a_confirmed_unoccupied_tail(count, stop, duplicate, key, open_tail):
+    clip = partial_track()["tracks"][0]["clips"][0]
+    group = {"id": "early", "type": 2, "samples": count, "active_samples": count,
+             "source_in": 17, "source_out": 17+stop/30}
+    clip.update(view_mode="direction lock", keyframes=[{"t": 3.9}] if key else [])
+    clip["keyframe_groups"].insert(0, group)
+    keys = [{"p": 17000000+round(i*1e6/30)} for i in range(count)]
+    if duplicate:
+        keys[5] = keys[4]
+    node = {"id": "early", "__type__": "PanoramaKeyframeGroup", "keyframes": keys}
+    requested = {"start_frame": 120, "end_frame": 210, "frames": 90}
+    report = native.coverage({"data": {"nodes": [node]}}, clip, group, requested, 30)
+    if open_tail:
+        assert report["remaining_range"] == {"start_frame": 185, "end_frame": 210, "frames": 25}
+    else:
+        assert "remaining_range" not in report
+
+
 def test_multi_group_delete_requires_expanded_highlight_and_interior_playhead():
     initial = (84, 484, 234, 284, 1075, False)
     active = (*initial[:5], True)

@@ -189,9 +189,19 @@ def coverage(doc, clip, group, available, fps):
     frames = {offset+round((k["p"]/1e6-source)*fps) for k in node["keyframes"] if low <= k["p"] < high}
     active = {frame for frame in frames if start <= frame < stop}
     missing = stop-start-len(active)
-    return {"requested": available, "saved_start_frame": first, "saved_end_frame": end,
-            "sampled_frames": len(active), "missing_frames": missing,
-            "complete": (first, end) == (start, stop) and not missing and active == frames}
+    report = {"requested": available, "saved_start_frame": first, "saved_end_frame": end,
+              "sampled_frames": len(active), "missing_frames": missing,
+              "complete": (first, end) == (start, stop) and not missing and active == frames}
+    # A shorter saved group can leave an open tail. Never suggest drawing over
+    # a hole inside a path, a one-frame gap or an existing manual key.
+    if (first == start and start+2 <= end <= stop-2 and active == frames
+            and len(active) == end-start and max(active) < end
+            and group.get("active_samples") == len(active) and not clip["keyframes"]
+            and group in clip.get("keyframe_groups", [])):
+        gap = available_range(clip, end, fps)
+        if gap and gap["end_frame"] == stop:
+            report["remaining_range"] = gap
+    return report
 
 
 def free_channel(doc, clip_id):

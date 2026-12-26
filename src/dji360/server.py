@@ -1637,6 +1637,7 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
     Use an untracked frame on a shot without separate framing keys. Pass available_range.end_frame
     as expected_end_frame to confirm the exclusive limit before starting. This cannot set an arbitrary stop.
     A partial result is already saved. Check coverage, joins and cut_joins before another edit.
+    If coverage.remaining_range is present, seek to its start_frame and preview a new box there.
     Call without box for the clip ID, frame and preview. For a black preview, use dji_snapshot
     with a new JPEG output at the same frame and perspective. Confirm clip_id and expected_frame when
     editing a multi-clip track or working over a soundtrack. Pass box [left, top, right, bottom] from 0 to 1 in that

@@ -1,4 +1,4 @@
-"""Native Adjust > Basic > Color Recovery > Custom LUT on a selected OSV."""
+"""Native Adjust > Basic > Color Recovery > Custom LUT on a selected video clip."""
 from __future__ import annotations
 
 import re
@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from . import curves, draft, framing, gui, image_controls, labels, log_recovery, luts, recovery_tables as tables
-from . import studio_ui as ui, timeline
+from . import studio_ui as ui
 
 Action = Literal["list", "import", "apply", "delete"]
 Route = Literal["plus", "menu"]
@@ -22,7 +22,7 @@ def validate(action, clip_id, file, name, route, confirm, expected_sha256):
     elif expected_sha256 is not None:
         raise ValueError("Only confirmed deletion accepts expected_sha256")
     if action not in ("list", "import", "apply", "delete") or (action == "list") != (clip_id is None) or clip_id == "":
-        raise ValueError("Supply the selected OSV clip ID for import, apply or delete only")
+        raise ValueError("Supply the selected video clip ID for import, apply or delete only")
     if (action == "import") != (file is not None) or (action in ("apply", "delete")) != (name is not None):
         raise ValueError("Supply a local file for import or an installed name for apply or delete")
     if route is not None and (action != "import" or route not in ("plus", "menu")):
@@ -95,27 +95,30 @@ def pick(st, pid, path, data, names, document):
 def verified(old, new, idx, custom_id):
     """Studio must link the requested table to this shot without changing any other shot."""
     expected = deepcopy(old)
-    tracks = timeline.tracks(new)
-    if len(tracks) != 1 or idx >= len(tracks[0]):
+    try:
+        original, clips = framing.video_layer(expected), framing.video_layer(new)
+    except gui.StudioError:
         return False
-    saved = tracks[0][idx].get("log_recovery")
+    if not 0 <= idx < len(original) or len(clips) != len(original):
+        return False
+    saved = clips[idx].get("log_recovery")
     if not custom_id or saved != {"custom_id": custom_id, "profile": None, "linked": True,
                                   "manual": True, "enabled": True, "factor": 1}:
         return False
-    shot = timeline.tracks(expected)[0][idx]
+    shot = original[idx]
     shot.update(log_recovery=saved, dlogm_lut=True)
     return expected == new
 
 
 class Panel:
     def __init__(self, st, pid, clip_id, names):
-        player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
-        if player.scale != 1 or clips[idx]["type"] != "PanoramaVideo":
-            raise gui.StudioError("Use a selected OSV at 100% Windows scaling")
+        player, old, _, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
+        if player.scale != 1:
+            raise gui.StudioError("Use 100% Windows scaling for Color Recovery LUTs")
         curves.tab(st, pid, "basic")
         image_controls.scroll_image(st, player, bottom=False)
         self.st, self.pid, self.player = st, pid, player
-        self.names, self.old, self.clips, self.idx = names, old, clips, idx
+        self.names, self.old, self.idx, self.clip_id = names, old, idx, clip_id
         self.document = draft.load(pid)[1]
         self.initial = log_recovery.read_panel(st)
         (x, y), enabled, _ = self.initial[0]
@@ -136,16 +139,16 @@ class Panel:
                 or ui.identity(self.st) != self.popup):
             raise gui.StudioError("Unexpected recovery LUT menu")
 
-    def guard(self, popup=False, *, names=None, unchanged=True):
+    def guard(self, popup=False, *, names=None, applied=None):
         if popup:
             self.menu()
         else:
             self.player.check()
         if (self.player.running() or self.player.frame() != self.frame
-                or framing.selection(self.st, self.clips, 1)[1] != [self.idx]
+                or framing.video_selection(self.st, self.old if applied is None else applied, 1)[1] != [self.idx]
                 or tables.catalog() != (self.names if names is None else names)
-                or unchanged and draft.load(self.pid)[1]["data"] != self.document["data"]
-                or not popup and unchanged and log_recovery.read_panel(self.st) != self.initial):
+                or applied is None and draft.load(self.pid)[1]["data"] != self.document["data"]
+                or not popup and applied is None and log_recovery.read_panel(self.st) != self.initial):
             raise gui.StudioError(ui.STALE)
 
     def close(self):
@@ -207,6 +210,30 @@ class Panel:
                 break
         raise gui.StudioError("Cannot locate a unique visible LUT row. Check for similar filenames.")
 
+    def finish_import(self, name):
+        # The picker can exit before Studio reopens the Log menu. A single
+        # empty dialog list is not enough to conclude that the editor is ready.
+        expected = (*self.names, name)
+        quiet = 0
+        for _ in range(12):
+            time.sleep(.25)
+            if ui.file_dialog(self.st):
+                quiet = 0
+                continue
+            live = ui.identity(self.st)
+            if live == self.popup:
+                self.guard(True, names=expected)
+                self.close()
+                quiet = 0
+            elif live == self.player.state:
+                quiet += 1
+                if quiet == 4:
+                    self.guard(names=expected)
+                    return
+            else:
+                raise gui.StudioError(ui.STALE)
+        raise gui.StudioError("Check the imported LUT and close the Color Recovery menu")
+
     def add(self, path, data, route):
         st = self.st
         left, top, right, _ = self.area
@@ -250,8 +277,7 @@ class Panel:
                 open_file()
         else:
             open_file()
-            self.close()
-        self.guard(names=(*self.names, path.name))
+        self.finish_import(path.name)
 
     def apply(self, name, data, custom_id):
         st = self.st
@@ -269,18 +295,21 @@ class Panel:
         end = time.monotonic()+15
         while time.monotonic() < end:
             time.sleep(.45)
-            self.guard(unchanged=False)
+            self.player.check()
             saved = draft.load(self.pid)[1]
             new = draft.summarize(saved)
             if new == self.old:
                 continue
             if (not verified(self.old, new, self.idx, custom_id) or tables.content(name) != data
+                    or not log_recovery.preserved(self.document, saved, self.clip_id)
                     or draft.dashboard_controls(saved, include_source=True)
                     != draft.dashboard_controls(self.document, include_source=True)
                     or draft.watermark_summary(saved) != draft.watermark_summary(self.document)):
                 break
+            self.guard(applied=new)
             anchor, enabled, mode = log_recovery.panel(st)
-            if enabled and anchor == self.initial[0][0] and tables.matches_mode(name, self.names, mode):
+            if (enabled and anchor == self.initial[0][0] and tables.matches_mode(name, self.names, mode)
+                    and draft.load(self.pid)[1]["data"] == saved["data"]):
                 return
         raise gui.StudioError("Unconfirmed recovery LUT. Inspect Color Recovery before retrying.")
 
@@ -292,10 +321,14 @@ class Panel:
             point = self.locate(name)
             y = point[1]
 
-            def verify_row():
+            def verify_row(*, menu_open=False):
                 self.guard(True)
-                if (row_point(st, self.area, self.names, name) != point or tables.content(name) != data
-                        or luts.read(backup) != data):
+                current = row_point(st, self.area, self.names, name)
+                # The ellipsis menu changes the contrast of the same caption.
+                # Require the unique name again and keep the original click targets.
+                if (current is None or not menu_open and current != point
+                        or abs(current[0]-point[0]) > 3 or abs(current[1]-y) > 1
+                        or tables.content(name) != data or luts.read(backup) != data):
                     raise gui.StudioError(ui.STALE)
 
             def delete_row():
@@ -322,7 +355,7 @@ class Panel:
             # This action removes a shared directory immediately, without a second prompt.
             if tables.references(name) != (0, checked):
                 raise gui.StudioError(ui.STALE)
-            verify_row()
+            verify_row(menu_open=True)
             if delete_row() != button:
                 raise gui.StudioError(ui.STALE)
             self.menu()
@@ -373,6 +406,8 @@ def change(st, pid, action="list", clip_id=None, file=None, name=None, route=Non
         except Exception as exc:
             raise gui.StudioError(f"{exc}. Inspect the recovery LUT library. Table backup: {table_backup}") from exc
         return dict(result, status="verified", backup=str(table_backup))
+    if action == "apply":
+        log_recovery.recovery_nodes(panel.document, clip_id)
     backup = str(draft.backup(pid))
     try:
         if action == "import":

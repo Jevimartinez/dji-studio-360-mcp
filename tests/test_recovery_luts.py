@@ -239,3 +239,70 @@ def test_delete_rechecks_after_opening_menu(tmp_path, monkeypatch, event):
     with pytest.raises(gui.StudioError):
         panel.delete("Sky.cube", CUBE, 1, backup)
     assert clicks == [(227, 87)]
+
+
+@pytest.mark.parametrize("event", ["immediate", "late", "unrelated", "picker", "same_menu_changed_clip"])
+def test_finish_import_waits_for_a_stable_editor_and_only_closes_its_own_popup(monkeypatch, event):
+    from unittest.mock import Mock, call
+
+    panel = object.__new__(lut.Panel)
+    state = (21, 22, None, (1,), (0, 0, 1706, 960), ())
+    panel.player = SimpleNamespace(state=state)
+    panel.st = Mock()
+    panel.popup = (*state[:-1], ((1430, 191, 1686, 467),))
+    panel.names = ("Previous.3dl",)
+    panel.guard = Mock()
+    panel.close = Mock()
+    states = [state] * 12
+    if event == "late":
+        states[2] = panel.popup
+    if event == "unrelated":
+        states[1] = (*state[:-1], ((1410, 191, 1686, 467),))
+    if event == "same_menu_changed_clip":
+        states[0] = panel.popup
+        panel.guard.side_effect = gui.StudioError("Selection changed")
+    monkeypatch.setattr(lut.ui, "identity", Mock(side_effect=states))
+    monkeypatch.setattr(lut.ui, "file_dialog", lambda _: event == "picker")
+    monkeypatch.setattr(lut.time, "sleep", lambda _: None)
+    if event in ("immediate", "late"):
+        panel.finish_import("Sky.cube")
+        expected = ("Previous.3dl", "Sky.cube")
+        if event == "late":
+            panel.close.assert_called_once_with()
+            assert panel.guard.call_args_list == [call(True, names=expected), call(names=expected)]
+            assert lut.ui.identity.call_count == 7
+        else:
+            panel.close.assert_not_called()
+            panel.guard.assert_called_once_with(names=expected)
+    else:
+        with pytest.raises(gui.StudioError):
+            panel.finish_import("Sky.cube")
+        panel.close.assert_not_called()
+
+
+@pytest.mark.parametrize("offset,accepted", [((3, -1), True), ((4, 0), False), ((0, 2), False), ((0, 32), False)])
+def test_delete_rechecks_the_named_row_after_menu_contrast_changes(tmp_path, monkeypatch, offset, accepted):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    installed(tmp_path, monkeypatch)
+    panel = object.__new__(lut.Panel)
+    backup = tmp_path / "neutral.cube"
+    backup.write_bytes(CUBE)
+    clicks = []
+    panel.st = SimpleNamespace(hwnd=77, _send=lambda hwnd, x, y, **kw: clicks.append((x, y)),
+                               ocr=lambda *args: [("Delete", (190, 110, 224, 124))] if clicks else [])
+    panel.names = ("Sky.cube",)
+    panel.area = (0, 0, 256, 276)
+    panel.guard = Mock()
+    panel.menu = Mock()
+    panel.custom = nullcontext
+    panel.locate = lambda _: (178, 87)
+    monkeypatch.setattr(lut.time, "sleep", lambda _: None)
+    monkeypatch.setattr(tables, "references", lambda _: (0, 1))
+    monkeypatch.setattr(lut, "row_point", lambda *args: (
+        (178+offset[0], 87+offset[1]) if clicks else (178, 87)))
+    # The mock never deletes a file, so a valid click must still fail post-verification.
+    with pytest.raises(gui.StudioError, match="Unconfirmed" if accepted else "Studio changed"):
+        panel.delete("Sky.cube", CUBE, 1, backup)
+    assert clicks == ([(227, 87), (207, 117)] if accepted else [(227, 87)])

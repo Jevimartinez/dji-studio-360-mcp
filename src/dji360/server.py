@@ -746,7 +746,8 @@ def dji_watermark(project_id: int, clip_id: str, action: watermark.Action = "sta
 @tool
 def dji_log_recovery(project_id: int, clip_id: str, action: log_recovery.Action = "status",
                      profile: log_recovery.Profile | None = None) -> str:
-    """Inspect or edit Adjust > Basic > Color Recovery on a selected OSV at 100% scaling.
+    """Inspect or edit Adjust > Basic > Color Recovery on a selected MOV, MP4 or OSV at 100% scaling.
+    Show the video track and any independent soundtrack. Verify the recording mode before applying a profile.
     Status separates the live switch and Log mode from the saved filter. Auto can have no filter.
     Expand or collapse the style controls when a style is present. Disabled sliders are read-only.
     Use none to leave the switch on without a LUT, or auto for automatic detection.
@@ -764,7 +765,8 @@ def dji_recovery_lut(project_id: int, action: recovery_luts.Action = "list", cli
                      file: str | None = None, name: str | None = None, route: recovery_luts.Route | None = None,
                      confirm: bool = False, expected_sha256: str | None = None) -> str:
     """Manage Custom LUTs in Adjust > Basic > Color Recovery. Separate from the creative Filter library.
-    For import, apply or delete, select one OSV, enable recovery, preview and repeat with confirm=true.
+    For import, apply or delete, select one MOV, MP4 or OSV and enable Color Recovery.
+    Keep the video and any independent soundtrack visible. Preview and repeat with confirm=true.
     Import copies one local .cube or integer-grid .3dl to the shared library via plus or menu.
     Apply uses an exact installed name. Check log_recovery.custom_id on the saved shot.
     Delete removes that name from the shared library. Preview, check references and pass the

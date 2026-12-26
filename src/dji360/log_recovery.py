@@ -118,14 +118,75 @@ def validate(action, profile):
         raise ValueError("Only apply accepts a camera profile")
 
 
+def recovery_nodes(doc, clip_id):
+    """Check ownership and isolate the selected recovery filter and its manual-mode flag."""
+    nodes = doc["data"]["nodes"]
+    by = {n["id"]: n for n in nodes}
+    roots = [n for n in nodes if n["__type__"] == "Draft"]
+    shot = by.get(clip_id, {}).copy()
+    if (len(by) != len(nodes) or len(roots) != 1
+            or shot.get("__type__") not in ("VideoClip", "PanoramaVideo")):
+        raise gui.StudioError("Cannot identify a unique video clip for Color Recovery")
+    root = roots[0].copy()
+    by[root["id"]] = root
+    by[clip_id] = shot
+    mid = shot.get("metadata_id")
+    if mid:
+        meta = by.get(mid, {})
+        if meta.get("__type__") != "Metadata" or meta.get("parent_id") != clip_id:
+            raise gui.StudioError("Cannot verify clip metadata ownership")
+        entries = meta.get("entries", {}).copy()
+        entries.pop("clip.colorRestoreManual", None)
+        if not entries and set(meta) <= {"id", "__type__", "parent_id", "entries"}:
+            del by[mid], shot["metadata_id"]
+        else:
+            by[mid] = dict(meta, entries=entries)
+    rows = shot.get("filters", [])
+    refs = [row["v"] for row in rows if row["k"] == "LutRecoveryFilter"]
+    if not refs:
+        return by, root, None
+    fid = refs[0]
+    node = by.get(fid, {})
+    aid = node.get("resource_asset")
+    asset = by.get(aid, {})
+    links = asset.get("ref_nodes", [])
+    if (len(refs) != 1 or node.get("__type__") != "LutRecoveryFilter" or node.get("parent_id") != clip_id
+            or asset.get("__type__") != "Asset" or asset.get("type") != 17 or asset.get("scheme") not in (3, 5)
+            or root.get("assets", []).count(aid) != 1 or links.count(fid) != 1 or len(links) != len(set(links))):
+        raise gui.StudioError("Cannot verify the recovery LUT resource and filter links")
+    shot["filters"] = [row for row in rows if row["k"] != "LutRecoveryFilter"]
+    del by[fid]
+    by[aid] = dict(asset, ref_nodes=[k for k in links if k != fid])
+    return by, root, aid
+
+
+def preserved(before, after, clip_id):
+    """Keep other adjustments and raw audio intact, including other clips using the same LUT."""
+    old, new = recovery_nodes(before, clip_id), recovery_nodes(after, clip_id)
+    for aid in {old[2], new[2]} - {None}:
+        # A detached recovery table can remain in the project for re-enabling.
+        if aid in old[0] and aid in new[0]:
+            for by, _, _ in (old, new):
+                by[aid] = dict(by[aid], ref_nodes=by[aid].get("ref_nodes", []))
+            continue
+        by, root, _ = old if aid in old[0] else new
+        if by[aid].get("ref_nodes"):
+            return False
+        del by[aid]
+        root["assets"] = [key for key in root["assets"] if key != aid]
+    return old[0] == new[0]
+
+
 def verified(old, new, idx, action, profile, enabled, mode):
     """Automatic detection may leave the switch on without attaching a LUT."""
     expected = deepcopy(old)
-    clip = timeline.tracks(expected)[0][idx]
-    tracks = timeline.tracks(new)
-    if len(tracks) != 1 or idx >= len(tracks[0]):
+    try:
+        original, clips = framing.video_layer(expected), framing.video_layer(new)
+    except gui.StudioError:
         return False
-    updated = tracks[0][idx]
+    if not 0 <= idx < len(original) or len(clips) != len(original):
+        return False
+    clip, updated = original[idx], clips[idx]
     saved = updated.get("log_recovery")
     if saved and (not saved["linked"] or not saved["enabled"] or saved["factor"] != 1):
         return False
@@ -406,9 +467,9 @@ def choose(st, player, anchor, profile, guard):
 
 def change(st, pid, clip_id, action, profile):
     validate(action, profile)
-    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
-    if player.scale != 1 or clips[idx]["type"] != "PanoramaVideo":
-        raise gui.StudioError("Use a selected OSV and 100% display scaling")
+    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
+    if player.scale != 1:
+        raise gui.StudioError("Use 100% Windows scaling for Color Recovery")
     curves.tab(st, pid, "basic")
     image_controls.scroll_image(st, player, bottom=False)
     initial, style, disclosure = read_panel(st)
@@ -423,7 +484,7 @@ def change(st, pid, clip_id, action, profile):
     def guard(*, popup=False):
         if not popup:
             player.check()
-        if (player.running() or player.frame() != frame or framing.selection(st, clips, 1)[1] != [idx]
+        if (player.running() or player.frame() != frame or framing.video_selection(st, old, 1)[1] != [idx]
                 or draft.load(pid)[1]["data"] != document["data"]
                 or (not popup and read_panel(st) != (initial, style, disclosure))):
             raise gui.StudioError(ui.STALE)
@@ -447,7 +508,7 @@ def change(st, pid, clip_id, action, profile):
             current, info, _ = read_panel(st)
             if (current != initial or not info or info["label"] != style["label"] or player.running()
                     or player.frame() != frame or draft.load(pid)[1]["data"] != document["data"]
-                    or framing.selection(st, clips, 1)[1] != [idx]):
+                    or framing.video_selection(st, old, 1)[1] != [idx]):
                 raise gui.StudioError(ui.STALE)
             if info["expanded"] == expanded:
                 return {**result, "status": "verified", "style": info}
@@ -461,6 +522,7 @@ def change(st, pid, clip_id, action, profile):
     if (action == "apply" and equivalent_osmo(st, profile, saved)
             and verified(old, old, idx, action, "osmo_360", enabled, mode)):
         return {**result, "status": "equivalent", "requested_profile": profile}
+    recovery_nodes(document, clip_id)
     backup = str(draft.backup(pid))
     try:
         if action == "apply" or action in MENU_MODES:
@@ -496,7 +558,8 @@ def change(st, pid, clip_id, action, profile):
                         or not equivalent_osmo(st, profile, timeline.tracks(new)[0][idx].get("log_recovery"))):
                     continue
                 status = "equivalent"
-            if framing.selection(st, clips, 1)[1] != [idx]:
+            if (not preserved(document, updated, clip_id) or framing.video_selection(st, new, 1)[1] != [idx]
+                    or draft.load(pid)[1]["data"] != updated["data"]):
                 raise gui.StudioError(ui.STALE)
             return {"status": status, "clip_id": clip_id, "enabled": current[1],
                     "mode": current[2], "style": info, "filter": timeline.tracks(new)[0][idx].get("log_recovery"),

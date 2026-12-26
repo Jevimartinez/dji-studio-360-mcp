@@ -417,3 +417,128 @@ def test_none_and_auto_are_distinct_even_if_the_draft_does_not_change():
     detected["tracks"][0]["clips"][0]["log_recovery"]["manual"] = False
     assert recovery.verified(empty, detected, 0, "auto", None, True, "auto")
     assert not recovery.verified(empty, detected, 0, "none", None, True, "none")
+
+
+@pytest.mark.parametrize("kind", ["VideoClip", "PanoramaVideo"])
+@pytest.mark.parametrize("custom", [True, False])
+def test_color_recovery_targets_one_video_above_a_soundtrack(kind, custom):
+    from dji360 import recovery_luts
+
+    doc = project()
+    nodes = doc["data"]["nodes"]
+    nodes[2]["__type__"] = kind
+    nodes[1]["clips"].insert(0, {"id": "neighbor", "e": 1000000})
+    nodes[1]["clips"][1].update(s=1000000, e=2000000)
+    nodes[0]["tracks"].append("music")
+    nodes.extend([
+        dict(id="neighbor", __type__="VideoClip" if kind == "PanoramaVideo" else "PanoramaVideo"),
+        dict(id="music", __type__="Track", type=2, clips=[dict(id="bed", e=2000000)]),
+        dict(id="bed", __type__="AudioClip", filters=[dict(k="AudioBasicFilter", v="audio")]),
+        dict(id="audio", __type__="AudioBasicFilter", volume=.61, parent_id="bed"),
+    ])
+    if custom:
+        nodes[4]["recovery_type"] = 3
+        nodes[5].update(scheme=3, locator="LOG_CUSTOM/Peak.cube")
+    new = draft.summarize(doc)
+    nodes[2]["filters"] = []
+    old = draft.summarize(doc)
+    shot = new["tracks"][0]["clips"][1]
+    assert shot["dlogm_lut"] and shot["log_recovery"]["linked"]
+    assert "Peak.cube" not in repr(new)
+
+    def verify(data, index=1):
+        if custom:
+            return recovery_luts.verified(old, data, index, draft.recovery_id("LOG_CUSTOM/Peak.cube"))
+        return recovery.verified(old, data, index, "apply", "avata_360", True, "dlogm")
+
+    assert verify(new)
+    assert not verify(new, 0)
+    assert recovery.verified(new, old, 1, "disable", None, False, "off")
+    for idx, field, value in ((0, "neighbor", True), (1, "volume", 62), (1, "extracted", True)):
+        other = deepcopy(new)
+        target = other["tracks"][idx]["clips"][0]
+        if idx:
+            target["audio"][field] = value
+        else:
+            target["basic"]["contrast"] = 3
+        assert not verify(other)
+    assert not verify(old)
+    assert not verify(new, -1)
+
+
+def recovery_project():
+    doc = project()
+    nodes = doc["data"]["nodes"]
+    nodes[0]["assets"] = ["l"]
+    nodes[3]["parent_id"] = "c"
+    nodes.extend([
+        dict(id="other", __type__="VideoClip", filters=[]),
+        dict(id="music", __type__="AudioBasicFilter", parent_id="bed", volume=.123456789),
+        dict(id="camera", __type__="PanoramaFilter", parent_id="c", base_mode=-1),
+    ])
+    return doc
+
+
+def detached(doc, *, keep_asset):
+    without = deepcopy(doc)
+    rows = without["data"]["nodes"]
+    del rows[2]["metadata_id"]
+    rows[2]["filters"] = []
+    del rows[5]["ref_nodes"]
+    if not keep_asset:
+        rows[0]["assets"].remove("l")
+        del rows[5]
+    del rows[3:5]
+    return without
+
+
+@pytest.mark.parametrize("keep_asset", [True, False])
+def test_color_recovery_removal_preserves_other_filters_and_raw_audio(keep_asset):
+    before = recovery_project()
+    after = detached(before, keep_asset=keep_asset)
+    assert recovery.preserved(before, after, "c")
+    assert recovery.preserved(after, before, "c")
+    assert before == recovery_project()
+    for idx, key, value in ((-3, "speed", 2), (-2, "volume", .1234567891), (-1, "base_mode", 1)):
+        other = deepcopy(after)
+        other["data"]["nodes"][idx][key] = value
+        assert not recovery.preserved(before, other, "c")
+    before["data"]["nodes"][3]["entries"]["clip.fovChanged"] = True
+    assert not recovery.preserved(before, after, "c")
+
+
+@pytest.mark.parametrize("problem", ["duplicate", "owner", "metadata", "kind", "asset", "links", "multiple"])
+def test_color_recovery_rejects_bad_filter_graphs_before_edit(problem):
+    doc = recovery_project()
+    rows = doc["data"]["nodes"]
+    if problem == "duplicate":
+        rows.append(rows[4])
+    if problem == "owner":
+        rows[4]["parent_id"] = "other"
+    if problem == "metadata":
+        rows[3]["parent_id"] = "other"
+    if problem == "kind":
+        rows[4]["__type__"] = "TransformFilter"
+    if problem == "asset":
+        rows[0]["assets"].clear()
+    if problem == "links":
+        rows[5]["ref_nodes"] *= 2
+    if problem == "multiple":
+        rows[2]["filters"] *= 2
+    with pytest.raises(gui.StudioError):
+        recovery.recovery_nodes(doc, "c")
+
+
+def test_shared_recovery_table_cannot_drop_another_clip_reference():
+    original = recovery_project()
+    rows = original["data"]["nodes"]
+    rows[5]["ref_nodes"].append("other_lut")
+    rows[6]["filters"].append(dict(k="LutRecoveryFilter", v="other_lut"))
+    rows.append(dict(rows[4], id="other_lut", parent_id="other"))
+    saved = detached(original, keep_asset=True)
+    asset = saved["data"]["nodes"][3]
+    assert not recovery.preserved(original, saved, "c")
+    asset["ref_nodes"] = ["other_lut"]
+    assert recovery.preserved(original, saved, "c")
+    asset["locator"] = "LOG_Avata2_DLogM"
+    assert not recovery.preserved(original, saved, "c")

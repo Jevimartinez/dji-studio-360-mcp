@@ -162,6 +162,14 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 | color | Temperature, tint, saturation and vibrance |
 | effect | Sharpness and vignette |
 | skin, face, makeup, body | Corresponding Beauty subgroups |
+| beauty_smooth, beauty_brightness, beauty_tan | Individual Skin settings |
+| beauty_slim_face, beauty_eyes, beauty_eye_bags, beauty_nose, beauty_mouth, beauty_teeth, beauty_chin | Individual Face settings |
+| beauty_lipstick, beauty_blush, beauty_eyebrows | Individual Makeup settings |
+| beauty_legs, beauty_head | Individual Body settings |
+
+Choose either a parent group or specific entries within that group. For example, `["skin", "beauty_head"]` is valid. Combining `skin` with `beauty_tan` would toggle the same field twice and is rejected before the menu opens.
+
+The source had nonzero values for all fifteen Beauty fields. Two alternating selections copied eight and seven settings respectively. The preview and saved target matched each time, including mouth −13, legs 22 and head 17 across the two runs. Unselected levels stayed zero. Undo restored the destination after each test.
 
 Studio leaves inactive Image corrections out of the copy buffer. A completely omitted group appears in `unavailable`. Use `dji_image` to turn a correction off or set composition correction. The `effect` section does not apply or remove a video effect.
 

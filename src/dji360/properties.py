@@ -8,7 +8,11 @@ from typing import Literal
 from . import clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
 
 Section = Literal["chromatic", "stitching", "spherical_correction",
-                  "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body"]
+                  "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
+                  "beauty_smooth", "beauty_brightness", "beauty_tan", "beauty_slim_face",
+                  "beauty_eyes", "beauty_eye_bags", "beauty_nose", "beauty_mouth", "beauty_teeth",
+                  "beauty_chin", "beauty_lipstick", "beauty_blush", "beauty_eyebrows",
+                  "beauty_legs", "beauty_head"]
 # Checkbox positions in the collapsed panorama properties dialog, including offscreen groups.
 IMAGE = {"chromatic": 1, "stitching": 2, "spherical_correction": 3}
 INDEX = {**IMAGE, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
@@ -19,6 +23,14 @@ LEAVES = {**{k: (v,) for k, v in IMAGE.items()},
 FIELDS = {"light": draft.BASIC_FIELDS[:7], "color": draft.BASIC_FIELDS[7:11], "effect": draft.BASIC_FIELDS[11:],
           "skin": tuple(draft.BEAUTY)[:3], "face": tuple(draft.BEAUTY)[3:10],
           "makeup": tuple(draft.BEAUTY)[10:13], "body": tuple(draft.BEAUTY)[13:]}
+
+
+for group in ("skin", "face", "makeup", "body"):
+    for field, position in zip(FIELDS[group], LEAVES[group], strict=True):
+        name = "beauty_"+field
+        INDEX[name] = position
+        LEAVES[name] = (position,)
+        FIELDS[name] = (field,)
 
 
 def image_rows(image):
@@ -46,6 +58,9 @@ def plan(old, source_id, target_id, sections):
     if (source_id == target_id or not sections or not set(sections) <= INDEX.keys()
             or len(set(sections)) != len(sections)):
         raise ValueError("Choose distinct source and target clips and unique property sections")
+    leaves = [index for name in sections for index in LEAVES[name]]
+    if len(leaves) != len(set(leaves)):
+        raise ValueError("Choose either a Beauty group or individual entries within that group")
     si = clip_menu.index_of(old, source_id)
     ti = clip_menu.index_of(old, target_id)
     expected = deepcopy(old)
@@ -152,12 +167,18 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     def toggle(index):
         items = read()
         x, y = ui.center(items[index]["box"])
-        if index != -1 and y > bottom-round(108*scale):
-            guard()
-            st.wheel(x, top+round(230*scale), -6)
-            time.sleep(.65)
-            items = read()
-            x, y = ui.center(items[index]["box"])
+        # Small steps keep the first clipped row from slipping under the fixed header.
+        if 12 <= index <= 30:
+            for _ in range(8):
+                if top+108*scale <= y <= top+352*scale:
+                    break
+                guard()
+                st.wheel(x, top+round(230*scale), -1 if y > top+352*scale else 1)
+                time.sleep(.65)
+                items = read()
+                x, y = ui.center(items[index]["box"])
+            else:
+                raise gui.StudioError("Cannot reveal the requested Beauty setting")
         if not (left < x < right and top+55*scale < y < bottom-(20 if index == -1 else 98)*scale):
             raise gui.StudioError("Requested property is outside the visible panel")
         guard()

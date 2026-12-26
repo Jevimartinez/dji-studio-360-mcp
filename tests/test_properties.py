@@ -27,7 +27,7 @@ def test_property_subset_preserves_other_adjustments():
 
 
 def test_all_groups_cover_basic_and_beauty():
-    after = properties.plan(fixture(), "a", "b", list(properties.INDEX))
+    after = properties.plan(fixture(), "a", "b", [key for key in properties.INDEX if not key.startswith("beauty_")])
     a, b, _ = after["tracks"][0]["clips"]
     assert b == {**a, "clip_id": "b"}
 
@@ -85,7 +85,7 @@ def layout(dashboard, scroll=0, rows=(1, 2, 3)):
     items = []
 
     def box(x, y):
-        items.append({"enabled": True, "checked": False, "box": (x-7, y-7, x+7, y+7)})
+        items.append({"role": "CheckBox", "enabled": True, "checked": False, "box": (x-7, y-7, x+7, y+7)})
 
     for x, indent in [
         (48, [0]*len(rows)), (232, [0]*3+[20]*3),
@@ -155,3 +155,75 @@ def test_equal_checkbox_counts_do_not_imply_equal_layouts():
     for raw, wrong_rows in [(a, [2]), (b, [1, 2, 3])]:
         with pytest.raises(gui.StudioError):
             properties.validate_layout(raw, (0, 0, 600, 460), 1, wrong_rows)
+
+
+@pytest.mark.parametrize("field", tuple(draft.BEAUTY))
+def test_paste_individual_beauty_field(field):
+    old = fixture()
+    name = "beauty_"+field
+    result = properties.plan(old, "a", "b", [name])
+    expected = fixture()
+    expected["tracks"][0]["clips"][1]["beauty"][field] = 9
+    assert result == expected and old == fixture()
+    parent, = [k for k in ("skin", "face", "makeup", "body") if field in properties.FIELDS[k]]
+    assert properties.INDEX[name] in properties.LEAVES[parent]
+    with pytest.raises(ValueError, match="either"):
+        properties.plan(old, "a", "b", [name, parent])
+
+
+def test_schema_and_controls_cover_the_same_properties():
+    from typing import get_args
+
+    assert set(get_args(properties.Section)) == set(properties.INDEX) == set(properties.LEAVES)
+    names = [name for name in properties.INDEX if name.startswith("beauty_")]
+    assert len(set(properties.INDEX[name] for name in names)) == len(draft.BEAUTY)
+
+
+def test_paste_scroll_keeps_mouth_and_head_visible(monkeypatch):
+    from types import SimpleNamespace
+    from dji360 import studio_ui as ui
+
+    old = fixture()
+    names = ["beauty_mouth", "beauty_head"]
+    expected = properties.plan(old, "a", "b", names)
+    area = (0, 0, 600, 460)
+    state = (None, None, 17, (1,), (), (area,))
+    player = SimpleNamespace(state=state, scale=1, check=lambda: None)
+    selected, clicks = set(), []
+    scroll = 0
+    saved = old
+
+    def controls(_):
+        items = layout(True, scroll)
+        for i in selected:
+            items[i]["checked"] = True
+        return [(item, None) for item in items]
+
+    def wheel(x, y, steps):
+        nonlocal scroll
+        assert steps == -1 and x == 436 and y == 230
+        scroll = min(280, scroll+72)
+
+    def send(hwnd, x, y, **kwargs):
+        nonlocal saved
+        assert hwnd == 17
+        if (x, y) == (532, 416):
+            assert selected == {21, 30}
+            saved = expected
+            return
+        assert x == 436 and 108 <= y <= 352
+        i, = [i for i, (box, _) in enumerate(controls(None)) if ui.center(box["box"]) == (x, y)]
+        clicks.append((i, y))
+        selected.add(i)
+
+    st = SimpleNamespace(wheel=wheel, _send=send, overlay=lambda: None, dialogs=lambda: [])
+    monkeypatch.setattr(ui, "controls", controls)
+    monkeypatch.setattr(ui, "identity", lambda _: state)
+    monkeypatch.setattr(properties.time, "sleep", lambda _: None)
+    monkeypatch.setattr(properties.native, "_find", lambda *a, **k: (532, 416))
+    monkeypatch.setattr(clip_menu, "invoke", lambda *a: player)
+    monkeypatch.setattr(draft, "load", lambda _: (None, saved))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(draft, "backup", lambda _: "backup")
+    assert properties.paste(st, 1, "a", "b", names)["status"] == "verified"
+    assert clicks == [(21, 298), (30, 342)]

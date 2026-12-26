@@ -1536,10 +1536,11 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
                       confirm: bool = False) -> str:
     """Preview one native gesture to reduce a small yaw/pitch jump between tracked ranges.
     Select the incoming shot and pause on its first visible group frame at 100% scaling.
-    Use adjoining normal-speed Free View ranges on continuous footage. Auto chooses a measured
-    player drag or one inspector field. Confirm with the same arguments and expected_revision.
-    The whole incoming path moves, including hidden samples. Review both ends after the edit.
-    A review result means Studio saved the edit without reducing the jump. Inspect before Undo.
+    Use adjoining normal-speed Free View or Direction Lock ranges in one perspective on continuous footage.
+    Auto chooses a measured player drag or one inspector field. Confirm the same arguments and expected_revision.
+    For matching split paths, original_step is the camera motion to preserve. Check alignment_error before
+    confirming and remaining_error afterward. The whole incoming path moves, including hidden samples.
+    Review both ends. A review result means Studio saved an edit without reducing the alignment error.
     """
     with gui.studio(launch=False) as st:
         return _json(tracking_join.change(st, project_id, clip_id, group_id, expected_frame,

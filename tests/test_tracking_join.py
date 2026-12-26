@@ -78,6 +78,92 @@ def test_wrong_boundary_missing_sample_manual_keys_and_limits():
         plan(summary, paths)
 
 
+def copied_paths(mode="direction lock", offset=0., turn=1.2):
+    summary, paths = fixture(split=True)
+    for clip in summary["tracks"][0]["clips"]:
+        clip["view_mode"] = mode
+        group, = clip["keyframe_groups"]
+        group.update(samples=6, active_samples=6, source_in=0., source_out=.6)
+        name = group["id"]
+        keys = [dict(p=i*100000, v=[0., math.radians(i*turn+(offset if name == "b" else 0.)), 0., 60., 1.])
+                for i in range(6)]
+        paths[name].update(parent_id=name+"-keys", type=2, keyframes=keys)
+    return summary, paths
+
+
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_split_preserves_original_camera_motion_instead_of_stopping_it(mode):
+    summary, paths = copied_paths(mode)
+    result = plan(summary, paths, method="inspector")
+    assert result["before"]["yaw"] == pytest.approx(1.2)
+    assert result["original_step"] == pytest.approx(result["before"])
+    assert result["alignment_error"] == pytest.approx({"yaw": 0., "pitch": 0.})
+    assert result["action"] is None
+    summary, paths = copied_paths(mode, offset=2.)
+    result = plan(summary, paths, method="inspector")
+    assert result["before"]["yaw"] == pytest.approx(3.2)
+    assert result["alignment_error"]["yaw"] == pytest.approx(2.)
+    assert result["action"] == {"setting": "yaw", "value": 3.6}
+
+
+@pytest.mark.parametrize("change", ["pose", "ease", "time", "owner", "trim"])
+def test_do_not_assume_hidden_paths_match_without_full_evidence(change):
+    summary, paths = copied_paths(offset=2.)
+    incoming = paths["b"]
+    first = incoming["keyframes"][0]
+    if change == "pose":
+        first["v"][1] += .001
+    elif change == "ease":
+        first["e"] = 3
+    elif change == "time":
+        first["p"] += 1
+    elif change == "owner":
+        incoming["parent_id"] = paths["a"]["parent_id"]
+    else:
+        incoming["source_start"] = 100000
+    result = plan(summary, paths)
+    assert "original_step" not in result
+    assert result["alignment_error"] == pytest.approx(result["before"])
+
+
+def test_cut_requires_a_shared_perspective():
+    summary, paths = copied_paths()
+    summary["tracks"][0]["clips"][0]["view_mode"] = "free view"
+    with pytest.raises(gui.StudioError, match="continuous cut"):
+        plan(summary, paths)
+
+
+def test_locked_adjacent_ranges_without_split_use_visible_samples():
+    summary, paths = fixture()
+    summary["tracks"][0]["clips"][0]["view_mode"] = "direction lock"
+    result = plan(summary, paths, method="inspector")
+    assert "original_step" not in result
+    assert result["action"] == {"setting": "yaw", "value": 2.7}
+
+
+def test_verified_correction_can_restore_a_larger_natural_step(monkeypatch):
+    summary, paths = copied_paths(offset=-1.)
+    st = Mock()
+    st.player.return_value = (BOX, None)
+    player = Mock(scale=1, fps=10)
+    player.running.return_value = False
+    player.frame.return_value = 3
+    monkeypatch.setattr(join, "Player", lambda *_: player)
+    monkeypatch.setattr(join.draft, "load", lambda _: (None, summary))
+    monkeypatch.setattr(join.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(join.native, "originals", lambda *_: paths)
+    edit = Mock(return_value=dict(status="verified", delta={"yaw": 1.}, sample_delta={"yaw": 1.},
+                                  backup="backup", joins=[], cut_joins=[]))
+    monkeypatch.setattr(join.view, "change", edit)
+    args = st, 1, "shot", "b", 3, "inspector"
+    preview = join.change(*args)
+    assert preview["before"]["yaw"] == pytest.approx(.2)
+    result = join.change(*args, expected_revision=preview["expected_revision"], confirm=True)
+    assert result["status"] == "verified"
+    assert result["residual"]["yaw"] == pytest.approx(1.2)
+    assert result["remaining_error"]["yaw"] == pytest.approx(0.)
+
+
 def test_no_small_repeat_and_wraparound():
     summary, paths = fixture()
     for name, yaw in (("a", 179.99), ("b", -179.9)):

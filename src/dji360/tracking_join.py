@@ -11,8 +11,25 @@ Method = Literal["auto", "inspector", "player"]
 AXES = ("yaw", "pitch")
 
 
+def copied_step(outgoing, incoming, index, fps):
+    """Measure the original one-frame motion when a split retained two complete copies."""
+    a, b = outgoing.get("keyframes", []), incoming.get("keyframes", [])
+    if not 0 < index < len(a) or len(a) != len(b):
+        return None
+    if (outgoing.get("type") != 2 or not outgoing.get("parent_id") or not incoming.get("parent_id")
+            or outgoing["parent_id"] == incoming["parent_id"] or not incoming.get("id")
+            or abs((a[index]["p"]-a[index-1]["p"])*fps/1e6-1) > .01):
+        return None
+    # Compare every source timestamp, ease and pose, including samples hidden by the cut.
+    aligned = dict(incoming, id=outgoing["id"], parent_id=outgoing["parent_id"])
+    if aligned != outgoing and view.uniform(outgoing, aligned, AXES) is None:
+        return None
+    first, last = view.pose(a[index-1]), view.pose(a[index])
+    return {k: view.delta(first[k], last[k], k) for k in AXES}
+
+
 def boundary(summary, paths, clip_id, group_id, frame, fps):
-    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False)
+    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True)
     local = {g["id"]: paths[g["id"]] for g in clip.get("keyframe_groups", []) if g["id"] in paths}
     _, _, group, index = view.target(summary, local, clip_id, group_id, frame, fps)
     span = tracking_cut.visible(clip, group, fps)
@@ -39,6 +56,10 @@ def boundary(summary, paths, clip_id, group_id, frame, fps):
             "recorded_samples": group["samples"], "scope": "whole_incoming_group",
             "review_next_boundary": span[1] if span[1] < round(timeline.tracks(summary)[0][-1]["timeline"][1]*fps)
             else None}
+    if previous is not clip:
+        step = copied_step(paths[left[0]], paths[group_id], index, fps)
+        if step is not None:
+            info["original_step"] = step
     return info, paths[group_id]["keyframes"][index], {k: jump[k] for k in AXES}
 
 
@@ -81,14 +102,18 @@ def gesture(sample, jump, box, method):
 
 def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method):
     info, sample, jump = boundary(summary, paths, clip_id, group_id, frame, fps)
-    action = gesture(sample, jump, box, method)
+    step = info.get("original_step", {})
+    error = {k: view.delta(step.get(k, 0), jump[k], k) for k in AXES}
+    if any(abs(v) > 10 for v in error.values()):
+        raise gui.StudioError("Keep the relative path offset within 10 degrees per axis")
+    action = gesture(sample, error, box, method)
     if action and ("drag" in action or action.get("setting") == "pitch"):
-        margin = abs(jump["pitch"])+1
+        margin = abs(error["pitch"])+1
         if any(abs(view.pose(k)["pitch"])+margin >= 90 for k in paths[group_id]["keyframes"]):
             raise gui.StudioError("This adjustment could reach the pitch limit on the recorded path")
     revision = tracking_reset.revision(pid, clip_id, frame, summary,
-                                       [paths, group_id, fps, box, method, action])
-    return {**info, "expected_revision": revision, "action": action, "before": jump}
+                                       [paths, group_id, fps, box, method, action, step])
+    return {**info, "expected_revision": revision, "action": action, "before": jump, "alignment_error": error}
 
 
 def change(st, pid, clip_id, group_id, frame, method="auto", expected_revision=None, confirm=False):
@@ -112,7 +137,10 @@ def change(st, pid, clip_id, group_id, frame, method="auto", expected_revision=N
         return {**result, "status": "unchanged"}
     # Deltas come from the verified uniform shift of every saved sample.
     residual = {k: view.delta(0, result["before"][k]+edit["sample_delta"].get(k, 0), k) for k in AXES}
-    improved = math.hypot(*residual.values()) < math.hypot(*result["before"].values())
+    step = result.get("original_step", {})
+    remaining = {k: view.delta(step.get(k, 0), residual[k], k) for k in AXES}
+    improved = math.hypot(*remaining.values()) < math.hypot(*result["alignment_error"].values())
     return {**result, "status": "verified" if improved else "review", "residual": residual,
+            "remaining_error": remaining,
             "delta": edit["delta"], "backup": edit["backup"], "joins": edit["joins"],
             "cut_joins": edit["cut_joins"]}

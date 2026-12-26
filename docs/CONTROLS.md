@@ -821,6 +821,8 @@ On the same source, a Free View pass saved all 90 samples from frame 150 through
 
 On a 30 fps shot with 79 recorded samples at [150, 229), the preview at frame 180 predicted [150, 180) on the left and [180, 229) on the right. After Split the connector found all 79 samples in each half. The right copy had independent IDs for the path, the three perspectives and their keyframe channels, and the dashboard. The left copy retained its IDs. Both copies preserved every recorded value, the inactive views and the complete dashboard settings. A read on the right returned 49 visible samples and 79 recorded samples. The join used frames 179 and 180.
 
+An inspector adjustment introduced +3.01380° yaw on only the right copy. The visible yaw step went from +0.24490° to +3.25870°. On both passes the inspector corrected −3.0°, leaving +0.25870° at the cut. In the repeated test `dji_tracking_join` identified +0.24490° of original motion, measured +0.01380° remaining error and proposed no further correction. The pitch step stayed at −0.15339°. Comparing frames 176 through 183 showed no changes to any other step. These measurements come from the saved poses.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

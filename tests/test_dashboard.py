@@ -91,6 +91,19 @@ def test_layout_history_checks_position_and_units_even_if_summary_is_unchanged()
     assert "private" not in str(before)
 
 
+def test_only_history_compares_activity_paths_without_changing_public_readback():
+    node = sample()
+    doc = {"data": {"nodes": [node]}}
+    before = draft.dashboard_controls(doc)
+    history = draft.dashboard_controls(doc, include_source=True)
+    data = json.loads(node["custom_data"])
+    data["fitDataPath"] = "different"
+    node["custom_data"] = json.dumps(data)
+    assert draft.dashboard_controls(doc) == before
+    assert draft.dashboard_controls(doc, include_source=True) != history
+    assert draft.dashboard_summary(node, "clip") == draft.dashboard_summary(sample(), "clip")
+
+
 def test_confirm_exact_change():
     old, after = project(), project()
     entry = after["tracks"][0]["clips"][0]["dashboard"]

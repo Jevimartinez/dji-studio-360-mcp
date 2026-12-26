@@ -187,16 +187,12 @@ def change(st, pid, clip_id, dashboard_id, action, file=None):
     external = action != "video"
     path, data = source(file) if external else (None, None)
     player, before, idx, active, right = prepare(st, pid, clip_id, dashboard_id)
-    if active["external_data"] == external:
-        if external:
-            saved = saved_source(draft.load(pid)[1], dashboard_id)
-            if not saved or Path(saved) != path:
-                raise ValueError("Return to the video source before switching activity files")
+    previous = saved_source(draft.load(pid)[1], dashboard_id)
+    if active["external_data"] == external and (not external or previous and Path(previous) == path):
         return {"status": "unchanged", "dashboard": active, "clip_id": clip_id}
     entries = catalog()
     if external:
         registered(entries, path, action == "import")
-    previous = saved_source(draft.load(pid)[1], dashboard_id)
     backup = str(draft.backup(pid))
     open_button(st, player, before, idx, right)
     state, _ = popup(st, player, before, right)
@@ -224,13 +220,15 @@ def change(st, pid, clip_id, dashboard_id, action, file=None):
         time.sleep(.6)
         doc = draft.load(pid)[1]
         after = draft.summarize(doc)
-        if after == before:
+        # Two recordings can expose the same metrics and timing. Their paths
+        # are deliberately absent from the public summary.
+        saved = saved_source(doc, dashboard_id)
+        if after == before and saved == previous:
             continue
         if not verified(before, after, idx, external):
             break
         if ui.identity(st) != player.state:
             continue
-        saved = saved_source(doc, dashboard_id)
         if (external and (not saved or Path(saved) != path or source(path)[1] != data)
                 or not external and saved not in ("videoSource", "", None)):
             break

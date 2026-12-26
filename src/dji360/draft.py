@@ -282,16 +282,18 @@ def dashboard_summary(node, clip_id):
         return result
 
 
-def dashboard_controls(doc, dashboard_id=None):
-    """Compare native layout and unit edits omitted from the public shot summary."""
+def dashboard_controls(doc, dashboard_id=None, *, include_source=False):
+    """Compare native edits omitted from the public shot summary."""
     state = {}
     for node in doc["data"]["nodes"]:
         if node.get("__type__") != "CustomRenderFilter" or (dashboard_id and node.get("id") != dashboard_id):
             continue
         if not dashboard_summary(node, node.get("parent_id")).get("linked"):
             continue
-        state[node["id"]] = {item["type"]: tuple(item.get(k) for k in ("x", "y", "width", "height", "unitOption"))
-                             for item in json.loads(node["custom_data"])["stickers"]}
+        data = json.loads(node["custom_data"])
+        layout = {item["type"]: tuple(item.get(k) for k in ("x", "y", "width", "height", "unitOption"))
+                  for item in data["stickers"]}
+        state[node["id"]] = (layout, data.get("fitDataPath")) if include_source else layout
     return state
 
 

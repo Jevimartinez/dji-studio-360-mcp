@@ -337,7 +337,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             return {**details, "command": command, "status": "preview", "at_frame": frame,
                     "tracks": [ranges(row, fps) for row in tracks(expected)]}
         framing.select_ids(st, pid, [clip_id], soundtrack=True)
-    layout = draft.dashboard_controls(doc) if history else None
+    layout = draft.dashboard_controls(doc, include_source=True) if history else None
     point = button(ui.controls(st), command)
     x, y = point
     d = round(10*player.scale)
@@ -362,7 +362,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     current = draft.load(pid)[1]
     if (player.running() or player.frame() != frame or button(ui.controls(st), command) != point
             or draft.summarize(current) != old
-            or history and draft.dashboard_controls(current) != layout
+            or history and draft.dashboard_controls(current, include_source=True) != layout
             or tracking and tracking_cut.snapshot(current, old, index) != tracking):
         raise gui.StudioError(ui.STALE)
     st.click(*point)
@@ -374,7 +374,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             new = draft.summarize(saved)
         except (OSError, ValueError):
             continue
-        layout_changed = history and new == old and draft.dashboard_controls(saved) != layout
+        layout_changed = history and new == old and draft.dashboard_controls(saved, include_source=True) != layout
         if new == old and not layout_changed:
             continue
         if ui.editor(st, pid) != player.state:

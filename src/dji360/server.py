@@ -230,7 +230,7 @@ def dji_dashboard_layout(project_id: int, clip_id: str, dashboard_id: str, expec
     """Read or edit visible General dashboard indicators on a paused 16:9 shot at 100% scaling.
     Read status first. For edits pass its revision as expected_revision and choose a metric.
     Set preview=true to plan without dragging. Move uses absolute top-left x,y on the 1920 by 1080
-    canvas, rounded to player pixels. Use next_unit for a two-unit switch, hide to press the
+    canvas, rounded to player pixels. Use next_unit for two or three units, hide to press the
     indicator close button while leaving another indicator visible. Both omit coordinates.
     """
     with gui.studio(launch=False) as st:
@@ -259,7 +259,8 @@ def dji_dashboard_source(project_id: int, clip_id: str, dashboard_id: str,
                          action: dashboard_source.Action, file: str | None = None) -> str:
     """Replace dashboard indicators and timing with a local FIT activity or return to video data.
     Import a trusted absolute .fit path or select an already listed file by the same path.
-    Use video without a file to return to the clip. This may leave the FIT in Studio's list.
+    Select can switch directly between listed activities. Use video without a file to return to
+    the clip. This may leave the FIT in Studio's list.
     Activity data can expose location, time and other personal measurements in exports.
     """
     with gui.studio(launch=False) as st:
@@ -803,7 +804,7 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     Read tracking for the visible left and right frame intervals and the new right group IDs.
     With the magnet on, trims shift later shots. Pass expected_magnet to guard a trim.
     Add or remove keys on a normal-speed, untracked Free View OSV. Undo/redo act on Studio's latest
-    history entry and verify a change in dji_read_project or dashboard layout or units.
+    history entry and verify a change in dji_read_project or dashboard placement, units or activity source.
     Track ranges use frames.
     """
     with gui.studio(launch=False) as st:

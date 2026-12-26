@@ -32,7 +32,7 @@ def layout(data):
         values = [item.get(k) for k in ("x", "y", "width", "height")]
         if (metric not in dashboard.GRID or metric in result
                 or not all(type(v) in (float, int) and 0 <= v <= WIDTH for v in values)
-                or item.get("xAlignment") != 0 or item.get("yAlignment") != 0
+                or (item.get("xAlignment"), item.get("yAlignment")) not in ((0, 0), (2, 2))
                 or item.get("graphicRatio") not in (0, 1)):
             raise gui.StudioError("Unrecognized dashboard geometry")
         x, y, w, h = values
@@ -41,7 +41,8 @@ def layout(data):
                 or type(index) is not int or not 0 <= index < len(units)):
             raise gui.StudioError("Unsupported dashboard bounds or unit selection")
         # Never pass free-form activity strings through the tool.
-        known = ("m", "ft", "km", "mi", "km/h", "mph", "m/s", "°C", "°F", "W", "bpm", "rpm")
+        known = ("m", "ft", "km", "mi", "km/h", "mph", "m/s", "°C", "°F", "W", "bpm", "rpm",
+                 "M", "FT", "MILE", "KM/H", "MPH", "°")
         result[metric] = dict(x=x, y=y, width=w, height=h, unit_index=index,
                               template_width=item["graphicRatio"] == 0,
                               unit_count=len(units), unit=units[index] if units[index] in known else None)
@@ -71,10 +72,10 @@ def start_point(item, box):
 
 
 def measured(image, box):
-    """Find the right edge of a freshly reset indicator before using its controls."""
+    """Measure the live border. After unit changes Studio saves the previous label width."""
     l, t, r, b = box
     y = (t+b)//2
-    line = image.crop((l, y, r+3, y+1)).convert("L")
+    line = image.crop((l, y, min(image.width, r+(r-l)//2+3), y+1)).convert("L")
     edges = [l+i for i, pixel in enumerate(line.tobytes()) if i >= 50 and pixel >= 115]
     if not edges or edges[-1]-edges[0] > 2:
         raise gui.StudioError("Cannot measure the indicator selection")
@@ -91,7 +92,15 @@ def materialized(old, new, unit_change):
     if "shouldNoEdge" not in old and new.get("shouldNoEdge") is None:
         old["shouldNoEdge"] = None
     if not unit_change:
-        for a, b in zip(old["items"], new["items"]):
+        text_layout(old, new, template=True)
+
+
+def text_layout(old, new, template=False):
+    """The first drag after switching units can reflow the text inside a fixed-size gauge."""
+    for a, b in zip(old["items"], new["items"]):
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            continue
+        if template:
             for key in ("isUnitEnabled", "maxLength", "fontOpacity", "alignmentTarget",
                         "alignment", "alignmentMargin"):
                 if a.get(key) is None and b.get(key) is None:
@@ -99,9 +108,9 @@ def materialized(old, new, unit_change):
                         a[key] = None
                     else:
                         a.pop(key, None)
-            for key in ("x", "width"):
-                if key in b and type(b[key]) in (int, float):
-                    a[key] = b[key]
+        for key in ("x", "width"):
+            if key in b and type(b[key]) in (int, float) and abs(b[key]) <= WIDTH:
+                a[key] = b[key]
 
 
 def plan(items, view, action, metric, x, y):
@@ -122,9 +131,9 @@ def plan(items, view, action, metric, x, y):
             raise ValueError("Keep one indicator visible or disable the dashboard instead")
         return {"visible": False}, (box[2], box[1])
     if action == "next_unit":
-        if item["unit_count"] != 2 or box[0] < 20 or box[1] < 20:
-            raise ValueError("Choose an indicator with a visible two-unit switch")
-        return {"unit_index": 1-item["unit_index"]}, box[:2]
+        if item["unit_count"] not in (2, 3) or box[0] < 20 or box[1] < 20:
+            raise ValueError("Choose a visible switch with two or three units")
+        return {"unit_index": (item["unit_index"]+1) % item["unit_count"]}, box[:2]
     dx = round((x-item["x"])*view[2]/WIDTH)
     dy = round((y-item["y"])*view[3]/HEIGHT)
     target = dict(item, x=item["x"]+dx*WIDTH/view[2], y=item["y"]+dy*HEIGHT/view[3])
@@ -171,7 +180,7 @@ def close_icon(image, box):
                for dx, dy in ((0, 7), (0, -7), (8, 0), (-8, 0), (0, 13), (0, -13)))
 
 
-def verified(before, after, idx, old, new, metric, target):
+def verified(before, after, idx, old, new, metric, target, measured_width=None):
     expected = deepcopy(before)
     active = timeline.tracks(expected)[0][idx]["dashboard"]
     # Studio can reorder the saved array when it raises the selected indicator.
@@ -192,8 +201,15 @@ def verified(before, after, idx, old, new, metric, target):
         if type(value) not in (int, float) or not math.isclose(value, v, abs_tol=.001):
             return False
         wanted[metric][k] = value
+    if measured_width and wanted[metric]["width"] != actual[metric]["width"]:
+        pixels, player_width = measured_width
+        if abs(actual[metric]["width"]*player_width/WIDTH-pixels) > 1.5:
+            return False
+        wanted[metric]["width"] = actual[metric]["width"]
     if "unit_index" in target:
         wanted[metric]["items"] = actual[metric].get("items")
+    elif measured_width:
+        text_layout(wanted[metric], actual[metric])
     return wanted == actual
 
 
@@ -261,8 +277,14 @@ def change(st, pid, clip_id, dashboard_id, frame, action="status", metric=None,
     time.sleep(.5)
     guard(before, active, old)
     image = st._capture(hwnd)
-    if items[metric]["template_width"]:
+    variable = items[metric]["unit_count"] > 1
+    if items[metric]["template_width"] or variable:
         bounds = measured(image, bounds)
+        if action == "move" and variable:
+            # Reject a collision revealed by the live width, even after a successful preview.
+            live = deepcopy(items)
+            live[metric]["width"] = (bounds[2]-bounds[0])*WIDTH/view[2]
+            plan(live, view, action, metric, x, y)
         if action == "hide":
             end = bounds[2], bounds[1]
     if not (bounds[0]+20 <= start[0] <= bounds[2]-20):
@@ -285,14 +307,20 @@ def change(st, pid, clip_id, dashboard_id, frame, action="status", metric=None,
         new = read(doc, clip_id, current)
         if new == old and after == before:
             continue
-        if not verified(before, after, idx, old, new, metric, target):
+        width = (bounds[2]-bounds[0], view[2]) if variable else None
+        if not verified(before, after, idx, old, new, metric, target, width):
             break
         guard(after, current, new)
         updated = report(new)
         if action == "hide":
             dashboard.controls(st, current)
             guard(after, current, new)
-        if action == "hide" or selected(st._capture(hwnd), rect(updated["indicators"][metric], view),
-                                        action == "next_unit"):
-            return dict(updated, status="verified", metric=metric, backup=backup)
+        else:
+            image = st._capture(hwnd)
+            bounds_after = rect(updated["indicators"][metric], view)
+            if variable:
+                bounds_after = measured(image, bounds_after)
+            if not selected(image, bounds_after, action == "next_unit"):
+                continue
+        return dict(updated, status="verified", metric=metric, backup=backup)
     raise gui.StudioError(f"Unconfirmed dashboard edit. Check the indicator before retrying. Backup: {backup}")

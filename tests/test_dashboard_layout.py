@@ -154,3 +154,49 @@ def test_first_move_after_reset_measures_template_text_and_preserves_other_data(
     new["stickers"][0]["items"][0]["text"] = "private"
     new["stickers"][0]["x"] += 1
     assert not dl.verified(*args)
+
+
+def test_bottom_right_speed_and_three_distance_units():
+    old = sample()
+    old["stickers"][0].update(type="totalmMileage", units=["M", "FT", "MILE"], width=357.875,
+                              unitOption=1, x=48, y=558)
+    old["stickers"][1].update(type="speed", units=["KM/H", "MPH"], x=1596, y=756, height=276,
+                              width=276, xAlignment=2, yAlignment=2)
+    items = dl.layout(old)
+    assert items["speed"]["unit"] == "KM/H"
+    assert dl.rect(items["speed"], VIEW) == (1185, 486, 1362, 663)
+    assert dl.plan(items, VIEW, "next_unit", "totalMileage", None, None)[0] == {"unit_index": 2}
+    items["totalMileage"]["unit_index"] = 2
+    assert dl.plan(items, VIEW, "next_unit", "totalMileage", None, None)[0] == {"unit_index": 0}
+    new = deepcopy(old)
+    new["stickers"][0].update(width=369.875, unitOption=2, items=["new"])
+    summary = {"tracks": [{"clips": [{"dashboard": {"metrics": ["totalMileage", "speed"]}}]}]}
+    args = summary, summary, 0, old, new, "totalMileage", {"unit_index": 2}
+    assert not dl.verified(*args)
+    assert not dl.verified(*args, measured_width=(230, 1234))
+    assert dl.verified(*args, measured_width=(238, 1234))
+    new["stickers"][1]["width"] -= 1
+    assert not dl.verified(*args, measured_width=(238, 1234))
+
+
+def test_measure_both_longer_and_shorter_units():
+    saved = (190, 359, 420, 459)
+    for right in (396, 428):
+        image = Image.new("L", (800, 700))
+        box = (190, 359, right, 459)
+        ImageDraw.Draw(image).rectangle(box, outline=255)
+        assert dl.measured(image, saved) == box
+
+
+def test_drag_after_switch_allows_only_selected_text_geometry_to_reflow():
+    old = sample()
+    old["stickers"][0]["items"] = [{"x": 2, "width": 70, "text": "first"}]
+    new = deepcopy(old)
+    new["stickers"][0].update(x=230, y=50)
+    new["stickers"][0]["items"][0].update(x=8, width=65)
+    summary = {"tracks": [{"clips": [{"dashboard": {"metrics": ["altitude", "date"]}}]}]}
+    args = summary, summary, 0, old, new, "altitude", {"x": 230, "y": 50}
+    assert not dl.verified(*args)
+    assert dl.verified(*args, measured_width=(82, 1234))
+    new["stickers"][0]["items"][0]["text"] = "other"
+    assert not dl.verified(*args, measured_width=(82, 1234))

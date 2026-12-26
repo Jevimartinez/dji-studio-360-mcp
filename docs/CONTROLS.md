@@ -1256,13 +1256,19 @@ Selecting an indicator reveals a white outline on a separate window. The upper r
 
 Reset also worked directly after a move. One click can clear a selection without changing the saved layout. The connector checks the overlay and saved controls before retrying once. Studio stored a date width of 500 after Reset, while the actual width after moving it was 277.6875. The client measured the live outline and verified the requested position after Studio recalculated the text widths. A stale revision was rejected without moving the date again.
 
-Use one populated OSV track, 16:9 and 100% Windows scaling. Placement requires recognizable top-left coordinates and unscaled indicators. A drag on the lower right corner moved the indicator without resizing it. Other ratios, sizes and switches with more than two units remain unverified.
+The FIT distance switch cycled from metres through feet and miles and back to metres. The new width lagged behind by one save. The client measured the current selection on the overlay before each click and compared any stored width change with that measurement. Three undo operations restored the initial dashboard including its unmeasured template fields.
+
+Studio used bottom-right alignment for speed. The client switched the gauge from km/h to mph and previewed a move 200 viewer pixels left and 50 up. The saved position matched the preview. Studio measured the new unit text on that drag. The comparison allows changes to the horizontal positions and widths of text inside the selected gauge while checking that its contents remain intact.
+
+Use one populated OSV track, 16:9 and 100% Windows scaling. Placement requires recognizable coordinates and unscaled indicators. A drag on the lower right corner moved the indicator without resizing it. Other ratios, sizes and switches with more than three units remain unverified.
 
 ### Dashboard data source
 
 Tests used synthetic cycling FIT files with invented measurements. The client switched to video data, selected a previously listed activity and imported another local activity through the Windows picker. It verified the stored path internally, checked the exact dashboard and clip, and read the refreshed indicator states. The test enabled cadence and heart rate and hid distance and speed on the activity grid. Switching back to video restored the original date and altitude choices. Studio kept the imported file in its list.
 
 With three synthetic activities, the third opened the list scrolled past the video option. The MCP scrolled back to the top and restored video data. Starting from video, it found both the third and the second activity and verified the exact saved source after each selection. Undo restored the previous video configuration. A separate import followed by Undo removed the newly added list entry on this build. A switch back to video kept the entry.
+
+Selecting a second listed FIT directly from the first kept the same five indicators and the same public project summary. The client verified the saved path privately, reported a repeated selection as unchanged and verified Undo back to the first source. The next Undo recovered the original clip dashboard including its saved layout and the activity catalog was unchanged.
 
 ### Shared FIT activity list
 

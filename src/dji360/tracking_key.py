@@ -15,8 +15,8 @@ def gap(clip, frame, fps):
     groups = clip.get("keyframe_groups", [])
     if (not groups or any(g.get("type") != 2 or not g.get("id") for g in groups)
             or len({g["id"] for g in groups}) != len(groups) or clip.get("speed") != 1
-            or clip.get("speed_type") == 3 or clip.get("view_mode") != "free view"):
-        raise gui.StudioError("Use a normal-speed Free View OSV shot with Smart Tracking")
+            or clip.get("speed_type") == 3 or clip.get("view_mode") not in ("free view", "direction lock")):
+        raise gui.StudioError("Use a normal-speed Free View or Direction Lock OSV shot with Smart Tracking")
     start, stop = (round(t*fps) for t in clip["timeline"])
     if not start <= frame < stop:
         raise gui.StudioError("Place the playhead on the specified clip")
@@ -120,12 +120,13 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     fps, frame = player.fps, expected_frame
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False)
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     start, stop = gap(clip, frame, fps)
     tracking_range.manual_frames(clip, fps)
     groups = clip["keyframe_groups"]
     paths = native.originals(doc, groups)
-    old = native.free_channel(doc, clip_id)
+    protected = native.locked_channels(doc, clip, keys=True)
+    old = native.tracking_channel(doc, clip)
     key = at_frame(old, clip, frame, fps)
     if action not in ("read", "add", "remove", "adjust", "drag") or (action == "add" and key) or (
             action in ("remove", "adjust", "drag") and not key):
@@ -146,8 +147,9 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
                 or selected and framing.video_selection(st, before, 1)[1] != [idx]):
             raise gui.StudioError("Select the shot and pause on expected_frame at 100% Windows scaling")
         saved = draft.load(pid)[1]
-        if (draft.summarize(saved) != before or native.free_channel(saved, clip_id) != old
-                or native.originals(saved, groups) != paths):
+        if (draft.summarize(saved) != before or native.tracking_channel(saved, clip) != old
+                or native.originals(saved, groups) != paths
+                or native.locked_channels(saved, clip, keys=True) != protected):
             raise gui.StudioError(ui.STALE)
 
     guard()
@@ -172,7 +174,7 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
         if key_button(st, mode) != point or view.panel_point(st, setting, steps, tracked=False) != (field, end):
             raise gui.StudioError(ui.STALE)
         if setting in framing.PRESETS:
-            view.select_preset(st, field, guard, lambda: native.free_channel(draft.load(pid)[1], clip_id) != old)
+            view.select_preset(st, field, guard, lambda: native.tracking_channel(draft.load(pid)[1], clip) != old)
         elif end is None:
             st._send(st.hwnd, *field, hover=.03)
         else:
@@ -193,11 +195,12 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
         time.sleep(.4)
         saved = draft.load(pid)[1]
         after = draft.summarize(saved)
-        new = native.free_channel(saved, clip_id)
+        new = native.tracking_channel(saved, clip)
         if after == before and new == old:
             continue
         player.check()
         if (player.running() or player.frame() != frame or native.originals(saved, groups) != paths
+                or native.locked_channels(saved, clip, keys=True) != protected
                 or not verified(before, after, idx, old, new, action, frame, fps, setting, value, drag)):
             break
         updated = at_frame(new, timeline.tracks(after)[0][idx], frame, fps)

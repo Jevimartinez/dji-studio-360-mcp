@@ -32,13 +32,7 @@ def manual_frames(clip, fps):
 def manual_keys(doc, clip):
     if not clip["keyframes"]:
         return []
-    locked = native.locked_channels(doc, clip)
-    if locked is None:
-        channel = native.free_channel(doc, clip["clip_id"])
-    else:
-        nodes, _ = locked
-        channel = nodes[nodes[clip["clip_id"]]["dir_lock_kfs_id"]]
-    keys = channel.get("keyframes", [])
+    keys = native.tracking_channel(doc, clip).get("keyframes", [])
     if len(keys) != len(clip["keyframes"]):
         raise gui.StudioError("Cannot verify all manual keys on the tracked shot")
     return keys

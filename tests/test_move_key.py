@@ -80,17 +80,19 @@ def tracked_shot():
         keyframes=[{"t": t} for t in [.5, 2.5, 3.5, 6]])
 
 
-def test_move_gap_key_uses_absolute_frame_and_original_channel_index():
-    clip = tracked_shot()
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_move_gap_key_uses_absolute_frame_and_original_channel_index(mode):
+    clip = dict(tracked_shot(), view_mode=mode)
     assert move_key.plan(clip, None, 165, 175, 30) == (None, (150, 210), 1, [105, 165, 195, 270])
     assert move_key.plan(clip, None, 105, 110, 30)[1] == (90, 120)
     assert move_key.plan(clip, None, 270, 250, 30)[1] == (240, 300)
 
 
 @pytest.mark.parametrize("old,new", [(105, 151), (165, 149), (195, 210), (195, 241), (270, 238), (165, 195)])
-def test_never_drag_a_manual_key_across_tracking_or_another_key(old, new):
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_never_drag_a_manual_key_across_tracking_or_another_key(old, new, mode):
     with pytest.raises(ValueError):
-        move_key.plan(tracked_shot(), None, old, new, 30)
+        move_key.plan(dict(tracked_shot(), view_mode=mode), None, old, new, 30)
 
 
 def test_never_drag_key_on_top_of_an_active_tracking_sample():

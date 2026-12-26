@@ -805,6 +805,10 @@ At frame 175, `dji_tracking_view` changed displayed yaw from 5.8° to 8.8°. All
 
 Repeating the same box produced only 65 samples. Studio had stopped at 215 and the draft stayed there. The result was partial. The verifier identified [215, 240) as the remaining range when replaying the draft. A new snapshot at 215 and an updated box produced the other 25 samples in a second group. The first 65 were unchanged. The join measured +0.44° yaw and +0.02° pitch with no change in roll, FOV or distortion. This measures the saved motion and does not establish visual continuity.
 
+### Manual framing around a Direction Lock path
+
+An eight-second shot had a 72-sample path at [150, 222). The connector reported [222, 240) as the remaining range. In the gap before tracking, the inspector added keys at frames 60 and 105. The first yaw changed from 2.9° to 6.9°. A player drag of 14 pixels right and 8 up on the second key produced 10.0° yaw and −4.4° pitch. At zoom 24, dragging its diamond moved it to frame 115. Removing that key preserved the adjusted first key. Undo recovered the moved key. The 72 samples, inactive perspectives and dashboard stayed intact.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

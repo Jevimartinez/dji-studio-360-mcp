@@ -19,8 +19,6 @@ def plan(clip, group_id, expected_frame, frame, fps):
     else:
         if clip.get("view_mode") not in ("free view", "direction lock"):
             raise ValueError("Use Free View, Direction Lock or supply a Camera View region ID")
-        if clip["view_mode"] == "direction lock" and clip.get("keyframe_groups"):
-            raise ValueError("Choose a Direction Lock shot without groups")
         group, limits, keys = None, (first, last), clip["keyframes"]
         if clip.get("keyframe_groups"):
             limits = gap(clip, expected_frame, fps)

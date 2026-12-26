@@ -104,8 +104,6 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         from . import tracking_key
 
         _, target, _, _ = timeline.clip_at({"tracks": [{"clips": framing.video_layer(old)}]}, frame, player.fps)
-        if target.get("view_mode") == "direction lock" and target.get("keyframe_groups"):
-            raise ValueError("Choose Direction Lock without linked groups")
         if target.get("keyframe_groups"):
             return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
     idx, clip, left, _ = timeline.clip_at(old, frame, player.fps)

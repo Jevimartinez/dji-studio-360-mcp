@@ -1509,7 +1509,7 @@ def dji_move_keyframe(project_id: int, clip_id: str, expected_frame: int, frame:
                       group_id: str | None = None) -> str:
     """Drag one framing diamond from expected_frame to frame, both in timeline frames.
     Direction Lock uses its own keys. For Camera View supply its region group_id.
-    Free View keys must stay in the same untracked interval.
+    Free View and Direction Lock keys must stay in the same untracked interval.
     Pause, show the full normal-speed shot at 100% scaling and zoom in to separate the keys.
     Stay inside the shot or region without crossing neighboring keys. The playhead moves.
     """
@@ -1592,7 +1592,7 @@ def dji_tracking_keyframe(project_id: int, clip_id: str, expected_frame: int,
                           action: tracking_key.Action = "read", setting: tracking_view.Setting | None = None,
                           value: float | None = None, preview: bool = False) -> str:
     """Read, add, adjust or remove one manual key outside the active Smart Tracking intervals.
-    Select a normal-speed Free View OSV shot and pause in a gap at 100% Windows scaling.
+    Select a normal-speed Free View or Direction Lock OSV shot and pause in a gap at 100% Windows scaling.
     Read returns the gap bounds and current key, if any. Use preview=true to check before editing.
     For adjust, use the same settings and displayed increments as dji_tracking_view.
     """

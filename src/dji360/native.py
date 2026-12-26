@@ -362,6 +362,20 @@ def locked_channels(doc, clip, group_id=None, *, keys=False, offset=False):
     return keep, mark
 
 
+def tracking_channel(doc, clip):
+    """Return the editable keyframe node of the current perspective, including on a planning copy."""
+    if clip.get("view_mode") == "free view":
+        return free_channel(doc, clip["clip_id"])
+    if clip.get("view_mode") != "direction lock":
+        raise gui.StudioError("Use Free View or Direction Lock for tracking")
+    keep, _ = locked_channels(doc, clip)
+    ref = keep[clip["clip_id"]]["dir_lock_kfs_id"]
+    hits = [n for n in doc["data"]["nodes"] if n.get("id") == ref]
+    if len(hits) != 1:
+        raise gui.StudioError("Cannot identify a unique Direction Lock keyframe channel")
+    return hits[0]
+
+
 def preview_warning(image):
     if image.getbbox() is None:
         return {"preview_warning": "The captured player is entirely black. Check the same paused frame "

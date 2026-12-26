@@ -26,15 +26,17 @@ def target(summary):
 
 
 @pytest.mark.parametrize("frame,interval", [(30, (30, 31)), (33, (33, 36)), (35, (33, 36)), (39, (39, 40))])
-def test_untracked_frames_before_between_and_after_ranges(frame, interval):
-    clip = target(timeline([])[0])
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_untracked_frames_before_between_and_after_ranges(frame, interval, mode):
+    clip = dict(target(timeline([])[0]), view_mode=mode)
     assert key.gap(clip, frame, 10) == interval
 
 
 @pytest.mark.parametrize("frame", [29, 31, 32, 36, 38, 40])
-def test_refuse_active_frames_and_frames_off_shot(frame):
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_refuse_active_frames_and_frames_off_shot(frame, mode):
     with pytest.raises(gui.StudioError):
-        key.gap(target(timeline([])[0]), frame, 10)
+        key.gap(dict(target(timeline([])[0]), view_mode=mode), frame, 10)
 
 
 def test_refuse_non_tracking_groups_and_speed_changes():

@@ -178,6 +178,95 @@ def test_camera_preview_and_stale_confirmation_never_click(monkeypatch):
     st._send.assert_not_called()
 
 
+def movement_fixture():
+    before, nodes = camera_fixture()
+    shot = before["tracks"][0]["clips"][1]
+    shot.update(view_mode="free view", keyframes=[{"t": .8}])
+    for g in shot["keyframe_groups"]:
+        g.update(type=1, movement={"preset": "push"}, first=g["keyframes"][0], last=g["keyframes"][-1])
+        g["source_out"] -= .5
+        nodes[g["id"]]["type"] = 1
+        nodes[g["id"]]["keyframes"][-1]["p"] -= 1
+    channel = {"group_refs": [{"g": "left"}, {"g": "right"}], "keyframes": [{"p": 10800000, "v": [0.1]}]}
+    return before, nodes, channel
+
+
+def test_movement_preview_lists_every_group_and_manual_frame():
+    before, nodes, channel = movement_fixture()
+    idx, report = reset.movement_plan(1, before, nodes, channel, "test", 28, 10)
+    assert idx == 1 and report["manual_frames"] == [28]
+    assert [g["key_frames"] for g in report["groups"]] == [[20, 25], [30, 35]]
+    assert [g["preset"] for g in report["groups"]] == ["push", "push"]
+    nodes["left"]["keyframes"][0]["v"][0] += .00001
+    assert reset.movement_plan(1, before, nodes, channel, "test", 28, 10)[1]["expected_revision"] != report["expected_revision"]
+
+
+@pytest.mark.parametrize("problem", ["empty", "wrong", "mixed", "orphan", "duplicate", "moved",
+                                     "speed", "beauty", "manual", "overlap", "missing"])
+def test_movement_reset_refuses_unaccounted_keys(problem):
+    before, nodes, channel = movement_fixture()
+    shot = before["tracks"][0]["clips"][1]
+    if problem == "empty":
+        shot.pop("keyframe_groups")
+        nodes.clear()
+        channel["group_refs"].clear()
+    elif problem == "wrong":
+        shot["clip_id"] = "other"
+    elif problem == "mixed":
+        shot["keyframe_groups"][0]["type"] = 2
+    elif problem == "orphan":
+        channel["group_refs"].append({"g": "other"})
+    elif problem == "duplicate":
+        channel["group_refs"][0]["g"] = "right"
+    elif problem == "moved":
+        nodes["left"]["keyframes"][0]["p"] += 100000
+    elif problem == "speed":
+        shot["speed"] = 2
+    elif problem == "beauty":
+        shot["beauty"]["smooth"] = 1
+    elif problem == "manual":
+        channel["keyframes"].clear()
+    elif problem == "overlap":
+        channel["keyframes"][0]["p"] = 10500000
+        shot["keyframes"][0]["t"] = .5
+    elif problem == "missing":
+        nodes.pop("left")
+    with pytest.raises(gui.StudioError):
+        reset.movement_plan(1, before, nodes, channel, "test", 28, 10)
+
+
+def test_movement_reset_checks_raw_manual_keys_before_click(monkeypatch):
+    st, player, _ = editor(monkeypatch)
+    before, nodes, channel = movement_fixture()
+    player.fps = 10
+    player.frame.return_value = 28
+    monkeypatch.setattr(reset.draft, "load", lambda _: (None, {"data": {"nodes": list(nodes.values())}}))
+    monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(before))
+    monkeypatch.setattr(reset.native, "free_channel", lambda *_: deepcopy(channel))
+    preview = reset.change(st, 1, "test", 28, movements=True)
+    assert preview["status"] == "preview"
+    channel["keyframes"][0]["v"][0] += .00001
+    for token in (None, preview["expected_revision"]):
+        with pytest.raises(ValueError, match="expected_revision"):
+            reset.change(st, 1, "test", 28, token, True, movements=True)
+    reset.draft.backup.assert_not_called()
+    reset.ui.inspector.assert_not_called()
+    st._send.assert_not_called()
+
+
+def test_movement_reset_checks_empty_channel_and_no_dangling_links(monkeypatch):
+    before, _, channel = movement_fixture()
+    after = cleared(before)
+    after["tracks"][0]["clips"][1]["keyframes"] = []
+    doc = {"data": {"nodes": []}}
+    monkeypatch.setattr(reset.native, "free_channel", lambda *_: channel)
+    assert not reset.verified(before, after, 1, doc, movements=True)
+    channel.clear()
+    assert reset.verified(before, after, 1, doc, movements=True)
+    doc["data"]["nodes"].append({"ref_nodes": ["right"]})
+    assert not reset.verified(before, after, 1, doc, movements=True)
+
+
 def test_check_arrow_before_reset():
     icon = Image.new("L", (19, 19), 32)
     assert not reset.arrow(icon)

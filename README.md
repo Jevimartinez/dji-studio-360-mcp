@@ -58,7 +58,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
-| Camera movements | `dji_camera_movement`, `dji_remove_movement` | Browse, preview, insert, replace or remove one linked camera movement |
+| Camera movements | `dji_camera_movement`, `dji_remove_movement`, `dji_reset_movements` | Browse, preview, insert, replace, remove one movement or reset the shot |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity list | `dji_dashboard_activities` | Inspect Studio's shared FIT list and preview or confirm removal of an unused registration |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
@@ -358,6 +358,12 @@ Select the normal-speed Free View OSV shot. Pause strictly between the target mo
 To remove that movement, repeat the call with `expected_revision` from the preview and `confirm=true`. The connector backs up the project, selects the orange strip, checks the highlight and both endpoint diamonds, then directs Delete to Studio once. It checks the entire saved sequence and the original data of surviving movements. Use one OSV track with no active Beauty levels. **Delete clip** in the context menu removes the whole shot.
 
 Studio can record removal as two history entries. If `dji_timeline` reports `history_change="movement_asset"` and `track_changed=false`, only the template resource changed. Read the shot before deciding whether to take another history step. Never assume that two Undo commands are always necessary.
+
+### Reset all camera movements on one shot
+
+**The circular arrow also clears manual framing keys.** Select a normal-speed Free View OSV shot with at least one linked movement, no Smart Tracking groups and no active Beauty levels. Pause anywhere on that shot at 100% Windows scaling. Call `dji_reset_movements` with `project_id`, `clip_id` and `expected_frame`. Review the presets, their absolute `key_frames` and any `manual_frames`, including keys outside the current movement.
+
+To proceed, repeat with the returned `expected_revision` and `confirm=true`. The connector backs up the project before using the Manual Framing reset arrow and verifies the default static view. Use `dji_remove_movement` to keep other movements and manual keys.
 
 ### Show a sports dashboard
 

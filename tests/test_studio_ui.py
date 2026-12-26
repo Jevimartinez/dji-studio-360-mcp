@@ -11,6 +11,7 @@ from dji360 import gui, server, studio_ui as ui
 def test_default_profile_is_explicit_and_contains_no_external_editors(monkeypatch):
     names = {t.name for t in asyncio.run(server.studio.list_tools())}
     assert names == server.STUDIO_TOOLS
+    assert {"dji_camera_movement", "dji_remove_movement", "dji_reset_movements"} <= names
     assert {"dji_inspect", "dji_control", "dji_speed", "dji_panel", "dji_import_media"} <= names
     assert not names.intersection({"render_draft", "dji_finish_edit", "dji_check_motion", "dji_write_timeline",
                                    "dji_music_beats", "dji_compose", "track_subject"})

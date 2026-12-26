@@ -66,6 +66,16 @@ async def check_chain(client, call, pid, clip, tracks):
         await call("dji_timeline", project_id=pid, command="undo", expected_frame=90)
     check(await current() == snapshots[-1], "Verify both movements after Undo")
     groups = snapshots[-1][0]["clips"][0]["keyframe_groups"]
+    reset = dict(project_id=pid, clip_id=clip["clip_id"], expected_frame=90)
+    preview = await call("dji_reset_movements", **reset)
+    check([g["group_id"] for g in preview["groups"]] == [first["id"], second["group"]["id"]]
+          and not preview["manual_frames"] and await current() == snapshots[-1], "Inspect the shot reset preview")
+    cleared = await call("dji_reset_movements", **reset, expected_revision=preview["expected_revision"], confirm=True)
+    shot = (await current())[0]["clips"][0]
+    check(cleared["removed_groups"] == 2 and not shot.get("keyframe_groups") and not shot["keyframes"]
+          and shot.get("static_view") == cleared["static_view"], "Check the reset view")
+    await call("dji_timeline", project_id=pid, command="undo", expected_frame=90)
+    check(await current() == snapshots[-1], "Verify both movements after undoing the reset")
     replacement = await add(151, "Camera_360_05", expected_groups=[g["id"] for g in groups],
                             replace_group_id=second["group"]["id"])
     check(replacement["replaced_group"] == second["group"]["id"]
@@ -76,7 +86,7 @@ async def check_chain(client, call, pid, clip, tracks):
         snapshots.pop()
         check(await current() == snapshots[-1], "Inspect the saved track after Undo")
     await seek(0)
-    print("Verified navigation, adjacent movements, selective removal, explicit replacement and history")
+    print("Verified navigation, adjacent movements, selective removal, reset, explicit replacement and history")
 
 
 async def run(pid, categories, presets, preview=False, at_frame=None, chain=False):

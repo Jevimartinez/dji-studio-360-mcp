@@ -1,4 +1,4 @@
-"""Reset Smart Tracking paths or Camera View regions with the Manual Framing circular arrow."""
+"""Reset movements, Smart Tracking paths or Camera View regions with the Manual Framing circular arrow."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 
-from . import draft, framing, gui, native, studio_ui as ui, timeline, tracking_range
+from . import draft, framing, gui, movement, native, studio_ui as ui, timeline, tracking_range
 from .playback import Player
 
 
@@ -76,12 +76,52 @@ def plan(pid, summary, nodes, clip_id, frame, fps):
                  "expected_revision": revision(pid, clip_id, frame, summary, nodes)}
 
 
-def verified(before, after, idx, doc):
+def movement_plan(pid, summary, nodes, channel, clip_id, frame, fps):
+    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False)
+    spans = movement.group_ranges(clip, fps)
+    refs = channel.get("group_refs", [])
+    if (not clip_id or not spans or clip.get("speed_type") == 3 or clip.get("speed") != 1
+            or any(clip.get("beauty", {}).get(k) for k in draft.BEAUTY)
+            or len(refs) != len(spans) or set(nodes) != {g["id"] for _, _, g in spans}
+            or set(nodes) != {ref.get("g") for ref in refs}):
+        raise gui.StudioError("Use a normal-speed Free View shot with complete movements and no Beauty levels")
+    left, right = timeline.ranges([clip], fps)[0]
+
+    def frames(keys):
+        return [left+round(k["t"]*fps) for k in keys]
+
+    def saved(keys):
+        return [left+round((k.get("p", 0)/1e6-clip["source_in"])*fps) for k in keys]
+
+    manual = frames(clip["keyframes"])
+    if (manual != saved(channel.get("keyframes", [])) or manual != sorted(set(manual))
+            or any(not left <= t < right or any(a <= t <= b for a, b, _ in spans) for t in manual)):
+        raise gui.StudioError("Cannot verify all manual keys outside the movements")
+    groups = []
+    for start, end, group in spans:
+        node = nodes[group["id"]]
+        keys = frames(group["keyframes"])
+        if node.get("type") != 1 or node.get("id") != group["id"] or saved(node.get("keyframes", [])) != keys:
+            raise gui.StudioError("Cannot verify the original movement keys")
+        groups.append({"group_id": group["id"], "preset": group["movement"]["preset"],
+                       "start_frame": start, "end_frame": end, "key_frames": keys})
+    return idx, {"clip_id": clip_id, "frame": frame, "scope": "all_movements_and_manual_keys_on_clip",
+                 "groups": groups, "manual_frames": manual,
+                 "expected_revision": revision(pid, clip_id, frame, summary, [nodes, channel])}
+
+
+def verified(before, after, idx, doc, *, movements=False):
     expected = deepcopy(before)
     target = timeline.tracks(expected)[0][idx]
     ids = {g["id"] for g in target.pop("keyframe_groups")}
     if any(n.get("id") in ids for n in doc["data"]["nodes"]):
         return False
+    if movements:
+        channel = native.free_channel(doc, target["clip_id"])
+        if (channel.get("keyframes") or channel.get("group_refs")
+                or any(ids.intersection(n.get("ref_nodes", [])) for n in doc["data"]["nodes"])):
+            return False
+        target["keyframes"] = []
     if target.get("view_mode") == "camera view":
         return expected == after
     target["static_view"] = {"t": 0, "yaw": 0, "pitch": 0, "roll": 0,
@@ -115,17 +155,20 @@ def reset_point(st, tracked):
     return a, b
 
 
-def region_point(st):
+def region_point(st, mode="camera view"):
     x, y, _, _ = framing.switches(st)["rocksteady"]["box"]
     a, b = x+245, y+93
-    framing.mode_label(st.ocr((x, y-65, x+250, y-24), 3), "camera view")
+    framing.mode_label(st.ocr((x, y-65, x+250, y-24), 3), mode)
     if (not any("manual" in word.lower() for word, _ in st.ocr((x, y+74, x+150, y+113), 3))
             or not arrow(st.shot().crop((a-9, b-9, a+10, b+10)))):
-        raise gui.StudioError("Cannot confirm the Camera View reset arrow")
+        raise gui.StudioError("Cannot confirm the Manual Framing reset arrow")
     return a, b
 
 
-def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=False, *, camera=False):
+def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=False, *,
+           camera=False, movements=False):
+    if camera and movements:
+        raise ValueError("Choose only one type of reset")
     player = Player(st, pid)
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
@@ -135,8 +178,12 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         _, clip = native.tracking_target(before, expected_frame, player.fps, clip_id, expected_frame, False)
     groups = clip.get("keyframe_groups", [])
     nodes = native.originals(doc, groups)
-    preview = region_plan if camera else plan
-    idx, info = preview(pid, before, nodes, clip_id, expected_frame, player.fps)
+    if movements:
+        channel = native.free_channel(doc, clip_id)
+        idx, info = movement_plan(pid, before, nodes, channel, clip_id, expected_frame, player.fps)
+    else:
+        preview = region_plan if camera else plan
+        idx, info = preview(pid, before, nodes, clip_id, expected_frame, player.fps)
     if (confirm or expected_revision is not None) and expected_revision != info["expected_revision"]:
         raise ValueError("Confirm the exact expected_revision from a fresh reset preview")
 
@@ -146,7 +193,8 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
                 or framing.video_selection(st, before, 1)[1] != [idx]):
             raise gui.StudioError("Select the shot and pause on the expected frame at 100% Windows scaling")
         saved = draft.load(pid)[1]
-        if draft.summarize(saved) != before or native.originals(saved, groups) != nodes:
+        if (draft.summarize(saved) != before or native.originals(saved, groups) != nodes
+                or movements and native.free_channel(saved, clip_id) != channel):
             raise gui.StudioError(ui.STALE)
 
     guard()
@@ -156,6 +204,8 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
     tracked = any(g["start_frame"] <= expected_frame < g["end_frame"] for g in info["groups"])
 
     def locate():
+        if movements:
+            return region_point(st, "free view")
         return region_point(st) if camera else reset_point(st, tracked)
 
     point = locate()
@@ -178,7 +228,8 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         if after == before:
             continue
         player.check()
-        if player.running() or player.frame() != expected_frame or not verified(before, after, idx, saved):
+        if (player.running() or player.frame() != expected_frame
+                or not verified(before, after, idx, saved, movements=movements)):
             break
         if camera:
             return {**info, "status": "verified", "backup": backup, "removed_groups": len(groups)}

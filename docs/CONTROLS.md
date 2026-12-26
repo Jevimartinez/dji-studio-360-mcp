@@ -1146,6 +1146,14 @@ A second test used Push In twice, with adjacent endpoints at 390 and 391. Deleti
 
 When no other movement used Push In, the first Undo restored only a type 15 asset and its metadata. The second Undo relinked the movement to the shot. Redo removed the link before removing the unused asset. The connector recognizes the separate asset change only if both nodes match, their IDs agree with the draft asset list and every other saved node is unchanged. The stdio test checked the sequence in both directions and verified the restored track after undoing the original applications.
 
+### Reset movements with Manual Framing
+
+On an eight-second Free View OSV, the reset preview listed Push In at frames 30 and 150. A stale revision was rejected before clicking. Studio cleared the group both at frame 90 and at frame zero in separate runs. One Undo restored it in each case.
+
+A third run included a separate manual key at frame zero. The preview reported that key as well as both movement keys. The circular arrow removed all three, leaving the default static pose. Undo restored the mixed shot. Two further Undo steps reversed the original additions and the client checked the original shot and dashboard at frame zero.
+
+On a two-shot timeline, Push In occupied frames 270 to 390 and Pull Out occupied 450 to 570. With the playhead in the gap at 420, the preview listed both movements. The reset restored the original static shot. One Undo recovered both original nodes and source references. The first shot and its dashboard remained intact.
+
 ### Saved movement templates
 
 The saved group references a camera template asset. Studio omits a hidden mirror tail when saving rolls and flips. On a separate two-shot sequence with a manual key at zero, Push In started one frame into the second shot. It retained the existing manual key and changed the field of view from 80° to 40° over four seconds.

@@ -201,3 +201,36 @@ def test_dashboard_badge_after_effect_must_belong_to_same_shot():
     assert badges([first, second], boxes[:1], 0, 410) == [first]
     assert badges([first, second], [boxes[0], (420, 1043, 478, 1057)], 0, 960) == [first]
     assert badges([first, (257, 1044, 414, 1058)], boxes, 0, 960) == [first]
+
+
+@pytest.mark.parametrize("selection,cleared,saves_on,expected", [
+    (True, True, 2, 2), (True, True, 1, 1), (False, True, 1, 1), (True, False, 1, 1)])
+def test_reset_rechecks_selection_and_layout_before_retry(monkeypatch, selection, cleared, saves_on, expected):
+    from types import SimpleNamespace
+
+    class View:
+        hwnd = 42
+        clicks = 0
+
+        def _send(self, hwnd, x, y, hover):
+            assert (hwnd, x, y) == (42, 267, 235)
+            self.clicks += 1
+
+    view = View()
+    saved = project()
+    player = SimpleNamespace(scale=1, running=lambda: False, state="editor")
+    monkeypatch.setattr(dashboard, "Player", lambda st, pid: player)
+    monkeypatch.setattr(dashboard.framing, "select", lambda *args: None)
+    monkeypatch.setattr(dashboard.filters, "guard", lambda *args: None)
+    monkeypatch.setattr(dashboard, "open_panel", lambda *args: None)
+    monkeypatch.setattr(dashboard, "controls", lambda *args: (0, {}))
+    monkeypatch.setattr(dashboard, "point_for", lambda *args: (267, 235))
+    monkeypatch.setattr(dashboard, "has_selection", lambda st: selection if not st.clicks else not cleared)
+    monkeypatch.setattr(dashboard.ui, "identity", lambda st: "editor")
+    monkeypatch.setattr(dashboard.time, "sleep", lambda delay: None)
+    monkeypatch.setattr(draft, "load", lambda pid: (None, view.clicks))
+    monkeypatch.setattr(draft, "summarize", lambda doc: saved)
+    monkeypatch.setattr(draft, "dashboard_controls", lambda doc, key: {"id": doc >= saves_on})
+    monkeypatch.setattr(draft, "backup", lambda pid: "backup")
+    result = dashboard.change(view, 1, "clip", "reset", "id")
+    assert result["status"] == "verified" and view.clicks == expected

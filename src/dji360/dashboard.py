@@ -243,6 +243,13 @@ def point_for(st, right, grid, action, metric):
     return metric_point(right, metric, tuple(grid))
 
 
+def has_selection(st):
+    overlay = st.by_id("playerOverlay")
+    if not overlay.NativeWindowHandle or overlay.ProcessId != st.root().ProcessId:
+        raise gui.StudioError("Cannot verify the player overlay")
+    return st._capture(overlay.NativeWindowHandle).getbbox() is not None
+
+
 def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, download=False):
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
@@ -266,16 +273,32 @@ def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, do
                     "clip_id": clip_id, "dashboard": active, "indicators": grid}
         point = point_for(st, right, grid, action, metric)
         backup = str(draft.backup(pid))
-        for _ in range(3):
+        for attempt in range(3):
             filters.guard(st, player, before, idx)
             fresh_x, fresh_grid = controls(st, active)
             if (fresh_x, list(fresh_grid.items())) != (right, list(grid.items())):
                 raise gui.StudioError(ui.STALE)
-            if layout is not None and draft.dashboard_controls(draft.load(pid)[1], dashboard_id) != layout:
-                raise gui.StudioError(ui.STALE)
+            if action == "reset":
+                if point_for(st, right, grid, action, metric) != point:
+                    raise gui.StudioError(ui.STALE)
+                if draft.dashboard_controls(draft.load(pid)[1], dashboard_id) != layout:
+                    if attempt:
+                        break
+                    raise gui.StudioError(ui.STALE)
+                selected = has_selection(st)
             st._send(st.hwnd, *point, hover=.08)
             time.sleep(.8)
-            if (action == "reset" or ui.identity(st) != player.state or filters.read(pid) != before
+            if action == "reset":
+                # Studio can consume the first click to clear a selection. Retry
+                # only once, after it disappears and the saved controls stay put.
+                if attempt or not selected or ui.identity(st) != player.state or has_selection(st):
+                    break
+                time.sleep(2)
+                fresh = draft.load(pid)[1]
+                if draft.summarize(fresh) != before or draft.dashboard_controls(fresh, dashboard_id) != layout:
+                    break
+                continue
+            if (ui.identity(st) != player.state or filters.read(pid) != before
                     or switch(st) != (right, active["enabled"])
                     or (metric and icon(st.shot(), point) != grid[metric])):
                 break

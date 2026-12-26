@@ -843,8 +843,8 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     In Free View, set rocksteady or horizon with a boolean. At a normal-speed keyframe, set yaw,
     pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments. With no keys or
     groups, a Free View pose edit changes the entire normal-speed shot without adding keys.
-    Use the displayed
-    angle rounded to one decimal as the starting value on grouped keys.
+    Use the displayed angle rounded to one decimal on grouped keys and static shots.
+    Use reset_static without value or group_id to reset only an unkeyed Free View shot.
     Omit value for a preset or the native zoom_plus and zoom_minus magnifiers. Check the returned values as some controls interact.
     """
     with gui.studio(launch=False) as st:

@@ -9,7 +9,7 @@ from typing import Literal
 from . import draft, gui, studio_ui as ui, timeline
 from .playback import Player
 
-Setting = Literal["zoom_plus", "zoom_minus", "yaw", "pitch", "roll", "fov", "distortion", "rocksteady", "horizon",
+Setting = Literal["reset_static", "zoom_plus", "zoom_minus", "yaw", "pitch", "roll", "fov", "distortion", "rocksteady", "horizon",
                   "asteroid", "ultra_wide", "wide", "spherical_correction"]
 SWITCHES = {"rocksteady": "stabilize", "horizon": "horizon_correct"}
 # Left, top relative to the RockSteady checkbox, minimum, maximum, units per pixel.
@@ -587,6 +587,10 @@ def lens_changed(old, new, sign):
 
 
 def change(st, pid, expected_frame, setting, value, group_id=None):
+    if setting == "reset_static":
+        if group_id is not None or value is not None:
+            raise ValueError("Omit group_id and value for a static reset")
+        return reset_static(st, pid, expected_frame)
     if group_id is not None and setting in SWITCHES:
         raise ValueError("Grouped keys do not control stabilization")
     player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id, pose=True)
@@ -880,13 +884,9 @@ def animation(st, pid, expected_frame, command, group_id=None):
     return confirm_animation(st, pid, player.state, old, result, backup)
 
 
-def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
-    """The circular arrow in Manual Framing deletes every key on the selected clip."""
-    player, old, clips, idx, _, controls = active(st, pid, expected_frame)
-    clip = clips[idx]
-    if (clip["clip_id"] != clip_id or expected_keys < 1 or len(clip["keyframes"]) != expected_keys
-            or clip.get("keyframe_groups")):
-        raise gui.StudioError("Confirm the selected, untracked clip ID and current number of keys")
+def reset_arrow(st, player, old, idx, controls, expected_frame, original):
+    """Press the native reset only while the same complete draft is still saved."""
+    pid = player.pid
     x, y, _, _ = controls["rocksteady"]["box"]
     scale = player.scale
     area = (x, y+round(74*scale), x+round(150*scale), y+round(113*scale))
@@ -899,7 +899,7 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
         if (player.running() or player.frame() != expected_frame or switches(st) != controls
                 or video_selection(st, old, scale)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
-        if draft.summarize(draft.load(pid)[1]) != old:
+        if draft.load(pid)[1] != original:
             break
         a, b = point
         d = round(9*scale)
@@ -907,6 +907,54 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
             break
         st._send(st.hwnd, *point, hover=.03)
         time.sleep(.75)
+    return backup
+
+
+def reset_static(st, pid, expected_frame):
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
+    clip = clips[idx]
+    if clip.get("keyframes") or clip.get("keyframe_groups") or not clip.get("static_view"):
+        raise gui.StudioError("Static reset requires a Free View shot without any keys or groups")
+    previous = pose_at(clip, offset, player.fps)
+    original = draft.load(pid)[1]
+    if draft.summarize(original) != old:
+        raise gui.StudioError(ui.STALE)
+    cid = clip["clip_id"]
+    channels = static_channels(original, cid)
+    nodes, _ = channels
+    view = nodes[nodes[cid]["freedom_view_id"]]
+    result = {"clip_id": cid, "setting": "reset_static", "scope": "static", "previous": previous}
+    neutral = draft._kf_out({}, 0)
+    if previous == neutral:
+        return {**result, "status": "unchanged", "view": previous}
+    if view.get("view_param") != [0, 0, 0, 60, 1]:
+        raise gui.StudioError("Cannot verify a reset from a nonstandard base view")
+    backup = reset_arrow(st, player, old, idx, controls, expected_frame, original)
+    clip["static_view"] = neutral
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline:
+        time.sleep(.35)
+        saved = draft.load(pid)[1]
+        if saved == original:
+            continue
+        if (draft.summarize(saved) == old and static_channels(saved, cid) == channels
+                and ui.editor(st, pid) == player.state and player.frame() == expected_frame):
+            return {**result, "status": "verified", "view": neutral, "backup": backup}
+        break
+    raise gui.StudioError(f"Unconfirmed static reset. Check the shot before retrying. Backup: {backup}")
+
+
+def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
+    """The circular arrow in Manual Framing deletes every key on the selected clip."""
+    player, old, clips, idx, _, controls = active(st, pid, expected_frame)
+    clip = clips[idx]
+    if (clip["clip_id"] != clip_id or expected_keys < 1 or len(clip["keyframes"]) != expected_keys
+            or clip.get("keyframe_groups")):
+        raise gui.StudioError("Confirm the selected, untracked clip ID and current number of keys")
+    original = draft.load(pid)[1]
+    if draft.summarize(original) != old:
+        raise gui.StudioError(ui.STALE)
+    backup = reset_arrow(st, player, old, idx, controls, expected_frame, original)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.35)

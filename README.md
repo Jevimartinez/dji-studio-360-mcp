@@ -187,7 +187,7 @@ With an audio row below the video, list video IDs first and audio IDs second. Ke
 
 **A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
-Use `zoom_plus` and `zoom_minus` for the two magnifiers in Manual Framing. These change the saved lens values. The circular arrow removes every framing key in the selected clip. To remove just one key, use `dji_timeline` with `remove_keyframe`.
+Use `zoom_plus` and `zoom_minus` for the two magnifiers in Manual Framing. These change the saved lens values. For a static Free View shot with the standard base pose, `dji_view(setting="reset_static")` uses the circular arrow to restore zero angles, FOV 60° and distortion 1. Omit `value` and `group_id`. It stops if any keys or groups are present. On an animated shot the same arrow removes every framing key in the selected clip. To remove just one key, use `dji_timeline` with `remove_keyframe`.
 
 To change an interval, pause strictly between two view keys. Use `dji_animation` with `expected_frame` and a curve from the [control checklist](docs/CONTROLS.md). Commands `previous` and `next` navigate the selected shot's visible keys. Use `apply_all` only to copy the active interval's curve to **every key of every clip** on the supported track.
 

@@ -276,3 +276,45 @@ def test_bad_aspect_or_stale_player_never_switches_mode(monkeypatch, ratio):
         player_drag.change(st, 1, "selected", "translate", 150, 0, 0)
     player_drag.mode.assert_not_called()
     sent.assert_not_called()
+
+
+@pytest.mark.parametrize("issue", [None, "no_switch", "audio", "ratio", "wrong_mode", "position"])
+def test_globe_may_autosave_before_the_drag(monkeypatch, issue):
+    doc = mixed()
+    early = deepcopy(doc)
+    early["data"]["nodes"][5]["panorama_gesture_mode"] = 1
+    after = deepcopy(early)
+    updated = {"translate_x": 80/1024, "translate_y": -56/576}
+    after["tracks"][0]["clips"][1]["transform"].update(updated)
+    after["data"]["nodes"][1].update(updated)
+    if issue == "audio":
+        early["data"]["nodes"][4]["gain"] += .001
+    elif issue == "ratio":
+        early["data"]["nodes"][5]["ratio"] = [9, 16]
+    elif issue == "wrong_mode":
+        doc["data"]["nodes"][5]["panorama_gesture_mode"] = 1
+        early["data"]["nodes"][5]["panorama_gesture_mode"] = 0
+    elif issue == "position":
+        early["data"]["nodes"][1]["translate_x"] = .01
+    st, sent = simulate(monkeypatch, doc, after)
+    player_drag.mode.return_value = issue != "no_switch"
+    reads = [(None, snapshot) for snapshot in (doc, doc, early, after)]
+    monkeypatch.setattr(player_drag.draft, "load", Mock(side_effect=reads))
+    if issue:
+        with pytest.raises(gui.StudioError):
+            player_drag.change(st, 1, "selected", "translate", 150, 40, -28)
+        sent.assert_not_called()
+    else:
+        assert player_drag.change(st, 1, "selected", "translate", 150, 40, -28)["status"] == "verified"
+        sent.assert_called_once()
+
+
+def test_globe_only_change_backs_up_before_click(monkeypatch):
+    doc = mixed()
+    st, sent = simulate(monkeypatch, doc, None)
+    order = []
+    monkeypatch.setattr(player_drag.draft, "backup", lambda _: order.append("backup") or "prior")
+    player_drag.mode.side_effect = lambda *_: order.append("switch") or True
+    result = player_drag.change(st, 1, "selected", "translate", 150, 0, 0)
+    assert order == ["backup", "switch"] and result["backup"] == "prior"
+    sent.assert_not_called()

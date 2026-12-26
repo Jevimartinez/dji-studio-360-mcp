@@ -18,7 +18,7 @@ def mode(st, player, overlay, want):
         player.check()
         selected = timeline.switch_state(st.shot(), at, player.scale)
         if selected == (want == "translate"):
-            return
+            return bool(attempt)
         if not attempt:
             st._send(st.hwnd, *at, hover=.04)
             time.sleep(.65)
@@ -184,12 +184,17 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     overlay = st.by_id("playerOverlay")
     box = st.rel(overlay)
 
-    def guard():
+    def guard(switched=False):
         player.check()
         if (player.running() or player.frame() != frame or st.rel(overlay) != box
-                or framing.video_selection(st, old, player.scale)[1] != [idx]
-                or draft.load(pid)[1] != original):
+                or framing.video_selection(st, old, player.scale)[1] != [idx]):
             raise gui.StudioError("Pause on the specified frame and select only its video clip")
+        current = draft.load(pid)[1]
+        if current != original:
+            # Studio sometimes saves the globe immediately, before the drag.
+            entry = timeline.gesture_history(original, current) if switched else None
+            if not entry or entry["mode"] != action:
+                raise gui.StudioError(ui.STALE)
 
     guard()
     static = action == "reframe" and bool(clip.get("static_view"))
@@ -207,19 +212,20 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         delta = translation(width, height, dx, dy, old.get("ratio"),
                             viewport=(box[2]-box[0], box[3]-box[1]))
     # Flat clips have no globe button. Their player drag always moves the image.
-    if not flat:
-        mode(st, player, overlay, action)
+    backup = str(draft.backup(pid)) if dx or dy or not flat else None
+    switched = not flat and mode(st, player, overlay, action)
     result = {"mode": action, "frame": frame, "clip_id": clip_id, "width": width, "height": height,
               "globe": not flat}
     if delta is not None:
         result.update(ratio=old["ratio"], translation_delta={"x": delta[0], "y": delta[1]})
     if static:
         result.update(scope="static", previous=clip["static_view"])
-    backup = str(draft.backup(pid)) if dx or dy else None
-    guard()
+    guard(switched)
     if st.player()[0] != render:
         raise gui.StudioError(ui.STALE)
     if not dx and not dy:
+        if switched:
+            result["backup"] = backup
         return {**result, "status": "verified"}
     drag(st, overlay, start, end)
     deadline = time.monotonic()+15

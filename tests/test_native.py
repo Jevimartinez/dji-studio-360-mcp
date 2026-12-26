@@ -481,5 +481,5 @@ def test_video_selection_rejects_highlighted_audio(monkeypatch):
     monkeypatch.setattr(framing, "selection", lambda *a, **k: ([(92, 40, 104, 54)], [0]))
     monkeypatch.setattr(framing.timeline, "check_pair", lambda *a: None)
     monkeypatch.setattr(framing, "audio_bands", lambda *a: [((150, 150), False), ((300, 150), True)])
-    with pytest.raises(gui.StudioError, match="without music"):
+    with pytest.raises(gui.StudioError, match="Deselect the independent audio track"):
         framing.video_selection(SimpleNamespace(shot=lambda: None), scored_mixed_shots(), 1)

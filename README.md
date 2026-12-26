@@ -460,7 +460,9 @@ For another logo, preview `action="design", design="osmo_360_2"`. Repeat with `c
 
 ### Recover Log footage in Studio
 
-Select one OSV with `dji_select_clip` and call `dji_log_recovery` with its `project_id` and `clip_id`. The response separates the live `enabled` switch and `mode` from the saved `filter`. Automatic detection can show `enabled=true`, `mode="auto"` and `filter=null` on a shot with no recovery filter.
+Select a MOV, MP4 or OSV with `dji_select_clip` and call `dji_log_recovery` with its `project_id` and `clip_id`. The response separates the live `enabled` switch and `mode` from the saved `filter`. Automatic detection can show `enabled=true`, `mode="auto"` and `filter=null` on a shot with no recovery filter.
+
+Keep the video track and any independent soundtrack fully visible at 100% Windows scaling. Studio can add a Log badge wider than a short clip. The connector checks the updated clip headers after applying or removing a profile. It verifies the other clips, camera settings and saved audio levels too.
 
 Use `action="enable"` if necessary. For footage recorded in Avata 360 D-Log M, use `action="apply", profile="avata_360"`. See the [camera and mode table](docs/CONTROLS.md#log-color-recovery) for all 37 choices. Some models have two modes. Choose `mavic_3_pro_dlog` or `mavic_3_pro_dlogm` to match the recording. For Pocket 4P choose `osmo_pocket_4p_dlog` or `osmo_pocket_4p_dlog2`. For Osmo 360 II, Studio can save the Osmo 360 resource. The tool reports `equivalent` only after checking the installed filter settings and comparing both LUT files byte for byte. Check the recording mode first. A matching camera name alone does not establish that the source is Log footage.
 
@@ -470,7 +472,7 @@ Use `action="none"` to leave recovery enabled with no filter, or `action="auto"`
 
 ### Use a custom recovery LUT
 
-Call `dji_recovery_lut` with `project_id` for the shared Color Recovery catalog. For changes, select one OSV with `dji_select_clip`, enable recovery with `dji_log_recovery` and include `clip_id`. Requests preview by default. Repeat with `confirm=true` to commit the change.
+Call `dji_recovery_lut` with `project_id` for the shared Color Recovery catalog. For changes, select a MOV, MP4 or OSV with `dji_select_clip`, enable recovery with `dji_log_recovery` and include `clip_id`. Requests preview by default. Repeat with `confirm=true` to commit the change.
 
 * Use `action="import"` with an absolute local `file` path to a trusted .cube or integer-grid .3dl file. The default `route="plus"` opens the picker next to Log mode. Use `route="menu"` for Import LUT inside Custom LUT. Studio keeps a shared copy across projects. An unchanged file with the same name returns `already listed`.
 * Use `action="apply"` with the exact installed `name`, including its extension. Check the returned `custom_id` against `log_recovery.custom_id` on that shot in `dji_read_project`. Studio can shorten long captions, so use distinct leading characters. The ID identifies the catalog name. The separate `sha256` identifies the bytes.
@@ -713,7 +715,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.79.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.80.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.80.0 supports Log profiles and custom recovery LUTs on MOV, MP4 and OSV clips in the same timeline, including projects with an independent soundtrack.
 
 Version 0.79.0 extends all Image controls to OSVs on mixed video tracks with an optional independent soundtrack. Each setting supports a read-only status check. The project watermark can also be opened from any of the three clip types.
 

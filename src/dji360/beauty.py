@@ -45,14 +45,21 @@ def panel(st, scale):
     _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
     # The inspector extends below the image into the transport row.
     bottom += round(58*scale)
-    items = [(i, c) for i, c in ui.controls(st) if i["box"][0] > right and top <= i["box"][1] < bottom]
-    checks = [i for i, _ in items if i["role"] == "CheckBox" and gui.matches("beauty", i.get("name", ""))]
-    rows = sorted([(i["box"][1], i, c.ClassName) for i, c in items if i["role"] == "Slider"],
+    # Qt exposes clipped Beauty rows outside the inspector. Read the entire column,
+    # excluding the timeline zoom slider which can overlap it in screen coordinates.
+    items = [(i, c) for i, c in ui.controls(st) if i["box"][0] > right]
+    checks = [i for i, _ in items if i["role"] == "CheckBox" and top <= i["box"][1]
+              and i["box"][3] <= bottom and gui.matches("beauty", i.get("name", ""))]
+    rows = sorted([(i["box"][1], i, c.ClassName) for i, c in items if i["role"] == "Slider"
+                   and c.ClassName.startswith(("LightBaseSlider_", "LightCenterSlider_"))],
                   key=lambda r: r[0])
     if len(rows) != len(draft.BEAUTY):
-        raise gui.StudioError("Make the Beauty inspector tall enough to expose all fifteen levels")
+        raise gui.StudioError("Cannot identify all fifteen Beauty levels")
     sliders = {}
-    for key, (y, item, kind) in zip(draft.BEAUTY, rows):
+    for index, (key, (y, item, kind)) in enumerate(zip(draft.BEAUTY, rows)):
+        gap = 67 if index in (3, 10, 13) else 28
+        if index and abs(y-rows[index-1][0]-gap*scale) > 3:
+            raise gui.StudioError("Unexpected Beauty slider spacing")
         center = key in ("tan", "mouth", "chin")
         if (center != kind.startswith("LightCenterSlider_") or "value" not in item
                 or item["box"][0] != rows[0][1]["box"][0]):
@@ -99,18 +106,21 @@ def change(st, pid, clip_id, action, values):
         if draft.summarize(draft.load(pid)[1]) != old:
             raise gui.StudioError(ui.STALE)
         if action == "set":
-            bottom = st.rel(st.by_id("playerOverlay"))[3]+round(58*scale)
+            _, top, _, bottom = st.rel(st.by_id("playerOverlay"))
+            bottom += round(58*scale)
             for key in draft.BEAUTY:
                 if current[key] == goal[key]:
                     continue
                 box = sliders[key]["box"]
                 # The fixed Apply to all footer can cover the final rows.
-                if box[3] >= bottom-30*scale:
+                if box[3] >= bottom-34*scale:
                     _, sliders = scroll(st, player, True)
                     box = sliders[key]["box"]
-                    if box[3] >= bottom-30*scale:
-                        raise gui.StudioError("The Beauty footer covers the requested field")
+                if box[1] < top+round(4*scale) or box[3] >= bottom-34*scale:
+                    raise gui.StudioError("The requested Beauty field is outside the visible panel")
                 guard()
+                if panel(st, scale)[1][key]["box"] != box:
+                    raise gui.StudioError(ui.STALE)
                 point = box[2]+round(22*scale), ui.center(box)[1]
                 image_controls.enter_number(st, pid, point, goal[key], scale, compact=True)
                 current[key] = goal[key]
@@ -127,6 +137,9 @@ def change(st, pid, clip_id, action, values):
                 if action in PRESETS:
                     i = list(PRESETS).index(action)
                     point = x+round((27+67*i)*scale), y+round(80*scale)
+                _, top, _, bottom = st.rel(st.by_id("playerOverlay"))
+                if not top < point[1] < bottom+round(24*scale):
+                    raise gui.StudioError("Expand the Beauty inspector to show the preset")
                 for _ in range(3):
                     guard()
                     st._send(st.hwnd, *point, hover=.04)

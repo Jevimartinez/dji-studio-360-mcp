@@ -593,7 +593,7 @@ Use the same NativeCreateBench fixture as the Camera View region test, with enou
 
 ## Beauty inspector
 
-`dji_beauty` operates the selected OSV. It compares all fifteen displayed values with the saved filter. Use a tall editor window. The bottom fields can sit under Studio's fixed footer, so the connector scrolls the panel before entering the final values. Settings can be saved on shots where there is no visible face. These checks cover saved settings and do not assess detection or the visual result.
+`dji_beauty` operates the selected OSV. It compares all fifteen accessible slider values with the saved filter, including rows clipped by the inspector. The bottom fields can sit under Studio's fixed footer, so the connector scrolls the panel before entering the final values. Settings can be saved on shots where there is no visible face. These checks cover saved settings and do not assess detection or the visual result.
 
 | Group | Fields in inspector order | Test levels |
 |---|---|---|
@@ -601,6 +601,8 @@ Use the same NativeCreateBench fixture as the Camera View region test, with enou
 | Face | slim_face, eyes, eye_bags, nose, mouth, teeth, chin | 14, 15, 16, 17, -18, 19, -20 |
 | Makeup | lipstick, blush, eyebrows | 21, 22, 23 |
 | Body | legs, head | 24, 25 |
+
+In a 1706 × 960 window, the slider list extended beyond the visible panel. The maximum preset and a single request setting mouth to −13, legs to 22 and head to 17 matched the saved values. The connector distinguished the timeline zoom slider from those rows and checked the visible positions after scrolling.
 
 The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing levels 10, 20, 40 and 55 respectively. Each test compared all fifteen levels. The maximum preset survived a disable/enable cycle. After Reset, a single Set request changed smooth to 8, mouth to -9 and head to 21, including the field under the footer. The `beauty` section in `dji_apply_color` copied those three settings to the second clip.
 

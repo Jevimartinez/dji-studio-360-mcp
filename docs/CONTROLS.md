@@ -73,6 +73,8 @@ At frame 90 of an eight-second Free View OSV the four side panes were 188 × 106
 
 An invalid revision was rejected and reapplying pane 1 with a fresh preview returned `unchanged`. Four Undo operations in single view restored the original nodes in reverse order. On the same shot in Direction Lock an exploratory drag left the saved framing unchanged. The MCP preview omitted its confirmation token and refused to apply the angle.
 
+Run `python tests/live_angles.py --edit-scratch-project ID --panes 4` on a disposable EffectBench project with a single unkeyed eight-second Free View OSV at 30 fps. This live test verified the fourth pane through the stdio client, flagged its black thumbnail and restored the original nodes and playhead. Omit `--panes` to run the four angles in sequence.
+
 ### Camera View side panes
 
 Native pane 3 drags on the same paused shot left Camera View unchanged both without a region and on a region key. In the MCP, the four side panes support inspection. The tool rechecks the frame, layout, selection and saved state after capture and rejects confirmation.

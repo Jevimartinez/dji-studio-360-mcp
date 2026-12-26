@@ -7,7 +7,8 @@ from typing import Literal
 
 from . import apply_color, clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
 
-Section = Literal["filter", "perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
+Section = Literal["image", "adjust", "basic", "beauty", "video", "all",
+                  "filter", "perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
                   "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
                   "beauty_smooth", "beauty_brightness", "beauty_tan", "beauty_slim_face",
                   "beauty_eyes", "beauty_eye_bags", "beauty_nose", "beauty_mouth", "beauty_teeth",
@@ -45,6 +46,21 @@ for group in ("skin", "face", "makeup", "body"):
         INDEX[name] = position
         LEAVES[name] = (position,)
         FIELDS[name] = (field,)
+
+
+# Map the actual column headers and Select All to their independent rows.
+# The Basic header is nested inside Adjust. Optional rows are resolved per source.
+HEADERS = {"image": 0, "adjust": 4, "basic": 7, "beauty": 11, "video": 31, "all": -1}
+INDEX.update(HEADERS)
+GROUPS = {"image": tuple(IMAGE), "basic": BASIC, "adjust": ("wheels", "hsl", "filter", *BASIC),
+          "beauty": ("skin", "face", "makeup", "body"), "video": ("perspective",)}
+GROUPS["all"] = (*GROUPS["image"], *GROUPS["adjust"], *GROUPS["beauty"], "perspective", "dashboard")
+for group, members in GROUPS.items():
+    LEAVES[group] = tuple(i for member in members for i in LEAVES[member])
+
+
+def expand(sections):
+    return [member for name in sections for member in GROUPS.get(name, (name,))]
 
 
 def image_rows(image):
@@ -171,7 +187,7 @@ def plan(old, source_id, target_id, sections, *, doc=None):
     expected = deepcopy(old)
     clips = timeline.tracks(expected)[0]
     source, target = clips[si], clips[ti]
-    for name in sections:
+    for name in expand(sections):
         if name == "filter":
             style = source.get("filter", {})
             if style.get("enabled"):
@@ -311,6 +327,32 @@ def disclosure(controls, parent, scale):
     return hits[0]
 
 
+def grade_payload(doc, clip, group):
+    """Compare precise wheel channels and custom HSL samples, not just the rounded presets."""
+    payload, = apply_color.payloads(doc, [clip], group)
+    payload.pop("__type__", None)
+    return payload
+
+
+def grading_plan(original, source, target, members):
+    # The source and destination curves must stay independent. The dialog
+    # offers no curve checkbox, even when both clips contain curve data.
+    desired = {}
+    hidden = []
+    for group in ("wheels", "hsl"):
+        if group not in members:
+            continue
+        desired[group] = grade_payload(original, source, group)
+        same = source[group] == target[group]
+        if group == "wheels":
+            same = same and source["log_wheels"] == target["log_wheels"]
+        if same and desired[group] != grade_payload(original, target, group):
+            hidden.append(group)
+    if desired:
+        desired["curves"] = grade_payload(original, target, "curves")
+    return desired, hidden
+
+
 def wheels_verified(original, saved, source, target):
     """Match both raw grading filters and preserve all other nodes, including camera movements."""
     expected, = apply_color.payloads(original, [source], "wheels")
@@ -344,16 +386,17 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     expected = plan(old, source_id, target_id, sections, doc=original)
     source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id)]
     rows = image_rows(source["image"])
-    skipped = [name for name in sections if name in IMAGE and IMAGE[name] not in rows]
+    members = expand(sections)
+    skipped = [name for name in members if name in IMAGE and IMAGE[name] not in rows]
     idx = clip_menu.index_of(old, target_id)
     before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
     has_filter = bool(source.get("filter", {}).get("enabled"))
-    if "filter" in sections and not has_filter:
+    if "filter" in members and not has_filter:
         skipped.append("filter")
-    copy_filter = "filter" in sections and has_filter
+    copy_filter = "filter" in members and has_filter
     result = {"source_id": source_id, "target_id": target_id, "sections": sections, "unavailable": skipped}
     layout = None
-    if "dashboard" in sections:
+    if "dashboard" in members:
         layout = panel_layout(original, source)
         if layout is None:
             skipped.append("dashboard")
@@ -368,6 +411,11 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
                     "hint": "Studio keeps an existing panel. Use dji_dashboard and dji_dashboard_layout.",
                 }
             layout = None
+    grading, hidden = grading_plan(original, source, before, members)
+    if hidden:
+        result["additional_changes"] = hidden
+    if any(name in GROUPS for name in sections):
+        result["included"] = [name for name in members if name not in skipped]
     if preview:
         changes = {}
         if copy_filter and before.get("filter") != after["filter"]:
@@ -383,7 +431,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             changes["perspective"] = {field: {"before": before.get(field), "after": after.get(field)}
                                       for field in VIEW_FIELDS if before.get(field) != after.get(field)}
         return {**result, "status": "preview", "changes": changes}
-    if expected == old:
+    if expected == old and not hidden:
         return {**result, "status": "unchanged"}
     if copy_filter:
         apply_color.protected(original, [target_id], "filter", ())
@@ -472,15 +520,24 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             raise gui.StudioError("Cannot clear Studio's previous property choices")
         wanted = set()
         # Expanded Basic children have IDs above 34 but are in the left columns.
-        for name in sorted(sections, key=lambda n: (INDEX[n] in (32, 34), INDEX[n])):
+        for name in sorted(sections, key=lambda n: (INDEX[n] in (31, 32, 34), INDEX[n])):
             if name in skipped or (name == "dashboard" and layout is None):
                 continue
-            if INDEX[name] in (32, 34) and not shift:
+            if INDEX[name] in (31, 32, 34) and not shift:
                 reveal()
-            if INDEX[name] not in read():
+            read_boxes = read()
+            if INDEX[name] not in read_boxes:
                 raise gui.StudioError(f"Studio omitted the {name} row")
+            if name == "all" and (34 in read_boxes) != ("dashboard" in source):
+                raise gui.StudioError("Dashboard column and source disagree")
             toggle(INDEX[name])
-            wanted.update(LEAVES[name])
+            # Verify individual rows even when a header checkbox is checked.
+            for member in GROUPS.get(name, (name,)):
+                if INDEX[member] not in read_boxes:
+                    if member in skipped:
+                        continue
+                    raise gui.StudioError(f"Studio omitted the {member} row")
+                wanted.update(LEAVES[member])
             if selected(read()) != wanted:
                 raise gui.StudioError(f"Cannot confirm the {name} property selection")
         point = native._find(st, footer, "paste", contrast=True)
@@ -495,7 +552,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             cancel = native._find(st, footer, "cancel still", contrast=True)
             if cancel and ui.identity(st) == state:
                 st._send(state[2], *cancel, hover=.06)
-    check_channels = "perspective" in sections or layout is not None
+    check_channels = "perspective" in members or layout is not None
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.4)
@@ -505,6 +562,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         resolved = (resolved_filter(original, saved, expected, idx, source, only_filter=sections == ["filter"])
                     if copy_filter else expected)
         if (resolved is not None and panels_verified(original, saved, resolved, idx, layout)
+                and all(grade_payload(saved, after, key) == value for key, value in grading.items())
                 and (not only_wheels or wheels_verified(original, saved, source, after))
                 and draft.watermark_summary(saved) == draft.watermark_summary(original)
                 and (not check_channels or channels_preserved(original, saved))):

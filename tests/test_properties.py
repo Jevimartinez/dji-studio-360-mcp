@@ -29,7 +29,7 @@ def test_property_subset_preserves_other_adjustments():
 
 
 def test_all_groups_cover_basic_and_beauty():
-    after = properties.plan(fixture(), "a", "b", [key for key in properties.INDEX if not key.startswith(("beauty_", "basic_"))])
+    after = properties.plan(fixture(), "a", "b", ["all"])
     a, b, _ = after["tracks"][0]["clips"]
     assert b == {**a, "clip_id": "b"}
 
@@ -351,6 +351,7 @@ def test_scroll_and_identify_final_rows(dashboard, distance, expanded):
 def test_wheels_preview_distinguishes_the_two_offsets_and_detects_a_log_only_change(monkeypatch):
     old = fixture()
     a, b, _ = old["tracks"][0]["clips"]
+    old["data"] = {"nodes": [{"id": k} for k in "ab"]}
     a["wheels"]["offset"] = {"b": .25}
     a["log_wheels"]["offset"] = {"b": -.14}
     for key in ("wheels", "log_wheels"):
@@ -479,3 +480,101 @@ def test_resolve_filter_paste_verifies_asset_source_raw_factor_and_surrounding_d
     rows[-1]["factor"] = .39
     rows[4]["factor"] = .4
     assert verify() is None
+
+
+@pytest.mark.parametrize("header,child", [
+    ("image", "stitching"), ("adjust", "basic_exposure"), ("basic", "color"),
+    ("beauty", "beauty_mouth"), ("video", "perspective"), ("all", "dashboard"),
+    ("all", "filter"), ("adjust", "basic"), ("beauty", "skin"),
+])
+def test_prevent_overlapping_header_and_child_clicks(header, child):
+    with pytest.raises(ValueError, match="parent"):
+        properties.plan(fixture(), "a", "b", [header, child])
+
+
+@pytest.mark.parametrize("header,groups", [
+    ("image", ["chromatic", "stitching", "spherical_correction"]),
+    ("basic", ["light", "color", "effect"]),
+    ("beauty", ["skin", "face", "makeup", "body"]),
+    ("video", ["perspective"]),
+    ("adjust", ["wheels", "hsl", "filter", "light", "color", "effect"]),
+    ("all", ["image", "adjust", "beauty", "video", "dashboard"]),
+])
+def test_header_plan_matches_its_components_and_leaves_curves_alone(header, groups):
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    a["filter"] = dict(id="src", resource="A", enabled=True, linked=True, strength=39)
+    a["curves"], b["curves"] = {"g": [.5]}, {"g": [.75]}
+    grouped = properties.plan(old, "a", "b", [header])
+    assert grouped == properties.plan(old, "a", "b", groups)
+    assert grouped["tracks"][0]["clips"][1]["curves"] == b["curves"]
+
+
+def test_select_all_preview_reports_omitted_rows_and_hidden_columns(monkeypatch):
+    old = fixture()
+    old["data"] = {"nodes": [{"id": k} for k in "ab"]}
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    result = properties.paste(None, 1, "b", "a", ["all"], preview=True)
+    assert result["unavailable"] == ["chromatic", "spherical_correction", "filter", "dashboard"]
+    assert result["included"] == ["stitching", "wheels", "hsl", "light", "color", "effect",
+                                   "skin", "face", "makeup", "body", "perspective"]
+    assert set(result["changes"]) == {"image", "wheels", "log_wheels", "hsl", "basic", "beauty"}
+    assert old["tracks"] == fixture()["tracks"]
+
+
+def test_hidden_grading_differences_are_reported_even_when_summaries_match(monkeypatch):
+    from copy import deepcopy
+
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    a.update({key: deepcopy(b[key]) for key in ("wheels", "hsl", "log_wheels")})
+    refs = [dict(k="HslFilter", v="h"), dict(k="LogWheelsFilter", v="l")]
+    curve = dict(k="CurveColorFilter", v="c")
+    nodes = [dict(id="a", filters=refs), dict(id="b", filters=[curve]),
+             dict(id="h", __type__="HslFilter", presets=[{"selection": {"h": {"range": .5}}}]),
+             dict(id="l", __type__="LogWheelsFilter", offset_b=1e-8),
+             dict(id="c", __type__="CurveColorFilter", knots_g=[[[0, 0], [.45, .2]]])]
+    old["data"] = {"nodes": nodes}
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    result = properties.paste(None, 1, "a", "b", ["wheels", "hsl"], preview=True)
+    assert result["changes"] == {} and result["additional_changes"] == ["wheels", "hsl"]
+    grade, _ = properties.grading_plan(old, a, b, ["wheels", "hsl"])
+    assert grade["curves"]["knots_g"] == nodes[-1]["knots_g"]
+    assert grade["wheels"]["log_wheels"]["offset_b"] == 1e-8
+    assert grade["hsl"]["presets"] == nodes[-3]["presets"]
+
+
+def test_partial_basic_header_selection_cancels_without_pasting(monkeypatch):
+    from types import SimpleNamespace
+    from dji360 import studio_ui as ui
+
+    old = fixture()
+    area = (0, 0, 600, 460)
+    state = (None, None, 17, (1,), (), (area,))
+    player = SimpleNamespace(state=state, scale=1, check=lambda: None)
+    boxes = layout(False)
+    clicks = []
+
+    def send(hwnd, x, y, **kwargs):
+        clicks.append((x, y))
+        if (x, y) == (232, 174):
+            # Basic looks checked, but Studio missed the final child.
+            for i in (7, 8, 9):
+                boxes[i]["checked"] = True
+
+    st = SimpleNamespace(_send=send)
+    monkeypatch.setattr(ui, "controls", lambda _: [(item, None) for item in boxes])
+    monkeypatch.setattr(ui, "identity", lambda _: state)
+    monkeypatch.setattr(properties.time, "sleep", lambda _: None)
+    monkeypatch.setattr(properties.native, "_find",
+                        lambda st, area, name, **kw: (444, 416) if name == "cancel still" else (532, 416))
+    monkeypatch.setattr(clip_menu, "invoke", lambda *a: player)
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(draft, "backup", lambda _: "backup")
+    with pytest.raises(gui.StudioError, match="Cannot confirm the basic"):
+        properties.paste(st, 1, "a", "b", ["basic"])
+    assert clicks == [(232, 174), (444, 416)]
+    assert old == fixture()

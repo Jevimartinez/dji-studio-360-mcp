@@ -76,7 +76,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
-| Copy properties | `dji_paste_properties` | Preview or copy perspective, Dashboard, Image, color and Beauty groups or individual Basic and Beauty settings between OSV shots |
+| Copy properties | `dji_paste_properties` | Preview or paste individual properties, group checkboxes, filters or Select All between OSV shots |
 | Apply to all | `dji_apply_color` | Preview or copy Basic, Curves, Wheels, HSL, Filter or Beauty across a confirmed video track |
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
@@ -227,6 +227,10 @@ All positions are pixels relative to the reported surface. Global settings may a
 ### Copy properties between two OSV shots
 
 For one Basic level, use the field name from `dji_adjust` with a `basic_` prefix. For instance, `sections=["basic_exposure", "basic_temperature", "basic_vignette"]` copies just three values. Use `beauty_brightness` for skin brightness and `basic_brightness` for the whole image. Omit a parent group when choosing fields within it.
+
+For a whole group, choose `image`, `adjust`, `basic`, `beauty` or `video`. To use Studio's **Select All** checkbox, pass `sections=["all"]` alone. This targets one destination. It can copy the General dashboard and expose recording data. Preview first and review `included`, `unavailable`, `changes` and any `additional_changes` hidden by the project summary.
+
+Use `sections=["filter"]` to copy an active style filter and its strength. Studio can replace the destination filter and assign a new `filter_id`. An inactive or missing source filter leaves the destination's filter intact. The Adjust checkbox includes color wheels, HSL, the active filter and Basic correction. Curves have no checkbox in this dialog.
 
 To copy selected adjustments, call `dji_paste_properties` with `project_id`, `source_id`, `target_id`, `sections=["stitching", "beauty_smooth", "beauty_head"]` and `preview=true`. Inspect `changes` and `unavailable`. Repeat with `preview=false` to apply the available choices. Studio omits disabled Image corrections. Use `perspective` to switch modes while retaining the destination's keys or `dashboard` to add General indicators to a shot without a panel. Dashboard indicators can expose recording data. See the [property list](docs/CONTROLS.md#copy-and-paste-properties) for the exact groups.
 
@@ -686,9 +690,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.73.1 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.74.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.73.1 preserves the playhead when selecting a shot with an orange camera movement bar. When pasting just the color wheels to another OSV, the connector checks the original movement and compares both sets of saved grading channels at full precision.
+Version 0.74.0 adds the optional Filter row, five group checkboxes and Select All to Paste Properties. Previews distinguish properties that Studio omits from the rows it will copy.
+
+Version 0.73.1 preserved the playhead when selecting a shot with an orange camera movement bar. When pasting just the color wheels to another OSV, the connector checks the original movement and compares both sets of saved grading channels at full precision.
 
 Version 0.73.0 added native Log grading, status for both sets of wheels and separate checks for each Offset. Apply to all now previews the Log settings as well as Primary.
 

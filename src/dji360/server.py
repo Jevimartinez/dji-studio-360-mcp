@@ -1040,6 +1040,10 @@ def dji_paste_properties(project_id: int, source_id: str, target_id: str,
                          sections: list[properties.Section], preview: bool = False) -> str:
     """Copy properties between two distinct shots on one paused visible OSV track.
     Use preview=true to compare saved values without selecting a clip or opening any menus.
+    Use image, adjust, basic, beauty or video for a group checkbox. Review included and unavailable.
+    Use ["all"] alone for Select All. This can include the Dashboard and its recording data.
+    Adjust covers Wheels, HSL, active Filter and Basic. Studio omits Curves from this dialog.
+    Check additional_changes for differences hidden by rounded wheel values or HSL preset summaries.
     Chromatic copies active chromatic correction and deflicker. Stitching copies the stitching method.
     Spherical correction copies the enabled switch. Studio omits disabled Image groups (unavailable).
     Use dji_image to turn a correction off or to set composition correction.

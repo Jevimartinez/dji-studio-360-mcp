@@ -184,6 +184,13 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 
 | Section | Included fields |
 |---|---|
+| all | Select All in the footer. Use alone. Includes the optional General dashboard when available |
+| image | The available chromatic, stitching and spherical correction rows |
+| adjust | Wheels, HSL, active Filter and all three Basic groups |
+| basic | Light, Color and Effect together |
+| beauty | All four Beauty groups |
+| video | The Video column, which contains Select Perspective |
+| filter | Active style filter and strength. Check the returned `filter_id` after pasting |
 | perspective | Select the same perspective using the destination shot's own poses and keys |
 | dashboard | Copy General indicators, positions and units to a shot without a dashboard using that shot's video data |
 | chromatic | Active chromatic correction and active deflicker level |
@@ -205,11 +212,19 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 
 Choose either a parent group or specific entries within that group. For example, `["skin", "beauty_head"]` is valid. Combining `skin` with `beauty_tan` would toggle the same field twice and is rejected before the menu opens.
 
+Group requests report the component rows in `included` and omitted choices in `unavailable`. Check the optional `additional_changes` for differences that a rounded wheel value or an HSL preset summary can hide. The connector checks both wheel modes and the saved HSL selections on copy. Even with a green curve on the source, this Studio version offered no Curves checkbox. The connector checks the destination curve payload when transferring grading controls.
+
+An active A01 filter inserted a row above Basic correction. The same source produced 35 checkboxes while active and 34 after disabling the filter. With a blank destination, the paste created a separate linked filter. With A02 at 80% on the destination, the connector previewed A01 at 39% with a null ID. Studio replaced the filter and assigned a new ID. Repeating the request returned `unchanged`. Pasting Adjust with a disabled source filter preserved A02.
+
+At frame 45 the stdio client tested Basic, Beauty, Image, Adjust, Video and Select All individually on two OSVs, undoing each edit. The preview identified the affected properties, including contrast +11, smoothing 12, high precision stitching, Red hue +17 and Direction Lock. The destination's original camera movement survived on the inactive channel. A combined paste also transferred only Filter, Contrast, Smoothing and Video. Select All worked with and without a General dashboard on the source.
+
 Opening the three Basic groups added seven, four and two checkboxes. The connector locates each disclosure button on its parent row and checks the indentation and spacing of all children after expansion. Two alternating selections transferred seven and six of the thirteen levels between two OSVs, including blacks −13 and vignette −19. The preview matched the saved values, the other levels stayed zero and Undo restored the destination after each test.
 
 The source had nonzero values for all fifteen Beauty fields. Two alternating selections copied eight and seven settings respectively. The preview and saved target matched each time, including mouth −13, legs 22 and head 17 across the two runs. Unselected levels stayed zero. Undo restored the destination after each test.
 
 Studio leaves inactive Image corrections out of the copy buffer. A completely omitted group appears in `unavailable`. Use `dji_image` to turn a correction off or set composition correction. The `effect` section does not apply or remove a video effect.
+
+To repeat the combined check, use a disposable EditBench project at 30 fps with consecutive three-second and six-second Free View OSVs. Give each shot one key at frame zero. The second may include Push In. Start with default grading, no active style filters, no dashboard or markers and both shots visible. Cache A01 and the General dashboard first. Use footage with compatible sports data. The test can display its indicators locally. Run `python tests/live_studio.py --edit-scratch-project ID --paste` with that project's numeric ID. The test sets a green curve, A01, contrast, Red hue, smoothing and both Offset wheels, adds General, previews Select All, verifies the paste and repeats it. Each Undo checks the prior saved nodes. If a check fails, inspect the project before continuing.
 
 Two OSVs produced two different 34-checkbox layouts. One had three Image rows and no Dashboard column. The other had one Image row and a Dashboard column. The connector checks the column and row positions against the source settings before clicking. It includes the hidden Perspective and Dashboard boxes when clearing the selection.
 

@@ -62,6 +62,77 @@ async def color_pass(call, pid, clips):
     await call("dji_adjust", **params, action="reset")
 
 
+async def paste_pass(call, pid, clips):
+    """Use cached A01 and General on two disposable OSVs, then verify every Undo."""
+    from dji360 import draft, properties
+
+    a, b = clips
+    for shot in clips:
+        check(shot["type"] == "PanoramaVideo" and not shot.get("filter") and not shot.get("dashboard")
+              and shot["basic"] == draft.basic_values({}) and shot["hsl"] == draft.hsl_values({})
+              and shot["wheels"] == draft.wheel_values({})
+              and shot["log_wheels"] == draft.wheel_values({}, draft.LOG_WHEELS)
+              and shot["beauty"] == draft.beauty_values({}) and shot["curves"]["enabled"]
+              and shot["curves"]["g"] == [[0, 0], [1, 1]], "Use default color settings without dashboards")
+
+    def snapshot():
+        check(draft.open_project_ids() == [pid], "Check the active editor")
+        doc = draft.load(pid)[1]
+        doc.pop("signature", None)
+        doc["data"]["nodes"].sort(key=lambda row: row["id"])
+        return doc
+
+    source = dict(project_id=pid, clip_id=a["clip_id"])
+    params = dict(project_id=pid, source_id=a["clip_id"], target_id=b["clip_id"], sections=["all"])
+    history = [snapshot()]
+    start = await call("dji_player", project_id=pid)
+    check(not start["playing"], "Pause the editor")
+    await call("dji_player", project_id=pid, command="seek", frame=45)
+    await call("dji_select_clip", **source)
+    initial = await call("dji_wheels", **source, action="status")
+
+    async def edit(tool, **kw):
+        check(snapshot() == history[-1], "Unexpected change before edit")
+        result = await call(tool, **source, **kw)
+        current = snapshot()
+        check(result["status"] == "verified" and current != history[-1], "Check the saved edit")
+        history.append(current)
+
+    await edit("dji_curves", action="add", channel="g", x=.5, y=.6)
+    await edit("dji_apply_filter", category="aerial", preset="A01")
+    await edit("dji_adjust", action="set", values={"contrast": 11})
+    await edit("dji_hsl", action="set", color="red", values={"hue": 17})
+    await edit("dji_beauty", action="set", values={"smooth": 12})
+    for mode, value in (("primary", .19), ("log", -.09)):
+        await call("dji_wheels", **source, action=mode)
+        await edit("dji_wheels", mode=mode, action="set", wheel="offset", values={"b": value})
+    await edit("dji_dashboard", action="add")
+    preview = await call("dji_paste_properties", **params, preview=True)
+    check(preview["status"] == "preview" and snapshot() == history[-1]
+          and {"wheels", "log_wheels", "hsl", "filter", "basic", "beauty", "dashboard"} <= preview["changes"].keys(),
+          "Missing preview changes")
+    result = await call("dji_paste_properties", **params)
+    saved = snapshot()
+    left, right = draft.summarize(saved)["tracks"][0]["clips"]
+    check(result["status"] == "verified" and properties.channels_preserved(history[-1], saved)
+          and all(left[key] == right[key] for key in ("basic", "wheels", "log_wheels", "hsl", "beauty"))
+          and right["filter"] == dict(left["filter"], id=result["filter_id"])
+          and right["filter"]["id"] != left["filter"]["id"]
+          and right["dashboard"]["metrics"] == left["dashboard"]["metrics"]
+          and right["curves"] == b["curves"] != left["curves"], "Inspect the paste before Undo")
+    history.append(saved)
+    check((await call("dji_paste_properties", **params))["status"] == "unchanged", "Unexpected repeat")
+    while len(history) > 1:
+        check(snapshot() == history[-1], "Unexpected change before Undo")
+        result = await call("dji_timeline", project_id=pid, command="undo", expected_frame=45)
+        history.pop()
+        check(result["status"] == "verified" and snapshot() == history[-1], "Inspect the restored draft")
+    await call("dji_select_clip", **source)
+    await call("dji_wheels", **source, action=initial["mode"])
+    await call("dji_player", project_id=pid, command="seek", frame=start["frame"])
+    check(snapshot() == history[0], "Inspect the original project")
+
+
 async def transition_pass(call, pid, clips):
     """Use one cached preset on the disposable two-shot fixture."""
     a, b = clips
@@ -122,7 +193,7 @@ async def title_pass(call, pid, clips):
     await call("dji_select_clip", project_id=pid, clip_id=clips[0]["clip_id"])
 
 
-async def run(pid, color=False, transitions=False, titles=False):
+async def run(pid, color=False, transitions=False, titles=False, paste=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -147,12 +218,12 @@ async def run(pid, color=False, transitions=False, titles=False):
                   and [k["t"] for k in c["keyframes"]] == [0] for c in clips), "Invalid fixture")
         for idx, clip in enumerate(clips):
             groups = clip.get("keyframe_groups", [])
-            check(not groups or (transitions and idx == 1 and len(groups) == 1
+            check(not groups or ((transitions or paste) and idx == 1 and len(groups) == 1
                                  and groups[0].get("movement", {}).get("preset") == "Camera_360_05"),
-                  "Only the transition fixture can include Push In on the second shot")
+                  "Only transition and paste fixtures can include Push In on the second shot")
 
-        if color or transitions or titles:
-            smoke = color_pass if color else transition_pass if transitions else title_pass
+        if color or transitions or titles or paste:
+            smoke = paste_pass if paste else color_pass if color else transition_pass if transitions else title_pass
             await smoke(call, pid, clips)
             final = await call("dji_read_project", project_id=pid)
             check(final["tracks"] == project["tracks"] and not final["markers"], "Inspect the final draft")
@@ -204,5 +275,6 @@ if __name__ == "__main__":
     group.add_argument("--titles", action="store_true", help="Run the native title test")
     group.add_argument("--transitions", action="store_true", help="Run the cached Zoom In 01 test")
     group.add_argument("--color", action="store_true", help="Run color tests instead of timeline edits")
+    group.add_argument("--paste", action="store_true", help="Verify Select All using cached A01 and General")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.color, args.transitions, args.titles))
+    asyncio.run(run(args.edit_scratch_project, args.color, args.transitions, args.titles, args.paste))

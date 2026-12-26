@@ -70,6 +70,43 @@ async def check_image(call, pid, original):
           and normalized(pid) == baseline, "Check the final playhead and project")
 
 
+async def check_dashboard(call, pid, original, index):
+    """Add General, show and reposition its timer, then check every native Undo."""
+    baseline = normalized(pid)
+    shot = original["tracks"][0]["clips"][index]
+    check(not shot.get("dashboard") and original["ratio"] == [16, 9], "Use a clean shot on a 16:9 canvas")
+    start = await call("player")
+    check(not start["playing"], "Pause the timeline")
+    frame = round(shot["timeline"][0]*30)+45
+    check((await call("player", command="seek", frame=frame))["frame"] == frame, "Check the paused playhead")
+    params = dict(clip_id=shot["clip_id"])
+    check(normalized(pid) == baseline, "The fixture changed")
+    panel = await call("dashboard", **params, action="add")
+    added = normalized(pid)
+    check(panel["status"] == "verified" and panel["indicators"]["timer"] == "available"
+          and not panel["dashboard"]["external_data"], "Check the installed General template and video source")
+    params["dashboard_id"] = panel["dashboard"]["id"]
+    shown = await call("dashboard", **params, action="show", metric="timer")
+    visible = normalized(pid)
+    check(shown["status"] == "verified" and shown["indicators"]["timer"] == "selected", "Check the timer")
+    params["expected_frame"] = frame
+    layout = await call("dashboard_layout", **params)
+    move = dict(params, action="move", metric="timer", x=465, y=480, expected_revision=layout["revision"])
+    preview = await call("dashboard_layout", **move, preview=True)
+    check(preview["status"] == "preview" and normalized(pid) == visible, "The preview changed the draft")
+    result = await call("dashboard_layout", **move)
+    check(result["status"] == "verified" and all(
+        abs(result["indicators"]["timer"][k]-preview["target"][k]) < .001 for k in ("x", "y")
+    ), "Check timer placement")
+    for prior in (visible, added, baseline):
+        await call("timeline", command="undo", expected_frame=frame)
+        check(normalized(pid) == prior, "Inspect the dashboard and audio before continuing")
+    await call("select_clip", clip_ids=[])
+    check((await call("player", command="seek", frame=start["frame"]))["frame"] == start["frame"]
+          and normalized(pid) == baseline, "Check the final playhead and project")
+    print("Verified General dashboard, timer placement and Undo", flush=True)
+
+
 async def check_recovery(call, pid, original, index):
     """Apply a test profile, re-read its timeline badge and undo on a disposable mixed track."""
     baseline = normalized(pid)
@@ -121,7 +158,7 @@ async def run(pid, options):
               "Open only the scratch project named InsertBench")
         original = draft.summarize(draft.load(pid)[1])
         tracks = original["tracks"]
-        counts = (1, 2) if options.image or options.recovery else (2,) if options.markers else (1,)
+        counts = (1, 2) if options.image or options.recovery or options.dashboard else (2,) if options.markers else (1,)
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) in counts
               and len(tracks[0]["clips"]) == 3, "Use three test videos on one track at 30 fps")
         clips = tracks[0]["clips"]
@@ -129,6 +166,9 @@ async def run(pid, options):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.dashboard:
+            await check_dashboard(call, pid, original, ("mov", "osv", "mp4").index(options.dashboard))
+            return
         if options.recovery:
             await check_recovery(call, pid, original, ("mov", "osv", "mp4").index(options.recovery))
             return
@@ -365,6 +405,7 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
+    group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move its timer and undo")
     group.add_argument("--recovery", choices=("mov", "osv", "mp4"), help="Check a test Log profile and undo")
     group.add_argument("--image", action="store_true", help="Check OSV Image controls with an optional WAV")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")

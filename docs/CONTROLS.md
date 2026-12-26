@@ -1718,6 +1718,16 @@ A synthetic cycling FIT with 120 samples made 11 indicators available, including
 
 The saved CustomRenderFilter records the indicator types, while disabling the panel also sets a flag on the parent filter node. The MCP reports indicator names, state and whether a separate data source is present. It omits overlay text, activity paths and raw measurements. Changing an indicator requires a matching dashboard ID, labeled control, visual confirmation and a matching saved selection.
 
+### General on a mixed video track with independent audio
+
+The test added General to a 360 clip between a MOV and an MP4. A separate five-second WAV overlapped the OSV at frame 165. On this recording the inspector enabled six indicators, including the two selected by default. In an 868 × 488 viewer the MCP changed altitude from metres to feet, dragged it to the previewed position and closed it with the corner button. Date stayed visible.
+
+Both synthetic flat clips started with no indicators selected. Only Timer was available. On the MOV, Studio initially stored zero for both coordinates and anchored the 426 × 132 timer at the top center. Its actual top-left position was (747, 47.52) on the reference canvas. Two consecutive moves matched the preview within 0.001 canvas units. Disabling and re-enabling the MP4 dashboard preserved both other panels and the audio nodes.
+
+Eleven consecutive Undo operations restored each previous set of saved nodes, including the independent soundtrack. The connector checks all neighboring nodes by ID, including unrounded audio values, and rejects duplicate dashboard references. This test used video data only. It did not import an activity.
+
+To repeat the timer test, cache General first and use a 16:9 InsertBench fixture with an optional independent WAV. Start with a clip without a dashboard. Run `python tests/live_mixed.py --edit-scratch-project ID --dashboard mp4`. This passed on the MP4. The test adds General, shows Timer, previews a move, applies it, then checks all three Undo steps. The test also accepts `mov` or `osv` if Timer starts available and unselected. The template can reveal recording details in the local preview.
+
 ### Dashboard placement and units
 
 The live MCP client checked both observed inspector offsets, including the narrower gap between the player and the checkbox. The connector locates the 16 grid cells relative to that checkbox. On a paused 16:9 OSV shot the 1234 × 694 render occupied part of a wider player overlay. Studio stored indicator positions on a 1920 × 1080 reference canvas. The saved position matched the preview after a 200-pixel horizontal and 50-pixel vertical drag. A second horizontal drag changed only the position. Undo, redo and two undo steps restored the exact original dashboard.

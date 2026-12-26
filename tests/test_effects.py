@@ -167,8 +167,8 @@ def test_never_drag_inferred_tile_or_download_without_permission(monkeypatch):
         effects.target(clip_state(), "apply", "clip", None, "basic", "id", True)
 
 
-@pytest.mark.parametrize("matched", [True, False])
-def test_refresh_position_after_download_requires_direct_caption(monkeypatch, matched):
+@pytest.mark.parametrize("misses", [0, 1, 2, 3])
+def test_refresh_position_after_download_requires_direct_caption(monkeypatch, misses):
     from unittest.mock import Mock
 
     item = {"preset": "FT_First", "center": [181, 168], "badge": "download", "identified_by": "caption"}
@@ -179,13 +179,15 @@ def test_refresh_position_after_download_requires_direct_caption(monkeypatch, ma
     monkeypatch.setattr(effects.time, "sleep", lambda _: None)
     boxes = {"FT_First": (141, 194)}
     monkeypatch.setattr(effects, "icon_status", lambda *args: "download")
-    monkeypatch.setattr(effects, "page", Mock(side_effect=[
-        (None, {}, {"FT_First": (141, 128)}), (None, boxes, boxes if matched else {})]))
-    if matched:
+    frames = [(None, {}, {"FT_First": (141, 128)})] + [(None, boxes, {})] * misses
+    pages = Mock(side_effect=frames + [(None, boxes, boxes)])
+    monkeypatch.setattr(effects, "page", pages)
+    if misses < 3:
         assert effects.locate(st, player, {}, "basic", "FT_First", True) == (181, 234, sample())
     else:
         with pytest.raises(gui.StudioError, match="caption"):
             effects.locate(st, player, {}, "basic", "FT_First", True)
+    assert pages.call_count == min(misses+2, 4)
     st._send.assert_called_once_with(st.hwnd, 207, 195, hover=.15)
 
 

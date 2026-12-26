@@ -414,9 +414,14 @@ def locate(st, player, before, category, preset, download):
             raise gui.StudioError("Studio has not finished downloading the effect")
         # Populating the library can move a row after the download. Read its
         # own caption again before the final independent check at drag time.
-        check(st, player, before)
-        _, _, direct = page(st, report["presets"])
-        if preset not in direct:
+        for delay in (0, .6, 1.2):
+            if delay:
+                time.sleep(delay)
+            check(st, player, before)
+            _, _, direct = page(st, report["presets"])
+            if preset in direct:
+                break
+        else:
             raise gui.StudioError("Cannot verify the downloaded effect caption")
         left, top = direct[preset]
         x, y = left+40, top+40

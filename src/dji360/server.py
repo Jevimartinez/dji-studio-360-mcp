@@ -1517,7 +1517,7 @@ def dji_move_keyframe(project_id: int, clip_id: str, expected_frame: int, frame:
     Direction Lock uses its own keys. For Camera View supply its region group_id.
     Free View and Direction Lock keys must stay in the same untracked interval.
     Pause, show the full normal-speed shot at 100% scaling and zoom in to separate the keys.
-    Stay inside the shot or region without crossing neighboring keys. The playhead moves.
+    Keep both times inside the visible shot and region without crossing neighbors. The playhead moves.
     """
     with gui.studio(launch=False) as st:
         return _json(move_key.move(st, project_id, clip_id, expected_frame, frame, group_id))

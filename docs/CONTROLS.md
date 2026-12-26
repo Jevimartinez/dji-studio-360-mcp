@@ -784,6 +784,8 @@ A 30 fps OSV had a blue region at [30, 210) with keys at 60, 120 and 180. After 
 
 A separate split at 120 placed frame 60 in the left preview and 120 and 180 in the right preview. With the main track magnet on, trimming the left side at 121 left the region visible at [0, 89), with only frame 59 visible. Trimming the right side at 30 hid the entire region. The saved source timestamps, poses, easing, inactive perspectives and linked General dashboard matched the originals in all three trials.
 
+At zoom 37 on the split at 120, the MCP moved the right key from 180 to 165. After Undo it moved the left key from 60 to 75. Each move checked the visible part of the blue bar, the source time of the moved diamond and the unchanged key channels, including the hidden keys. The connector checks the outer portions of an antialiased selection border separately because a bright thumbnail can lighten its middle. Both Undo operations restored the exact saved draft.
+
 ### Selecting a Camera View shot
 
 At zoom 20, a direct click over the blue bar moved the playhead from 315 to 104. The connector now uses a selection rectangle for shots with regions. Clearing and reselecting the same shot at 315, 520 and 30 kept each requested frame, both regions and all four saved keys intact.

@@ -14,7 +14,9 @@ def plan(clip, group_id, expected_frame, frame, fps):
         raise ValueError("Confirm integer timeline frames and use a normal-speed shot")
     first, last = (round(t*fps) for t in clip["timeline"])
     if group_id is not None:
-        group, limits = region_range.region(clip, group_id, fps)
+        group, (start, end) = region_range.region(clip, group_id, fps)
+        # A cut can retain the complete source region and hidden neighbors on both sides.
+        limits = max(first, start), min(last, end)
         keys = group["keyframes"]
     else:
         if clip.get("view_mode") not in ("free view", "direction lock"):
@@ -25,7 +27,7 @@ def plan(clip, group_id, expected_frame, frame, fps):
         group, limits, keys = None, (first, last), clip["keyframes"]
         if clip.get("keyframe_groups"):
             limits = gap(clip, expected_frame, fps)
-            manual_frames(clip, fps)
+            manual_frames(clip, fps, allow_hidden=True)
     frames = [first+round(k["t"]*fps) for k in keys]
     if frames != sorted(set(frames)) or expected_frame not in frames:
         raise ValueError("Choose one existing key at expected_frame")

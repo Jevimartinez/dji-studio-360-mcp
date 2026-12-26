@@ -165,6 +165,11 @@ def test_fractional_zoom_requires_an_antialiased_left_border():
         ranges.shot_geometry(*args)
     draw.line((85, 216, 85, 281), fill=(165, 170, 177))
     assert ranges.shot_geometry(*args)[:2] == (85, 484)
+    draw.line((85, 238, 85, 267), fill=(206, 211, 213))
+    assert ranges.shot_geometry(*args)[:2] == (85, 484)
+    draw.line((85, 238, 85, 267), fill=(248, 248, 248))
+    with pytest.raises(gui.StudioError, match="outline"):
+        ranges.shot_geometry(*args)
     draw.line((85, 216, 85, 281), fill=(30, 180, 90))
     with pytest.raises(gui.StudioError, match="outline"):
         ranges.shot_geometry(*args)

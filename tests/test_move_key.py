@@ -29,6 +29,19 @@ def test_wrong_or_crossing_positions_are_blocked(prev, frame):
         move_key.plan(shot(), "early", prev, frame, 30)
 
 
+@pytest.mark.parametrize("first,source,last,keys", [(3, 16, 5.4, [1.5, 2, 2.5]), (5, 18, 10, [-.5, 0, .5])])
+def test_region_move_uses_only_the_visible_blue_bar(first, source, last, keys):
+    clip = dict(shot(), timeline=[first, last], source_in=source)
+    group = clip["keyframe_groups"][0]
+    group["keyframes"] = [{"t": t} for t in keys]
+    _, limits, index, frames = move_key.plan(clip, "early", 150, 155, 30)
+    assert limits == (max(120, first*30), min(210, last*30))
+    assert index == 1 and frames == [135, 150, 165]
+    for f in [int(limits[0])-1, int(limits[1])]:
+        with pytest.raises(ValueError):
+            move_key.plan(clip, "early", 150, f, 30)
+
+
 def test_diamond_requires_white_center_and_dark_surroundings():
     image = Image.new("RGB", (80, 80), "blue")
     draw = ImageDraw.Draw(image)

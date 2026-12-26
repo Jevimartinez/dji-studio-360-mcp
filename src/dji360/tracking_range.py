@@ -98,8 +98,11 @@ def shot_geometry(image, header, clip, limits, fps):
             and outside(u+2) and min(pixels[u+4, top-3][:3]) < 175]
     # A fractional zoom can place the full-height white line one pixel
     # farther inside the shot. Verify the adjacent dim edge before adjusting.
+    # The thumbnail beneath the middle of the stroke can be brighter than the header.
     if (not border(left+1) and border(left+2)
-            and all(100 <= min(pixels[left+1, top+dy][:3]) <= 200 for dy in (8, 24, 45, 57))):
+            and all(100 <= min(pixels[left+1, top+dy][:3]) <= 200 for dy in (8, 57))
+            and all(100 <= min(pixels[left+1, top+dy][:3]) < min(pixels[left+2, top+dy][:3])
+                    for dy in (24, 45))):
         left += 1
     if not ends or not border(left+1):
         raise gui.StudioError("Cannot verify the selected shot outline")

@@ -196,7 +196,7 @@ def test_paste_scroll_keeps_mouth_and_head_visible(monkeypatch):
     saved = old
 
     def controls(_):
-        items = layout(True, scroll)
+        items = layout(False, scroll)
         for i in selected:
             items[i]["checked"] = True
         return [(item, None) for item in items]
@@ -578,3 +578,90 @@ def test_partial_basic_header_selection_cancels_without_pasting(monkeypatch):
         properties.paste(st, 1, "a", "b", ["basic"])
     assert clicks == [(232, 174), (444, 416)]
     assert old == fixture()
+
+
+@pytest.mark.parametrize("disabled,columns", [
+    ({"wheels"}, [(48, [0, 0, 0]), (232, [0, 0, 20, 20, 20]), (416, None), (600, [0])]),
+    ({"wheels", "hsl"}, [(48, [0, 0, 0]), (232, [0, 20, 20, 20]), (416, None), (600, [0])]),
+    ({"wheels", "hsl", "basic"}, [(48, [0, 0, 0]), (232, None), (416, [0])]),
+    ({"wheels", "hsl", "basic", "beauty"}, [(48, [0, 0, 0]), (258, [0])]),
+])
+def test_dynamic_osv_dialog_positions_and_omissions(disabled, columns):
+    items = []
+    width = 468 if len(columns) == 2 else 600
+
+    def add(x, y):
+        items.append({"enabled": True, "checked": True, "box": (x-7, y-7, x+7, y+7)})
+
+    for x, offsets in columns:
+        add(x, 84)
+        if offsets is None:
+            offsets = [0]+[20]*3+[0]+[20]*7+[0]+[20]*3+[0]+[20]*2
+        for row, dx in enumerate(offsets):
+            add(x+dx, 118+28*row)
+    add(36, 416)
+    area = (0, 0, width, 460)
+    boxes = properties.validate_layout(items, area, 1, [1, 2, 3], disabled=disabled, dashboard=False)
+    assert properties.scroll_distance(boxes) == max(0, len(columns)-3)*184
+    assert (11 in boxes) == ("beauty" not in disabled)
+    expected = {1, 2, 3, 32}
+    for group in ("wheels", "hsl", "basic", "beauty"):
+        if group not in disabled:
+            expected.update(properties.LEAVES[group])
+    assert properties.selected(boxes) == expected
+    with pytest.raises(gui.StudioError):
+        properties.validate_layout(items, area, 1, [1, 2, 3], dashboard=False)
+
+
+def test_select_all_excludes_disabled_source_groups_and_individual_levels(monkeypatch):
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    for key in ("basic", "wheels", "hsl", "beauty"):
+        a[key]["enabled"] = False
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    preview = properties.paste(None, 1, "a", "b", ["all"], preview=True)
+    assert preview["included"] == ["chromatic", "stitching", "spherical_correction", "perspective"]
+    assert set(preview["changes"]) == {"image"}
+    choices = ["basic_tint", "wheels", "hsl", "beauty_head"]
+    result = properties.paste(None, 1, "a", "b", choices)
+    assert result["status"] == "unchanged" and result["unavailable"] == choices
+
+
+@pytest.mark.parametrize("names", [["adjust", "beauty"], ["basic_contrast", "beauty_smooth"], ["hsl"], ["wheels"]])
+def test_paste_turns_on_only_receiving_groups(names):
+    old = fixture()
+    source, target, _ = old["tracks"][0]["clips"]
+    for key in ("basic", "wheels", "log_wheels", "hsl", "beauty"):
+        target[key]["enabled"] = False
+    dest = properties.plan(old, "a", "b", names)["tracks"][0]["clips"][1]
+    enabled = {k for k in ("basic", "wheels", "log_wheels", "hsl", "beauty") if dest[k]["enabled"]}
+    if "adjust" in names:
+        assert enabled == {"basic", "beauty", "wheels", "log_wheels", "hsl"}
+    elif "basic_contrast" in names:
+        assert enabled == {"basic", "beauty"}
+        assert dest["basic"]["contrast"] == source["basic"]["contrast"]
+        assert dest["basic"]["exposure"] == 0 and dest["beauty"]["head"] == 0
+    elif "hsl" in names:
+        assert enabled == {"hsl"}
+    else:
+        assert enabled == {"wheels", "log_wheels"}
+    assert target["basic"]["enabled"] is False
+
+
+def test_speed_and_video_columns_cannot_silently_select_speed():
+    raw = layout(True)
+    area = (0, 0, 600, 460)
+    boxes = properties.validate_layout(raw, area, 1, [1, 2, 3], speed=True, dashboard=False)
+    assert 34 not in boxes and properties.ui.center(boxes[32]["box"]) == (784, 118)
+    boxes[50]["checked"] = True
+    assert properties.selected(boxes) == {50}
+    assert properties.scroll_distance(boxes) == 368
+    for item in raw[:-1]:
+        a, b, c, d = item["box"]
+        item["box"] = (a-368, b, c-368, d)
+    boxes = properties.validate_layout(raw, area, 1, [1, 2, 3], speed=True, dashboard=False, shift=368)
+    lines = [("Velocidad", (244, 112, 314, 124)), ("Seleccionar perspectiva", (428, 112, 554, 124))]
+    properties.verify_labels(lines, boxes, 1)
+    with pytest.raises(gui.StudioError):
+        properties.verify_labels([("Panel de instrumentos", lines[0][1]), lines[1]], boxes, 1)

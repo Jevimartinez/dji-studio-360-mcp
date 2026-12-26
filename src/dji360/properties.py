@@ -142,6 +142,11 @@ def panel_layout(doc, clip):
     return layout
 
 
+def speed_nodes(doc):
+    return {n["id"]: n for n in doc.get("data", {}).get("nodes", [])
+            if n["__type__"] == "SourceRangeFilter"}
+
+
 def dashboard_nodes(doc, exclude=None):
     return {n["id"]: n for n in doc.get("data", {}).get("nodes", [])
             if n["__type__"] == "CustomRenderFilter" and n["id"] != exclude}
@@ -173,6 +178,16 @@ def panels_verified(original, saved, expected, target_index, layout):
         return False
     target["dashboard"] = planned
     return actual == expected
+
+
+def adjustment_group(name):
+    if name in ("wheels", "hsl"):
+        return name
+    if name in BASIC or name.startswith("basic_"):
+        return "basic"
+    if name in FIELDS:
+        return "beauty"
+    return None
 
 
 def plan(old, source_id, target_id, sections, *, doc=None):
@@ -208,12 +223,10 @@ def plan(old, source_id, target_id, sections, *, doc=None):
         if name in IMAGE:
             copy_image(source, target, name)
             continue
-        if name in ("wheels", "hsl"):
-            group = name
-        else:
-            group = "basic" if name in BASIC or name.startswith("basic_") else "beauty"
-        if not source[group]["enabled"] or not target[group]["enabled"]:
-            raise ValueError(f"Enable {group} on both clips before pasting")
+        group = adjustment_group(name)
+        if not source[group]["enabled"]:
+            continue
+        target[group]["enabled"] = True
         if name == group:
             target[group] = deepcopy(source[group])
             if group == "wheels":
@@ -224,72 +237,97 @@ def plan(old, source_id, target_id, sections, *, doc=None):
     return expected
 
 
-def validate_layout(items, area, scale, rows, *, shift=0, has_filter=False):
-    """Match the visible and offscreen columns, returning stable logical checkbox IDs."""
-    if len(items)-len(rows)-int(has_filter) not in range(31, 47) or not all(i["enabled"] and "checked" in i for i in items):
-        raise gui.StudioError("Expected the OSV Paste Properties dialog")
-    left, top, _, _ = area
-    boxes = {0: items[0], -1: items[-1], **dict(zip(rows, items[1:]))}
-    tail = items[1+len(rows):-1]
-
-    def at_x(item, dx):
-        offset = 0 if item is items[-1] else shift
-        return abs(ui.center(item["box"])[0]-left-(dx-offset)*scale) <= 3
-
-    # A fully expanded Basic section inserts 7, 4 and 2 children respectively.
-    # Require the correct indentation AND the exact child count for every open group.
-    adjust = [4, 5, 6, INDEX["filter"], 7] if has_filter else [4, 5, 6, 7]
-    for group in BASIC:
-        adjust.append(INDEX[group])
-        if at_x(tail[len(adjust)], 272):
-            adjust.extend(LEAVES[group])
-    rest = tail[len(adjust):]
-    if len(rest) not in (22, 24):
-        raise gui.StudioError("Unexpected number of property rows")
-    boxes.update(zip(adjust, tail))
-    boxes.update(enumerate(rest, 11))
+def validate_layout(items, area, scale, rows, *, shift=0, has_filter=False, disabled=(),
+                    video=True, dashboard=None, speed=False):
+    """Match only the columns and rows Studio exposes for this source."""
+    if not items or not all(i["enabled"] and "checked" in i for i in items):
+        raise gui.StudioError("Expected the Paste Properties checkboxes")
+    left, top, right, bottom = area
+    adjust = [i for name, i in (("wheels", 5), ("hsl", 6)) if name not in disabled]
+    if has_filter:
+        adjust.append(INDEX["filter"])
+    if "basic" not in disabled:
+        adjust.append(7)
+    columns = []
+    if rows:
+        columns.append((0, list(rows)))
+    if adjust:
+        columns.append((4, adjust))
+    if "beauty" not in disabled:
+        columns.append((11, list(range(12, 31))))
+    if speed:
+        columns.append((49, [50]))
+    if video:
+        columns.append((31, [32]))
+    # The last two rows identify the optional dashboard column.
+    # Live reads always specify whether the source has this column.
+    if dashboard:
+        columns.append((33, [34]))
+    stride = 210 if len(columns) < 3 else 184
+    if abs(bottom-top-460*scale) > 3 or abs(right-left-(468 if len(columns) < 3 else 600)*scale) > 3:
+        raise gui.StudioError("Unexpected Paste Properties dimensions")
 
     def check(i, dx, dy):
-        if not at_x(boxes[i], dx) or abs(ui.center(boxes[i]["box"])[1]-top-dy*scale) > 3:
+        if i >= len(items):
+            raise gui.StudioError("Missing Paste Properties checkbox")
+        x, y = ui.center(items[i]["box"])
+        if abs(x-left-dx*scale) > 3 or abs(y-top-dy*scale) > 3:
             raise gui.StudioError("Unexpected Paste Properties checkbox positions")
 
-    def first_row(index, count):
-        y = (ui.center(boxes[index]["box"])[1]-top)/scale
-        if not min(118, 342-28*(count-1))-3 <= y <= 121:
+    boxes = {}
+    pos = 0
+    for col, (header, children) in enumerate(columns):
+        x = 48+stride*col-shift
+        check(pos, x, 84)
+        boxes[header] = items[pos]
+        pos += 1
+        if header == 4 and 7 in adjust:
+            # Expanded Basic groups add exactly seven, four and two nested rows.
+            for group in BASIC:
+                children.append(INDEX[group])
+                nxt = pos+len(children)
+                if nxt < len(items) and abs(ui.center(items[nxt]["box"])[0]-left-(x+40)*scale) <= 3:
+                    children.extend(LEAVES[group])
+        if pos+len(children) >= len(items):
+            raise gui.StudioError("Missing Paste Properties rows")
+        first = (ui.center(items[pos]["box"])[1]-top)/scale
+        if not min(118, 342-28*(len(children)-1))-3 <= first <= 121:
             raise gui.StudioError("Unexpected Paste Properties scroll position")
-        return y
-
-    for index, dx in ((0, 48), (4, 232), (11, 416), (31, 600)):
-        check(index, dx, 84)
-    for position, i in enumerate(rows):
-        check(i, 48, 118+28*position)
-    y = first_row(5, len(adjust)-1)
-    for position, i in enumerate(adjust[1:]):
-        check(i, 232 if i < 8 or i == INDEX["filter"] else 252 if i <= 10 else 272, y+28*position)
-    y = first_row(12, 19)
-    for i in range(12, 31):
-        check(i, 416 if i in (12, 16, 24, 28) else 436, y+28*(i-12))
-    check(32, 600, 118)
-    if 34 in boxes:
-        check(33, 784, 84)
-        check(34, 784, 118)
-    check(-1, 36, 416)
+        for offset, key in enumerate(children):
+            indent = 0
+            if header == 4:
+                indent = 40 if 35 <= key < INDEX["filter"] else 20 if 8 <= key <= 10 else 0
+            if header == 11 and key not in (12, 16, 24, 28):
+                indent = 20
+            check(pos, x+indent, first+28*offset)
+            boxes[key] = items[pos]
+            pos += 1
+    if dashboard is None and len(items) == pos+3:
+        x = 48+stride*len(columns)-shift
+        check(pos, x, 84)
+        check(pos+1, x, 118)
+        boxes[33], boxes[34] = items[pos:pos+2]
+        pos += 2
+    if pos != len(items)-1:
+        raise gui.StudioError("Unexpected number of property rows")
+    check(pos, 36, 416)
+    boxes[-1] = items[pos]
     if shift and shift != scroll_distance(boxes):
         raise gui.StudioError("Unexpected Paste Properties horizontal scroll position")
     return boxes
 
 
 def selected(boxes):
-    leaves = {i for leaf in LEAVES.values() for i in leaf}
+    leaves = {i for leaf in LEAVES.values() for i in leaf} | {50}
     result = {i for i in leaves & boxes.keys() if boxes[i]["checked"]}
     for group in BASIC:
-        if LEAVES[group][0] not in boxes and boxes[INDEX[group]]["checked"]:
+        if INDEX[group] in boxes and LEAVES[group][0] not in boxes and boxes[INDEX[group]]["checked"]:
             result.update(LEAVES[group])
     return result
 
 
 def scroll_distance(boxes):
-    return 368 if 34 in boxes else 184
+    return 184*max(0, sum(key in boxes for key in (0, 4, 11, 49, 31, 33))-3)
 
 
 def verify_scrollbar(image, area, scale, distance):
@@ -307,7 +345,7 @@ def verify_scrollbar(image, area, scale, distance):
 
 
 def verify_labels(lines, boxes, scale):
-    for index, name in ((32, "select perspective"), (34, "dashboard")):
+    for index, name in ((50, "speed"), (32, "select perspective"), (34, "dashboard")):
         if index not in boxes:
             continue
         x, y = ui.center(boxes[index]["box"])
@@ -387,7 +425,9 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id)]
     rows = image_rows(source["image"])
     members = expand(sections)
-    skipped = [name for name in members if name in IMAGE and IMAGE[name] not in rows]
+    disabled = {key for key in ("wheels", "hsl", "basic", "beauty") if not source[key]["enabled"]}
+    skipped = [name for name in members if adjustment_group(name) in disabled
+               or name in IMAGE and IMAGE[name] not in rows]
     idx = clip_menu.index_of(old, target_id)
     before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
     has_filter = bool(source.get("filter", {}).get("enabled"))
@@ -411,11 +451,12 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
                     "hint": "Studio keeps an existing panel. Use dji_dashboard and dji_dashboard_layout.",
                 }
             layout = None
-    grading, hidden = grading_plan(original, source, before, members)
+    included = [name for name in members if name not in skipped]
+    grading, hidden = grading_plan(original, source, before, included)
     if hidden:
         result["additional_changes"] = hidden
     if any(name in GROUPS for name in sections):
-        result["included"] = [name for name in members if name not in skipped]
+        result["included"] = included
     if preview:
         changes = {}
         if copy_filter and before.get("filter") != after["filter"]:
@@ -447,7 +488,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     area = state[-1][0]
     left, top, right, bottom = area
     scale = player.scale
-    if (abs(right-left-600*scale) > 3 or abs(bottom-top-460*scale) > 3
+    if (min(abs(right-left-width*scale) for width in (468, 600)) > 3 or abs(bottom-top-460*scale) > 3
             or not native._find(st, area, "paste properties") or not native._find(st, area, "select all")):
         raise gui.StudioError("Cannot verify the OSV Paste Properties layout")
 
@@ -459,12 +500,20 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
 
     def read():
         items = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox"]
-        return validate_layout(items, area, scale, rows, shift=shift, has_filter=has_filter)
+        # A scrolled child can be hidden behind its fixed header.
+        headers = {round((ui.center(i["box"])[0]-left+shift*scale-48*scale)/(184*scale))
+                   for i in items if abs(ui.center(i["box"])[1]-top-84*scale) <= 3}
+        adjust = has_filter or not {"wheels", "hsl", "basic"}.issubset(disabled)
+        count = 2+int(adjust)+int("beauty" not in disabled)+int("dashboard" in source)
+        return validate_layout(items, area, scale, rows, shift=shift, has_filter=has_filter,
+                               disabled=disabled, dashboard="dashboard" in source, speed=len(headers) == count+1)
 
     def reveal():
         nonlocal shift
         items = read()
         distance = scroll_distance(items)
+        if not distance:
+            return
         verify_scrollbar(st.shot(), area, scale, distance)
         y = top+round(369*scale)
         guard()
@@ -475,7 +524,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         revealed = read()
         if selected(items) != selected(revealed) or items.keys() != revealed.keys():
             raise gui.StudioError("The property selection changed during the scroll")
-        region = left+round(236*scale), top+round(67*scale), right-round(30*scale), top+round(136*scale)
+        region = left+round(51*scale), top+round(67*scale), right-round(30*scale), top+round(136*scale)
         verify_labels(st.ocr(region, 3), revealed, scale)
 
     def toggle(index, *, expand=False):
@@ -503,12 +552,12 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         time.sleep(.4)
 
     submit = False
-    footer = left+round(380*scale), bottom-round(76*scale), right, bottom
+    footer = right-round(220*scale), bottom-round(76*scale), right, bottom
     try:
         # Open from the bottom so that inserting children leaves earlier buttons in place.
         for group in reversed(BASIC):
             children = LEAVES[group]
-            if any(INDEX[name] in children for name in sections) and children[0] not in read():
+            if any(INDEX[name] in children for name in sections if name not in skipped) and children[0] not in read():
                 toggle(INDEX[group], expand=True)
                 if children[0] not in read():
                     raise gui.StudioError(f"Cannot expand the {group} properties")
@@ -521,13 +570,16 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         wanted = set()
         # Expanded Basic children have IDs above 34 but are in the left columns.
         for name in sorted(sections, key=lambda n: (INDEX[n] in (31, 32, 34), INDEX[n])):
-            if name in skipped or (name == "dashboard" and layout is None):
+            if (name in skipped or (name == "dashboard" and layout is None)
+                    or name in GROUPS and not set(GROUPS[name]).intersection(included)):
                 continue
             if INDEX[name] in (31, 32, 34) and not shift:
                 reveal()
             read_boxes = read()
             if INDEX[name] not in read_boxes:
                 raise gui.StudioError(f"Studio omitted the {name} row")
+            if name == "all" and 50 in read_boxes:
+                raise gui.StudioError("Choose individual sections when Studio offers speed")
             if name == "all" and (34 in read_boxes) != ("dashboard" in source):
                 raise gui.StudioError("Dashboard column and source disagree")
             toggle(INDEX[name])
@@ -553,6 +605,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             if cancel and ui.identity(st) == state:
                 st._send(state[2], *cancel, hover=.06)
     check_channels = "perspective" in members or layout is not None
+    rates = speed_nodes(original)
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.4)
@@ -564,6 +617,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         if (resolved is not None and panels_verified(original, saved, resolved, idx, layout)
                 and all(grade_payload(saved, after, key) == value for key, value in grading.items())
                 and (not only_wheels or wheels_verified(original, saved, source, after))
+                and speed_nodes(saved) == rates
                 and draft.watermark_summary(saved) == draft.watermark_summary(original)
                 and (not check_channels or channels_preserved(original, saved))):
             player.check()

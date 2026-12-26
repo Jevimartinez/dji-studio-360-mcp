@@ -1,0 +1,156 @@
+from copy import deepcopy
+
+import pytest
+from PIL import Image, ImageDraw
+
+from dji360 import dashboard_layout as dl, gui
+
+
+VIEW = (159, 0, 1234, 694)
+
+
+def sample():
+    date = dict(type="date", x=48, y=48, width=277.6875, height=115, unitOption=0,
+                units=[""], items=["private"], xAlignment=0, yAlignment=0, graphicRatio=1)
+    altitude = dict(date, type="altitude", y=190, width=128.25, height=156, units=["m", "ft"])
+    return dict(stickers=[altitude, date], fitDataPath="private")
+
+
+def test_projection_and_readback():
+    items = dl.layout(sample())
+    assert "private" not in str(items)
+    assert items["altitude"]["unit"] == "m" and items["date"]["unit"] is None
+    assert dl.geometry((435, 80, 1986, 774), (594, 80, 1828, 774)) == VIEW
+    assert dl.rect(items["date"], VIEW) == (190, 31, 368, 105)
+    target, end = dl.plan(items, VIEW, "move", "date", 359.2, 125.8)
+    assert end == (479, 118)
+    assert target == pytest.approx({"x": 359.183144, "y": 125.809798})
+    assert dl.plan(items, VIEW, "next_unit", "altitude", None, None) == ({"unit_index": 1}, (190, 122))
+
+
+@pytest.mark.parametrize("changes", [dict(x=-1), dict(width=0), dict(y=float("nan")), dict(y=1081),
+                                     dict(unitOption=True), dict(units=[]), dict(xAlignment=1),
+                                     dict(graphicRatio=2), dict(type="date"), dict(type="notKnown")])
+def test_unknown_saved_geometry(changes):
+    data = sample()
+    data["stickers"][0].update(changes)
+    with pytest.raises(gui.StudioError):
+        dl.layout(data)
+
+
+@pytest.mark.parametrize("render", [(0, 0, 300, 180), (-1, 0, 1279, 720), (0, 0, 720, 720)])
+def test_bad_render(render):
+    with pytest.raises(gui.StudioError):
+        dl.geometry((0, 0, 1551, 900), render)
+
+
+@pytest.mark.parametrize("action,metric,x,y", [("move", "timer", 80, 90), ("move", "date", 1800, 150),
+                                              ("move", "date", 30, 180), ("next_unit", "date", None, None)])
+def test_refuse_hidden_indicator_bad_destination_or_no_switch(action, metric, x, y):
+    with pytest.raises(ValueError):
+        dl.plan(dl.layout(sample()), VIEW, action, metric, x, y)
+
+
+@pytest.mark.parametrize("action,frame,metric,x,y,rev,preview", [
+    ("status", 0, None, None, None, None, True), ("status", 0, "date", None, None, None, False),
+    ("move", -1, "date", 5, 6, "rev", False), ("move", 0, "date", 5, 6, None, False),
+    ("move", 0, "date", True, 6, "rev", False), ("move", 0, "date", 3, float("inf"), "rev", False),
+    ("next_unit", 0, "date", 5, None, "rev", False), ("remove", 0, "date", None, None, "rev", False)])
+def test_invalid_requests_never_touch_studio(action, frame, metric, x, y, rev, preview):
+    with pytest.raises(ValueError):
+        dl.change(None, 1, "clip", "id", frame, action, metric, x, y, rev, preview)
+
+
+def test_require_outline_and_unit_arrows():
+    image = Image.new("L", (400, 300))
+    box = dl.rect(dl.layout(sample())["altitude"], VIEW)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle(box, outline=255)
+    assert dl.selected(image, box)
+    assert not dl.selected(image, box, True)
+    l, t = box[:2]
+    draw.ellipse((l-19, t-19, l+19, t+19), fill=255)
+    assert not dl.selected(image, box, True)
+    for dy in (-4, 4):
+        draw.line((l-10, t+dy, l+10, t+dy), fill=0, width=2)
+    assert dl.selected(image, box, True)
+    assert not dl.selected(image, (l+4, t, box[2], box[3]), True)
+
+
+def test_only_the_requested_change_may_be_saved():
+    old = sample()
+    before = {"tracks": [{"clips": [{"dashboard": {"metrics": ["altitude", "date"]}}]}]}
+    after = deepcopy(before)
+    after["tracks"][0]["clips"][0]["dashboard"]["metrics"].reverse()
+    new = deepcopy(old)
+    new["stickers"].reverse()
+    new["stickers"][0]["x"] += 200
+    args = before, after, 0, old, new, "date", {"x": 248, "y": 48}
+    assert dl.verified(*args)
+    new["stickers"][1]["x"] += 1
+    assert not dl.verified(*args)
+    new["stickers"][1]["x"] -= 1
+    new["fitDataPath"] = "other"
+    assert not dl.verified(*args)
+    new = deepcopy(old)
+    new["stickers"][0].update(unitOption=1, items=["new"])
+    args = before, before, 0, old, new, "altitude", {"unit_index": 1}
+    assert dl.verified(*args)
+    new["stickers"][0]["width"] += 1
+    assert not dl.verified(*args)
+
+
+def test_only_hide_a_single_indicator_using_the_upper_right_cross():
+    old = sample()
+    new = deepcopy(old)
+    new["stickers"].pop()
+    before = {"tracks": [{"clips": [{"dashboard": {"metrics": ["altitude", "date"]}}]}]}
+    after = {"tracks": [{"clips": [{"dashboard": {"metrics": ["altitude"]}}]}]}
+    assert dl.verified(before, after, 0, old, new, "date", {"visible": False})
+    assert not dl.verified(before, after, 0, old, new, "altitude", {"visible": False})
+    with pytest.raises(ValueError):
+        dl.plan(dl.layout(new), VIEW, "hide", "altitude", None, None)
+    target, point = dl.plan(dl.layout(old), VIEW, "hide", "date", None, None)
+    assert target == {"visible": False} and point == (368, 31)
+    box = dl.rect(dl.layout(old)["date"], VIEW)
+    image = Image.new("L", (400, 300))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((349, 12, 387, 50), fill=255)
+    assert not dl.close_icon(image, box)
+    draw.line((361, 24, 375, 38), fill=0, width=3)
+    draw.line((361, 38, 375, 24), fill=0, width=3)
+    assert dl.close_icon(image, box)
+    assert not dl.close_icon(image, (190, 31, 390, 105))
+
+
+def test_first_move_after_reset_measures_template_text_and_preserves_other_data():
+    old = sample()
+    for entry in old["stickers"]:
+        entry.update(graphicRatio=0, width=500 if entry["type"] == "date" else 258,
+                     items=[dict(x=0, width=210, text="private")])
+    items = dl.layout(old)
+    assert items["date"]["template_width"]
+    plan, end = dl.plan(items, VIEW, "move", "date", 359.2, 125.8)
+    assert end == (418, 118)
+    image = Image.new("L", (800, 300))
+    box = dl.rect(items["date"], VIEW)
+    with pytest.raises(gui.StudioError):
+        dl.measured(image, box)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((190, 31, 368, 105), outline=255)
+    assert dl.measured(image, box) == (190, 31, 368, 105)
+    draw.line((401, 40, 401, 80), fill=255)
+    with pytest.raises(gui.StudioError):
+        dl.measured(image, box)
+    new = sample()
+    for entry in new["stickers"]:
+        entry.update(shouldNoEdge=None, items=[dict(x=10, width=110, text="private", maxLength=None)])
+    new["stickers"][1].update(plan)
+    summary = {"tracks": [{"clips": [{"dashboard": {"metrics": ["altitude", "date"]}}]}]}
+    args = summary, summary, 0, old, new, "date", plan
+    assert dl.verified(*args)
+    new["stickers"][0]["items"][0]["text"] = "other"
+    assert not dl.verified(*args)
+    new["stickers"][0]["items"][0]["text"] = "private"
+    new["stickers"][0]["x"] += 1
+    assert not dl.verified(*args)

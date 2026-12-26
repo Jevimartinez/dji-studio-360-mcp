@@ -60,6 +60,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
+| Indicator layout | `dji_dashboard_layout` | Read placements, move or hide an indicator and switch between two units on the player |
 | Sports dashboard | `dji_dashboard` | Add Studio's General dashboard and check or change its available indicators |
 | Filter library | `dji_filter_library` | Browse 11 categories, download individual filters, preview a paused frame or open the LUT page |
 | Apply a filter | `dji_apply_filter` | Add or replace one named Studio filter on a visible OSV shot |
@@ -330,6 +331,13 @@ On one paused OSV track at 100% scaling, use `dji_dashboard` with `project_id`, 
 
 For an existing dashboard, omit the action to read its ID and indicator states. Supply `dashboard_id` with `action="show"` or `"hide"` and one `metric` such as `"timer"` or `"altitude"`. Use `enable`, `disable` or `reset` without a metric. Reset uses Studio's own defaults and can change placement. The tool needs the dashboard inspector or a readable General badge on the clip. Leave the inspector open when disabling the dashboard because Studio hides the badge. Data availability varies by shot. This command does not import an external activity log.
 
+For placement on a 16:9 project, pause on the shot and call `dji_dashboard_layout` with the project, clip and dashboard IDs plus `expected_frame` from `dji_player`. Read the indicator rectangles in Studio's 1920 × 1080 reference canvas. When `template_width` is true after Reset, Studio has saved a placeholder width. The tool reserves that full width for collision checks and measures the visible selection before editing. Reuse the returned `revision` as `expected_revision` for one edit.
+
+- To clear space for a top-left watermark, try `action="move", metric="date", x=360, y=48, preview=true`. These coordinates place the upper left of the date. Check the planned target, then repeat without preview. A move rounds to viewer pixels and must keep the indicator inside the frame and clear of other indicators. Check the actual watermark in your export.
+- For an indicator with two units, try `action="next_unit", metric="altitude"`. Check `unit` and `unit_index` before and after the edit. The tool verifies the two arrows on the selected indicator. It omits free-form labels, timestamps and telemetry.
+- To hide an indicator with the native close button, use `action="hide", metric="date"`. Keep at least one other indicator visible. Use `dji_dashboard` to show the indicator again.
+- Read status again after changing the viewer size, data source, frame or dashboard. If the selection outline or switch is obscured, enlarge the viewer or move other indicators first.
+
 To change activity data, use `dji_dashboard_source` with the same project, clip and dashboard IDs. Use `action="import"` with an absolute local `.fit` path up to 16 MiB. For an already listed activity, use `action="select"` and the same path. The filename must be visible and unique in the dialog. Use `action="video"` without a file before switching activities. Studio replaces indicators and resets timing on a source change. This does not delete imported activity entries. Check the overlay and alignment again before exporting.
 
 For an active FIT source, read `dashboard.offset_ms` and pass that value as `expected_offset_ms` to `dji_dashboard_alignment` with the project, clip and dashboard IDs. Select `unit` from `100ms`, `1s`, `10s`, `1min`, `10min` or `60min`. Use `step=1` for plus, `step=-1` for minus or omit the step to change only the unit. Read back the saved offset before each change. The unit can save even if the offset step fails.
@@ -542,9 +550,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.47.0 exposes 100 tools in the Studio profile and 114 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.48.0 exposes 101 tools in the Studio profile and 115 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.47.0 adds noise priority and watermark placement to Save as Preset. It reads active options, checks the visible summary before saving and prevents applying a watermarked preset to export modes that omit the logo.
+Version 0.48.0 adds dashboard placement, unit switching, individual close buttons and verification of layout changes during undo, redo and reset.
+
+Version 0.47.0 introduced noise priority and watermark placement to Save as Preset. It reads active options, checks the visible summary before saving and prevents applying a watermarked preset to export modes that omit the logo.
 
 Version 0.46.0 introduced personal export presets. List them, preview a new preset, save it through Studio and use its reference for a preview or a render. Studio remains responsible for writing the preset catalog.
 

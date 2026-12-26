@@ -178,8 +178,10 @@ def test_camera_reset_lists_absolute_times_and_checks_unrounded_poses():
     idx, result = reset.region_plan(1, before, nodes, "test", 35, 10)
     assert idx == 1 and result["scope"] == "all_regions_on_clip" and result["region_keys"] == 4
     assert result["groups"] == [
-        dict(group_id="left", start_frame=20, end_frame=30, key_frames=[20, 25]),
-        dict(group_id="right", start_frame=30, end_frame=40, key_frames=[30, 35])]
+        dict(group_id="left", start_frame=20, end_frame=30, key_frames=[20, 25],
+             visible_range=(20, 30), visible_frames=[20, 25], hidden_count=0),
+        dict(group_id="right", start_frame=30, end_frame=40, key_frames=[30, 35],
+             visible_range=(30, 40), visible_frames=[30, 35], hidden_count=0)]
     nodes["left"]["keyframes"][0]["v"][0] += .00001
     assert reset.region_plan(1, before, nodes, "test", 35, 10)[1]["expected_revision"] != result["expected_revision"]
     after = deepcopy(before)
@@ -230,7 +232,16 @@ def test_camera_preview_and_stale_confirmation_never_click(monkeypatch):
     before, nodes = camera_fixture()
     player.fps = 10
     player.frame.return_value = 35
-    monkeypatch.setattr(reset.draft, "load", lambda _: (None, {"data": {"nodes": list(nodes.values())}}))
+    refs = []
+    for i, node in enumerate(nodes.values()):
+        start = (10+i)*1000000
+        node.update(parent_id="key", source_start=start, source_end=start+1000000)
+        refs.append(dict(g=node["id"], ss=start, se=start+1000000))
+    doc = {"data": {"nodes": [
+        dict(id="test", __type__="PanoramaVideo", view_type=2, viewing_kfs_id="key"),
+        dict(id="key", parent_id="test", __type__="PanoramaViewKeyframes", view_type=2, group_refs=refs),
+        *nodes.values()]}}
+    monkeypatch.setattr(reset.draft, "load", lambda _: (None, doc))
     monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(before))
     preview = reset.change(st, 1, "test", 35, camera=True)
     assert preview["status"] == "preview"

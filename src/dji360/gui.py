@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import unicodedata
+from _ctypes import COMError
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
@@ -421,11 +422,18 @@ def studio(launch: bool = True, *, allow_fullscreen=False):
         if hwnd is None:
             raise StudioError("DJI Studio is not running")
         require_response(hwnd)
-        window = Studio(hwnd)
-        # UI Automation still lists the hidden timeline and toolbar under the full-screen player.
-        if not allow_fullscreen and window.fullscreen_overlay() is not None:
-            raise StudioError("Exit full screen with dji_fullscreen before operating the editor")
-        yield window
+        try:
+            window = Studio(hwnd)
+            # UI Automation still lists the hidden timeline and toolbar under the full-screen player.
+            if not allow_fullscreen and window.fullscreen_overlay() is not None:
+                raise StudioError("Exit full screen with dji_fullscreen before operating the editor")
+            yield window
+        except COMError as exc:
+            # A native edit might already be saved. Never replay it after an accessibility failure.
+            if not responsive(hwnd):
+                raise StudioNotResponding(NOT_RESPONDING) from exc
+            raise StudioError("Studio accessibility failed. Inspect the editor and read the saved "
+                              "project before retrying an edit.") from exc
 
 
 # ---------------------------------------------------------------- projects

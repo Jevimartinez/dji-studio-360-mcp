@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 
-from . import draft, framing, gui, movement, native, studio_ui as ui, timeline, tracking_range
+from . import draft, framing, gui, movement, native, regions, studio_ui as ui, timeline, tracking_range
 from .playback import Player
 
 
@@ -25,15 +25,15 @@ def camera_target(summary, frame, fps):
     return idx, clip
 
 
-def region_plan(pid, summary, nodes, clip_id, frame, fps):
+def region_plan(pid, summary, nodes, clip_id, frame, fps, *, protected=None):
     idx, clip = camera_target(summary, frame, fps)
     groups = clip.get("keyframe_groups", [])
     ids = [g.get("id") for g in groups]
     if (not clip_id or clip["clip_id"] != clip_id or not ids or not all(ids)
             or len(set(ids)) != len(ids) or set(ids) != nodes.keys()):
         raise gui.StudioError("Check the selected shot ID and all Camera View regions")
-    left, right = (round(t*fps) for t in clip["timeline"])
-    previous = left
+    left = round(clip["timeline"][0]*fps)
+    previous = None
     ranges = []
     for group in sorted(groups, key=lambda g: g["source_in"]):
         node = nodes[group["id"]]
@@ -41,14 +41,41 @@ def region_plan(pid, summary, nodes, clip_id, frame, fps):
         frames = [left+round(k["t"]*fps) for k in group.get("keyframes", [])]
         saved = [left+round((k.get("p", 0)/1e6-clip["source_in"])*fps) for k in node.get("keyframes", [])]
         if (group.get("type") != 3 or node.get("type") != 3 or node.get("id") != group["id"]
-                or not previous <= start < stop <= right or not frames or group.get("samples") != len(frames)
+                or (previous is not None and previous > start) or start >= stop
+                or not frames or group.get("samples") != len(frames)
                 or frames != saved or frames != sorted(set(frames)) or not start <= frames[0] <= frames[-1] < stop):
             raise gui.StudioError("Cannot verify every saved region and key on the selected shot")
-        ranges.append({"group_id": group["id"], "start_frame": start, "end_frame": stop, "key_frames": frames})
+        ranges.append({"group_id": group["id"], "start_frame": start, "end_frame": stop, "key_frames": frames,
+                       **regions.portion(clip, group, fps)})
         previous = stop
-    return idx, {"clip_id": clip_id, "frame": frame, "scope": "all_regions_on_clip", "groups": ranges,
-                 "region_keys": sum(len(g["key_frames"]) for g in ranges),
-                 "expected_revision": revision(pid, clip_id, frame, summary, nodes)}
+    info = {"clip_id": clip_id, "frame": frame, "scope": "all_regions_on_clip", "groups": ranges,
+            "region_keys": sum(len(g["key_frames"]) for g in ranges),
+            "can_reset": any(g["visible_range"] for g in ranges)}
+    if info["can_reset"]:
+        info["expected_revision"] = revision(pid, clip_id, frame, summary, [nodes, protected])
+    else:
+        info["reason"] = "All regions are hidden by the cut. Studio disables the reset arrow on this shot."
+    return idx, info
+
+
+def camera_state(doc, clip, *, cleared=False, removing=False):
+    """Keep inactive perspectives, neighboring regions and dashboard layouts exact."""
+    from .tracking_cut import framing_nodes
+
+    current = dict(clip, keyframe_groups=[]) if cleared else clip
+    channel = regions.channel(doc, current)
+    keep = framing_nodes(doc)
+    ids = {group["id"] for group in clip.get("keyframe_groups", [])}
+    if any(n.get("__type__") == "PanoramaViewKeyframes" and n.get("id") != channel["id"]
+           and any(r.get("g") in ids for r in n.get("group_refs", [])) for n in keep.values()):
+        raise gui.StudioError("Cannot clear a region shared with another view")
+    if not (cleared or removing):
+        return keep
+    if removing:
+        for gid in ids:
+            keep.pop(gid)
+    keep[channel["id"]] = {k: v for k, v in channel.items() if k != "group_refs"}
+    return keep
 
 
 def plan(pid, summary, nodes, clip_id, frame, fps, *, channel=None):
@@ -198,13 +225,17 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         channel = native.free_channel(doc, clip_id)
         idx, info = movement_plan(pid, before, nodes, channel, clip_id, expected_frame, player.fps)
     elif camera:
-        idx, info = region_plan(pid, before, nodes, clip_id, expected_frame, player.fps)
+        protected = camera_state(doc, clip)
+        retained = camera_state(doc, clip, removing=True)
+        idx, info = region_plan(pid, before, nodes, clip_id, expected_frame, player.fps, protected=protected)
     else:
         channel = native.tracking_channel(doc, clip)
         idx, info = plan(pid, before, nodes, clip_id, expected_frame, player.fps, channel=channel)
         protected = native.tracking_channels(doc, clip)
         retained = native.tracking_channels(doc, clip, nodes, keys=True, offset=True)
     tracking = not camera and not movements
+    if camera and not info["can_reset"] and (confirm or expected_revision is not None):
+        raise gui.StudioError(info["reason"])
     if (confirm or expected_revision is not None) and expected_revision != info["expected_revision"]:
         raise ValueError("Confirm the exact expected_revision from a fresh reset preview")
 
@@ -215,6 +246,7 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
             raise gui.StudioError("Select the shot and pause on the expected frame at 100% Windows scaling")
         saved = draft.load(pid)[1]
         if (draft.summarize(saved) != before or native.originals(saved, groups) != nodes
+                or camera and camera_state(saved, clip) != protected
                 or tracking and native.tracking_channels(saved, clip) != protected
                 or movements and native.free_channel(saved, clip_id) != channel):
             raise gui.StudioError(ui.STALE)
@@ -252,6 +284,7 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         player.check()
         if (player.running() or player.frame() != expected_frame
                 or not verified(before, after, idx, saved, movements=movements)
+                or camera and camera_state(saved, clip, cleared=True) != retained
                 or tracking and native.tracking_channels(saved, clip, offset=True) != retained):
             break
         if camera:

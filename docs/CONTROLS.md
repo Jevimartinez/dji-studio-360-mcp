@@ -796,7 +796,11 @@ At frames 520 (outside both regions), 315 (on a key) and 307 (between keys), the
 
 To repeat, select the disposable NativeCreateBench shot described below and run `python tests/live_regions.py --edit-scratch-project ID --reset`. The reset test requires the complete shot to be visible. It does not drag the handles.
 
+The split at 120 produced two independent reset targets. On the right, frame 150 was inside the blue bar and the reset preview listed one hidden key. On the left, frame 15 was outside the blue bar and the preview listed two hidden keys. Each confirmed reset removed only the selected region and its three keys. Undo restored the exact saved nodes. After trimming the right shot past the end of the blue bar, Studio dimmed the reset arrow and all three saved keys were outside the shot. The MCP preview reports this case as unavailable.
+
 ### Blue region handles
+
+On the eight-second shot split at 120, the right clip's end handle moved from 210 to 195. The left clip's start handle moved from 30 to 45. Each operation preserved the opposite, hidden edge and every saved key. The connector checks the changed edge against both the region node and the channel reference.
 
 On the same vertical Camera View shot, the connector moved both ends of each region independently. At 30 fps and zoom level 37 the full 952-frame shot occupied approximately 1,897 pixels.
 
@@ -1613,6 +1617,10 @@ The synthetic activity enabled the alignment popup. The live test stepped from z
 The Spanish desktop build displayed a native software update over a startup recovery dialog. The stdio client read the offer and invoked Remind me later. The update dialog closed. The recovery popup used reversed accessibility IDs for Cancel and Restore. The connector checks the complete message and both visible button labels before pressing Restore.
 
 The recovered editor showed one tab while Studio's open-project list was missing. Returning to Home and selecting the tab again did not fix the mismatch. The client verified the name and path in Project Information, backed up the draft, closed the tab and opened its card. The registry then identified the correct project. Both 120-sample tracking groups matched their original saved nodes. The recovery flow does not edit Studio's open-project list.
+
+### Recovery after an editor freeze
+
+During a Camera View test, the editor window stopped responding after a Windows accessibility failure. The project still contained the split at 120 and the original three keys per region. The test operator verified a separate backup before restarting the frozen editor. The MCP restored the single project, recognized the unregistered tab, reopened it and checked the draft against the last saved state. Undo was unavailable for changes made before the restart. The client then verified a handle adjustment and Undo on the restored shot.
 
 ## Other surfaces
 

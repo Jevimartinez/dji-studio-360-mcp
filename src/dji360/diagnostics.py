@@ -1,6 +1,7 @@
 """Read-only checks for the installed editor and exported files."""
 from __future__ import annotations
 
+import ctypes
 import json
 import math
 import os
@@ -8,7 +9,28 @@ import re
 import time
 from pathlib import Path
 
+import psutil
+
 from . import draft, install, media
+
+
+def memory_snapshot(hwnd):
+    """Report available memory and the editor window owner's working set without UI Automation."""
+    from . import gui
+
+    mib = 1024**2
+    result = {"available_mib": None, "studio_working_set_mib": None}
+    try:
+        result["available_mib"] = psutil.virtual_memory().available // mib
+        if hwnd:
+            pid = ctypes.wintypes.DWORD()
+            if gui._user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)) and pid.value:
+                studio = next((p for p in draft.studio_processes() if p.pid == pid.value), None)
+                if studio:
+                    result["studio_working_set_mib"] = studio.memory_info().rss // mib
+    except (OSError, psutil.Error):
+        pass
+    return result
 
 
 def doctor() -> dict:
@@ -23,6 +45,7 @@ def doctor() -> dict:
     issues = []
     hwnd = gui._find_hwnd() if result["running"] else None
     result["window_responsive"] = gui.responsive(hwnd) if hwnd else None
+    result["memory"] = memory_snapshot(hwnd)
     if result["window_responsive"] is False:
         issues.append(gui.NOT_RESPONDING)
     if not result["executable_found"]:

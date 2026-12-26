@@ -2,7 +2,7 @@
 from copy import deepcopy
 import time
 
-from . import clip_menu, draft, framing, gui, native, studio_ui as ui, timeline
+from . import clip_menu, draft, framing, gui, native, regions, studio_ui as ui, timeline
 from .playback import Player
 from .tracking_range import bounds, drag_points, refine, shot_geometry
 
@@ -24,12 +24,14 @@ def plan(clip, group_id, edge, expected_frame, frame, fps):
     if edge not in ("start", "end") or type(frame) is not int or type(expected_frame) is not int:
         raise ValueError("Confirm the region ID, edge and frame numbers")
     first, last = (round(t*fps) for t in clip["timeline"])
-    if (start if edge == "start" else stop) != expected_frame or not first <= start < stop <= last:
-        raise ValueError("Check the current region bounds and expected_frame")
+    if ((start if edge == "start" else stop) != expected_frame or not first <= expected_frame <= last
+            or not first <= frame <= last or max(first, start) >= min(last, stop)):
+        raise ValueError("Check the visible region handle and expected_frame")
     a, b = (frame, stop) if edge == "start" else (start, frame)
     positions = [first+round(k["t"]*fps) for k in group["keyframes"]]
-    if not first <= a <= min(positions) <= max(positions) < b <= last:
-        raise ValueError("Keep the full region inside the shot and every region key inside the range")
+    if (not a <= min(positions) <= max(positions) < b
+            or max(first, a) >= min(last, b)):
+        raise ValueError("Keep all keys in the region and its edited handle inside the shot")
     for other in clip["keyframe_groups"]:
         if other is group:
             continue
@@ -37,6 +39,21 @@ def plan(clip, group_id, edge, expected_frame, frame, fps):
         if max(x, a) < min(y, b):
             raise ValueError("Camera View regions cannot overlap")
     return group, (start, stop), (a, b)
+
+
+def protected(doc, clip, group_id, edge):
+    """Exclude only the changed handle from the full region and reference checks."""
+    from .tracking_cut import framing_nodes
+
+    channel = regions.channel(doc, clip)
+    keep = framing_nodes(doc)
+    ref = deepcopy(channel)
+    entry, = [r for r in ref["group_refs"] if r["g"] == group_id]
+    entry.pop("ss" if edge == "start" else "se", None)
+    keep[ref["id"]] = ref
+    keep[group_id] = keep[group_id].copy()
+    keep[group_id].pop("source_"+edge, None)
+    return keep
 
 
 def verified(before, after, idx, group_id, edge, desired, fps, old_nodes, new_nodes):
@@ -106,6 +123,10 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
     groups = clip["keyframe_groups"]
     old_nodes = native.originals(doc, groups)
+    state = protected(doc, clip, group_id, edge)
+    first, last = timeline.ranges([clip], player.fps)[0]
+    visible = max(first, limits[0]), min(last, limits[1])
+    target = max(first, desired[0]), min(last, desired[1])
     result = {"clip_id": clip_id, "edge": edge, "frame": frame}
     if limits == desired:
         return dict(result, status="unchanged", group=group)
@@ -115,14 +136,14 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         current = draft.load(pid)[1]
         boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [idx] or player.running() or draft.summarize(current) != before
-                or native.originals(current, groups) != old_nodes):
+                or native.originals(current, groups) != old_nodes
+                or protected(current, clip, group_id, edge) != state):
             raise gui.StudioError(ui.STALE)
-        return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, limits, player.fps)
+        return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, visible, player.fps)
 
     framing.select_ids(st, pid, [clip_id], soundtrack=True)
     left, right, a, b, y, selected = guard()
-    first, last = (round(t*player.fps) for t in clip["timeline"])
-    x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired)
+    x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, target)
     if not selected:
         point = select_point(group, left, right, first, last, a, b, player.fps)
         st._send(st.hwnd, point, y, hover=.15)
@@ -147,6 +168,9 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
             player.check()
             current = timeline.tracks(after)[0][idx]
             updated = next(g for g in current["keyframe_groups"] if g["id"] == group_id)
-            return dict(result, status="verified", group=updated, backup=backup)
+            if protected(saved, current, group_id, edge) != state:
+                break
+            return dict(result, status="verified", group=updated, backup=backup,
+                        **regions.portion(current, updated, player.fps))
         break
     raise gui.StudioError(f"Unconfirmed Camera View edge. Check the range before retrying. Backup: {backup}")

@@ -112,7 +112,8 @@ def _img(im) -> Image:
 
 @tool
 def dji_doctor() -> str:
-    """Report the connected MCP profile, loaded version and tool count. Check Studio, OCR and media utilities."""
+    """Report the MCP profile, loaded version, tools, OCR and media utilities. Check window_responsive
+    and memory (available_mib and studio_working_set_mib) if Studio becomes slow or stops responding."""
     target = active_server()
     loaded = target.version
     installed = version("dji-avata360-mcp")
@@ -1502,8 +1503,10 @@ def dji_reset_regions(project_id: int, clip_id: str, expected_frame: int,
                       expected_revision: str | None = None, confirm: bool = False) -> str:
     """Preview removal of ALL Camera View regions and keys on a normal-speed OSV shot.
     Select the shot and pause on it at 100% scaling. The Manual Framing reset arrow clears
-    even regions away from the playhead. Review key_frames, then repeat with expected_revision
-    and confirm=true. To delete only one key, use dji_region_keyframe instead.
+    even regions away from the playhead. Review key_frames including hidden keys after cuts.
+    If can_reset is false, all regions are hidden and Studio disables this button.
+    Compare visible_range, visible_frames and hidden_count. Then repeat with expected_revision
+    and confirm=true. To delete only one visible key, use dji_region_keyframe instead.
     """
     with gui.studio(launch=False) as st:
         return _json(tracking_reset.change(st, project_id, clip_id, expected_frame,
@@ -1528,7 +1531,8 @@ def dji_region_range(project_id: int, clip_id: str, group_id: str, edge: trackin
                      expected_frame: int, frame: int) -> str:
     """Drag one blue Camera View region handle. Pause at 100% scaling with the whole shot visible.
     Confirm the current edge in timeline frames. Start is inclusive and end exclusive. Keep all keys
-    inside and avoid other regions. Zoom to about two pixels per frame or more. Check the saved
+    inside and avoid other regions. Only the handle being moved must be visible after a cut.
+    Zoom to about two pixels per frame or more. Check the saved
     bounds before retrying if Studio snaps to a different frame.
     """
     with gui.studio(launch=False) as st:

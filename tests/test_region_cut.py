@@ -139,3 +139,86 @@ def test_camera_cut_previews_never_select_and_reject_unverified_regions(monkeypa
     with pytest.raises(gui.StudioError):
         timeline.edit(st, 1, "split", 180, preview=True)
     assert not st.mock_calls
+
+
+@pytest.mark.parametrize("index,edge,old,new,expected", [
+    (0, "start", 90, 105, (105, 270)),
+    (1, "end", 270, 255, (90, 255)),
+])
+def test_region_edge_can_move_when_the_other_edge_is_hidden(index, edge, old, new, expected):
+    from dji360 import region_range
+
+    _, after, *_ = split()
+    clip = timeline.tracks(after)[0][index]
+    gid = clip["keyframe_groups"][1]["id"]
+    _, current, desired = region_range.plan(clip, gid, edge, old, new, 30)
+    assert current == (90, 270) and desired == expected
+    for invalid_edge, actual, destination in [("start", 90, 121), ("end", 270, 240)]:
+        with pytest.raises(ValueError):
+            region_range.plan(clip, gid, invalid_edge, actual, destination, 30)
+    with pytest.raises(ValueError):
+        region_range.plan(clip, gid, edge, old, 59 if index == 0 else 301, 30)
+    with pytest.raises(ValueError):
+        region_range.plan(clip, gid, "end" if index == 0 else "start", 270 if index == 0 else 90, 175, 30)
+
+
+def test_handle_guard_preserves_other_edges_hidden_keys_and_neighboring_regions():
+    from dji360 import region_range
+
+    _, after, _, _, _, doc, _ = split()
+    clip = timeline.tracks(after)[0][1]
+    expected = region_range.protected(doc, clip, "two2", "end")
+    current = deepcopy(doc)
+    by = {n["id"]: n for n in current["data"]["nodes"]}
+    by["two2"]["source_end"] -= 500000
+    with pytest.raises(gui.StudioError):
+        region_range.protected(current, clip, "two2", "end")
+    by["key2"]["group_refs"][1]["se"] -= 500000
+    assert region_range.protected(current, clip, "two2", "end") == expected
+    for gid in ("two", "one2", "two2"):
+        by[gid]["keyframes"][0]["p"] += 1
+        assert region_range.protected(current, clip, "two2", "end") != expected
+        by[gid]["keyframes"][0]["p"] -= 1
+    by["two2"]["source_start"] += 1000
+    by["key2"]["group_refs"][1]["ss"] += 1000
+    assert region_range.protected(current, clip, "two2", "end") != expected
+
+
+def test_camera_reset_binds_hidden_keys_and_protects_the_other_half():
+    from dji360 import native, tracking_reset as reset
+
+    _, after, _, _, _, doc, _ = split()
+    clip = timeline.tracks(after)[0][1]
+    groups = native.originals(doc, clip["keyframe_groups"])
+    state = reset.camera_state(doc, clip)
+    _, info = reset.region_plan(1, after, groups, "left2", 240, 30, protected=state)
+    a, b = info["groups"]
+    assert a["visible_range"] is None and a["hidden_count"] == 1
+    assert b["key_frames"] == [120, 180, 240] and b["visible_frames"] == [180, 240]
+    assert b["hidden_count"] == 1 and info["region_keys"] == 4
+    expected = reset.camera_state(doc, clip, removing=True)
+    cleared = deepcopy(doc)
+    cleared["data"]["nodes"] = [n for n in cleared["data"]["nodes"] if n["id"] not in groups]
+    by = {n["id"]: n for n in cleared["data"]["nodes"]}
+    by["key2"].pop("group_refs")
+    assert reset.camera_state(cleared, clip, cleared=True) == expected
+    by["one"]["keyframes"][0]["p"] += 1
+    assert reset.camera_state(cleared, clip, cleared=True) != expected
+    foreign = next(n for n in doc["data"]["nodes"] if n["id"] == "free")
+    foreign["group_refs"] = [{"g": "two2"}]
+    with pytest.raises(gui.StudioError, match="shared"):
+        reset.camera_state(doc, clip)
+
+
+def test_reset_of_completely_hidden_regions_is_read_only():
+    from dji360 import native, tracking_reset as reset
+
+    before, doc = camera()
+    after, i = timeline.video_plan(before, "trim_left", "left", 275, 30, True)
+    clip = timeline.tracks(after)[0][i]
+    groups = native.originals(doc, clip["keyframe_groups"])
+    _, result = reset.region_plan(1, after, groups, "left", 62, 30)
+    assert not result["can_reset"] and "expected_revision" not in result
+    assert "hidden" in result["reason"]
+    assert sum(g["hidden_count"] for g in result["groups"]) == 4
+    assert all(g["visible_range"] is None for g in result["groups"])

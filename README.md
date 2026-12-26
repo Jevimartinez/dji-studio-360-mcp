@@ -239,6 +239,8 @@ Studio stores an edited preset as `custom`. The response reports `previous_prese
 
 Use a visible video track with OSV shots and optionally flat MOV or MP4 clips. A separate local soundtrack can stay in place. Use 100% Windows scaling for mixed media or music and keep all clips visible. Select just the OSV by ID. Use `dji_perspective` with `mode="free_view"` if necessary. The Apply All button requires an OSV-only video track.
 
+By default, `dji_perspective` uses the inspector. To use the dropdown on the shot itself, pass `via="timeline"` with the selected `clip_id`, `project_id` and `mode` (`free_view`, `camera_view` or `direction_lock`). Pause at 100% Windows scaling. Show the complete perspective label with room for its popup on the right. The connector expands the label when needed and verifies the current check mark before switching. This route affects one shot. Use the inspector for `apply_all`.
+
 Pause on an untracked, normal-speed Free View shot with at most one framing key. Select the shot with `dji_select_clip` and call `dji_smart_track` with the project ID to see the player.
 
 Use the returned `clip.clip_id` and `frame` as `clip_id` and `expected_frame` on the next call. Both are required for tracks with multiple shots. Pass a normalized `box=[left,top,right,bottom]` measured in the player image. Check the saved source range and number of samples in `dji_read_project` before retrying.

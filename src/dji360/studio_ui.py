@@ -798,6 +798,16 @@ def inspector_status(st, pid, state):
                 if (item := inspector_switch(st, name, items)) is not None}
     bright = [name for name, box in tabs.items() if image.crop(box).convert("L").getextrema()[1] > 213]
     candidates = set(bright).union(switches)
+    if not candidates:
+        # Opening the perspective badge also leaves the strip at its old position.
+        right, _, edge, top = _header(st)
+        rock = [i for i, _ in items if i["role"] == "CheckBox" and i.get("name") == "RockSteady"
+                and i["box"][0]-right in (13, 21) and i["box"][1] == 186]
+        if len(rock) == 1:
+            lines = st.ocr((right, top+44, edge, top+80), 3, image=image)
+            if sum(gui.matches(mode, word) for word, _ in lines
+                   for mode in ("free view", "camera view", "direction lock")) == 1:
+                candidates.add("video")
     if len(candidates) != 1 or editor(st, pid) != state:
         raise gui.StudioError("Cannot verify a single active inspector on the selected shot")
     section, = candidates

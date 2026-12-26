@@ -961,8 +961,10 @@ def perspective_changed(before, after, ids, target):
     return seen == ids and actual == before
 
 
-def perspective(st, pid, clip_id, mode, apply_all):
+def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     """Select a native perspective. A separate button propagates the active mode across clips."""
+    if via not in ("inspector", "timeline") or via == "timeline" and apply_all:
+        raise ValueError("Choose inspector or timeline. Apply all requires the inspector")
     player = Player(st, pid)
     target = mode.replace("_", " ")
     old = draft.summarize(draft.load(pid)[1])
@@ -985,8 +987,18 @@ def perspective(st, pid, clip_id, mode, apply_all):
     if desired == [c.get("view_mode") for c in clips]:
         return {**result, "status": "unchanged"}
 
+    if via == "timeline":
+        from . import perspective_badge
+
+        return perspective_badge.change(st, player, old, idx, target)
     ui.inspector(st, pid, "video")
     scale = player.scale
+    # Opening Video can add a dropdown arrow to the timeline badge. Recheck
+    # the selected shot and its anchor before recording the new width.
+    refreshed, active_ids = video_selection(st, old, scale)
+    if active_ids != selected or [b[:2] for b in boxes] != [b[:2] for b in refreshed]:
+        raise gui.StudioError(ui.STALE)
+    boxes = refreshed
     left, _, right, top = ui._header(st)
     def region(start, end):
         return left, top+round(start*scale), right, top+round(end*scale)

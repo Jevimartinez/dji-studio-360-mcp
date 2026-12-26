@@ -276,6 +276,12 @@ Selecting a newly appended second OSV briefly blocked Studio's message loop. On 
 
 Camera View can follow the recorded flight view even when its keyframe list is empty. The default stored view parameters are not a fixed camera pose.
 
+### Timeline perspective dropdown
+
+Opening the perspective badge from Effects expanded the label by 12 pixels and exposed a small arrow. The tab strip still showed Speed, Effects and Dashboard. The active Video panel was verified through RockSteady and the current mode label. The timeline menu put Free View first, Camera View second and Direction Lock third, with a check mark beside the saved mode. The inspector menu has a different order.
+
+With Mosaic and General applied, the stdio client switched from Free View to Camera View, Direction Lock and back to Free View using the timeline arrow. The playhead stayed at zero. The client verified the saved mode, all existing framing channels, the displayed label and the active Video panel after each change. The original summary and dashboard matched after returning to Free View. The connector refused Apply All through the timeline. A separate inspector test switched from Dashboard to Camera View and back to Free View, accounting for the changed width of the timeline label.
+
 ## Free View inspector
 
 With one visible OSV track, `dji_select_clip` selected the second and then the first shot by ID. The visible selection outline moved while the playhead stayed at frame zero. The following controls use `dji_view`.

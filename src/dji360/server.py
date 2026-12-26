@@ -754,14 +754,16 @@ def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, va
 
 
 @tool
-def dji_perspective(project_id: int, clip_id: str, mode: framing.Perspective, apply_all: bool = False) -> str:
+def dji_perspective(project_id: int, clip_id: str, mode: framing.Perspective, apply_all: bool = False,
+                    via: Literal["inspector", "timeline"] = "inspector") -> str:
     """Set the selected OSV shot to Camera View, Direction Lock or Free View through Studio.
     Pause on one visible video track. A single OSV can sit between flat shots above a soundtrack.
-    Each perspective owns separate keys. Apply all requires OSV shots throughout.
+    Each perspective owns separate keys. Set via="timeline" for the shot label dropdown
+    at 100% Windows scaling. Show the entire label. Apply all requires the inspector and OSV shots throughout.
     Only use apply_all on explicit request to propagate the already selected mode to all clips.
     """
     with gui.studio(launch=False) as st:
-        return _json(framing.perspective(st, project_id, clip_id, mode, apply_all))
+        return _json(framing.perspective(st, project_id, clip_id, mode, apply_all, via))
 
 
 @tool

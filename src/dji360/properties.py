@@ -7,7 +7,7 @@ from typing import Literal
 
 from . import clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
 
-Section = Literal["perspective", "chromatic", "stitching", "spherical_correction",
+Section = Literal["perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
                   "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
                   "beauty_smooth", "beauty_brightness", "beauty_tan", "beauty_slim_face",
                   "beauty_eyes", "beauty_eye_bags", "beauty_nose", "beauty_mouth", "beauty_teeth",
@@ -18,9 +18,9 @@ Section = Literal["perspective", "chromatic", "stitching", "spherical_correction
                   "basic_saturation", "basic_vibrance", "basic_sharpness", "basic_vignette"]
 # Stable logical IDs, independent of how many rows Studio currently exposes.
 IMAGE = {"chromatic": 1, "stitching": 2, "spherical_correction": 3}
-INDEX = {**IMAGE, "perspective": 32, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
+INDEX = {**IMAGE, "perspective": 32, "dashboard": 34, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
          "skin": 12, "face": 16, "makeup": 24, "body": 28}
-LEAVES = {"perspective": (32,), **{k: (v,) for k, v in IMAGE.items()},
+LEAVES = {"perspective": (32,), "dashboard": (34,), **{k: (v,) for k, v in IMAGE.items()},
           "wheels": (5,), "hsl": (6,), "light": (8,), "color": (9,), "effect": (10,),
           "skin": (13, 14, 15), "face": tuple(range(17, 24)), "makeup": (25, 26, 27), "body": (29, 30)}
 FIELDS = {"light": draft.BASIC_FIELDS[:7], "color": draft.BASIC_FIELDS[7:11], "effect": draft.BASIC_FIELDS[11:],
@@ -109,6 +109,56 @@ def channels_preserved(original, saved):
     return True
 
 
+def panel_layout(doc, clip):
+    """Studio reflows text widths and reads telemetry locally for the receiving clip."""
+    panel = clip.get("dashboard")
+    if panel is None:
+        return None
+    if (not panel.get("linked") or not panel.get("enabled") or panel.get("template") != "general"
+            or panel.get("external_data") or panel.get("time_alignment") or not panel.get("metrics")):
+        raise ValueError("Use enabled General dashboards with visible indicators and video data")
+    from . import dashboard_layout
+
+    data = dashboard_layout.read(doc, clip["clip_id"], panel)
+    layout = dashboard_layout.layout(data)
+    for indicator in layout.values():
+        del indicator["width"], indicator["template_width"]
+    return layout
+
+
+def dashboard_nodes(doc, exclude=None):
+    return {n["id"]: n for n in doc.get("data", {}).get("nodes", [])
+            if n["__type__"] == "CustomRenderFilter" and n["id"] != exclude}
+
+
+def panels_verified(original, saved, expected, target_index, layout):
+    """Require a new destination filter. Never reuse another shot's ID."""
+    actual = draft.summarize(saved)
+    if layout is None:
+        return actual == expected and dashboard_nodes(original) == dashboard_nodes(saved)
+    clips = timeline.tracks(actual)
+    if len(clips) != 1 or len(clips[0]) <= target_index:
+        return False
+    target = clips[0][target_index]
+    planned = timeline.tracks(expected)[0][target_index]["dashboard"]
+    panel = target.get("dashboard", {})
+    current = panel.get("id")
+    if not current or {**panel, "id": planned["id"]} != planned:
+        return False
+    if any(n["id"] == current for n in original["data"]["nodes"]):
+        return False
+
+    if dashboard_nodes(original) != dashboard_nodes(saved, current):
+        return False
+    try:
+        if panel_layout(saved, target) != layout:
+            return False
+    except (ValueError, gui.StudioError):
+        return False
+    target["dashboard"] = planned
+    return actual == expected
+
+
 def plan(old, source_id, target_id, sections, *, doc=None):
     if (source_id == target_id or not sections or not set(sections) <= INDEX.keys()
             or len(set(sections)) != len(sections)):
@@ -122,6 +172,10 @@ def plan(old, source_id, target_id, sections, *, doc=None):
     clips = timeline.tracks(expected)[0]
     source, target = clips[si], clips[ti]
     for name in sections:
+        if name == "dashboard":
+            if "dashboard" in source and "dashboard" not in target:
+                target["dashboard"] = {**source["dashboard"], "id": None}
+            continue
         if name == "perspective":
             project_mode(doc, target, source.get("view_mode"))
             continue
@@ -199,8 +253,7 @@ def validate_layout(items, area, scale, rows, *, shift=0):
 
 def selected(boxes):
     leaves = {i for leaf in LEAVES.values() for i in leaf}
-    # Perspective and the optional Dashboard must stay clear even when off screen.
-    result = {i for i in (leaves | {32, 34}) & boxes.keys() if boxes[i]["checked"]}
+    result = {i for i in leaves & boxes.keys() if boxes[i]["checked"]}
     for group in BASIC:
         if LEAVES[group][0] not in boxes and boxes[INDEX[group]]["checked"]:
             result.update(LEAVES[group])
@@ -253,11 +306,30 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     source = timeline.tracks(old)[0][clip_menu.index_of(old, source_id)]
     rows = image_rows(source["image"])
     skipped = [name for name in sections if name in IMAGE and IMAGE[name] not in rows]
+    idx = clip_menu.index_of(old, target_id)
+    before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
     result = {"source_id": source_id, "target_id": target_id, "sections": sections, "unavailable": skipped}
+    layout = None
+    if "dashboard" in sections:
+        layout = panel_layout(original, source)
+        if layout is None:
+            skipped.append("dashboard")
+        elif "dashboard" in before:
+            # Studio accepts the checkbox but keeps an existing panel, even if a
+            # metric differs. Do not promise a change or overwrite a custom layout.
+            previous = panel_layout(original, before)
+            if previous != layout or before["dashboard"]["metrics"] != source["dashboard"]["metrics"]:
+                skipped.append("dashboard")
+                result["existing_dashboard"] = {
+                    "current": previous, "source": layout,
+                    "hint": "Studio keeps an existing panel. Use dji_dashboard and dji_dashboard_layout.",
+                }
+            layout = None
     if preview:
-        idx = clip_menu.index_of(old, target_id)
-        before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
         changes = {}
+        if layout is not None:
+            changes["dashboard"] = {"before": None, "after": layout,
+                                    "metrics": after["dashboard"]["metrics"]}
         for group in ("image", "basic", "beauty", "wheels", "hsl"):
             if before.get(group) != after.get(group):
                 changes[group] = {field: {"before": before[group][field], "after": value}
@@ -351,7 +423,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         wanted = set()
         # Expanded Basic children have IDs above 34 but are in the left columns.
         for name in sorted(sections, key=lambda n: (INDEX[n] in (32, 34), INDEX[n])):
-            if name in skipped:
+            if name in skipped or (name == "dashboard" and layout is None):
                 continue
             if INDEX[name] in (32, 34) and not shift:
                 reveal()
@@ -373,15 +445,16 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             cancel = native._find(st, footer, "cancel still", contrast=True)
             if cancel and ui.identity(st) == state:
                 st._send(state[2], *cancel, hover=.06)
+    check_channels = "perspective" in sections or layout is not None
     deadline = time.monotonic()+18
     while time.monotonic() < deadline:
         time.sleep(.4)
         if st.overlay() or st.dialogs():
             continue
         saved = draft.load(pid)[1]
-        if (draft.summarize(saved) == expected
+        if (panels_verified(original, saved, expected, idx, layout)
                 and draft.watermark_summary(saved) == draft.watermark_summary(original)
-                and ("perspective" not in sections or channels_preserved(original, saved))):
+                and (not check_channels or channels_preserved(original, saved))):
             player.check()
             return {**result, "status": "verified", "backup": backup}
     raise gui.StudioError(f"Unconfirmed property paste. Check both clips before retrying. Backup: {backup}")

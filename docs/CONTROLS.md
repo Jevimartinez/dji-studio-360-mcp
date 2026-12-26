@@ -155,6 +155,7 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 | Section | Included fields |
 |---|---|
 | perspective | Select the same perspective using the destination shot's own poses and keys |
+| dashboard | Copy General indicators, positions and units to a shot without a dashboard using that shot's video data |
 | chromatic | Active chromatic correction and active deflicker level |
 | stitching | Optical flow or high precision |
 | spherical_correction | Enable spherical correction when present on the source |
@@ -184,6 +185,10 @@ Two OSVs produced two different 34-checkbox layouts. One had three Image rows an
 The rightmost columns require a horizontal scroll after any Basic and Beauty choices. Studio moved the columns by 184 pixels without a Dashboard and 368 with one at 100% Windows scaling. The connector checks both the positions and the row labels after scrolling. The fixed Select All box must stay in place.
 
 Selecting Free View from a source with a 12° yaw key at 3 seconds switched the destination from Direction Lock to its own neutral Free View. The source key stayed on the source. The preview shows the destination channel that will become active. The connector checks previously saved poses and key channels including those that become hidden.
+
+With `dashboard`, use an enabled General panel with visible indicators and video data. The connector rejects external FIT sources and time alignment for this operation. A new overlay can expose recording data in exports. Preview includes indicator names, positions, heights and unit choices, excluding activity samples. Studio measures text widths on the destination. Verification checks the new filter ID and parent, selected indicators, coordinates, heights and units and preserves existing panels.
+
+Pasting Basic contrast, Perspective and Dashboard together switched Direction Lock to Free View and added altitude and date on a second OSV. Repeating the request returned `unchanged`. Hiding date on that shot and selecting only Dashboard in Paste Properties twice left date hidden both times. If the destination already has a different General panel, the connector reports `dashboard` in `unavailable` and compares both layouts in `existing_dashboard`. Other requested sections can still apply. Use `dji_dashboard` to show or hide indicators and `dji_dashboard_layout` to reposition them or change units. Showing date through the inspector recovered its original position and units.
 
 A combined paste transferred high deflicker and high-precision stitching. The source had chromatic and spherical corrections off, so both stayed on at the destination. The reverse paste enabled both switches and copied optical flow without clearing high deflicker. Composition correction stayed local to each shot. Repeating each request returned `unchanged`. Undo restored both shots after each edit.
 

@@ -454,12 +454,39 @@ The connector identifies the camera series, checks the model headings separately
 | mini_3_pro | D-Cinelike | LOG_Mini3Pro_DCinelike |
 | lito_x1 | D-Log M | LOG_LitoX1_DLogM |
 | flip | D-Log M | LOG_Flip_DLogM |
+| osmo_action_6 | D-Log M | LOG_AC6_DLogM |
+| osmo_action_5_pro | D-Log M | LOG_AC5Pro_DLogM |
+| osmo_action_4 | D-Log M | LOG_AC4_DLogM |
+| osmo_action_3 | D-Cinelike | LOG_AC3_DCinelike |
+| osmo_action_2 | D-Cinelike | LOG_AC2_DCinelike |
+| osmo_action | D-Cinelike | LOG_AC_DCinelike |
+| osmo_pocket_4p_dlog | D-Log | LOG_Pocket4P_DLog |
+| osmo_pocket_4p_dlog2 | D-Log 2 | LOG_Pocket4P_DLog2 |
+| osmo_pocket_4 | D-Log | LOG_Pocket4_DLog |
+| osmo_pocket_3 | D-Log M | LOG_Pocket3_DLogM |
+| osmo_pocket_2 | D-Cinelike | LOG_Pocket2_DCinelike |
+| osmo_pocket | D-Cinelike | LOG_Pocket_DCinelike |
+| mavic_4_pro_dlog | D-Log | LOG_Mavic4Pro_DLog |
+| mavic_4_pro_dlogm | D-Log M | LOG_Mavic4Pro_DLogM |
+| mavic_3_pro_dlog | D-Log | LOG_Mavic3Pro_DLog |
+| mavic_3_pro_dlogm | D-Log M | LOG_Mavic3Pro_DLogM |
+| mavic_3_classic_dlog | D-Log | LOG_Mavic3Classic_DLog |
+| mavic_3_classic_dlogm | D-Log M | LOG_Mavic3Classic_DLogM |
+| mavic_3_dlog | D-Log | LOG_Mavic3_DLog |
+| mavic_3_dlogm | D-Log M | LOG_Mavic3_DLogM |
+| mavic_air_2 | D-Cinelike | LOG_Mavic2Air_DCinelike |
+| mavic_2_pro | D-Log M | LOG_Mavic2Pro_DLogM |
+| mavic_2_zoom | D-Cinelike | LOG_Mavic2Zoom_DCinelike |
 
 The Osmo 360 II row saved the original Osmo 360 identifier. Reopening the menu showed a check beside the first camera. The two installed LUTs on this Studio build were byte-identical (1,042,315 bytes each). This case returns `equivalent` with the requested profile and the actual saved resource. The comparison uses the running Studio version and requires matching filter settings and byte-identical tables. Both local manifests must identify their own profile and point to the expected file. Missing, ambiguous or redirected files fail verification.
 
 A fresh stdio client applied nine additional profiles from Nano, Air, Mini, Lito and Flip. Each call verified the selected mode and the profile linked to the second OSV. After each native Undo, the entire saved project matched the original two-shot fixture. The Lito series accepts the exact OCR spelling DJI LITO XI for DJI LITO X1 only in that series. Verification still requires the X1 identifier on disk.
 
-These checks verify menu routing and project state. They do not measure color accuracy on footage from each camera. The longer Action, Pocket and Mavic lists and the custom recovery import button remain to be checked.
+The long lists require scrolling within the model column separately from the series column. The connector checks all complete headings and modes on the chosen page twice before applying a profile. This includes the middle Mavic page, reached by two single wheel steps from the top. Studio shows separate D-Log and D-Log M rows for four Mavic models, and D-Log and D-Log 2 for Pocket 4P.
+
+A fresh client applied six Action, six Pocket and eleven Mavic choices on the second OSV. Each requested resource appeared in the saved filter. Native Undo restored the full two-shot draft after each choice. These tests check Studio's menu and saved state. Measuring the color accuracy of each profile requires footage shot with the corresponding camera and mode.
+
+For Pocket 4P D-Log 2, the Style row moved Basic correction down by 64 pixels. `dji_log_recovery` reported the Basic style and opened and closed the disclosure without changing the saved project. Expanding it revealed Gain, Protection and Clarity, all disabled at zero on this test OSV. The other style cards (Natural and Claro in Spanish) appeared dimmed. Style changes, editing those three sliders and the custom recovery import button remain to be verified.
 
 ## Adjust panels and tone curves
 

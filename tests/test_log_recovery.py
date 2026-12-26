@@ -84,22 +84,70 @@ def test_bad_request_precedes_ui(action, profile):
         recovery.change(None, 1, "c", action, profile)
 
 
+# Model headings and mode centers observed on the three scrollable series.
+# Each tuple gives the initial heading y, then the labels on successive 32 px rows.
+SCROLL_PAGES = {
+    ("action", (8,)): (50, "OSMO ACTION 6", "D-LOG M", "OSMO ACTION 5 PRO", "D-LOG M",
+                       "OSMO ACTION 4", "D-LOG M"),
+    ("action", (-8,)): (97, "OSMO ACTION 3", "D-Cinelike", "OSMO ACTION 2", "D-Cinelike",
+                        "OSMO ACTION", "D-Cinelike"),
+    ("pocket", (8,)): (50, "OSMO POCKET 4P", "D-LOG", "D-LOG 2", "OSMO POCKET 4", "D-LOG",
+                       "OSMO POCKET 3", "D-LOG M"),
+    ("pocket", (-8,)): (97, "OSMO POCKET 3", "D-LOG M", "OSMO POCKET 2", "D-Cinelike",
+                        "OSMO POCKET", "D-Cinelike"),
+    ("mavic", (8,)): (50, "DJI MAVIC 4 PRO", "D-LOG", "D-LOG M", "DJI MAVIC 3 PRO", "D-LOG", "D-LOG M"),
+    ("mavic", (8, -1, -1)): (98, "DJI MAVIC 3 CLASSIC", "D-LOG", "D-LOG M", "DJI MAVIC 3", "D-LOG", "D-LOG M"),
+    ("mavic", (-8,)): (97, "DJI MAVIC AIR 2", "D-Cinelike", "DJI MAVIC 2 PRO", "D-LOG M",
+                       "DJI MAVIC 2 ZOOM", "D-Cinelike"),
+}
+
+
+def menu_labels(family, steps):
+    if steps:
+        first, *rows = SCROLL_PAGES[family, steps]
+    else:
+        first = 50
+        rows = [text for series, model, mode, _ in recovery.PROFILES.values()
+                if series == family for text in (model, mode)]
+    return {first+32*i: text for i, text in enumerate(rows)}
+
+
 @pytest.mark.parametrize("name", get_args(recovery.Profile))
 def test_choose_by_model_and_mode(name):
-    family = recovery.PROFILES[name][0]
-    entries = [item for item in recovery.PROFILES.values() if item[0] == family]
+    family, model, mode, _ = recovery.PROFILES[name]
+    steps, _ = recovery.page_layout(name)
+    labels = menu_labels(family, steps)
+    heading, = [y for y, text in labels.items() if text == model]
+    expected = heading+32 if labels[heading+32] == mode else heading+64
+    assert labels[expected] == mode
 
     def ocr(area, zoom, image):
-        _, y, _, _ = area
-        row, side = divmod(y-36, 64)
-        return [(entries[row][1 if side == 0 else 2], area)]
+        return [(labels[area[1]+14], area)]
 
     st = SimpleNamespace(shot=lambda: Image.new("RGB", (256, 276)), ocr=ocr)
     point = recovery.model_row(st, (0, 0, 256, 276), name)
-    assert point == (196, 82+64*entries.index(recovery.PROFILES[name]))
+    assert point == (196, expected) and 48 <= expected <= 259
     st.ocr = lambda *a, **k: [("D-Log M", (1, 2, 3, 4))]
     with pytest.raises(gui.StudioError):
         recovery.model_row(st, (0, 0, 256, 276), name)
+
+
+@pytest.mark.parametrize("error", ["reversed", "ambiguous", "moved", "clipped", "wrong_page"])
+def test_scrolled_mavic_rows_require_a_stable_page_and_mode(error):
+    labels = menu_labels("mavic", (8,) if error == "wrong_page" else (8, -1, -1))
+    if error == "reversed":
+        labels[130], labels[162] = labels[162], labels[130]
+
+    def ocr(area, zoom, image):
+        y = area[1]+14
+        if error == "clipped" and y == 194:
+            return []
+        box = (149, 90, 195, 101) if error == "moved" and y == 162 else area
+        return [(labels.get(y, ""), box)] * (2 if error == "ambiguous" and y == 162 else 1)
+
+    st = SimpleNamespace(shot=lambda: Image.new("RGB", (256, 276)), ocr=ocr)
+    with pytest.raises(gui.StudioError):
+        recovery.model_row(st, (0, 0, 256, 276), "mavic_3_classic_dlogm")
 
 
 def test_panel_keeps_auto_and_disabled_distinct(monkeypatch):
@@ -227,3 +275,99 @@ def test_lito_ocr_is_specific_to_lito_x1():
     caption = "DJI LITO X2"
     with pytest.raises(gui.StudioError, match="camera model"):
         recovery.model_row(st, (0, 0, 256, 276), "lito_x1")
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_mavic_center_page_rechecks_dialog_and_captions_after_scroll(monkeypatch, changed):
+    state = (21, 22, None, (1,), (0, 0, 1706, 960), ())
+    dialog = SimpleNamespace(ClassName="QQuickPopupItem")
+    area = (1430, 191, 1686, 467)
+    player = SimpleNamespace(state=state)
+    visible = []
+    wheels = []
+    clicks = []
+    captions = menu_labels("mavic", (8, -1, -1))
+    checks = []
+
+    def send(hwnd, x, y, **kwargs):
+        clicks.append((x, y))
+        if (x, y) == (1640, 175) and not visible:
+            visible.append(dialog)
+        elif (x, y) != (1480, 287):
+            visible.clear()
+
+    def ocr(box, zoom, image=None):
+        if image is None:
+            return [("Serie Mavic", (1442, 282, 1518, 292))]
+        y = box[1]+14-area[1]
+        text = captions[y]
+        if y == 98 and zoom == 3:
+            checks.append(True)
+        if changed and len(checks) > 1 and y == 98:
+            text = "DJI MAVIC 3 PRO"
+        return [(text, box)]
+
+    st = SimpleNamespace(hwnd=21, dialogs=lambda: visible, overlay=lambda: None,
+                         wheel=lambda *args: wheels.append(args), _send=send, ocr=ocr,
+                         shot=lambda: Image.new("RGB", (1706, 960)))
+    monkeypatch.setattr(recovery.ui, "identity", lambda _: (*state[:-1], (area,)) if visible else state)
+    monkeypatch.setattr(recovery.time, "sleep", lambda _: None)
+    args = st, player, (1430, 132), "mavic_3_classic_dlogm", lambda **kwargs: None
+    if changed:
+        with pytest.raises(gui.StudioError, match="camera model"):
+            recovery.choose(*args)
+        assert clicks[-1] == (1640, 175)
+    else:
+        recovery.choose(*args)
+        assert clicks[-1] == (1626, 353)
+    assert not visible
+    assert len(checks) == 2
+    assert clicks[:2] == [(1640, 175), (1480, 287)]
+    assert wheels == [(1485, 371, -8)] + [(1626, 371, step) for step in (8, -1, -1)]
+
+
+@pytest.mark.parametrize("expanded", [True, False])
+def test_dlog2_disclosure_reads_the_live_style_and_disabled_controls(monkeypatch, expanded):
+    basic_y = 363 if expanded else 279
+    controls = [
+        ({"role": "CheckBox", "name": "Recuperación del color", "enabled": True,
+          "checked": True, "box": (1430, 132, 1522, 151)}, None),
+        ({"role": "CheckBox", "name": "Corrección básica", "enabled": True,
+          "checked": True, "box": (1430, basic_y, 1546, basic_y+28)}, None),
+    ]
+    if expanded:
+        for y in [237, 265, 293]:
+            controls.append(({"role": "Slider", "enabled": False, "value": 0.0, "box": (1500, y, 1650, y+12)},
+                             SimpleNamespace(ClassName="LightCenterSlider_QML")))
+    toggle_y = 327 if expanded else 243
+    labels = {
+        160: [("ModoLog", (1430, 170, 1484, 182)), ("D-LOG2", (1508, 170, 1558, 180))],
+        194: [("Estilo", (1430, 208, 1458, 218)), ("Básico", (1508, 206, 1542, 216))],
+        toggle_y-14: [("Contraer" if expanded else "Ampliar", (1527, toggle_y-5, 1583, toggle_y+5))],
+    }
+    st = SimpleNamespace(by_id=lambda _: None, rel=lambda _: (435, 80, 1409, 568),
+                         ocr=lambda box, zoom: labels[box[1]])
+    monkeypatch.setattr(recovery.ui, "controls", lambda _: controls)
+    panel, style, point = recovery.read_panel(st)
+    assert panel == ((1430, 132), True, "dlog2")
+    assert point == (1555, toggle_y)
+    assert style["expanded"] is expanded and style["label"] == "Básico"
+    if expanded:
+        assert style["controls"] == {k: {"enabled": False, "value": 0} for k in ("gain", "protection", "clarity")}
+        controls[-1][0]["box"] = (1500, 294, 1650, 306)
+        with pytest.raises(gui.StudioError, match="slider"):
+            recovery.read_panel(st)
+        controls.pop()
+        with pytest.raises(gui.StudioError, match="sliders"):
+            recovery.read_panel(st)
+    else:
+        assert "controls" not in style
+    labels[toggle_y-14] = [("Unknown", (1527, toggle_y-5, 1583, toggle_y+5))]
+    with pytest.raises(gui.StudioError, match="disclosure"):
+        recovery.read_panel(st)
+
+
+@pytest.mark.parametrize("action", ["expand", "collapse"])
+def test_profile_argument_only_valid_for_apply(action):
+    with pytest.raises(ValueError):
+        recovery.change(None, 1, "c", action, "osmo_pocket_4p_dlog2")

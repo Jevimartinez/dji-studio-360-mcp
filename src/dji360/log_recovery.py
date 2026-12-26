@@ -11,10 +11,16 @@ import psutil
 
 from . import curves, draft, framing, gui, image_controls, labels, studio_ui as ui, timeline
 
-Action = Literal["status", "enable", "disable", "reset", "apply"]
+Action = Literal["status", "enable", "disable", "reset", "apply", "expand", "collapse"]
 Profile = Literal["avata_360", "avata_2", "avata", "osmo_360", "osmo_360_ii",
                   "osmo_nano", "air_3s", "air_3", "air_2s", "mini_5_pro", "mini_4_pro", "mini_3_pro",
-                  "lito_x1", "flip"]
+                  "lito_x1", "flip",
+                  "osmo_action_6", "osmo_action_5_pro", "osmo_action_4", "osmo_action_3",
+                  "osmo_action_2", "osmo_action", "osmo_pocket_4p_dlog", "osmo_pocket_4p_dlog2",
+                  "osmo_pocket_4", "osmo_pocket_3", "osmo_pocket_2", "osmo_pocket",
+                  "mavic_4_pro_dlog", "mavic_4_pro_dlogm", "mavic_3_pro_dlog", "mavic_3_pro_dlogm",
+                  "mavic_3_classic_dlog", "mavic_3_classic_dlogm", "mavic_3_dlog", "mavic_3_dlogm",
+                  "mavic_air_2", "mavic_2_pro", "mavic_2_zoom"]
 # Series, model caption, Log mode and Studio's built-in resource identifier.
 PROFILES = {
     "avata_360": ("avata", "DJI AVATA 360", "D-LOG M", "LOG_Avata360_DLogM"),
@@ -31,6 +37,29 @@ PROFILES = {
     "mini_3_pro": ("mini", "DJI MINI 3 PRO", "D-Cinelike", "LOG_Mini3Pro_DCinelike"),
     "lito_x1": ("lito", "DJI LITO X1", "D-LOG M", "LOG_LitoX1_DLogM"),
     "flip": ("flip", "DJI FLIP", "D-LOG M", "LOG_Flip_DLogM"),
+    "osmo_action_6": ("action", "OSMO ACTION 6", "D-LOG M", "LOG_AC6_DLogM"),
+    "osmo_action_5_pro": ("action", "OSMO ACTION 5 PRO", "D-LOG M", "LOG_AC5Pro_DLogM"),
+    "osmo_action_4": ("action", "OSMO ACTION 4", "D-LOG M", "LOG_AC4_DLogM"),
+    "osmo_action_3": ("action", "OSMO ACTION 3", "D-Cinelike", "LOG_AC3_DCinelike"),
+    "osmo_action_2": ("action", "OSMO ACTION 2", "D-Cinelike", "LOG_AC2_DCinelike"),
+    "osmo_action": ("action", "OSMO ACTION", "D-Cinelike", "LOG_AC_DCinelike"),
+    "osmo_pocket_4p_dlog": ("pocket", "OSMO POCKET 4P", "D-LOG", "LOG_Pocket4P_DLog"),
+    "osmo_pocket_4p_dlog2": ("pocket", "OSMO POCKET 4P", "D-LOG 2", "LOG_Pocket4P_DLog2"),
+    "osmo_pocket_4": ("pocket", "OSMO POCKET 4", "D-LOG", "LOG_Pocket4_DLog"),
+    "osmo_pocket_3": ("pocket", "OSMO POCKET 3", "D-LOG M", "LOG_Pocket3_DLogM"),
+    "osmo_pocket_2": ("pocket", "OSMO POCKET 2", "D-Cinelike", "LOG_Pocket2_DCinelike"),
+    "osmo_pocket": ("pocket", "OSMO POCKET", "D-Cinelike", "LOG_Pocket_DCinelike"),
+    "mavic_4_pro_dlog": ("mavic", "DJI MAVIC 4 PRO", "D-LOG", "LOG_Mavic4Pro_DLog"),
+    "mavic_4_pro_dlogm": ("mavic", "DJI MAVIC 4 PRO", "D-LOG M", "LOG_Mavic4Pro_DLogM"),
+    "mavic_3_pro_dlog": ("mavic", "DJI MAVIC 3 PRO", "D-LOG", "LOG_Mavic3Pro_DLog"),
+    "mavic_3_pro_dlogm": ("mavic", "DJI MAVIC 3 PRO", "D-LOG M", "LOG_Mavic3Pro_DLogM"),
+    "mavic_3_classic_dlog": ("mavic", "DJI MAVIC 3 CLASSIC", "D-LOG", "LOG_Mavic3Classic_DLog"),
+    "mavic_3_classic_dlogm": ("mavic", "DJI MAVIC 3 CLASSIC", "D-LOG M", "LOG_Mavic3Classic_DLogM"),
+    "mavic_3_dlog": ("mavic", "DJI MAVIC 3", "D-LOG", "LOG_Mavic3_DLog"),
+    "mavic_3_dlogm": ("mavic", "DJI MAVIC 3", "D-LOG M", "LOG_Mavic3_DLogM"),
+    "mavic_air_2": ("mavic", "DJI MAVIC AIR 2", "D-Cinelike", "LOG_Mavic2Air_DCinelike"),
+    "mavic_2_pro": ("mavic", "DJI MAVIC 2 PRO", "D-LOG M", "LOG_Mavic2Pro_DLogM"),
+    "mavic_2_zoom": ("mavic", "DJI MAVIC 2 ZOOM", "D-Cinelike", "LOG_Mavic2Zoom_DCinelike"),
 }
 
 
@@ -85,7 +114,7 @@ def validate(action, profile):
     if action == "apply":
         if profile not in PROFILES:
             raise ValueError("Choose a supported camera profile")
-    elif action not in ("status", "enable", "disable", "reset") or profile is not None:
+    elif action not in ("status", "enable", "disable", "reset", "expand", "collapse") or profile is not None:
         raise ValueError("Only apply accepts a camera profile")
 
 
@@ -125,9 +154,40 @@ def verified(old, new, idx, action, profile, enabled, mode):
     return expected == new
 
 
-def panel(st):
+def style_panel(st, items, anchor, expanded):
+    """Distinguish the D-Log style controls from the Basic correction sliders below."""
+    x, y = anchor
+    lines = st.ocr((x-2, y+62, x+256, y+98), 3)
+    if (len(lines) != 2 or labels.key(lines[0][0]) not in ("estilo", "style")
+            or not x+65 < lines[1][1][0] < x+170):
+        raise gui.StudioError("Cannot verify the Log style selector")
+    offset = 185 if expanded else 101
+    toggle = st.ocr((x+40, y+offset-4, x+228, y+offset+24), 3)
+    captions = ("contraer", "collapse") if expanded else ("ampliar", "expand")
+    if len(toggle) != 1 or labels.key(toggle[0][0]) not in captions:
+        raise gui.StudioError("Cannot verify the Log style disclosure")
+    point = ui.center(toggle[0][1])
+    if abs(point[0]-x-128) > 18 or abs(point[1]-y-offset-10) > 4:
+        raise gui.StudioError("Unexpected Log style disclosure position")
+    details = {"label": lines[1][0], "expanded": expanded}
+    if expanded:
+        rows = sorted((i for i, c in items if i["role"] == "Slider" and c.ClassName.startswith("LightCenterSlider_")
+                       and x < i["box"][0] and y+92 < i["box"][1] < y+180), key=lambda i: i["box"][1])
+        if len(rows) != 3:
+            raise gui.StudioError("Cannot identify the three Log style sliders")
+        details["controls"] = {}
+        for index, (key, row) in enumerate(zip(("gain", "protection", "clarity"), rows)):
+            top = y+105+28*index
+            if (row["box"] != (x+70, top, x+220, top+12) or row.get("value") is None):
+                raise gui.StudioError("Unexpected Log style slider")
+            details["controls"][key] = {"enabled": row["enabled"], "value": row["value"]}
+    return details, point
+
+
+def read_panel(st):
     _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
-    checks = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox" and i["box"][0] > right
+    items = ui.controls(st)
+    checks = [i for i, _ in items if i["role"] == "CheckBox" and i["box"][0] > right
               and top+44 <= i["box"][1] and i["box"][3] < bottom]
     switches = [i for i in checks if gui.matches("color recovery", i.get("name", ""))]
     basic = [i for i in checks if gui.matches("basic correction", i.get("name", ""))]
@@ -135,43 +195,82 @@ def panel(st):
         raise gui.StudioError("Cannot identify the Color Recovery and Basic correction rows")
     switch = switches[0]
     x, y, _, end = switch["box"]
+    gap = basic[0]["box"][1]-y
     if (not switch["enabled"] or "checked" not in switch or abs(x-right-21) > 3 or abs(y-top-52) > 3
-            or abs(end-y-19) > 2 or abs(basic[0]["box"][1]-y-83) > 3):
+            or abs(end-y-19) > 2 or min(abs(gap-v) for v in (83, 147, 231)) > 3):
         raise gui.StudioError("Unexpected Color Recovery layout")
     if not switch["checked"]:
-        return (x, y), False, "off"
+        return ((x, y), False, "off"), None, None
     lines = st.ocr((x-2, y+28, x+220, y+58), 3)
     title = [t for t, box in lines if box[0] < x+60 and gui.matches("log mode", t)]
     values = [labels.key(t) for t, box in lines if x+60 <= box[0] < x+180]
     if len(title) != 1 or len(values) != 1:
         raise gui.StudioError("Cannot read the Log mode selector")
     value = values[0]
-    return (x, y), True, "auto" if value.startswith(("deteccionaut", "autodetect")) else value
+    mode = "auto" if value.startswith(("deteccionaut", "autodetect")) else value
+    style, point = style_panel(st, items, (x, y), gap > 200) if gap > 100 else (None, None)
+    return ((x, y), True, mode), style, point
+
+
+def panel(st):
+    return read_panel(st)[0]
+
+
+def page_layout(profile):
+    """Plan a page of complete headings and modes in Studio's 239 px list viewport."""
+    series, model, _, _ = PROFILES[profile]
+    groups = {}
+    for name, (family, heading, mode, _) in PROFILES.items():
+        if family == series:
+            groups.setdefault(heading, []).append((name, mode))
+
+    height = sum(32*(1+len(options)) for options in groups.values())
+    pages = [(0, ())]
+    if height > 239:
+        # Go to a known endpoint even if Studio kept a previous scroll offset.
+        pages = [(0, (8,)), (height-239, (-8,))]
+        if series == "mavic":
+            # The two center models need two wheel notches from the top.
+            pages.append((144, (8, -1, -1)))
+    for offset, steps in pages:
+        visible = []
+        y = 50-offset
+        for heading, options in groups.items():
+            last = y+32*len(options)
+            if y >= 48 and last <= 259:
+                visible.append((heading, y, options))
+            y = last+32
+        if any(heading == model for heading, _, _ in visible):
+            return steps, visible
+    raise gui.StudioError("No complete Log menu page for this model")
 
 
 def model_row(st, area, profile):
-    """Recognize the dim camera name independently from repeated D-Log M captions."""
+    """Verify all complete model groups, including multiple modes under one heading."""
     left, top, right, _ = area
-    series, model, title, _ = PROFILES[profile]
     image = st.shot()
     enhanced = image.convert("L").point(lambda x: min(255, max(0, (x-23)*8))).convert("RGB")
-    rows = [value for value in PROFILES.values() if value[0] == series]
+    _, rows = page_layout(profile)
     target = None
-    for i, (_, expected, caption, _) in enumerate(rows):
-        y = top+50+64*i
-        region = left+118, y-14, right-5, y+14
+    for expected, offset, modes in rows:
+        y = top+offset
+        region = left+118, y-14, right-11, y+14
         accepted = {labels.key(expected)}
-        if series == "lito" and expected == "DJI LITO X1":
+        if expected == "DJI LITO X1":
             # Spanish Windows OCR consistently reads the final digit as a capital I.
             accepted.add("djilitoxi")
         if not any(len(lines := st.ocr(region, zoom, image=enhanced)) == 1
-                   and labels.key(lines[0][0]) in accepted for zoom in (3, 4, 5)):
+                   and labels.key(lines[0][0]) in accepted for zoom in (3, 4, 5, 2)):
             raise gui.StudioError("Unrecognized camera model in the Log menu")
-        options = st.ocr((left+140, y+18, right-4, y+46), 3, image=image)
-        if len(options) != 1 or labels.key(options[0][0]) != labels.key(caption):
-            raise gui.StudioError("Cannot verify recovery profile captions")
-        if expected == model and caption == title:
-            target = ui.center(options[0][1])
+        for index, (name, caption) in enumerate(modes, 1):
+            center = y+32*index
+            options = st.ocr((left+140, center-14, right-4, center+14), 3, image=image)
+            if len(options) != 1 or labels.key(options[0][0]) != labels.key(caption):
+                raise gui.StudioError("Cannot verify recovery profile captions")
+            if name == profile:
+                target = ui.center(options[0][1])
+                if not left+140 <= target[0] < right-10 or abs(target[1]-center) > 4:
+                    raise gui.StudioError("Unexpected Log mode position")
     if not target:
         raise gui.StudioError("Missing recovery profile")
     return target
@@ -199,7 +298,7 @@ def choose(st, player, anchor, profile, guard):
     submitted = False
     try:
         # The menu remembers its last scroll position.
-        st.wheel(x+55, y+239, 8 if series in ("360", "nano") else -8)
+        st.wheel(x+55, y+239, 8 if series in ("360", "nano", "action", "pocket") else -8)
         time.sleep(.7)
         menu()
         lines = st.ocr((x, area[1]+34, x+104, area[3]-1), 3)
@@ -212,6 +311,11 @@ def choose(st, player, anchor, profile, guard):
             st._send(st.hwnd, *hits[0], hover=.06)
             time.sleep(.55)
             menu()
+            steps, _ = page_layout(profile)
+            for step in steps:
+                st.wheel(x+196, area[1]+180, step)
+                time.sleep(.65)
+                menu()
             try:
                 point = model_row(st, area, profile)
                 break
@@ -248,16 +352,21 @@ def change(st, pid, clip_id, action, profile):
         raise gui.StudioError("Use a selected OSV and 100% display scaling")
     curves.tab(st, pid, "basic")
     image_controls.scroll_image(st, player, bottom=False)
-    initial = panel(st)
+    initial, style, disclosure = read_panel(st)
+    frame = player.frame()
+    document = draft.load(pid)[1]
+    if draft.summarize(document) != old:
+        raise gui.StudioError(ui.STALE)
     anchor, enabled, mode = initial
     saved = clips[idx].get("log_recovery")
-    result = {"clip_id": clip_id, "enabled": enabled, "mode": mode, "filter": saved}
+    result = {"clip_id": clip_id, "enabled": enabled, "mode": mode, "filter": saved, "style": style}
 
     def guard(*, popup=False):
         if not popup:
             player.check()
-        if (player.running() or framing.selection(st, clips, 1)[1] != [idx]
-                or draft.summarize(draft.load(pid)[1]) != old or (not popup and panel(st) != initial)):
+        if (player.running() or player.frame() != frame or framing.selection(st, clips, 1)[1] != [idx]
+                or draft.load(pid)[1]["data"] != document["data"]
+                or (not popup and read_panel(st) != (initial, style, disclosure))):
             raise gui.StudioError(ui.STALE)
 
     guard()
@@ -265,6 +374,25 @@ def change(st, pid, clip_id, action, profile):
         return {**result, "status": "verified"}
     if saved and (not saved["linked"] or not saved["enabled"] or not enabled):
         raise gui.StudioError("Cannot verify the active recovery filter")
+    if action in ("expand", "collapse"):
+        if not style:
+            raise ValueError("This Log profile has no style disclosure")
+        expanded = action == "expand"
+        if expanded == style["expanded"]:
+            return {**result, "status": "unchanged"}
+        for _ in range(3):
+            guard()
+            st._send(st.hwnd, *disclosure, hover=.1)
+            time.sleep(.65)
+            player.check()
+            current, info, _ = read_panel(st)
+            if (current != initial or not info or info["label"] != style["label"] or player.running()
+                    or player.frame() != frame or draft.load(pid)[1]["data"] != document["data"]
+                    or framing.selection(st, clips, 1)[1] != [idx]):
+                raise gui.StudioError(ui.STALE)
+            if info["expanded"] == expanded:
+                return {**result, "status": "verified", "style": info}
+        raise gui.StudioError("Cannot confirm the Log style disclosure")
     if not enabled and action in ("apply", "reset"):
         raise ValueError("Enable Color Recovery before selecting a Log profile")
     if ((action == "enable" and enabled) or (action == "disable" and not enabled)
@@ -292,9 +420,13 @@ def change(st, pid, clip_id, action, profile):
         while time.monotonic() < deadline:
             time.sleep(.45)
             player.check()
-            current = panel(st)
-            new = draft.summarize(draft.load(pid)[1])
-            if current[0] != anchor or player.running():
+            current, info, _ = read_panel(st)
+            updated = draft.load(pid)[1]
+            new = draft.summarize(updated)
+            if (current[0] != anchor or player.running() or player.frame() != frame
+                    or draft.dashboard_controls(updated, include_source=True)
+                    != draft.dashboard_controls(document, include_source=True)
+                    or draft.watermark_summary(updated) != draft.watermark_summary(document)):
                 raise gui.StudioError(ui.STALE)
             if current == initial and new == old:
                 continue
@@ -308,7 +440,7 @@ def change(st, pid, clip_id, action, profile):
             if framing.selection(st, clips, 1)[1] != [idx]:
                 raise gui.StudioError(ui.STALE)
             return {"status": status, "clip_id": clip_id, "enabled": current[1],
-                    "mode": current[2], "filter": timeline.tracks(new)[0][idx].get("log_recovery"),
+                    "mode": current[2], "style": info, "filter": timeline.tracks(new)[0][idx].get("log_recovery"),
                     "requested_profile": profile, "backup": backup}
         raise gui.StudioError("Unconfirmed Color Recovery change")
     except Exception as exc:

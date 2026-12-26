@@ -738,8 +738,10 @@ def dji_log_recovery(project_id: int, clip_id: str, action: log_recovery.Action 
                      profile: log_recovery.Profile | None = None) -> str:
     """Inspect or edit Adjust > Basic > Color Recovery on a selected OSV at 100% scaling.
     Status separates the live switch and Log mode from the saved filter. Auto can have no filter.
+    Expand or collapse the style controls when a style is present. Disabled sliders are read-only.
     Enable or disable the switch. Reset restores automatic detection. Use apply with an explicit camera
-    profile only for matching footage. Avata and Mini 3 Pro use D-Cinelike. Other supported models use D-Log M.
+    profile only for matching footage. For models with multiple modes use the suffix matching the recording
+    (dlog, dlogm or dlog2). For example mavic_3_pro_dlogm differs from mavic_3_pro_dlog.
     Equivalent means Studio saved Osmo 360 for Osmo 360 II and the installed settings and LUTs match.
     """
     with gui.studio(launch=False) as st:

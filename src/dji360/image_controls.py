@@ -5,7 +5,7 @@ import time
 from PIL import ImageChops
 from typing import Literal
 
-from . import draft, flight_mode, framing, gui, studio_ui as ui, timeline
+from . import display, draft, flight_mode, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
@@ -43,7 +43,10 @@ def protected_nodes(doc, ids, field):
     if field == "both_wheels":
         primary = protected_nodes(doc, ids, "wheels")
         return protected_nodes({"data": {"nodes": list(primary.values())}}, ids, "log_wheels")
-    if field in PANORAMA_FIELDS:
+    position = field in ("translate_x", "translate_y")
+    if position:
+        kind = "TransformFilter"
+    elif field in PANORAMA_FIELDS:
         kind = "PanoramaFilter"
     elif field == "deflicker":
         kind = "DeflickerFilter"
@@ -62,12 +65,18 @@ def protected_nodes(doc, ids, field):
         rows = shot.get("filters", [])
         refs = [row["v"] for row in rows if row["k"] == kind]
         if not refs:
+            if position:
+                raise gui.StudioError("Cannot verify the selected image transform")
             if field in PANORAMA_FIELDS:
                 raise gui.StudioError("Missing panorama filter")
             continue
         node = by.get(refs[0], {})
         if len(refs) != 1 or node.get("__type__") != kind or node.get("parent_id") != cid:
             raise gui.StudioError("Cannot verify ownership of the selected adjustment")
+        if position:
+            # A position edit must preserve the other axis, even below display precision.
+            by[refs[0]] = {k: v for k, v in node.items() if k != field}
+            continue
         if field in PANORAMA_FIELDS:
             # Preserve every other flag, even inactive flight and stabilization settings.
             by[refs[0]] = {k: v for k, v in node.items() if k != PANORAMA_FIELDS[field]}
@@ -308,7 +317,7 @@ LIMITS = {"scale": (1, 500), "width": (1, 500), "height": (1, 500), "x": (-1920,
 
 
 def transform_target(before, ratio, action, value):
-    """Studio stores X and Y in canvas fractions of the half-width and half-height of its 16:9 canvas."""
+    """Convert inspector units to the normalized transform stored by Studio."""
     if action in LIMITS:
         low, high = LIMITS[action]
         if type(value) is not int or not low <= value <= high:
@@ -329,8 +338,9 @@ def transform_target(before, ratio, action, value):
     elif action in ("proportional_off", "proportional_on"):
         target["proportional"] = action == "proportional_on"
     elif action in ("x", "y"):
-        if ratio != [16, 9]:
-            raise ValueError("Pixel positioning has been verified only for 16:9 projects")
+        # The inspector uses the same reference units across aspect ratios.
+        # Its positive Y points up, opposite to player pixels and the saved value.
+        display.canvas_ratio(ratio)
         target["translate_"+action] = value / (1920 if action == "x" else -1080)
     elif action in ALIGN:
         if before["rotation"]:
@@ -380,10 +390,11 @@ def enter_number(st, pid, point, number, scale, *, compact=False):
 
 def transform(st, pid, clip_id, action, value):
     player, old, clips, idx = image_panel(st, pid, clip_id, allow_flat=True)
-    edit = PictureEdit(st, player, old, idx, "transform")
     before = clips[idx].get("transform")
     if not before:
         raise gui.StudioError("This legacy clip lacks a Transform filter. Import a fresh copy in Studio.")
+    field = "translate_"+action if action in ("x", "y") else "transform"
+    edit = PictureEdit(st, player, old, idx, field)
     target = transform_target(before, old["ratio"], action, value)
     if same_transform(target, before):
         return {"status": "unchanged", "clip_id": clip_id, "transform": before}

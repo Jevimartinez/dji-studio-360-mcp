@@ -75,8 +75,8 @@ def simulate(monkeypatch, doc, after):
     player.running.return_value = False
     player.frame.return_value = 150
     st = Mock()
-    st.rel.return_value = (20, 10, 1060, 620)
-    st.player.return_value = ((40, 30, 1040, 590), None)
+    st.rel.return_value = (20, 10, 1060, 586)
+    st.player.return_value = ((28, 10, 1052, 586), None)
     sent = Mock()
     monkeypatch.setattr(player_drag, "Player", lambda *_: player)
     monkeypatch.setattr(player_drag.draft, "load", lambda _: (None, after if sent.called else doc))
@@ -96,8 +96,8 @@ def test_drag_mixed_track_over_music(monkeypatch, action):
     shot = after["tracks"][0]["clips"][1]
     if action == "translate":
         after["data"]["nodes"][5]["panorama_gesture_mode"] = 1
-        shot["transform"].update(translate_x=.08, translate_y=-.1)
-        after["data"]["nodes"][1].update(translate_x=.08, translate_y=-.1)
+        shot["transform"].update(translate_x=80/1024, translate_y=-56/576)
+        after["data"]["nodes"][1].update(translate_x=80/1024, translate_y=-56/576)
     else:
         shot["keyframes"][1]["yaw"] += 5
         after["data"]["nodes"][3]["keyframes"][1]["v"][1] += .087
@@ -106,7 +106,7 @@ def test_drag_mixed_track_over_music(monkeypatch, action):
     result = player_drag.change(st, 1, "selected", action, 150, 40, -28)
     assert result["status"] == "verified"
     assert result["saved"] == (shot["transform"] if action == "translate" else shot["keyframes"][1])
-    sent.assert_called_once_with(st, st.by_id.return_value, (520, 300), (560, 272))
+    sent.assert_called_once_with(st, st.by_id.return_value, (520, 288), (560, 260))
 
 
 @pytest.mark.parametrize("other", ["sound", "hidden", "lens", "ease", "key", "neighbor"])
@@ -206,8 +206,8 @@ def test_flat_translation_bypasses_globe_and_preserves_its_saved_mode(monkeypatc
     doc["data"]["nodes"][0] = dict(id="selected", __type__="VideoClip")
     doc["data"]["nodes"][5]["panorama_gesture_mode"] = globe
     after = deepcopy(doc)
-    after["tracks"][0]["clips"][1]["transform"].update(translate_x=.08, translate_y=-.1)
-    after["data"]["nodes"][1].update(translate_x=.08, translate_y=-.1)
+    after["tracks"][0]["clips"][1]["transform"].update(translate_x=80/1024, translate_y=-56/576)
+    after["data"]["nodes"][1].update(translate_x=80/1024, translate_y=-56/576)
     st, sent = simulate(monkeypatch, doc, after)
     with pytest.raises(ValueError, match="only whole-image"):
         player_drag.change(st, 1, "selected", "reframe", 150, 40, -28)
@@ -231,3 +231,48 @@ def test_large_horizontal_drag_matches_the_native_fractional_width():
     assert not player_drag.confirm(before, after, "translate", 0, 30, (274/868, 62/488))
     after["transform"]["translate_y"] = float("nan")
     assert not player_drag.confirm(before, after, "translate", 0, 30, delta)
+
+
+@pytest.mark.parametrize("ratio,width,logical", [
+    ([9, 16], 275, 274.5),
+    ([1, 1], 488, 488),
+    ([3, 4], 366, 366),
+    ([4, 3], 651, 650+2/3),
+    ([16, 9], 868, 867+5/9),
+])
+def test_translation_uses_the_project_canvas(monkeypatch, ratio, width, logical):
+    doc = mixed()
+    doc["ratio"] = ratio
+    after = deepcopy(doc)
+    after["data"]["nodes"][5]["panorama_gesture_mode"] = 1
+    expected = {"translate_x": 156/logical, "translate_y": -230/488}
+    after["tracks"][0]["clips"][1]["transform"].update(expected)
+    after["data"]["nodes"][1].update(expected)
+    st, sent = simulate(monkeypatch, doc, after)
+    st.rel.return_value = (435, 80, 1409, 568)
+    left = 435+(974-width)//2
+    st.player.return_value = ((left, 80, left+width, 568), None)
+    result = player_drag.change(st, 1, "selected", "translate", 150, 78, -115)
+    assert result["ratio"] == ratio and result["status"] == "verified"
+    assert result["translation_delta"] == pytest.approx({"x": 156/logical, "y": -230/488})
+    sent.assert_called_once()
+
+
+def test_logical_canvas_allows_edge_rounding_in_either_direction():
+    for width in (274, 275):
+        assert player_drag.translation(width, 488, 78, -115, [9, 16], viewport=(974, 488)) == pytest.approx(
+            (.56830601093, -.47131147541))
+    # A narrow overlay fits by width, leaving space above and below.
+    assert player_drag.translation(641, 481, 80, 40, [4, 3], viewport=(641, 700)) == pytest.approx(
+        (160/641, 80/480.75))
+
+
+@pytest.mark.parametrize("ratio", [None, [], [9], [0, 0], [1, True], [1., 1], [3, 2], "9:16", [9, 16]])
+def test_bad_aspect_or_stale_player_never_switches_mode(monkeypatch, ratio):
+    doc = mixed()
+    doc["ratio"] = ratio
+    st, sent = simulate(monkeypatch, doc, None)
+    with pytest.raises((ValueError, gui.StudioError), match="canvas"):
+        player_drag.change(st, 1, "selected", "translate", 150, 0, 0)
+    player_drag.mode.assert_not_called()
+    sent.assert_not_called()

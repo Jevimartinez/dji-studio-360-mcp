@@ -122,7 +122,7 @@ Use `dji_player_drag` with the selected clip ID and expected timeline frame. Omi
 | translate | Red | On a 1234 by 694 preview, stored translation X 0.129683 and Y 0.115274. This moved the image as a whole, exposing black edges. |
 | reframe | White | On the existing Free View key, yaw changed from 59 to 77.29 and pitch from -37 to -25.67. Other framing fields stayed unchanged. |
 
-Translation requires a 16:9 canvas with an existing transform. To reframe, use a normal-speed OSV in Free View or Direction Lock. With no keys or groups the edit applies to the whole shot. Otherwise pause exactly on the target manual key or follow the Smart Tracking instructions below. Camera response depends on the lens and current view.
+Translation works with an existing transform on any of the five Studio canvas ratios. To reframe, use a normal-speed OSV in Free View or Direction Lock. With no keys or groups the edit applies to the whole shot. Otherwise pause exactly on the target manual key or follow the Smart Tracking instructions below. Camera response depends on the lens and current view.
 
 The mixed test had a MOV, an OSV and an MP4 on the same row, with a five-second independent WAV starting at frame 165. At 30 fps the OSV began on frame 120. Each test selected only the video clip and paused inside it. The player measured 868 × 488 pixels.
 
@@ -140,6 +140,20 @@ The mixed test had a MOV, an OSV and an MP4 on the same row, with a five-second 
 Flat clips have no globe switch. They accept translation directly and reject a reframe request. The logical canvas width in this player is 488 × 16/9, slightly smaller than the rounded window width. Using 868 directly for a long horizontal drag would incorrectly reject the saved position. The connector checks the saved transform against the canvas and compares all other draft nodes, including the soundtrack. For manual framing, it allows changes only to yaw and pitch in the active pose and the requested globe setting.
 
 Studio can save a globe switch in the same draft update as a drag and still keep separate history entries. On a mixed timeline with a WAV soundtrack, Undo restored the image translation while retaining the Translate switch. A later Undo changed only the globe. Redo restored Reframe, then separate Undo steps restored Translate and Reframe. In each mode-only step, `dji_timeline` reported `history_change="player_drag_mode"`, `previous_mode`, `mode` and `track_changed=false`. The connector compares all saved nodes by ID and requires the only difference to be `DraftSettings.panorama_gesture_mode`.
+
+### Positioning on all five canvases
+
+The live `tests/live_mixed.py --edit-scratch-project ID --canvases` check uses the disposable InsertBench timeline. It changes the canvas through Studio's player menu, moves the MOV 78 player pixels right and 115 up, compares the saved transform with the gesture, then undoes the move. Every Undo must restore all saved nodes, including a separate soundtrack if present. It also checks absolute X and Y entries on the vertical OSV and restores the original ratio, selection and frame.
+
+| Ratio | Render window | Saved change in X | Saved change in Y |
+|---|---:|---:|---:|
+| 3:4 | 366 × 488 | +0.426230 | −0.471311 |
+| 4:3 | 651 × 488 | +0.239754 | −0.471311 |
+| 1:1 | 488 × 488 | +0.319672 | −0.471311 |
+| 16:9 | 868 × 488 | +0.179816 | −0.471311 |
+| 9:16 | 275 × 488 | +0.568306 | −0.471311 |
+
+The visible render window rounds its edges to whole pixels. Studio uses a logical width of 274.5 pixels at 9:16 in this layout. `dji_player_drag` fits the exact ratio to the available player area and checks both dimensions before translating. Its `translation_delta` is relative to the prior position, with positive Y pointing down.
 
 ## Timeline editing
 
@@ -557,7 +571,7 @@ Studio requires a TransformFilter for the numeric fields to affect a clip. New t
 | proportional_on | Returned to one scale field |
 | reset | Both dimensions 100%, position and rotation zero, proportional enabled |
 
-Use whole numbers. X/Y support is limited to the tested 16:9 canvas. The saved translations use fractions of the half-width and half-height, with the vertical sign reversed from Studio's numeric field. Verified alignment requires zero rotation. Re-enabling proportional scaling can preserve different values for each axis.
+Use whole numbers. On 9:16, 1:1, 4:3 and 3:4, setting X to 324 and Y to −216 in the OSV inspector saved +0.16875 and +0.2 respectively. Each edit changed only its own axis. The inspector uses the same reference units across all five ratios. Divide X by 1920 and Y by −1080 to get the normalized position. The inspector's positive Y points up. Player drags measure pixels with positive Y pointing down. Verified alignment requires zero rotation. Re-enabling proportional scaling can preserve different values for each axis.
 
 ## Adjust > Basic
 

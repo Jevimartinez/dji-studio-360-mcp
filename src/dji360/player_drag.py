@@ -5,7 +5,7 @@ import math
 import time
 from typing import Literal
 
-from . import draft, framing, gui, studio_ui as ui, timeline
+from . import display, draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 Mode = Literal["reframe", "translate"]
@@ -46,13 +46,18 @@ def confirm(clip, actual, action, offset, fps, delta):
     return {**clip, "keyframes": keys} == actual
 
 
-def translation(width, height, dx, dy):
-    # The 16:9 canvas fits inside the integer render window. On a
-    # height-limited player its logical width can be a fraction of a pixel.
-    if abs(width - height*16/9) <= 1:
-        width = min(width, height*16/9)
-        height = width*9/16
-    return 2*dx/width, 2*dy/height
+def translation(width, height, dx, dy, ratio=(16, 9), *, viewport=None):
+    """Convert player pixels to Studio's normalized coordinates on the fitted canvas."""
+    a, b = display.canvas_ratio(ratio)
+    # The render window rounds each edge to integer pixels. Fit the exact
+    # aspect to the overlay before rounding (e.g. 274.5 x 488 at 9:16).
+    available_w, available_h = viewport if viewport is not None else (width, height)
+    unit = min(available_w/a, available_h/b)
+    logical_w, logical_h = a*unit, b*unit
+    if (unit <= 0 or width <= 0 or height <= 0
+            or abs(width-logical_w) > 1 or abs(height-logical_h) > 1):
+        raise gui.StudioError("The player dimensions do not match the project canvas")
+    return 2*dx/logical_w, 2*dy/logical_h
 
 
 def protected(doc, clip, action, offset, fps, *, predict=False):
@@ -191,17 +196,23 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     if action == "reframe":
         if clip.get("view_mode") not in ("free view", "direction lock"):
             raise ValueError("Reframe requires Free View or Direction Lock")
-    elif action != "translate" or "transform" not in clip or old["ratio"] != [16, 9]:
-        raise ValueError("Translate requires a 16:9 canvas with an existing transform")
+    elif action != "translate" or "transform" not in clip:
+        raise ValueError("Translate requires an existing image transform")
     keep = protected(original, clip, action, frame-left, player.fps, predict=True)
     render, _ = st.player()
     start, end = points(box, render, dx, dy)
     width, height = render[2]-render[0], render[3]-render[1]
+    delta = None
+    if action == "translate":
+        delta = translation(width, height, dx, dy, old.get("ratio"),
+                            viewport=(box[2]-box[0], box[3]-box[1]))
     # Flat clips have no globe button. Their player drag always moves the image.
     if not flat:
         mode(st, player, overlay, action)
     result = {"mode": action, "frame": frame, "clip_id": clip_id, "width": width, "height": height,
               "globe": not flat}
+    if delta is not None:
+        result.update(ratio=old["ratio"], translation_delta={"x": delta[0], "y": delta[1]})
     if static:
         result.update(scope="static", previous=clip["static_view"])
     backup = str(draft.backup(pid)) if dx or dy else None
@@ -230,7 +241,6 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         try:
             if protected(saved, clip, action, frame-left, player.fps) != keep:
                 break
-            delta = translation(width, height, dx, dy) if action == "translate" else None
             if not confirm(clip, actual, action, frame-left, player.fps, delta):
                 break
         except (gui.StudioError, KeyError, ValueError, TypeError):

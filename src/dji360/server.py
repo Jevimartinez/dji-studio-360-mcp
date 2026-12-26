@@ -793,8 +793,9 @@ def dji_adjust(project_id: int, clip_id: str, action: image_controls.Basic,
 def dji_transform(project_id: int, clip_id: str, action: image_controls.Transform,
                   value: int | None = None) -> str:
     """Set Image > Transform on a selected video clip. Scale, width and height are integer percentages.
-    Use proportional_off for separate width/height. Rotate in whole degrees. X/Y use the Studio
-    position fields in 16:9. Use no value for alignment, proportional controls or reset.
+    Use proportional_off for separate width/height. Rotate in whole degrees. Set the absolute position
+    in Studio's inspector units on 16:9, 9:16, 1:1, 4:3 or 3:4. Positive X moves right and positive Y
+    moves up. Use integers from -1920 to 1920 for X and -1080 to 1080 for Y. Omit value for buttons.
     """
     with gui.studio(launch=False) as st:
         return _json(image_controls.transform(st, project_id, clip_id, action, value))
@@ -1165,7 +1166,8 @@ def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expec
     shot it changes the static framing of the entire shot. For a manual key in a tracking gap,
     omit group_id and move at least four pixels on one axis. For an entire Smart Tracking range
     pass its group_id and drag at least four pixels on an active sample in reframe mode.
-    Translate moves the whole 16:9 image and can expose black borders. Flat video supports only
+    Translate moves the whole image on 16:9, 9:16, 1:1, 4:3 or 3:4 and can expose black borders.
+    It returns the project ratio and translation_delta in normalized coordinates. Flat video supports only
     translate and has no globe button. Omit both distances to check the mode and size or switch the OSV globe.
     """
     with gui.studio(launch=False) as st:

@@ -93,7 +93,7 @@ def test_native_transform_math():
 
 
 @pytest.mark.parametrize("action,value", [("height", 120), ("width", 40), ("rotate", 181),
-                                          ("top", 1), ("x", 20), ("scale", 0), ("scale", True)])
+                                          ("top", 1), ("x", 1921), ("scale", 0), ("scale", True)])
 def test_bad_transform_parameters(action, value):
     with pytest.raises(ValueError):
         image.transform_target(neutral(), [9, 16], action, value)
@@ -188,3 +188,43 @@ def test_basic_below_expanded_log_style(monkeypatch, offset, count):
     items[-1][0]["box"] = (1508, 293-offset, 1650, 305-offset)
     with pytest.raises(gui.StudioError, match="sliders above"):
         image.read_levels(st)
+
+
+@pytest.mark.parametrize("ratio", [[16, 9], [9, 16], [1, 1], [4, 3], [3, 4]])
+@pytest.mark.parametrize("x,y", [(324, -216), (-1920, 1080), (1920, -1080), (-1, 1), (0, 0)])
+def test_inspector_position_is_independent_of_player_pixels(ratio, x, y):
+    initial = dict(neutral(), rotation=5, scale_x=75, scale_y=75)
+    first = image.transform_target(initial, ratio, "x", x)
+    second = image.transform_target(first, ratio, "y", y)
+    assert first == dict(initial, translate_x=x/1920)
+    assert second == dict(first, translate_y=-y/1080)
+
+
+@pytest.mark.parametrize("ratio", [None, [9, 16, 0], [1, 2], [True, 1], [16., 9], "16:9"])
+def test_inspector_refuses_unknown_position_units(ratio):
+    for axis in ("x", "y"):
+        with pytest.raises(ValueError, match="ratio"):
+            image.transform_target(neutral(), ratio, axis, 10)
+
+
+@pytest.mark.parametrize("axis,other", [("translate_x", "translate_y"), ("translate_y", "translate_x")])
+def test_position_preserves_other_transform_fields_at_saved_precision(axis, other):
+    shot = dict(id="shot", __type__="PanoramaVideo", filters=[dict(k="TransformFilter", v="transform")])
+    transform = dict(id="transform", __type__="TransformFilter", parent_id="shot", scale_x=.99999999)
+    song = dict(id="sound", __type__="AudioClip", gain=.001)
+    doc = {"data": {"nodes": [shot, transform, song]}}
+
+    def checked():
+        return image.protected_nodes(doc, ["shot"], axis)
+
+    baseline = checked()
+    transform[axis] = .2
+    assert checked() == baseline
+    transform[other] = .00000001
+    assert checked() != baseline
+    del transform[other]
+    transform["scale_x"] = 1.
+    assert checked() != baseline
+    shot["filters"] = []
+    with pytest.raises(gui.StudioError, match="transform"):
+        checked()

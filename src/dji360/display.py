@@ -14,6 +14,14 @@ RATIOS = ("16:9", "9:16", "1:1", "4:3", "3:4")
 QUALITY = ("UHD", "HD", "SD")
 
 
+def canvas_ratio(ratio):
+    """Use only the five integer aspect pairs offered by Studio."""
+    if (not isinstance(ratio, (list, tuple)) or len(ratio) != 2 or any(type(n) is not int for n in ratio)
+            or f"{ratio[0]}:{ratio[1]}" not in RATIOS):
+        raise ValueError("Choose a supported Studio canvas ratio")
+    return tuple(ratio)
+
+
 def caption(text, name):
     if name not in RATIOS:
         return text == name

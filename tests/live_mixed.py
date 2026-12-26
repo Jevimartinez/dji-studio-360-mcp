@@ -24,6 +24,73 @@ def normalized(pid):
     return doc
 
 
+async def check_canvases(call, pid, original):
+    """Check all aspect menus, player translations and vertical inspector units on InsertBench."""
+    baseline = normalized(pid)
+    clips = original["tracks"][0]["clips"]
+    check(all(c["transform"]["translate_x"] == c["transform"]["translate_y"] == 0 for c in clips),
+          "Start with centered clips")
+    if len(original["tracks"]) == 2:
+        sounds = original["tracks"][1]["clips"]
+        check(len(sounds) == 1 and sounds[0]["type"] == "AudioClip" and not sounds[0]["audio"]["extracted"],
+              "Use one independent soundtrack")
+    initial = await call("player")
+    check(not initial["playing"], "Pause the timeline")
+    selected = (await call("select_clip"))["clip_ids"]
+    start = ":".join(map(str, original["ratio"]))
+    ratios = ("3:4", "4:3", "1:1", "16:9", "9:16")
+    check(start in ratios, "Use a native aspect ratio")
+
+    def expected(ratio):
+        doc = deepcopy(baseline)
+        settings, = [n for n in doc["data"]["nodes"] if n["__type__"] == "DraftSettings"]
+        settings["ratio"] = list(map(int, ratio.split(":")))
+        return doc
+
+    async def set_ratio(ratio):
+        result = await call("display", ratio=ratio)
+        check(result["status"] in ("unchanged", "verified") and normalized(pid) == expected(ratio),
+              "Check the canvas and every saved node")
+
+    async def undo(frame, target):
+        result = await call("timeline", command="undo", expected_frame=frame)
+        check(result["status"] == "verified" and normalized(pid) == target, "Check the restored project")
+
+    key = clips[0]["clip_id"]
+    check((await call("player", command="seek", frame=60))["frame"] == 60, "Check the MOV frame")
+    await call("select_clip", clip_id=key)
+    for ratio in ratios:
+        await set_ratio(ratio)
+        args = dict(clip_id=key, mode="translate", expected_frame=60, dx=78, dy=-115)
+        result = await call("player_drag", **args)
+        shot = draft.summarize(draft.load(pid)[1])["tracks"][0]["clips"][0]
+        transform = shot["transform"]
+        check(result["status"] == "verified" and not result["globe"] and result["saved"] == transform
+              and result["ratio"] == list(map(int, ratio.split(":"))), "Verify the MOV transform and canvas")
+        for axis, pixels, dimension in [("x", 78, "width"), ("y", -115, "height")]:
+            value = transform["translate_"+axis]
+            check(abs(value-result["translation_delta"][axis]) < .00001
+                  and abs(value*result[dimension]/2-pixels) < .41, "Unexpected saved drag distance")
+        print(ratio, result["width"], result["height"], result["translation_delta"], flush=True)
+        await undo(60, expected(ratio))
+
+    check((await call("player", command="seek", frame=165))["frame"] == 165, "Check the OSV frame")
+    key = clips[1]["clip_id"]
+    await call("select_clip", clip_id=key)
+    for axis, value, offset in [("x", -384, -.2), ("y", 270, -.25)]:
+        result = await call("transform", clip_id=key, action=axis, value=value)
+        actual = draft.summarize(draft.load(pid)[1])["tracks"][0]["clips"][1]["transform"]
+        check(result["status"] == "verified" and result["transform"] == actual
+              and abs(actual["translate_"+axis]-offset) < .00001, "Verify vertical inspector units")
+        await undo(165, expected("9:16"))
+        print("Verified 9:16 OSV", axis, value, offset, flush=True)
+    await set_ratio(start)
+    await call("select_clip", clip_ids=selected)
+    final = await call("player", command="seek", frame=initial["frame"])
+    check(final["frame"] == initial["frame"] and not final["playing"] and normalized(pid) == baseline,
+          "Check the initial project and frame")
+
+
 async def check_image(call, pid, original):
     """Use the OSV between two flat shots. Check the entire saved project after each Undo."""
     baseline = normalized(pid)
@@ -158,7 +225,8 @@ async def run(pid, options):
               "Open only the scratch project named InsertBench")
         original = draft.summarize(draft.load(pid)[1])
         tracks = original["tracks"]
-        counts = (1, 2) if options.image or options.recovery or options.dashboard else (2,) if options.markers else (1,)
+        paired = options.image or options.recovery or options.dashboard or options.canvases
+        counts = (1, 2) if paired else (2,) if options.markers else (1,)
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) in counts
               and len(tracks[0]["clips"]) == 3, "Use three test videos on one track at 30 fps")
         clips = tracks[0]["clips"]
@@ -166,6 +234,9 @@ async def run(pid, options):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.canvases:
+            await check_canvases(call, pid, original)
+            return
         if options.dashboard:
             await check_dashboard(call, pid, original, ("mov", "osv", "mp4").index(options.dashboard))
             return
@@ -407,6 +478,7 @@ if __name__ == "__main__":
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
     group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move its timer and undo")
     group.add_argument("--recovery", choices=("mov", "osv", "mp4"), help="Check a test Log profile and undo")
+    group.add_argument("--canvases", action="store_true", help="Check all ratios and vertical OSV positioning")
     group.add_argument("--image", action="store_true", help="Check OSV Image controls with an optional WAV")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
     group.add_argument("--separate-export-preview", action="store_true", help="Preview the MOV and MP4 only")

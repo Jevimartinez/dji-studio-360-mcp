@@ -59,6 +59,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Camera movements | `dji_camera_movement` | Browse seven categories and apply a native motion to a Free View shot |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
+| Activity list | `dji_dashboard_activities` | Inspect Studio's shared FIT list and preview or confirm removal of an unused registration |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
 | Indicator layout | `dji_dashboard_layout` | Read placements, move or hide an indicator and switch between two units on the player |
 | Sports dashboard | `dji_dashboard` | Add Studio's General dashboard and check or change its available indicators |
@@ -339,6 +340,10 @@ For placement on a 16:9 project, pause on the shot and call `dji_dashboard_layou
 - Read status again after changing the viewer size, data source, frame or dashboard. If the selection outline or switch is obscured, enlarge the viewer or move other indicators first.
 
 To change activity data, use `dji_dashboard_source` with the same project, clip and dashboard IDs. Use `action="import"` with an absolute local `.fit` path up to 16 MiB. For an already listed activity, use `action="select"` and the same path. Use a unique filename. The connector checks the registered path and scrolls the Studio list to find the matching row. Use `action="video"` without a file before switching activities. Studio replaces indicators and resets timing on a source change. This does not delete imported activity entries. Check the overlay and alignment again before exporting.
+
+Use `dji_dashboard_activities` with the project, clip and dashboard IDs to check how many FIT activities Studio lists and which entry is active. Set `include_filenames=true` to see filenames. Paths, recording times and samples stay private. A shot can still reference an activity that is no longer listed.
+
+To remove a registration from the shared list, put the shot on video data, then pass `action="remove"` and the absolute local `file` path. Review the preview and reference counts. Only with permission, repeat with `confirm=true` and `expected_preview` set to the returned `preview`. Studio's trash button acts immediately. This build kept the original FIT file. Undo in the editor did not recover its list entry. Import it again if needed. The reference check covers current local Nova drafts, excluding archived or recycled projects and older generations.
 
 For an active FIT source, read `dashboard.offset_ms` and pass that value as `expected_offset_ms` to `dji_dashboard_alignment` with the project, clip and dashboard IDs. Select `unit` from `100ms`, `1s`, `10s`, `1min`, `10min` or `60min`. Use `step=1` for plus, `step=-1` for minus or omit the step to change only the unit. Read back the saved offset before each change. The unit can save even if the offset step fails.
 

@@ -29,6 +29,22 @@ def test_bad_commands(cmd, name, values):
         wheels.target(draft.wheel_values({}), cmd, name, values)
 
 
+@pytest.mark.parametrize("command", ["set", "reset", "reset_all", "tint", "saturation", "luminance"])
+def test_primary_edits_never_land_on_log_controls(monkeypatch, command):
+    from unittest.mock import Mock
+
+    clip = {"wheels": draft.wheel_values({})}
+    monkeypatch.setattr(wheels.image_controls, "image_panel", Mock(return_value=(Mock(), {}, [clip], 0)))
+    monkeypatch.setattr(wheels.image_controls, "PictureEdit", Mock())
+    monkeypatch.setattr(wheels.curves, "tab", Mock())
+    monkeypatch.setattr(wheels, "panel", lambda st: ({"checked": True}, {"name": "Log"}))
+    backup = Mock()
+    monkeypatch.setattr(draft, "backup", backup)
+    with pytest.raises(wheels.gui.StudioError, match="Select Primary"):
+        wheels.change(Mock(), 1, "clip", command, "lift", {"r": .11})
+    backup.assert_not_called()
+
+
 def test_arc_and_tint_drags_use_relative_distances():
     assert wheels.gesture("tint", "gamma", {"x": 20, "y": -10}) == (58, 20, -10)
     assert wheels.gesture("saturation", "gain", {"up": -12}) == (11, 0, 12)

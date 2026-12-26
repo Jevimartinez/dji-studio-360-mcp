@@ -674,7 +674,7 @@ def dji_beauty(project_id: int, clip_id: str, action: beauty.Command, values: di
 def dji_wheels(project_id: int, clip_id: str, action: wheels.Command, wheel: wheels.Wheel | None = None,
                values: dict[str, float] | None = None) -> str:
     """Adjust Studio grading on the selected video clip. Select primary or log in the panel.
-    Set one wheel with r, g or b (-1 to 1, two decimal places). Reset one wheel or reset_all.
+    In Primary, set one wheel with r, g or b (-1 to 1, two decimal places). Reset one wheel or reset_all.
     For a relative tint drag pass x/y distances in values, positive right/down, up to 30 pixels.
     For saturation or luminance pass signed "up" distance up to 80. Distances use 100% scale.
     Drags return the actual levels Studio saved. They do not target exact numbers.
@@ -685,14 +685,17 @@ def dji_wheels(project_id: int, clip_id: str, action: wheels.Command, wheel: whe
 
 
 @tool
-def dji_apply_color(project_id: int, clip_id: str, clip_ids: list[str], section: apply_color.Section) -> str:
-    """Overwrite the specified color or Beauty section on all clips from the selected OSV via Apply to all.
-    Confirm every clip ID in timeline order, including the selected source. One OSV track only.
+def dji_apply_color(project_id: int, clip_id: str, clip_ids: list[str], section: apply_color.Section,
+                    preview: bool = False) -> str:
+    """Apply one color or Beauty section from a selected video clip to the entire video track.
+    Include every video ID in timeline order. Omit IDs from the optional independent soundtrack.
+    Use preview=true to inspect the source and different_clip_ids without pressing Apply to all.
     Transfers the entire section including custom HSL samples or curve tangents.
+    Use basic for Basic correction. Wheels copies both Primary and Log settings.
     For section='filter', Studio copies the enabled filter and strength. Read back the new IDs afterward.
     """
     with gui.studio(launch=False) as st:
-        return _json(apply_color.apply(st, project_id, clip_id, clip_ids, section))
+        return _json(apply_color.apply(st, project_id, clip_id, clip_ids, section, preview))
 
 
 @tool

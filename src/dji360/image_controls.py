@@ -28,7 +28,8 @@ def image_panel(st, pid, clip_id, section="image", *, allow_flat=False):
 
 
 FILTER_TYPES = {"basic": "ColorAdjustFilter", "beauty": "BytedEffectsFilter", "hsl": "HslFilter",
-                "curves": "CurveColorFilter", "wheels": "PrimaryWheelsFilter", "transform": "TransformFilter"}
+                "curves": "CurveColorFilter", "wheels": "PrimaryWheelsFilter", "transform": "TransformFilter",
+                "log_wheels": "LogWheelsFilter"}
 
 
 def protected_nodes(doc, ids, field):
@@ -84,20 +85,24 @@ def preserved(before, after, field):
     """Studio can register its built-in wheel resource on first use."""
     if before == after:
         return True
-    if field != "wheels" or len(after) != len(before)+1 or not before.keys() < after.keys():
+    allowed = {"wheels": {"FT_PrimaryWheel"}, "log_wheels": {"FT_LogWheel"},
+               "both_wheels": {"FT_PrimaryWheel", "FT_LogWheel"}}.get(field, set())
+    extra = after.keys()-before.keys()
+    if not before.keys() < after.keys() or len(extra) > len(allowed):
         return False
-    key, = after.keys()-before.keys()
-    name = "FT_PrimaryWheel"
-    if (not key or after[key] != dict(id=key, __type__="Asset", type=7, scheme=5, name=name, locator=name)
-            or any(n.get("locator") == name for n in before.values())):
-        return False
+    for key in extra:
+        name = after[key].get("locator")
+        if (not key or name not in allowed or any(n.get("locator") == name for n in before.values())
+                or after[key] != dict(id=key, __type__="Asset", type=7, scheme=5, name=name, locator=name)):
+            return False
+        allowed.remove(name)
     changed = [n for n in before if before[n] != after[n]]
     if len(changed) != 1 or before[changed[0]]["__type__"] != "Draft":
         return False
     old, new = before[changed[0]], after[changed[0]]
     ids = new.get("assets", [])
-    return (ids.count(key) == 1 and key not in old.get("assets", [])
-            and dict(new, assets=[n for n in ids if n != key]) == old)
+    return (all(ids.count(key) == 1 and key not in old.get("assets", []) for key in extra)
+            and dict(new, assets=[n for n in ids if n not in extra]) == old)
 
 
 class PictureEdit:
@@ -120,7 +125,6 @@ class PictureEdit:
         if (p.running() or p.frame() != self.frame
                 or framing.video_selection(self.st, self.summary, p.scale)[1] != [self.idx]):
             raise gui.StudioError(ui.STALE)
-
         self.read()
 
     def read(self, doc=None):

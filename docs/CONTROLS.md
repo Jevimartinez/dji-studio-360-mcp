@@ -419,7 +419,7 @@ In InsertBench the client selected each clip by ID on the same MOV, OSV and MP4 
 | `dji_curves` | Add a green point at normalized input 0.5 and output 0.6 |
 | `dji_beauty` | Smoothing to 12 |
 
-These tests check saved settings, including smoothing on synthetic test clips. They do not evaluate face detection. Stitching and Apply to all retain their separate OSV requirements. To repeat, start with default settings on the 16:9 mixed track described below and run `python tests/live_mixed.py --edit-scratch-project ID --inspector`.
+These tests check saved settings, including smoothing on synthetic test clips. They do not evaluate face detection. Stitching requires OSV footage. The six edits above also passed on a MOV after an MP4 with a separate WAV track. Each change was checked against the saved nodes outside the selected adjustment, including the independent soundtrack. To repeat, start with default settings on the 16:9 mixed track described below and run `python tests/live_mixed.py --edit-scratch-project ID --inspector`.
 
 ## Image inspector
 
@@ -601,13 +601,26 @@ Red also stored saturation -13 and lightness 14. Reset on Orange left all other 
 
 ## Adjust > Apply to all
 
-`dji_apply_color` takes the selected source `clip_id`, a `section` and the complete ordered list `clip_ids` including the source. It uses Studio's own button. The list confirms the full scope and cannot be used to select a subset. Use one OSV track. The operation overwrites that section on every destination, including advanced settings. A backup precedes the click.
+`dji_apply_color` takes the selected source `clip_id`, a `section` and the complete ordered list `clip_ids` including the source. It uses Studio's own button. The list confirms the full scope and cannot be used to select a subset. Show one video track and optionally one independent soundtrack. Include video IDs only. The operation overwrites that section on every destination, including advanced settings. A backup precedes the click.
+
+With `preview=true`, the tool opens the section and returns a source summary and `different_clip_ids` without clicking Apply to all. It compares saved settings including curve tangents, custom HSL samples and both grading modes. A preview is a snapshot. Check the selection and source again if the project changes before the actual call.
+
+On a two-shot MP4 and MOV track at 30 fps, a separate WAV spanned the cut. The stdio client edited the MOV and set its scale to 82%. It then copied each section independently to the MP4 at frame 180. Each preview identified the MP4, each copy passed the saved project checks and each repeat returned `unchanged`. The scale remained specific to the MOV and the soundtrack stayed intact.
+
+| Section | Saved result |
+|---|---|
+| `basic` | Contrast +11 via the footer button |
+| `hsl` | Red hue +17 |
+| `wheels` | Primary Lift red 0.11 and an empty Log filter on the destination |
+| `curves` | Green point at input 0.5 and output 0.59765625 |
+| `beauty` | Smoothing 12 with the shared native Beauty asset |
+| `filter` | Aerial A01 at 80% with two new distinct filter IDs |
 
 The first clip had exposure +11 and the second had 0. Applying HSL copied Red hue +31 without copying exposure. Applying Curves copied a green point (0.48047, 0.66992) and its control handles. A repeated request detected identical curves and skipped the click. Further tests copied Green hue -9 and then restored both HSL and Curves to their original values across the two clips. The server compares the saved section on every shot and checks the rest of the project summary after the notification disappears.
 
 ## Adjust > Color wheels
 
-Use `dji_wheels` with the selected OSV clip ID. Values in `dji_read_project` come from Studio's PrimaryWheelsFilter. The numbers below were entered individually in the inspector. Each row has an independent set of controls.
+Use `dji_wheels` with the selected video clip ID. Select `action="primary"` before editing the Primary wheels. The tool refuses Primary edits while the Log controls occupy those positions. Values in `dji_read_project` come from Studio's PrimaryWheelsFilter. The numbers below were entered individually in the inspector. Each row has an independent set of controls.
 
 | Wheel | Red | Green | Blue |
 |---|---|---|---|

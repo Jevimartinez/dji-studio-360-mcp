@@ -77,7 +77,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
 | Copy properties | `dji_paste_properties` | Preview or copy perspective, Dashboard, Image, color and Beauty groups or individual Basic and Beauty settings between OSV shots |
-| Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels, HSL, Filter or Beauty) from the selected OSV across a confirmed track |
+| Apply to all | `dji_apply_color` | Preview or copy Basic, Curves, Wheels, HSL, Filter or Beauty across a confirmed video track |
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
@@ -475,7 +475,13 @@ Pause the timeline at 100% Windows scaling. Show one video track with OSV, MP4 o
 
 Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name.
 
-To copy an enabled filter and its strength, select the source with `dji_select_clip` and call `dji_apply_color` with `section="filter"`, its `clip_id`, the `project_id` and every `clip_id` in timeline order as `clip_ids`. This replaces the filters across the entire OSV track. Read the project again before the next change. Studio can assign fresh filter IDs even on the source.
+### Preview and copy an adjustment to all shots
+
+Pause with one visible video track (OSV, MP4 or MOV) and at most one independent soundtrack. Select a shot with an enabled, saved adjustment using `dji_select_clip`.
+
+1. Call `dji_apply_color` with `preview=true`, the `project_id`, the source `clip_id` and every video ID in timeline order as `clip_ids`. Include the source and omit audio IDs.
+2. Choose one `section` from `basic`, `curves`, `hsl`, `wheels`, `beauty` or `filter`. Review the source summary and `different_clip_ids`. Studio overwrites the entire section on every destination, including hidden settings. Wheels includes both Primary and Log. Filter includes its strength.
+3. To apply, repeat with `preview=false`. The connector backs up the project before pressing Studio's **Apply to all**. If every shot already matches, it skips the click. Read the project again before the next change. Studio can assign fresh filter IDs even on the source.
 
 ### Check the selected shot's inspector
 
@@ -667,9 +673,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.71.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.72.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.71.0 adds native splits and trims with effects and filters, including both new IDs for independent edits on the right. The Filter inspector now supports mixed video tracks over a separate soundtrack.
+Version 0.72.0 adds Basic correction to **Apply to all** and previews all six sections. You can also edit Transform, Basic, HSL, Curves, Primary wheels and Beauty on individual shots with a separate soundtrack.
+
+Version 0.71.0 added native splits and trims with effects and filters, including both new IDs for independent edits on the right. The Filter inspector now supports mixed video tracks over a separate soundtrack.
 
 Version 0.70.0 extends Studio effects to mixed video tracks and an independent soundtrack. It checks full saved nodes for unrelated changes and retries delayed captions after a native download.
 

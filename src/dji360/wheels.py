@@ -88,6 +88,8 @@ def change(st, pid, clip_id, command, wheel, values):
             if not gui.matches("grading "+command, panel(st)[1].get("name", "")):
                 raise gui.StudioError("Studio did not confirm the requested grading mode")
         return {"status": "verified", "clip_id": clip_id, "mode": command}
+    if command not in ("enable", "disable") and not gui.matches("grading primary", combo.get("name", "")):
+        raise gui.StudioError("Select Primary before editing Lift, Gamma, Gain or Offset")
     drag = None
     if command in ("tint", "saturation", "luminance"):
         if not before["enabled"]:

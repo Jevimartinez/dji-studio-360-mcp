@@ -1102,9 +1102,17 @@ Forty movements saved two keyframes, nine saved three, and one saved four. The f
 | Rotation | CW Roll | 4 | 2 |
 | Flight | Pan Left 180° | 4 | 2 |
 
+Pressing the red **+** on a selected sample places the movement at the paused playhead. Hovering alone did not reveal the button on Push In. The stdio test paused at frame 45 on an eight-second OSV and verified Push In at 1.5 and 5.5 seconds. The source started at 16 seconds, so the saved group covered source seconds 17.5 to 21.5. Asking for frame 46 while paused at 45 or starting a four-second preset one frame too late left the track unchanged.
+
+The client added and undid eight templates covering all seven categories. Recommended, Classic, Creative, Asteroid, Forward, Rotation and Flight started at frames 25, 45, 30, 15, 32, 30 and 60 respectively. The second Asteroid test started at frame 60. All 20 saved key times matched the catalog plus the requested offset. Undo restored the original summary and dashboard after each edit.
+
+The Flight heading shifted in OCR when the sample was selected. Reading the same image at a second scale confirmed the label without increasing the position tolerance. In & Out from Flight saved three keys at 2, 4.5 and 7 seconds. Fwd to Asteroid 1 filled the remaining six seconds exactly, with keys at 2, 4, 6 and 8 seconds.
+
+A fresh client added a manual framing key at zero, then used Add for Push In at frame 30. The original manual key stayed identical and the movement saved keys at seconds 1 and 5. The first Undo restored the shot with its manual key. The second restored the original shot.
+
 The saved group references a camera template asset. Studio omits a hidden mirror tail when saving rolls and flips. On a separate two-shot sequence with a manual key at zero, Push In started one frame into the second shot. It retained the existing manual key and changed the field of view from 80° to 40° over four seconds.
 
-To repeat on an expendable project named MotionBench, pause at frame zero with one eight-second OSV in Free View at 30 fps. Use default speed and no keys. Run `python tests/live_movements.py --edit-scratch-project ID --category classic --preset Camera_360_05`. Omit both optional filters for all unique presets. The test stops on an unconfirmed change. Inspect the shot before resuming.
+To repeat on an expendable project named MotionBench, pause at frame zero with one eight-second OSV in Free View at 30 fps. Use default speed and no keys. Run `python tests/live_movements.py --edit-scratch-project ID --category classic --preset Camera_360_05`. Append `--at-frame 45` to test the Add button on Push In. Omit both optional filters for all unique presets. The test stops on an unconfirmed change. Inspect the shot before resuming.
 
 ### Effects library
 

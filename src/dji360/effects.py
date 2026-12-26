@@ -508,6 +508,29 @@ def preview(st, pid, category, preset):
             "timeline_frame": origin}, sample
 
 
+def wait_sample(st, pid, player, before, point, name, handle):
+    x, y = point
+    previous = None
+    for _ in range(35):
+        time.sleep(.12)
+        if ui.editor(st, pid) != player.state:
+            raise gui.StudioError(ui.STALE)
+        pos = None if player.indicator.IsEnabled else sample_row(st, st.shot(), x, y, name)
+        if pos is None:
+            previous = None
+            continue
+        y = pos
+        current = player.frame()
+        if previous is not None and current > previous and player.running():
+            break
+        previous = current
+    else:
+        raise gui.StudioError("Cannot verify playback of the selected library sample")
+    if st.rel(player.indicator) != handle or draft.summarize(draft.load(pid)[1]) != before:
+        raise gui.StudioError(ui.STALE)
+    return y
+
+
 def play_sample(st, pid, player, before, origin, point, name, handle):
     """Effects and camera movements share the library sample player."""
     from . import playback
@@ -516,24 +539,7 @@ def play_sample(st, pid, player, before, origin, point, name, handle):
     returned = False
     st._send(st.hwnd, x, y, hover=.15)
     try:
-        previous = None
-        for _ in range(35):
-            time.sleep(.12)
-            if ui.editor(st, pid) != player.state:
-                raise gui.StudioError(ui.STALE)
-            pos = None if player.indicator.IsEnabled else sample_row(st, st.shot(), x, y, name)
-            if pos is None:
-                previous = None
-                continue
-            y = pos
-            current = player.frame()
-            if previous is not None and current > previous and player.running():
-                break
-            previous = current
-        else:
-            raise gui.StudioError("Cannot verify playback of the selected library sample")
-        if st.rel(player.indicator) != handle or draft.summarize(draft.load(pid)[1]) != before:
-            raise gui.StudioError(ui.STALE)
+        y = wait_sample(st, pid, player, before, point, name, handle)
         time.sleep(.45)
         _, sample = st.player()
         sample_frame = player.frame()

@@ -15,7 +15,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid, categories, presets, preview=False):
+async def run(pid, categories, presets, preview=False, at_frame=None):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -65,17 +65,29 @@ async def run(pid, categories, presets, preview=False):
                     if not presets:
                         break
                     continue
-                result = await call("dji_camera_movement", **params, clip_id=clip["clip_id"], preset=preset)
+                options = {}
+                if at_frame is not None:
+                    check(0 <= at_frame <= 240-round(item["seconds"]*30), "Leave room for the entire template")
+                    seek = await call("dji_player", project_id=pid, command="seek", frame=at_frame)
+                    check(seek["frame"] == at_frame and not seek["playing"], "Pause at the test frame")
+                    options["expected_frame"] = at_frame
+                result = await call("dji_camera_movement", **params, clip_id=clip["clip_id"], preset=preset, **options)
                 group = result["group"]
                 check(group["movement"]["preset"] == preset and group["samples"] == item["samples"]
                       and abs(group["source_out"] - group["source_in"] - item["seconds"]) < .002,
                       "Saved movement differs from the selected template")
-                check([k["t"] for k in group["keyframes"]] == item["key_times"],
-                      "Unexpected intermediate keyframe time")
+                offset = (at_frame or 0)/30
+                times = [k["t"] for k in group["keyframes"]]
+                check(len(times) == len(item["key_times"]) and all(
+                    abs(t-offset-key) <= .002 for t, key in zip(times, item["key_times"])),
+                    "Unexpected intermediate keyframe time")
                 saved = await call("dji_read_project", project_id=pid)
                 check(saved["tracks"][0]["clips"][0]["keyframe_groups"] == [group],
                       "Saved motion changed before undo")
-                await call("dji_timeline", project_id=pid, command="undo", expected_frame=0)
+                await call("dji_timeline", project_id=pid, command="undo", expected_frame=at_frame or 0)
+                if at_frame is not None:
+                    home = await call("dji_player", project_id=pid, command="start")
+                    check(home["frame"] == 0 and not home["playing"], "Check the original frame")
                 final = await call("dji_read_project", project_id=pid)
                 check(final["tracks"] == tracks and not final["markers"], "Inspect the restored draft")
                 tested.add(preset)
@@ -89,6 +101,8 @@ if __name__ == "__main__":
     parser.add_argument("--edit-scratch-project", required=True, type=int)
     parser.add_argument("--category", action="append", choices=CATEGORIES)
     parser.add_argument("--preset", action="append")
-    parser.add_argument("--preview", action="store_true", help="Preview one preset per category or the requested IDs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--at-frame", type=int, help="Press Add at this timeline frame instead of dragging")
+    mode.add_argument("--preview", action="store_true", help="Preview one preset per category or the requested IDs")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.category or CATEGORIES, args.preset, args.preview))
+    asyncio.run(run(args.edit_scratch_project, args.category or CATEGORIES, args.preset, args.preview, args.at_frame))

@@ -1,4 +1,4 @@
-"""Apply a Studio camera movement to the beginning of a Free View shot."""
+"""Browse, preview and place Studio camera movements on Free View shots."""
 from __future__ import annotations
 
 import json
@@ -67,14 +67,15 @@ def guard(st, player, old):
 
 def heading(st, category, image):
     # At the end of the list the last headings cannot scroll flush with the top.
-    if category in ("rotation", "flight"):
-        lines = st.ocr((133, 87, 231, 650), 3, image=image)
-    else:
-        lines = st.ocr((133, 91, 285, 123), 3, image=image)
-    hits = [ui.center(r)[1] for t, r in lines if labels.key(t) == category and abs(r[0]-141) <= 3]
-    if len(hits) != 1:
-        raise gui.StudioError("Cannot verify the camera movement heading")
-    return 104 if abs(hits[0]-104) <= 5 else hits[0]
+    box = (133, 87, 231, 650) if category in ("rotation", "flight") else (133, 91, 285, 123)
+    for scale in (3, 2, 4):
+        lines = st.ocr(box, scale, image=image)
+        hits = [ui.center(r)[1] for t, r in lines if labels.key(t) == category and abs(r[0]-141) <= 3]
+        if len(hits) == 1:
+            return 104 if abs(hits[0]-104) <= 5 else hits[0]
+        if hits:
+            break
+    raise gui.StudioError("Cannot verify the camera movement heading")
 
 
 def show(st, player, old, category):
@@ -120,7 +121,15 @@ def tile(st, category, item, index, image):
     raise gui.StudioError("The visible movement caption does not match Studio's preset")
 
 
-def target(summary, clip_id, item, fps):
+def start_offset(clip, fps, frame):
+    left = round(clip["timeline"][0]*fps)
+    requested = 0 if frame is None else frame-left
+    if requested < 0:
+        raise ValueError("Pause on the target shot")
+    return max(requested, 1 if clip["keyframes"] else 0)/fps
+
+
+def target(summary, clip_id, item, fps, frame=None):
     idx = clip_menu.index_of(summary, clip_id)
     clips = timeline.tracks(summary)[0]
     clip = clips[idx]
@@ -129,12 +138,17 @@ def target(summary, clip_id, item, fps):
             or clip.get("keyframe_groups") or len(keys) > 1 or (keys and keys[0]["t"] != 0)
             or clip.get("transition_out") or (idx and clips[idx-1].get("transition_out"))):
         raise gui.StudioError("Use a normal-speed Free View shot without transitions, groups or keys after zero")
-    if clip["timeline"][1]-clip["timeline"][0] < item["seconds"] + (1/fps if keys else 0) - .001:
+    if frame is not None and (type(frame) is not int or timeline.clip_at(summary, frame, fps)[0] != idx):
+        raise ValueError("Pause on the target shot")
+    if frame is not None and keys and frame == round(clip["timeline"][0]*fps):
+        raise ValueError("Move past the existing first-frame key before pressing Add")
+    offset = start_offset(clip, fps, frame)
+    if clip["timeline"][1]-clip["timeline"][0] < item["seconds"] + offset - .001:
         raise ValueError("Leave enough time for the full preset and any first-frame key")
     return idx
 
 
-def confirmed(old, new, idx, item, fps):
+def confirmed(old, new, idx, item, fps, frame=None):
     a, b = deepcopy(old), deepcopy(new)
     before = timeline.tracks(a)[0][idx]
     rows = timeline.tracks(b)
@@ -153,8 +167,64 @@ def confirmed(old, new, idx, item, fps):
         return False
     return (group["type"] == 1 and group.get("movement", {}).get("preset") == item["preset"]
             and group["samples"] == item["samples"] and group.get("first") and group.get("last")
-            and abs(group["source_in"] - before["source_in"] - (1/fps if before["keyframes"] else 0)) < .002
+            and abs(offset - start_offset(before, fps, frame)) < .002
             and abs(group["source_out"] - group["source_in"] - item["seconds"]) < .002)
+
+
+def plus_badge(image, x, y):
+    """Recognize the white cross inside the red Add button on a selected movement."""
+    if not (9 <= x < image.width-9 and 11 <= y < image.height-11):
+        return False
+
+    def red(a, b):
+        r, g, blue = image.getpixel((x+a, row+b))[:3]
+        return abs(r-242) < 20 and g < 65 and blue < 110
+
+    for row in (y, y-1, y+1, y-2, y+2, y-3, y+3):
+        if (all(red(a, b) for a in (-5, 4) for b in (-5, 4))
+                and all(red(a, b) for a, b in ((-8, 0), (7, 0), (0, -8), (0, 7)))
+                and all(min(image.getpixel((x+a, row+b))[:3]) > 155
+                        for i in range(-4, 4) for a, b in ((i, 0), (0, i)))):
+            return True
+    return False
+
+
+def add_at_player(st, player, before, category, item, index, point, frame):
+    """Press Add only on the confirmed sample while the timeline handle stays at frame."""
+    from . import playback
+
+    pid = player.pid
+    guard(st, player, before)
+    if player.indicator is None or player.frame() != frame:
+        raise gui.StudioError(ui.STALE)
+    handle = st.rel(player.indicator)
+    image = st.shot()
+    playback.ruler_position(handle, image.size)
+    if (tile(st, category, item, index, image) != point or effects.selected_sample(image, *point)
+            or player.frame() != frame or st.overlay()):
+        raise gui.StudioError(ui.STALE)
+    guard(st, player, before)
+    if player.frame() != frame or st.rel(player.indicator) != handle:
+        raise gui.StudioError(ui.STALE)
+    x, y = point
+    pressed = False
+    st._send(st.hwnd, x, y, hover=.15)
+    try:
+        row = effects.wait_sample(st, pid, player, before, point, item["name"], handle)
+        if row != y or tile(st, category, item, index, st.shot()) != point:
+            raise gui.StudioError(ui.STALE)
+        image = st.shot()
+        if (not plus_badge(image, x+26, y+26) or not effects.selected_sample(image, x, y)
+                or ui.editor(st, pid) != player.state or player.indicator.IsEnabled
+                or st.rel(player.indicator) != handle or draft.summarize(draft.load(pid)[1]) != before):
+            raise gui.StudioError("Cannot verify the Add button on the selected movement")
+        pressed = True
+        st._send(st.hwnd, x+26, y+26, hover=.15)
+    finally:
+        if (not pressed and ui.editor(st, pid) == player.state and not player.indicator.IsEnabled
+                and st.rel(player.indicator) == handle and draft.summarize(draft.load(pid)[1]) == before):
+            playback.return_to_timeline(st, pid)
+            effects.restore_frame(st, pid, player.state, before, frame, handle)
 
 
 def preview(st, pid, category, preset):
@@ -186,7 +256,9 @@ def preview(st, pid, category, preset):
             "timeline_frame": origin, "seconds": item["seconds"]}, sample
 
 
-def movement(st, pid, category, preset=None, clip_id=None):
+def movement(st, pid, category, preset=None, clip_id=None, expected_frame=None):
+    if expected_frame is not None and (not preset or not clip_id):
+        raise ValueError("Provide the movement preset and target clip with expected_frame")
     if (preset is None) != (clip_id is None) or preset == "" or clip_id == "":
         raise ValueError("Supply both a movement preset and target clip ID, or neither to browse")
     before = draft.summarize(draft.load(pid)[1])
@@ -200,7 +272,9 @@ def movement(st, pid, category, preset=None, clip_id=None):
     if index is None:
         raise ValueError("Check the movement preset ID in this category")
     item = items[index]
-    idx = target(before, clip_id, item, player.fps)
+    idx = target(before, clip_id, item, player.fps, expected_frame)
+    if expected_frame is not None and (player.frame() != expected_frame or player.running()):
+        raise gui.StudioError("Pause on the expected frame before adding a movement")
     show(st, player, before, category)
     framing.select(st, pid, clip_id)
     clips = timeline.tracks(before)[0]
@@ -213,15 +287,22 @@ def movement(st, pid, category, preset=None, clip_id=None):
     guard(st, player, before)
     if framing.selection(st, clips, player.scale) != (boxes, selected):
         raise gui.StudioError(ui.STALE)
-    ui._drag(st, st.hwnd, start, (x-21, y+34))
+    if expected_frame is None:
+        ui._drag(st, st.hwnd, start, (x-21, y+34))
+    else:
+        add_at_player(st, player, before, category, item, index, start, expected_frame)
     deadline = time.monotonic()+16
     while time.monotonic() < deadline:
         time.sleep(.5)
         new = draft.summarize(draft.load(pid)[1])
         if new == before:
             continue
-        if confirmed(before, new, idx, item, player.fps):
+        if confirmed(before, new, idx, item, player.fps, expected_frame):
+            if expected_frame is not None and not player.indicator.IsEnabled:
+                continue
             player.check()
+            if expected_frame is not None and (player.frame() != expected_frame or player.running()):
+                break
             group = timeline.tracks(new)[0][idx]["keyframe_groups"][0]
             return {"status": "verified", "clip_id": clip_id, "group": group, "backup": backup}, None
         break

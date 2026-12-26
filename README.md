@@ -339,6 +339,8 @@ To watch Studio's sample without applying the movement, pause at 100% Windows sc
 
 Pause a single OSV track, fit the entire track in the window from zero and use 100% Windows scaling. For example, pass `category="classic"`, `preset="Camera_360_05"` and the target `clip_id` for Push In. Use Free View at normal speed with no adjacent transitions or existing groups. The connector drags the preset onto the start of the shot. Leave room for the entire preset. An existing first-frame key needs an extra frame.
 
+To insert at the playhead, also supply `expected_frame` from `dji_player`. Studio starts the movement at this absolute timeline frame. For example, on an eight-second shot starting at zero at 30 fps, seek to frame 45 and pass `expected_frame=45` with the Push In preset and clip ID. The connector opens the sample, checks its red **+** button and presses it once. The movement runs from 1.5 to 5.5 seconds. The playhead must be past any first-frame key with enough room left on the same shot.
+
 Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.
 
 ### Show a sports dashboard
@@ -570,9 +572,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.50.0 exposes 103 tools in the Studio profile and 117 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.51.0 exposes 103 tools in the Studio profile and 117 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.50.0 adds native favorites for effects, camera movements and transitions. The camera movement tool can now play a sample and return a still. Movement and effect previews check the original paused frame after leaving the sample player.
+Version 0.51.0 supports the camera movement library's Add button at the paused playhead. Supply `expected_frame` when applying a template to a shot. The server verifies the saved start, duration and every intermediate keyframe.
+
+Version 0.50.0 introduced native favorites for effects, camera movements and transitions. The camera movement tool can now play a sample and return a still. Movement and effect previews check the original paused frame after leaving the sample player.
 
 Version 0.49.0 introduced the shared activity list, verified registration removal, automatic scrolling and direct switching between FIT sources. The connector checks the exact registered path and verifies activity changes even when both sources expose the same metrics. The layout tool also supports the bottom-right speed gauge and three distance units.
 

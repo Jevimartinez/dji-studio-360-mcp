@@ -122,3 +122,114 @@ def test_preview_rechecks_movement_without_a_timeline_drag(monkeypatch, stale):
         assert report["timeline_frame"] == 50 and report["sample_frame"] == 13 and image == "image"
         assert report["preset"] == ITEM["preset"] and report["seconds"] == 4
     st._send.assert_not_called()
+
+
+def test_heading_retries_the_same_image_without_relaxing_alignment():
+    from unittest.mock import Mock
+
+    st, image = Mock(), object()
+    st.ocr.side_effect = [[("Flight", (145, 460, 181, 472))], [("Flight", (143, 460, 179, 472))]]
+    assert mv.heading(st, "flight", image) == 466
+    assert [c.args[1] for c in st.ocr.call_args_list] == [3, 2]
+    assert all(c.kwargs["image"] is image for c in st.ocr.call_args_list)
+    st.ocr.side_effect = [[("Flight", (141, 460, 181, 472))]*2]
+    with pytest.raises(gui.StudioError):
+        mv.heading(st, "flight", image)
+
+
+def test_add_badge_requires_cross_and_red_background():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (100, 100), "#406590")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((50, 50, 69, 69), fill="#f22443")
+    draw.line((55, 60, 64, 60), fill="white")
+    assert not mv.plus_badge(image, 60, 60)
+    draw.line((60, 55, 60, 64), fill="white")
+    for dy in range(-3, 4):
+        assert mv.plus_badge(image, 60, 60+dy)
+    assert not mv.plus_badge(image, 1, 1)
+    assert not mv.plus_badge(Image.new("RGB", (100, 100), "white"), 60, 60)
+
+
+def test_playhead_must_fit_the_full_template_on_the_requested_shot():
+    doc = before()
+    clip = doc["tracks"][0]["clips"][0]
+    clip["timeline"] = [5, 12]
+    for frame in (149, 241, 365, True, 160.5):
+        with pytest.raises((gui.StudioError, ValueError)):
+            mv.target(doc, "id", ITEM, 30, frame)
+    assert mv.target(doc, "id", ITEM, 30, 240) == 0
+    assert mv.start_offset(clip, 30, 195) == 1.5
+    new = deepcopy(doc)
+    shot = new["tracks"][0]["clips"][0]
+    shot.pop("static_view")
+    group = {"type": 1, "movement": {"preset": ITEM["preset"]}, "samples": 2,
+             "source_in": 17.5, "source_out": 21.5, "first": {"yaw": 40}, "last": {"yaw": 0},
+             "keyframes": [{"t": 1.5}, {"t": 5.5}]}
+    shot["keyframe_groups"] = [group]
+    assert mv.confirmed(doc, new, 0, ITEM, 30, 195)
+    assert not mv.confirmed(doc, new, 0, ITEM, 30, 194)
+    assert not mv.confirmed(doc, new, 0, ITEM, 30)
+    group["keyframes"][1]["t"] = 4
+    assert not mv.confirmed(doc, new, 0, ITEM, 30, 195)
+
+
+@pytest.mark.parametrize("case", ["badge", "border", "position", "summary", "tile", "frame", "ok"])
+def test_add_uses_only_the_verified_sample_and_saved_handle(monkeypatch, case):
+    from unittest.mock import Mock, call
+    from dji360 import playback
+
+    st, player = Mock(), Mock(pid=1, state="editor")
+    st.overlay.return_value = None
+    st.rel.return_value = "handle"
+    player.frame.return_value = 46 if case == "frame" else 45
+    player.indicator.IsEnabled = True
+    monkeypatch.setattr(mv, "guard", Mock())
+    monkeypatch.setattr(mv.ui, "editor", Mock(return_value="editor"))
+    monkeypatch.setattr(mv.draft, "load", lambda _: (None, {"new": 1} if case == "summary" else {}))
+    monkeypatch.setattr(mv.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(mv, "tile", Mock(side_effect=[(181, 168), (273 if case == "tile" else 181, 168)]))
+    monkeypatch.setattr(mv, "plus_badge", lambda *args: case != "badge")
+    monkeypatch.setattr(mv.effects, "selected_sample", Mock(side_effect=[False, case != "border"]))
+    monkeypatch.setattr(playback, "ruler_position", Mock())
+    monkeypatch.setattr(playback, "return_to_timeline", Mock())
+    monkeypatch.setattr(mv.effects, "restore_frame", Mock())
+
+    def wait(*args):
+        player.indicator.IsEnabled = False
+        if case == "position":
+            st.rel.return_value = "moved"
+        return 168
+
+    monkeypatch.setattr(mv.effects, "wait_sample", wait)
+
+    def press():
+        mv.add_at_player(st, player, {}, "classic", {"name": "Push In"}, 0, (181, 168), 45)
+
+    clicks = [] if case == "frame" else [call(st.hwnd, 181, 168, hover=.15)]
+    if case == "ok":
+        press()
+        clicks.append(call(st.hwnd, 207, 194, hover=.15))
+    else:
+        with pytest.raises(gui.StudioError):
+            press()
+    assert st._send.call_args_list == clicks
+    if case in ("badge", "border", "tile"):
+        mv.effects.restore_frame.assert_called_once_with(st, 1, "editor", {}, 45, "handle")
+    else:
+        mv.effects.restore_frame.assert_not_called()
+
+
+def test_add_rejects_preview_browse_and_a_key_at_the_same_frame():
+    from dji360 import server
+
+    for extra in ({}, {"preset": ITEM["preset"], "preview": True},
+                  {"category": "favorites", "preset": ITEM["preset"], "clip_id": "id"}):
+        with pytest.raises(server.ToolError, match="Use expected_frame"):
+            server.dji_camera_movement(1, expected_frame=0, **extra)
+    doc = before()
+    doc["tracks"][0]["clips"][0]["keyframes"].append({"t": 0})
+    with pytest.raises(ValueError, match="first-frame key"):
+        mv.target(doc, "id", ITEM, 30, 0)
+    assert mv.target(doc, "id", ITEM, 30, 15) == 0

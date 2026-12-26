@@ -502,7 +502,9 @@ Use `panorama=true` to preview or export a full 360° project. For native output
 
 Preview or render with `bitrate="low"`, `"recommended"` or `"high"`. For a custom target, omit `bitrate` and set `bitrate_mbps` to an integer, for example `18`. The custom slider requires 100% Windows scaling. Its available values depend on Studio's settings. The connector checks the exact target in the dialog before submission. A completed file's average can differ from the target. Look for `bit_rate` in the verified video stream for the measured bits per second.
 
-Use `noise_priority="speed"` or `"quality"` with `noise_reduction=true`. With `watermark=true`, choose `watermark_position` from `top_left`, `top_right`, `bottom_left`, `bottom_right`, `top` or `bottom`. The placement uses the watermark design already selected in Studio.
+Use `noise_priority="speed"` or `"quality"` with `noise_reduction=true`. With `watermark=true`, choose `watermark_position` from `top_left`, `top_right`, `bottom_left`, `bottom_right`, `top` or `bottom`. The placement uses the watermark design already selected in Studio. If the sports dashboard shows the date, check for overlap before choosing the top-left corner.
+
+When Studio reports Done before it finishes the MP4 header, verification can make up to twelve additional local reads with a shared six-second retry window per job. A recovered stream includes `header_rechecks`. For a persistent error, check the existing job with `dji_export_status(job=…, verify=true)` before starting another render.
 
 Use a simple file name without a path. The connector checks Studio's regular and panoramic folders, adds a suffix for collisions and sends the confirmation once. If submission times out, check `dji_export_status` and Studio's queue before retrying.
 
@@ -540,9 +542,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.46.0 exposes 100 tools in the Studio profile and 114 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.47.0 exposes 100 tools in the Studio profile and 114 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.46.0 adds personal export presets. List them, preview a new preset, save it through Studio and use its reference for a preview or a render. Studio remains responsible for writing the preset catalog.
+Version 0.47.0 adds noise priority and watermark placement to Save as Preset. It reads active options, checks the visible summary before saving and prevents applying a watermarked preset to export modes that omit the logo.
+
+Version 0.46.0 introduced personal export presets. List them, preview a new preset, save it through Studio and use its reference for a preview or a render. Studio remains responsible for writing the preset catalog.
 
 Version 0.45.0 introduced the native export folder picker, checks the expected destination and matches new jobs to their full output paths. Both export tools now support eight official presets. A preview reopens the form to check restoration, and completed jobs verify the color depth read from Studio.
 

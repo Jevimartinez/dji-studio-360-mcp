@@ -247,8 +247,8 @@ def test_verify_manual_pose_in_a_mixed_sequence_above_music():
     assert not f.view_change(old, after, 1, "yaw", 30, 30)
 
 
-@pytest.mark.parametrize("group_type", [2, 3, None])
-def test_selecting_a_shot_avoids_seeking_on_tracking_and_region_bars(monkeypatch, group_type):
+@pytest.mark.parametrize("group_type", [1, 2, 3, None])
+def test_selection_avoids_seeking_on_movement_tracking_and_region_bars(monkeypatch, group_type):
     from unittest.mock import Mock
     from PIL import Image
 

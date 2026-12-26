@@ -686,9 +686,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.73.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.73.1 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.73.0 adds native Log grading, status for both sets of wheels and separate checks for each Offset. Apply to all now previews the Log settings as well as Primary.
+Version 0.73.1 preserves the playhead when selecting a shot with an orange camera movement bar. When pasting just the color wheels to another OSV, the connector checks the original movement and compares both sets of saved grading channels at full precision.
+
+Version 0.73.0 added native Log grading, status for both sets of wheels and separate checks for each Offset. Apply to all now previews the Log settings as well as Primary.
 
 Version 0.72.0 added Basic correction to **Apply to all** and previews all six sections. You can also edit Transform, Basic, HSL, Curves, Primary wheels and Beauty on individual shots with a separate soundtrack.
 

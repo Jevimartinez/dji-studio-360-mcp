@@ -189,7 +189,8 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 | chromatic | Active chromatic correction and active deflicker level |
 | stitching | Optical flow or high precision |
 | spherical_correction | Enable spherical correction when present on the source |
-| wheels, hsl | Color wheels and HSL respectively |
+| wheels | Both Primary and Log grading, including their separate Offset controls |
+| hsl | HSL |
 | light | Exposure, brightness, contrast, highlights, shadows, whites and blacks |
 | color | Temperature, tint, saturation and vibrance |
 | effect | Sharpness and vignette |
@@ -319,6 +320,8 @@ A click above the track moved the playhead. A drag across empty space cleared se
 A two-shot fixture had video at frames [0, 135) and [135, 255), and a WAV at [90, 240). At frame 150 the stdio client selected either shot with the WAV, both shots with the WAV, then the WAV alone. The selected white border hides two violet columns at each end. The tool uses the longest measured interval from the first video header to align the rows.
 
 After splitting the WAV at 150, the client selected both audio segments alone, each shot with its corresponding segment, all four clips and the right audio segment alone. A rectangle cannot reach the first shot and the right audio segment without touching another clip. The tool rejected that pair and left selection empty. Undo restored the original saved summary. Repeat on the disposable SoundBench fixture with `python tests/live_paired_selection.py --edit-scratch-project ID` at 100% scaling. Pause at frame 150 with selection cleared and blank space above and below the tracks.
+
+On a two-shot OSV track, clicking the orange camera movement on the second shot moved the playhead from frame 45 to 119. The connector now uses a marquee when the requested shot contains a keyframe group. Selecting the first, second and first shots again preserved frame 45. Paste Properties then copied blue Offset at +0.25 in Primary and −0.14 in Log onto the second shot. The preview reported both values. After changing only Log to −0.09, the next preview listed only `log_wheels`. The second paste preserved the movement and all nodes outside the destination grading controls. When only `wheels` is requested, the connector checks the original saved channel values at full precision.
 
 On a shot with two adjacent Smart Tracking groups, a direct click inside the first green bar moved the playhead to 30. A marquee over the header selected the shot at 180, 120 and 60 without seeking. The stdio client verified the saved summary and all 240 tracking samples on each pass.
 
@@ -666,6 +669,8 @@ For a precise RGB value use `action="set"`. For a gesture, `values` specifies a 
 | Log tint | `{"x": 12, "y": -6}` | Shadow RGB changed to (0.06, −0.14, 0.08) from the values above |
 | Log saturation | `{"up": 26}` | Only Midtone S changed to 0.03 |
 | Log luminance | `{"up": -28}` | Only Highlights Y changed to −0.04 |
+
+On an eight-second OSV with a dashboard, the installed stdio connector set Log Midtone blue to −0.12 and undid the edit. A Primary Gamma tint drag from neutral then stored RGB (0, −0.01, 0.01). Each Undo restored every saved node by ID. Studio can reorder nodes and regenerate the draft signature. The dashboard, export queue and source file size and modification time stayed unchanged.
 
 ### Repeat the live color test
 

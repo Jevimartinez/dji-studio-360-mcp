@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
+from . import apply_color, clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
 
 Section = Literal["perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
                   "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
@@ -301,6 +301,13 @@ def disclosure(controls, parent, scale):
     return hits[0]
 
 
+def wheels_verified(original, saved, source, target):
+    """Match both raw grading filters and preserve all other nodes, including camera movements."""
+    expected, = apply_color.payloads(original, [source], "wheels")
+    actual, = apply_color.payloads(saved, [target], "wheels")
+    return expected == actual and apply_color.preserved(original, saved, [target["clip_id"]], "wheels")
+
+
 def paste(st, pid, source_id, target_id, sections, *, preview=False):
     original = draft.load(pid)[1]
     old = draft.summarize(original)
@@ -342,6 +349,9 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         return {**result, "status": "preview", "changes": changes}
     if expected == old:
         return {**result, "status": "unchanged"}
+    only_wheels = list(sections) == ["wheels"]
+    if only_wheels:
+        image_controls.protected_nodes(original, [source_id, target_id], "both_wheels")
     backup = str(draft.backup(pid))
     clip_menu.invoke(st, pid, old, source_id, "copy properties").check()
     player = clip_menu.invoke(st, pid, old, target_id, "paste properties")
@@ -455,6 +465,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             continue
         saved = draft.load(pid)[1]
         if (panels_verified(original, saved, expected, idx, layout)
+                and (not only_wheels or wheels_verified(original, saved, source, after))
                 and draft.watermark_summary(saved) == draft.watermark_summary(original)
                 and (not check_channels or channels_preserved(original, saved))):
             player.check()

@@ -347,10 +347,10 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
                 drag = paired_marquee(st.shot(), boxes, rows, desired)
                 player.check()
                 ui._drag(st, st.hwnd, *drag)
-        # Clicking a green tracking bar or blue region also seeks. A marquee
+        # Clicking a movement, tracking or region bar also seeks. A marquee
         # selects the shot without changing the frame or choosing a range.
         elif (len(desired) == 1 and desired[0] not in active
-              and not any(g.get("type") in (2, 3) for g in clips[desired[0]].get("keyframe_groups", []))):
+              and not clips[desired[0]].get("keyframe_groups")):
             x, _, right, bottom = boxes[desired[0]]
             st.click((x+right)//2, bottom+round(21*player.scale))
         else:

@@ -346,3 +346,51 @@ def test_scroll_and_identify_final_rows(dashboard, distance, expanded):
     properties.verify_scrollbar(im, area, 1, distance)
     with pytest.raises(gui.StudioError):
         properties.verify_scrollbar(im, area, 1, 552-distance)
+
+
+def test_wheels_preview_distinguishes_the_two_offsets_and_detects_a_log_only_change(monkeypatch):
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    a["wheels"]["offset"] = {"b": .25}
+    a["log_wheels"]["offset"] = {"b": -.14}
+    for key in ("wheels", "log_wheels"):
+        b[key]["offset"] = {"b": 0}
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(draft, "backup", lambda _: pytest.fail("preview must not edit"))
+    result = properties.paste(None, 1, "a", "b", ["wheels"], preview=True)
+    assert result["changes"] == {
+        "wheels": {"offset": {"before": {"b": 0}, "after": {"b": .25}}},
+        "log_wheels": {"offset": {"before": {"b": 0}, "after": {"b": -.14}}},
+    }
+    b["wheels"]["offset"]["b"] = .25
+    result = properties.paste(None, 1, "a", "b", ["wheels"], preview=True)
+    assert set(result["changes"]) == {"log_wheels"}
+    b["log_wheels"]["offset"]["b"] = -.14
+    assert properties.paste(None, 1, "a", "b", ["wheels"])["status"] == "unchanged"
+
+
+def test_wheels_paste_checks_raw_channels_and_protects_the_destination_movement():
+    from copy import deepcopy
+
+    source, target = [{"clip_id": k} for k in ("a", "b")]
+    nodes = [dict(id="motion", __type__="KeyFrameGroup", samples=[1, 2, 3])]
+    for key in ("a", "b"):
+        refs = []
+        nodes.append(dict(id=key, __type__="PanoramaVideo", filters=refs))
+        for kind, value in (("PrimaryWheelsFilter", .25), ("LogWheelsFilter", -.14)):
+            ref = key+kind
+            refs.append(dict(k=kind, v=ref))
+            nodes.append(dict(id=ref, __type__=kind, parent_id=key, offset_b=value if key == "a" else 0))
+    original = {"data": {"nodes": nodes}}
+    saved = deepcopy(original)
+    rows = saved["data"]["nodes"]
+    rows[-2]["offset_b"] = .25
+    assert not properties.wheels_verified(original, saved, source, target)
+    rows[-1]["offset_b"] = -.14
+    assert properties.wheels_verified(original, saved, source, target)
+    rows[-1]["offset_b"] += 1e-9
+    assert not properties.wheels_verified(original, saved, source, target)
+    rows[-1]["offset_b"] = -.14
+    rows[0]["samples"][1] = 4
+    assert not properties.wheels_verified(original, saved, source, target)

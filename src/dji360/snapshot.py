@@ -64,20 +64,38 @@ def label(st, area, name, contrast=False):
     raise gui.StudioError(f"Missing snapshot control: {name}")
 
 
-def verify_file(path, size):
-    if path.resolve() != path or not path.is_file():
-        return False
+def read_frame(path, size):
+    """Decode only a complete, stable JPEG at the local output Studio just wrote."""
     try:
-        with Image.open(path, formats=["JPEG"]) as image:
-            if image.size != size:
-                return False
-            image.load()
-            return True
+        if path.resolve() != path or not path.is_file():
+            return None
+        with path.open("rb") as stream:
+            before = os.fstat(stream.fileno())
+            if before.st_nlink != 1 or not 0 < before.st_size <= 128*1024*1024:
+                return None
+            with Image.open(stream, formats=["JPEG"]) as image:
+                if image.size != size or image.width*image.height > 32_000_000:
+                    return None
+                image.load()
+                after = path.stat()
+                if (path.resolve() != path or not os.path.samestat(before, after) or after.st_nlink != 1
+                        or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)):
+                    return None
+                image.thumbnail((2048, 2048))
+                preview = image.convert("RGB")
+                preview.info.clear()
+                return preview
     except OSError:
-        return False
+        return None
 
 
-def capture(st, pid, expected_frame, panorama, resolution, output):
+def verify_file(path, size):
+    return read_frame(path, size) is not None
+
+
+def capture(st, pid, expected_frame, panorama, resolution, output, *, include_image=False):
+    if include_image and output is None:
+        raise ValueError("Supply a new JPEG output to return a native image")
     path = None if output is None else destination(output)
     choices = PANO if panorama else IMAGE
     if resolution is not None and resolution not in choices:
@@ -87,7 +105,7 @@ def capture(st, pid, expected_frame, panorama, resolution, output):
     if (player.running() or player.frame() != expected_frame or expected_frame >= player.edges[-1]
             or st.by_id("playerOverlay") is None):
         raise gui.StudioError("Pause on a visible frame in single view")
-    old = draft.summarize(draft.load(pid)[1])
+    original = draft.load(pid)[1]
     player.check()
     st._send(st.hwnd, player.box[2]-round(50*scale), player.button[1], hover=.06)
     time.sleep(.85)
@@ -99,7 +117,7 @@ def capture(st, pid, expected_frame, panorama, resolution, output):
 
     def guard(expected=identity):
         if (ui.identity(st) != expected or player.frame() != expected_frame
-                or draft.summarize(draft.load(pid)[1]) != old):
+                or draft.load(pid)[1] != original):
             raise gui.StudioError(ui.STALE)
 
     def push(point, expected=identity):
@@ -171,8 +189,18 @@ def capture(st, pid, expected_frame, panorama, resolution, output):
     deadline = time.monotonic()+35
     while time.monotonic() < deadline:
         time.sleep(.5)
-        if not st.overlay() and verify_file(path, size):
-            if draft.summarize(draft.load(pid)[1]) != old:
-                raise gui.StudioError(ui.STALE)
-            return {**result, "status": "saved", "output": str(path)}
+        if st.overlay():
+            continue
+        image = read_frame(path, size)
+        if image is not None:
+            player.check()
+            if player.running() or player.frame() != expected_frame or draft.load(pid)[1] != original:
+                raise gui.StudioError("Studio saved a JPEG but the project or frame changed. Check the output.")
+            result.update(status="saved", output=str(path))
+            if include_image:
+                result["preview_size"] = image.size
+                if image.getbbox() is None:
+                    result["preview_warning"] = "The native JPEG is entirely black. Check the saved frame."
+                return result, image
+            return result
     raise gui.StudioError("Unconfirmed snapshot. Check Studio and the output folder before retrying.")

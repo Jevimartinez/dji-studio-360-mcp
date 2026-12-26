@@ -1098,13 +1098,21 @@ def dji_fullscreen(project_id: int, command: fullscreen.Command = "status", fram
 
 @tool
 def dji_snapshot(project_id: int, expected_frame: int, panorama: bool = False,
-                 resolution: snapshot.Resolution | None = None, output: str | None = None) -> str:
+                 resolution: snapshot.Resolution | None = None, output: str | None = None,
+                 include_image: bool = False) -> list:
     """Capture a native JPEG at a paused timeline frame. Omit output to check settings and cancel.
     Supply a new absolute .jpg path to save. Studio may remember the folder. Use 720P, 1080P, 2.7K
     or 4K for a reframed image and 1440x720, 3840x1920 or 7776x3888 for a panorama.
+    With output, include_image=true returns the rendered frame alongside the save receipt.
+    The preview fits within 2048 by 2048. Studio saves the full resolution on disk.
     """
     with gui.studio(launch=False) as st:
-        return _json(snapshot.capture(st, project_id, expected_frame, panorama, resolution, output))
+        result = snapshot.capture(st, project_id, expected_frame, panorama, resolution, output,
+                                  include_image=include_image)
+        if include_image:
+            info, image = result
+            return [_json(info), _img(image)]
+        return [_json(result)]
 
 
 @tool

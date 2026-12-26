@@ -103,6 +103,8 @@ The short full-screen slider may not reach every frame in a long project. Exit a
 
 Studio also saved all seven sizes as JPEGs via the Windows folder picker. Each file was decoded and its dimensions checked. One initial 1080P confirmation left the dialog open without saving. The server reported the failure. After checking the destination and canceling, a fresh run succeeded. Confirmation is sent once to avoid duplicate exports.
 
+At frame 90, capturing the 868 × 488 player window returned all black. The native snapshot dialog produced a nonblack 1920 × 1080 JPEG at the same paused frame. With `include_image=true` the stdio client received the full-size reframed preview and a 2048 × 1024 copy of a second 3840 × 1920 panorama. The tool checked the files on disk and the unchanged draft. A final settings-only call confirmed 1080P and returned one text block.
+
 ### Composition guides
 
 Read `dji_guides` with just a project ID while paused. The master switch controls visibility. A disabled subitem can still have a saved check mark. Enable the master before changing individual guides.

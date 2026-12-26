@@ -122,6 +122,8 @@ Use `dji_player_drag` with the selected clip ID and expected timeline frame. Omi
 
 Translation requires a 16:9 canvas with an existing transform. Reframe requires an existing key and normal playback speed. Camera response depends on the lens and the current view.
 
+Studio can save a globe switch in the same draft update as a drag and still keep separate history entries. On a mixed timeline with a WAV soundtrack, Undo restored the image translation while retaining the Translate switch. A later Undo changed only the globe. Redo restored Reframe, then separate Undo steps restored Translate and Reframe. In each mode-only step, `dji_timeline` reported `history_change="player_drag_mode"`, `previous_mode`, `mode` and `track_changed=false`. The connector compares all saved nodes by ID and requires the only difference to be `DraftSettings.panorama_gesture_mode`.
+
 ## Timeline editing
 
 Use the same two-shot fixture at frame 30. Each action goes through the toolbar. Compare the saved clip boundaries in frames and undo each trim before trying another.

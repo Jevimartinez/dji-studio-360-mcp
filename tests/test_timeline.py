@@ -412,3 +412,46 @@ def test_marker_scope_rejects_stale_or_conflicting_selection():
     data["markers"][0]["seconds"] = None
     with pytest.raises(gui.StudioError, match="speed curve"):
         tl.marker_plan(data, "add_marker", "timeline", None, 100, 30)
+
+
+def gesture_docs():
+    before = {"data": {"nodes": [
+        {"id": "settings", "__type__": "DraftSettings", "ratio": [16, 9]},
+        {"id": "clip", "__type__": "PanoramaVideo", "view_type": 1},
+    ]}}
+    after = deepcopy(before)
+    after["data"]["nodes"][0]["panorama_gesture_mode"] = 1
+    return before, after
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_globe_mode_history_in_either_direction(explicit):
+    before, after = gesture_docs()
+    if explicit:
+        before["data"]["nodes"][0]["panorama_gesture_mode"] = 0
+    after["data"]["nodes"].reverse()
+    assert tl.gesture_history(before, after) == dict(history_change="player_drag_mode", track_changed=False,
+                                                     previous_mode="reframe", mode="translate")
+    assert tl.gesture_history(after, before) == dict(history_change="player_drag_mode", track_changed=False,
+                                                     previous_mode="translate", mode="reframe")
+
+
+@pytest.mark.parametrize("change", ["clip", "ratio", "duplicate", "another", "missing", "unknown", "boolean", "same"])
+def test_globe_history_rejects_ambiguous_or_unrelated_changes(change):
+    before, after = gesture_docs()
+    rows = after["data"]["nodes"]
+    if change == "clip":
+        rows[1]["view_type"] = 2
+    elif change == "ratio":
+        rows[0]["ratio"].reverse()
+    elif change == "duplicate":
+        rows.append(rows[1])
+    elif change == "another":
+        for doc in (before, after):
+            doc["data"]["nodes"].append(dict(id="other", __type__="DraftSettings"))
+    elif change == "missing":
+        rows.pop()
+    else:
+        rows[0]["panorama_gesture_mode"] = {"unknown": 2, "boolean": True, "same": 0}[change]
+    assert tl.gesture_history(before, after) is None
+    assert tl.gesture_history(after, before) is None

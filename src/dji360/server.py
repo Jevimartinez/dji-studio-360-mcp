@@ -942,8 +942,9 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
                  clip_id: str | None = None, preview: bool = False, expected_magnet: bool | None = None,
                  marker_scope: timeline.MarkerScope | None = None) -> str:
     """Edit a paused Studio timeline at the exact frame reported by dji_player. Backs up before clicking.
-    Undo and redo may change only the project watermark or a detached watermark asset. Check
-    history_change and read the project before another history action.
+    Undo and redo may change only the project watermark, a detached watermark asset or the player globe.
+    For history_change="player_drag_mode", previous_mode and mode describe the switch and track_changed
+    is false. Check history_change and read the project before another history action.
     For add_marker and remove_marker, set marker_scope="timeline" to clear selection or supply
     clip_id for a marker on that normal-speed clip. Preview either target without selecting it.
     Omitting both uses the current selection. Avoid overlapping markers.

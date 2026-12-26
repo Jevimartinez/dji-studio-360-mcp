@@ -307,18 +307,34 @@ def movement_history(before, after):
     return asset_history(before, after, movement_only=True)
 
 
+def history_nodes(doc):
+    rows = doc.get("data", {}).get("nodes", [])
+    result = {n.get("id"): n for n in rows}
+    return result if len(result) == len(rows) and all(result) else {}
+
+
+def gesture_history(before, after):
+    """Recognize a separate globe-mode Undo or Redo without accepting other edits."""
+    a, b = history_nodes(before), history_nodes(after)
+    if not a or a.keys() != b.keys():
+        return None
+    settings = [k for k in a if a[k].get("__type__") == "DraftSettings"]
+    if len(settings) != 1 or any(a[k] != b[k] for k in a if k != settings[0]):
+        return None
+    old, new = (dict(nodes[settings[0]]) for nodes in (a, b))
+    first, last = (item.pop("panorama_gesture_mode", 0) for item in (old, new))
+    if old != new or type(first) is not int or type(last) is not int or {first, last} != {0, 1}:
+        return None
+    modes = ("reframe", "translate")
+    return {"history_change": "player_drag_mode", "track_changed": False,
+            "previous_mode": modes[first], "mode": modes[last]}
+
+
 def asset_history(before, after, *, movement_only=False):
     """An intermediate Undo may only restore an unreferenced asset in the project's asset list."""
     from .movement import ORDER
 
-    def nodes(doc):
-        rows = doc.get("data", {}).get("nodes", [])
-        result = {n.get("id"): n for n in rows}
-        if len(result) != len(rows) or not all(result):
-            return {}
-        return result
-
-    a, b = nodes(before), nodes(after)
+    a, b = history_nodes(before), history_nodes(after)
     if not a or not b or abs(len(a)-len(b)) not in (1, 2):
         return None
     small, large = (a, b) if len(a) < len(b) else (b, a)
@@ -479,8 +495,10 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                 details.update(history_change="watermark", track_changed=False,
                                previous_watermark=prior_mark, watermark=mark)
                 layout_changed = True
-        resource = asset_history(doc, saved) if history and old == new and not layout_changed else None
-        if new == old and not layout_changed and not resource:
+        entry = None
+        if history and old == new and not layout_changed:
+            entry = asset_history(doc, saved) or gesture_history(doc, saved)
+        if new == old and not layout_changed and not entry:
             continue
         if ui.editor(st, pid) != player.state:
             break
@@ -514,8 +532,8 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                 break
             if command == "split":
                 details["clip_ids"] = [c["clip_id"] for c in new["tracks"][0]["clips"][index:index+2]]
-        elif resource:
-            details.update(resource)
+        elif entry:
+            details.update(entry)
         elif not layout_changed and not confirmed(command, old, new, frame, fps):
             break
         return {**details, "command": command, "status": "verified", "at_frame": frame, "backup": backup,

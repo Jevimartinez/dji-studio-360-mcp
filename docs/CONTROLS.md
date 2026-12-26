@@ -46,7 +46,7 @@ Studio reuses the same accessibility ID for all five overlays. Switch back to si
 
 ### Choose an auxiliary angle
 
-The four side overlays share an accessibility ID. The connector pairs each visible rendering window with the corresponding overlay by process, bounds and order. The preview captures only the requested side image. Confirming uses one short drag inside that overlay. A simple click sometimes had no effect. Studio took more than two seconds to save some edits.
+The four side overlays share an accessibility ID. The connector pairs each visible rendering window with the corresponding overlay by process, bounds and order. The preview captures only the requested side image. In Free View, confirming uses one short drag inside that overlay. A simple click sometimes had no effect. Studio took more than two seconds to save some edits.
 
 | Pane from top | Saved yaw | Pitch and roll | FOV | Distortion |
 |---|---:|---:|---:|---:|
@@ -58,6 +58,10 @@ The four side overlays share an accessibility ID. The connector pairs each visib
 The stdio client tested every pane at frame 120 of the two-range tracking fixture. Each preview returned one native thumbnail and left the project intact. The verifier checked the requested angle, the uniform shift of the second group's 120 samples and the untouched first group. Returning to single view and using Undo restored all 240 samples each time. Run `python tests/live_tracking.py --edit-scratch-project ID --angles` on the disposable TrackCutBench fixture to repeat the checks.
 
 A separate test added a manual key at frame 60 of an untracked shot and chose pane 3. Studio saved yaw −90° and distortion 0.6 while preserving its time and easing. A second request with a fresh preview returned `unchanged`. Undo restored the previous key, then a second Undo removed the temporary key and restored the starting project.
+
+At frame 90 of an eight-second OSV, pane 3 saved the same −90° yaw and 0.6 distortion in Free View even when Studio returned a black thumbnail. The preview now flags a completely black capture. During layout changes the connector waits for all four panes to appear or disappear at the same paused frame, without sending a second click.
+
+In Direction Lock, pane 3 left the saved pose unchanged on a single manual key, a manual key outside a tracking interval and a tracked sample after a split. The connector returns the saved pose and a read-only preview in this mode. It omits the target and confirmation token. Use the single-view inspector for edits.
 
 ### Full-screen player
 

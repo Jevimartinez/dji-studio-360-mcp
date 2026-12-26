@@ -86,10 +86,25 @@ def change(st, pid, enabled):
             if player.running() or player.frame() != frame or inspect(st, player) != (points, panes):
                 raise gui.StudioError(ui.STALE)
             st.click(*points[int(enabled)])
-            time.sleep(.8)
-            player = Player(st, pid)
-            _, panes = inspect(st, player)
-            if bool(panes) != enabled:
+            # Qt can resize the main player before all four child windows appear.
+            # Poll the layout only. A second click could reverse the requested change.
+            for attempt in range(5):
+                time.sleep(.35 if attempt else .8)
+                current = Player(st, pid)
+                if current.state != player.state or current.running() or current.frame() != frame:
+                    raise gui.StudioError(ui.STALE)
+                try:
+                    _, panes = inspect(st, current)
+                except gui.StudioNotResponding:
+                    raise
+                except gui.StudioError:
+                    if attempt == 4:
+                        raise
+                    continue
+                if bool(panes) == enabled:
+                    player = current
+                    break
+            else:
                 raise gui.StudioError("Studio did not confirm the requested player layout")
     if player.running() or player.frame() != frame or draft.summarize(draft.load(pid)[1]) != old:
         raise gui.StudioError(ui.STALE)

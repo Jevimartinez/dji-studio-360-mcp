@@ -35,7 +35,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
 | Player layout | `dji_multiview` | Switch between single view and four additional views. Inspect all angles with `dji_screenshot`. |
-| Side view | `dji_multiview_angle` | Preview a native thumbnail, then choose its angle for a Free View key or a tracked path. |
+| Side view | `dji_multiview_angle` | Preview a pane in Free View or Direction Lock. Apply its angle to a Free View key or tracked path. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
 | Drag mode | `dji_player_drag` | Choose the globe state, rotate a static view or an existing key, or move the whole image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
@@ -272,7 +272,9 @@ To choose a native side view, select the normal-speed Free View OSV in single vi
 
 **Choosing a side view edits the project.** The four yaw values are 0°, 180°, −90° and +90°. Studio applies a Wide lens at 60° FOV and 0.6 distortion with level pitch and roll. A manual key changes at one frame. A Smart Tracking adjustment offsets the entire group, even sample positions hidden by a trim. Repeat with the returned `expected_revision` and `confirm=true` to apply. Switch back with `dji_multiview(enabled=false)` before using the inspector or timeline edits.
 
-To correct framing in Free View or Direction Lock without repeating the tracking pass, pause on an active sample with `dji_player`. Call `dji_tracking_view` with `project_id`, `clip_id`, `group_id` and `expected_frame` to read the saved pose and adjacent `joins`. The start frame belongs to the new group at a shared boundary. Use a normal-speed Free View OSV. Separate manual keys must sit outside every active tracking interval. The saved path must have one sample per active frame.
+In Direction Lock the same call returns the current pose and a thumbnail with `scope="preview_only"` and `can_apply=false`. Studio did not save pane changes in this mode. Return to single view and use `dji_view` for a manual key or `dji_tracking_view` for a tracked path. In either mode, check `preview_warning` for a black capture.
+
+To correct framing in Free View or Direction Lock without repeating the tracking pass, pause on an active sample with `dji_player`. Call `dji_tracking_view` with `project_id`, `clip_id`, `group_id` and `expected_frame` to read the saved pose and adjacent `joins`. The start frame belongs to the new group at a shared boundary. Use a normal-speed OSV in either mode. Separate manual keys must sit outside every active tracking interval. The saved path must have one sample per active frame.
 
 After a split, check `visible_range` and `visible_samples` for the part of the selected group that contributes to this shot. A path adjustment still changes the whole group on that shot. Both `dji_tracking_view` and `dji_smart_track` report `cut_joins` separately from joins inside a clip. Each cut compares the last visible sample before the cut and the first after it. `continuous_source` checks source file and time continuity. The pose deltas do not measure screen motion. The comparison skips gaps, transitions, retimed shots and missing or ambiguous samples.
 
@@ -657,9 +659,11 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.66.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.67.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
 
-Version 0.66.0 adds manual keys, player drags, timing, navigation and animation in Direction Lock tracking gaps. The animation tool scrolls short inspectors and checks the highlighted curve. A tracking reset preview now lists every manual key that the reset will clear.
+Version 0.67.0 adds verified splits and join adjustments in Direction Lock. The connector checks independent copies of inactive perspectives and linked General dashboards. On matching split paths, join correction now preserves the original one-frame camera motion in both perspectives.
+
+Version 0.66.0 added manual keys, player drags, timing, navigation and animation in Direction Lock tracking gaps. The animation tool scrolls short inspectors and checks the highlighted curve. A tracking reset preview now lists every manual key that the reset will clear.
 
 Version 0.65.0 added native Smart Tracking in Direction Lock, including box preview, path adjustment, both range handles and single-group removal. Partial passes can report the remaining untracked interval. A black player preview now points to Studio's snapshot tool. If Studio snaps a handle to another frame, the connector reports the verified frame and the requested one.
 

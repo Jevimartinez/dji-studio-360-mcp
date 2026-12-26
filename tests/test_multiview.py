@@ -25,6 +25,30 @@ def test_partial_or_misaligned_layout_rejected(overlay, panes):
         multiview.buttons(SLIDER, overlay, panes, 1)
 
 
+@pytest.mark.parametrize("settled", [True, False])
+def test_wait_for_four_panes_without_clicking_twice(monkeypatch, settled):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 90
+    points = [(1176, 57), (1244, 57)]
+    single = (points, [])
+    partial = gui.StudioError("Unexpected player layout")
+    states = [single, single, partial, single, partial, partial, (points, PANES) if settled else partial]
+    monkeypatch.setattr(multiview, "inspect", Mock(side_effect=states))
+    monkeypatch.setattr(multiview, "Player", lambda *_: player)
+    monkeypatch.setattr(multiview.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(multiview.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(multiview.time, "sleep", Mock())
+    if settled:
+        assert multiview.change(st, 1, True)["auxiliary_views"] == PANES
+    else:
+        with pytest.raises(gui.StudioError, match="layout"):
+            multiview.change(st, 1, True)
+    st.click.assert_called_once_with(*points[1])
+
+
 def test_refuse_ambiguous_overlay(monkeypatch):
     windows = [SimpleNamespace(AutomationId="playerOverlay", NativeWindowHandle=i, Name=name)
                for i, name in enumerate(("editor_overlay", "multiView_overlay"), 1)]

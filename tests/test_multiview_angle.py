@@ -78,6 +78,25 @@ def test_manual_key_checks_neighbor_and_interpolation():
     assert not angle.verified(original, updated, 0, result, 10)
 
 
+def test_read_the_locked_channel_and_refuse_unknown_or_camera_view_shots(monkeypatch):
+    summary, _, keys = fixture(False)
+    clip = summary["tracks"][0]["clips"][0]
+    clip["view_mode"] = "direction lock"
+    locked = dict(keys, __type__="PanoramaViewKeyframes", view_type=1, parent_id="osv")
+    doc = {"data": {"nodes": [
+        dict(id="osv", __type__="PanoramaVideo", view_type=1, dir_lock_kfs_id="channel",
+             dir_lock_view_id="pose", freedom_kfs_id="other"),
+        dict(id="other", __type__="PanoramaViewKeyframes", parent_id="osv"),
+        dict(id="pose", __type__="PanoramaViewData", parent_id="osv", view_type=1), locked]}}
+    monkeypatch.setattr(angle.draft, "summarize", lambda _: summary)
+    assert angle.saved(doc, "osv")[2] == locked
+    with pytest.raises(gui.StudioError):
+        angle.saved(doc, "missing")
+    clip["view_mode"] = "camera view"
+    with pytest.raises(gui.StudioError):
+        angle.saved(doc, "osv")
+
+
 def test_guard_group_identity_and_lens_limits():
     original = fixture(True)
     for group in (None, "other"):
@@ -108,11 +127,13 @@ def test_stale_preview_and_wrong_selection_never_send_input(monkeypatch):
     selected = [0]
     monkeypatch.setattr(angle.framing, "video_selection", lambda *a, **k: ([], selected))
     st._capture.return_value.size = (244, 137)
+    st._capture.return_value.getbbox.return_value = None
     drag = Mock()
     monkeypatch.setattr(angle.player_drag, "drag", drag)
     args = st, 7, "osv", "track", 0
     result, image = angle.choose(*args, 1)
     assert result["status"] == "preview" and image.size == (244, 137)
+    assert "black" in result["preview_warning"]
     revision = result["expected_revision"]
     with pytest.raises(gui.StudioError, match="expected_revision"):
         angle.choose(*args, 2, revision, True)
@@ -120,3 +141,37 @@ def test_stale_preview_and_wrong_selection_never_send_input(monkeypatch):
     with pytest.raises(gui.StudioError, match="selected shot"):
         angle.choose(*args, 1, revision, True)
     drag.assert_not_called()
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_direction_lock_reads_the_current_pose_without_offering_edits(monkeypatch, tracked):
+    original = fixture(tracked)
+    original[0]["tracks"][0]["clips"][0]["view_mode"] = "direction lock"
+    player = Mock(scale=1, fps=10, box=(0, 800, 1000, 804))
+    player.running.return_value = False
+    player.frame.return_value = 0
+    st, drag, backup = Mock(), Mock(), Mock()
+    st._capture.return_value.size = (244, 137)
+    monkeypatch.setattr(angle, "Player", lambda *_: player)
+    monkeypatch.setattr(angle.draft, "load", lambda _: (None, {}))
+    monkeypatch.setattr(angle.draft, "backup", backup)
+    monkeypatch.setattr(angle, "saved", lambda *_: original)
+    monkeypatch.setattr(angle.player_drag, "drag", drag)
+    windows = [(b, i, 100+i) for i, b in enumerate(PANES, 1)]
+    monkeypatch.setattr(multiview, "pane_windows", lambda *_: windows)
+    monkeypatch.setattr(angle.framing, "video_selection", lambda *a, **k: ([], [0]))
+    args = st, 7, "osv", "track" if tracked else None, 0, 3
+    result, _ = angle.choose(*args)
+    assert result["scope"] == "preview_only" and not result["can_apply"]
+    assert result["previous_view"]["yaw"] == 0
+    assert not {"target", "expected_revision", "already_set"}.intersection(result)
+    assert ("dji_tracking_view" if tracked else "dji_view") in result["reason"]
+    for token, confirm in [(None, True), ("stale", True), ("stale", False)]:
+        with pytest.raises(gui.StudioError, match="Direction Lock"):
+            angle.choose(*args, token, confirm)
+    if tracked:
+        with pytest.raises(gui.StudioError):
+            plan(original, group="other")
+    drag.assert_not_called()
+    backup.assert_not_called()
+    st._capture.assert_called_once_with(103)

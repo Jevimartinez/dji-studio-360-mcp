@@ -1,4 +1,4 @@
-"""Choose a native auxiliary angle and verify the saved Free View key or tracking group."""
+"""Preview native side panes and verify Free View angle edits."""
 from __future__ import annotations
 
 import time
@@ -20,24 +20,41 @@ def target(pane):
 def saved(doc, clip_id):
     summary = draft.summarize(doc)
     paths = native.originals(doc, native.paths_on_track(summary))
-    return summary, paths, native.free_channel(doc, clip_id)
+    shots = [c for c in framing.video_layer(summary) if c.get("clip_id") == clip_id]
+    if len(shots) != 1:
+        raise gui.StudioError("Choose one visible panoramic shot")
+    return summary, paths, native.tracking_channel(doc, shots[0])
 
 
 def plan(pid, original, clip_id, group_id, frame, fps, pane, windows):
     goal = target(pane)
     before, paths, channel = original
-    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False)
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
     if not clip_id or clip.get("speed_type") == 3 or clip.get("speed") != 1:
-        raise gui.StudioError("Choose a normal-speed Free View OSV shot")
-    result = {"frame": frame, "clip_id": clip_id, "group_id": group_id, "pane": pane, "target": goal,
-              "expected_revision": tracking_reset.revision(pid, clip_id, frame, before,
-                                                          [paths, channel, group_id, fps, pane, windows, goal])}
+        raise gui.StudioError("Choose a normal-speed Free View or Direction Lock OSV shot")
+    result = {"frame": frame, "clip_id": clip_id, "group_id": group_id, "pane": pane,
+              "view_mode": clip["view_mode"], "can_apply": clip["view_mode"] == "free view"}
     if group_id is not None:
         local = {g["id"]: paths[g["id"]] for g in groups if g["id"] in paths}
         _, _, group, index = view.target(before, local, clip_id, group_id, frame, fps)
         samples = paths[group_id]["keyframes"]
         sample = samples[index]
+    else:
+        if groups:
+            tracking_key.gap(clip, frame, fps)
+            tracking_range.manual_frames(clip, fps)
+        sample = tracking_key.at_frame(channel, clip, frame, fps)
+        if sample is None:
+            raise gui.StudioError("Pause on an existing manual key or supply the active tracking group ID")
+    result["previous_view"] = view.displayed(sample)
+    if not result["can_apply"]:
+        tool = "dji_tracking_view" if group_id is not None else "dji_view"
+        result.update(scope="preview_only",
+                      reason="Studio did not save side pane changes in Direction Lock. "
+                             f"Return to single view and use {tool} to adjust the framing.")
+        return idx, result
+    if group_id is not None:
         old = view.pose(sample)
         for key in samples:
             pose = view.pose(key)
@@ -48,14 +65,11 @@ def plan(pid, original, clip_id, group_id, frame, fps, pane, windows):
         result.update(scope="whole_tracking_group", recorded_samples=group["samples"],
                       active_samples=group["active_samples"])
     else:
-        if groups:
-            tracking_key.gap(clip, frame, fps)
-            tracking_range.manual_frames(clip, fps)
-        sample = tracking_key.at_frame(channel, clip, frame, fps)
-        if sample is None:
-            raise gui.StudioError("Pause on an existing Free View key or supply the active tracking group ID")
         result.update(scope="manual_key")
-    return idx, {**result, "previous_view": view.displayed(sample), "already_set": view.pose_matches(sample, goal)}
+    revision = tracking_reset.revision(pid, clip_id, frame, before,
+                                       [paths, channel, group_id, fps, pane, windows, goal])
+    return idx, {**result, "target": goal, "expected_revision": revision,
+                 "already_set": view.pose_matches(sample, goal)}
 
 
 def verified(original, updated, idx, result, fps):
@@ -84,6 +98,8 @@ def choose(st, pid, clip_id, group_id, frame, pane, expected_revision=None, conf
     original = saved(draft.load(pid)[1], clip_id)
     windows = multiview.pane_windows(st, player)
     idx, result = plan(pid, original, clip_id, group_id, frame, player.fps, pane, windows)
+    if not result["can_apply"] and (confirm or expected_revision is not None):
+        raise gui.StudioError(result["reason"])
     box, overlay, render = windows[pane-1]
     width, height = box[2]-box[0], box[3]-box[1]
     if width < 120 or height < 60:
@@ -91,9 +107,10 @@ def choose(st, pid, clip_id, group_id, frame, pane, expected_revision=None, conf
 
     def guard():
         player.check()
+        current = draft.load(pid)[1]
         if (player.running() or player.frame() != frame or multiview.pane_windows(st, player) != windows
                 or framing.video_selection(st, original[0], 1, overlay_bottom=player.box[1])[1] != [idx]
-                or saved(draft.load(pid)[1], clip_id) != original):
+                or saved(current, clip_id) != original):
             raise gui.StudioError("Check the selected shot, layout and frame, then preview again")
 
     if not confirm:
@@ -101,6 +118,8 @@ def choose(st, pid, clip_id, group_id, frame, pane, expected_revision=None, conf
         image = st._capture(render)
         if image.size != (width, height) or multiview.pane_windows(st, player) != windows:
             raise gui.StudioError(ui.STALE)
+        if image.getbbox() is None:
+            result["preview_warning"] = "The side view capture is entirely black. The image cannot confirm the angle."
         return {**result, "status": "preview"}, image
     if expected_revision != result["expected_revision"]:
         raise gui.StudioError("Confirm the expected_revision from a fresh angle preview")

@@ -1,6 +1,7 @@
 """Operate Adjust > Basic > Color Recovery and verify the shot's native recovery filter."""
 from __future__ import annotations
 
+import json
 import time
 from copy import deepcopy
 from pathlib import Path
@@ -22,20 +23,38 @@ PROFILES = {
 }
 
 
+def installed_table(directory):
+    """Read only fixed local files. Never follow a filename from the manifest."""
+    def read(path, limit):
+        if path.resolve() != path or not path.is_file() or not 0 < path.stat().st_size <= limit:
+            raise ValueError("Unexpected Log recovery resource")
+        with path.open("rb") as stream:
+            data = stream.read(limit+1)
+        if not 0 < len(data) <= limit:
+            raise ValueError("Unexpected Log recovery resource size")
+        return data
+
+    if directory.resolve() != directory:
+        raise ValueError("Unexpected Log recovery directory")
+    table, = directory.glob("*.cube")
+    config = json.loads(read(directory / "config.json", 65536))
+    filters = json.loads(read(directory / "filter.json", 65536))
+    style = config["filter"]
+    layer, = filters["filter"]
+    if (style.pop("slug") != directory.name or style["service"] != "mika.style_json"
+            or style["input"] != "filter.json" or layer["service"] != "mika.lut2"
+            or layer["input"] != table.name):
+        raise ValueError("Unexpected Log recovery manifest")
+    return config, filters, read(table, 16*1024*1024)
+
+
 def identical_osmo_luts(folder):
-    """Studio can persist the first Osmo 360 identifier for the second model's row."""
+    """Check both active filter definitions and the actual tables used by the two rows."""
     try:
-        blobs = []
-        for profile in ("osmo_360", "osmo_360_ii"):
-            directory = folder / PROFILES[profile][3]
-            files = list(directory.glob("*.cube"))
-            if len(files) != 1 or files[0].resolve() != files[0] or not files[0].is_file():
-                return False
-            if not 0 < files[0].stat().st_size <= 16*1024*1024:
-                return False
-            blobs.append(files[0].read_bytes())
-        return blobs[0] == blobs[1]
-    except OSError:
+        first, second = (installed_table(folder / PROFILES[name][3])
+                         for name in ("osmo_360", "osmo_360_ii"))
+        return first == second
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return False
 
 

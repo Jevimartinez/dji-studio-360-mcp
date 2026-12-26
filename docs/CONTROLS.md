@@ -442,7 +442,7 @@ The connector identifies the camera series, checks the model headings separately
 | osmo_360 | D-Log M | LOG_Osmo360_DLogM |
 | osmo_360_ii | D-Log M | LOG_Osmo360_DLogM (equivalent) |
 
-The Osmo 360 II row saved the original Osmo 360 identifier. Reopening the menu showed a check beside the first camera. The two installed LUTs on this Studio build were byte-identical (1,042,315 bytes each). This case returns `equivalent` with the requested profile and the actual saved resource. The comparison uses the running Studio version and fails on missing, ambiguous or different tables.
+The Osmo 360 II row saved the original Osmo 360 identifier. Reopening the menu showed a check beside the first camera. The two installed LUTs on this Studio build were byte-identical (1,042,315 bytes each). This case returns `equivalent` with the requested profile and the actual saved resource. The comparison uses the running Studio version and requires matching filter settings and byte-identical tables. Both local manifests must identify their own profile and point to the expected file. Missing, ambiguous or redirected files fail verification.
 
 These checks verify menu routing and project state on a disposable two-shot OSV timeline. They do not measure the color accuracy of footage from the five cameras. Other device series and the custom recovery import button are outside this tool's current coverage.
 

@@ -1,3 +1,4 @@
+import json
 from copy import deepcopy
 from types import SimpleNamespace
 from typing import get_args
@@ -149,12 +150,44 @@ def test_refuse_new_project_or_other_selection_before_profile_click(monkeypatch)
     assert (1604, 273) not in events
 
 
-def test_osmo_alias_is_limited_to_identical_installed_profiles(tmp_path, monkeypatch):
-    folder = tmp_path / "filter" / "LUT"
+def osmo_fixture(folder):
     for profile in ("osmo_360", "osmo_360_ii"):
         path = folder / recovery.PROFILES[profile][3]
         path.mkdir(parents=True)
         (path / "table.cube").write_bytes(b"fixture")
+        (path / "config.json").write_text(json.dumps({"filter": {
+            "slug": path.name, "service": "mika.style_json", "input": "filter.json"}}))
+        (path / "filter.json").write_text(json.dumps({"filter": [{
+            "service": "mika.lut2", "input": "table.cube", "properties": {"priority": 2600}}]}))
+    return path
+
+
+@pytest.mark.parametrize("file,change", [
+    ("config.json", None), ("filter.json", b"[]"), ("config.json", b"not-json"),
+    ("config.json", b" " * 65537), ("filter.json", b'{"filter": [null]}'),
+    ("filter.json", b'{"filter": [{"service": "mika.lut2", "input": "../table.cube"}]}'),
+])
+def test_matching_tables_require_both_local_manifests(tmp_path, file, change):
+    path = osmo_fixture(tmp_path) / file
+    if change is None:
+        path.unlink()
+    else:
+        path.write_bytes(change)
+    assert not recovery.identical_osmo_luts(tmp_path)
+
+
+def test_matching_tables_with_different_processing_are_not_equivalent(tmp_path):
+    path = osmo_fixture(tmp_path) / "filter.json"
+    assert recovery.identical_osmo_luts(tmp_path)
+    data = json.loads(path.read_text())
+    data["filter"][0]["properties"]["priority"] += 1
+    path.write_text(json.dumps(data))
+    assert not recovery.identical_osmo_luts(tmp_path)
+
+
+def test_osmo_alias_is_limited_to_identical_installed_profiles(tmp_path, monkeypatch):
+    folder = tmp_path / "filter" / "LUT"
+    path = osmo_fixture(folder)
     exe = tmp_path / "DJI Studio.exe"
     st = SimpleNamespace(root=lambda: SimpleNamespace(ProcessId=45))
     monkeypatch.setattr(recovery.psutil, "Process", lambda _: SimpleNamespace(exe=lambda: str(exe)))

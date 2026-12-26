@@ -201,3 +201,29 @@ def test_osmo_alias_is_limited_to_identical_installed_profiles(tmp_path, monkeyp
     (path / "other.cube").write_bytes(b"fixture")
     assert not recovery.equivalent_osmo(st, "osmo_360_ii", saved)
     assert not recovery.identical_osmo_luts(tmp_path)
+
+
+@pytest.mark.parametrize("name", get_args(recovery.Profile))
+def test_exact_recovery_profile_in_saved_shot(name):
+    old, new = pair()
+    _, _, caption, resource = recovery.PROFILES[name]
+    saved = new["tracks"][0]["clips"][0]["log_recovery"]
+    saved["profile"] = resource
+    mode = recovery.labels.key(caption)
+    assert recovery.verified(old, new, 0, "apply", name, True, mode)
+    saved["profile"] = resource + "_other"
+    assert not recovery.verified(old, new, 0, "apply", name, True, mode)
+
+
+def test_lito_ocr_is_specific_to_lito_x1():
+    def ocr(area, zoom, image):
+        return [(caption if area[1] == 36 else "D-LOG M", area)]
+
+    st = SimpleNamespace(shot=lambda: Image.new("RGB", (256, 276)), ocr=ocr)
+    caption = "DJI LITO XI"
+    assert recovery.model_row(st, (0, 0, 256, 276), "lito_x1") == (196, 82)
+    with pytest.raises(gui.StudioError, match="camera model"):
+        recovery.model_row(st, (0, 0, 256, 276), "flip")
+    caption = "DJI LITO X2"
+    with pytest.raises(gui.StudioError, match="camera model"):
+        recovery.model_row(st, (0, 0, 256, 276), "lito_x1")

@@ -443,10 +443,21 @@ The connector identifies the camera series, checks the model headings separately
 | avata | D-Cinelike | LOG_Avata_DCinelike |
 | osmo_360 | D-Log M | LOG_Osmo360_DLogM |
 | osmo_360_ii | D-Log M | LOG_Osmo360_DLogM (equivalent) |
+| osmo_nano | D-Log M | LOG_Nano_DLogM |
+| air_3s | D-Log M | LOG_Air3S_DLogM |
+| air_3 | D-Log M | LOG_Air3_DLogM |
+| air_2s | D-Log M | LOG_Air2S_DLogM |
+| mini_5_pro | D-Log M | LOG_Mini5Pro_DLogM |
+| mini_4_pro | D-Log M | LOG_Mini4Pro_DLogM |
+| mini_3_pro | D-Cinelike | LOG_Mini3Pro_DCinelike |
+| lito_x1 | D-Log M | LOG_LitoX1_DLogM |
+| flip | D-Log M | LOG_Flip_DLogM |
 
 The Osmo 360 II row saved the original Osmo 360 identifier. Reopening the menu showed a check beside the first camera. The two installed LUTs on this Studio build were byte-identical (1,042,315 bytes each). This case returns `equivalent` with the requested profile and the actual saved resource. The comparison uses the running Studio version and requires matching filter settings and byte-identical tables. Both local manifests must identify their own profile and point to the expected file. Missing, ambiguous or redirected files fail verification.
 
-These checks verify menu routing and project state on a disposable two-shot OSV timeline. They do not measure the color accuracy of footage from the five cameras. Other device series and the custom recovery import button are outside this tool's current coverage.
+A fresh stdio client applied nine additional profiles from Nano, Air, Mini, Lito and Flip. Each call verified the selected mode and the profile linked to the second OSV. After each native Undo, the entire saved project matched the original two-shot fixture. The Lito series accepts the exact OCR spelling DJI LITO XI for DJI LITO X1 only in that series. Verification still requires the X1 identifier on disk.
+
+These checks verify menu routing and project state. They do not measure color accuracy on footage from each camera. The longer Action, Pocket and Mavic lists and the custom recovery import button remain to be checked.
 
 ## Adjust panels and tone curves
 

@@ -12,7 +12,9 @@ import psutil
 from . import curves, draft, framing, gui, image_controls, labels, studio_ui as ui, timeline
 
 Action = Literal["status", "enable", "disable", "reset", "apply"]
-Profile = Literal["avata_360", "avata_2", "avata", "osmo_360", "osmo_360_ii"]
+Profile = Literal["avata_360", "avata_2", "avata", "osmo_360", "osmo_360_ii",
+                  "osmo_nano", "air_3s", "air_3", "air_2s", "mini_5_pro", "mini_4_pro", "mini_3_pro",
+                  "lito_x1", "flip"]
 # Series, model caption, Log mode and Studio's built-in resource identifier.
 PROFILES = {
     "avata_360": ("avata", "DJI AVATA 360", "D-LOG M", "LOG_Avata360_DLogM"),
@@ -20,6 +22,15 @@ PROFILES = {
     "avata": ("avata", "DJI AVATA", "D-Cinelike", "LOG_Avata_DCinelike"),
     "osmo_360": ("360", "OSMO 360", "D-LOG M", "LOG_Osmo360_DLogM"),
     "osmo_360_ii": ("360", "OSMO 360 II", "D-LOG M", "LOG_Osmo3602_DLogM"),
+    "osmo_nano": ("nano", "OSMO NANO", "D-LOG M", "LOG_Nano_DLogM"),
+    "air_3s": ("air", "DJI AIR 3S", "D-LOG M", "LOG_Air3S_DLogM"),
+    "air_3": ("air", "DJI AIR 3", "D-LOG M", "LOG_Air3_DLogM"),
+    "air_2s": ("air", "DJI AIR 2S", "D-LOG M", "LOG_Air2S_DLogM"),
+    "mini_5_pro": ("mini", "DJI MINI 5 PRO", "D-LOG M", "LOG_Mini5Pro_DLogM"),
+    "mini_4_pro": ("mini", "DJI MINI 4 PRO", "D-LOG M", "LOG_Mini4Pro_DLogM"),
+    "mini_3_pro": ("mini", "DJI MINI 3 PRO", "D-Cinelike", "LOG_Mini3Pro_DCinelike"),
+    "lito_x1": ("lito", "DJI LITO X1", "D-LOG M", "LOG_LitoX1_DLogM"),
+    "flip": ("flip", "DJI FLIP", "D-LOG M", "LOG_Flip_DLogM"),
 }
 
 
@@ -149,8 +160,12 @@ def model_row(st, area, profile):
     for i, (_, expected, caption, _) in enumerate(rows):
         y = top+50+64*i
         region = left+118, y-14, right-5, y+14
-        if not any([labels.key(t) for t, _ in st.ocr(region, zoom, image=enhanced)] == [labels.key(expected)]
-                   for zoom in (3, 4, 5)):
+        accepted = {labels.key(expected)}
+        if series == "lito" and expected == "DJI LITO X1":
+            # Spanish Windows OCR consistently reads the final digit as a capital I.
+            accepted.add("djilitoxi")
+        if not any(len(lines := st.ocr(region, zoom, image=enhanced)) == 1
+                   and labels.key(lines[0][0]) in accepted for zoom in (3, 4, 5)):
             raise gui.StudioError("Unrecognized camera model in the Log menu")
         options = st.ocr((left+140, y+18, right-4, y+46), 3, image=image)
         if len(options) != 1 or labels.key(options[0][0]) != labels.key(caption):
@@ -184,10 +199,10 @@ def choose(st, player, anchor, profile, guard):
     submitted = False
     try:
         # The menu remembers its last scroll position.
-        st.wheel(x+55, y+239, -6 if series == "avata" else 6)
+        st.wheel(x+55, y+239, 8 if series in ("360", "nano") else -8)
         time.sleep(.7)
         menu()
-        lines = st.ocr(area, 3)
+        lines = st.ocr((x, area[1]+34, x+104, area[3]-1), 3)
         hits = [ui.center(box) for text, box in lines if box[0] < x+110
                 and labels.key(text) in ("serie"+series, series+"series")]
         if len(hits) != 1 or not area[1]+40 < hits[0][1] < area[3]-8:
@@ -216,10 +231,14 @@ def choose(st, player, anchor, profile, guard):
                 return
         raise gui.StudioError("Studio kept the Log menu open")
     finally:
-        if not submitted and ui.identity(st) == expected:
-            # Close only this menu, via its own arrow.
-            st._send(st.hwnd, x+210, y+43, hover=.06)
-            time.sleep(.5)
+        if not submitted:
+            # The first click after scrolling can leave the popup open.
+            for _ in range(3):
+                if ui.identity(st) != expected:
+                    break
+                menu()
+                st._send(st.hwnd, x+210, y+43, hover=.06)
+                time.sleep(.7)
 
 
 def change(st, pid, clip_id, action, profile):

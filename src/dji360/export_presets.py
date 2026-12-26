@@ -1,11 +1,11 @@
-"""Identify the official preset rows and operate Studio's native export preset menu."""
+"""Select official and personal presets in the native Studio export menu."""
 from __future__ import annotations
 
 import re
 import time
 from typing import Literal
 
-from . import gui, labels, studio_ui as ui
+from . import export_catalog as catalog, gui, labels, studio_ui as ui
 
 Preset = Literal["custom", "4k_high", "4k_recommended", "1080p_high", "1080p_recommended",
                  "8k_high", "8k_recommended", "6k_high", "6k_recommended"]
@@ -19,7 +19,11 @@ def choices(panorama):
 def validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps):
     if preset is None:
         return
-    if preset not in choices(panorama):
+    if not isinstance(preset, str):
+        raise ValueError("Expected an export preset reference")
+    if preset.startswith("saved_"):
+        catalog.resolve(catalog.read(), preset, panorama)
+    elif preset not in choices(panorama):
         raise ValueError(f"Choose a preset for this export type from {choices(panorama)}")
     if any(v is not None for v in (resolution, fps, bitrate, bitrate_mbps)):
         raise ValueError("Omit resolution, fps, bitrate and bitrate_mbps when selecting a preset")
@@ -50,18 +54,26 @@ def bounds(st, selected):
     return x, top, right-64, top+28
 
 
-def caption(st, box):
+def caption(st, box, names=None):
     x, y, r, b = box
     rows = st.ocr((x-2, y-3, r, b+3), 3)
     if len(rows) != 1:
         raise gui.StudioError("Cannot read the export preset caption")
-    return identify(rows[0][0])
+    text = rows[0][0]
+    if names and text in names:
+        try:
+            identify(text)
+        except gui.StudioError:
+            return names[text]
+        raise gui.StudioError("Saved preset name conflicts with a built-in caption")
+    return identify(text)
 
 
-def menu(image, box, rows, panorama):
+def menu(image, box, rows, panorama, *, allow_hidden=False):
     """Match the heading and four ordered presets. Read the tick independently of OCR."""
     x, y, right, bottom = box
-    if (len(rows) != 6 or labels.key(rows[1][0]) not in ("ajustespreestablecidosoficiales", "officialpresets")
+    if (len(rows) != 6 or labels.key(rows[1][0]) not in ("ajustespreestablecidosoficiales",
+            "ajustespreestablecidosoficials", "officialpresets")
             or abs(ui.center(rows[1][1])[1]-(y+85)) > 5):
         raise gui.StudioError("Cannot identify the official export preset list")
     items = [rows[0], *rows[2:]]
@@ -79,41 +91,112 @@ def menu(image, box, rows, panorama):
         if identify(text) != key:
             raise gui.StudioError("The export preset menu order changed")
         points[key] = (a, b)
+    if allow_hidden and not checked:
+        return None, points
     if len(checked) != 1:
         raise gui.StudioError("Cannot verify a single active export preset")
     return checked[0], points
 
 
+def request(preset, saved_preset):
+    if saved_preset is None:
+        return preset
+    if preset is not None or not re.fullmatch(r"saved_[0-9a-f]{64}", saved_preset):
+        raise ValueError("Use saved_preset from dji_export_preset alone, without preset")
+    return saved_preset
+
+
+def _popup(st, selected, box, over):
+    if (st.overlay() != over or len(gui._export_dialogs(st)) != 2 or bounds(st, selected) != box):
+        raise gui.StudioError(ui.STALE)
+
+
+def _personal(st, box, names, wanted, checked):
+    """The menu opens scrolled to the active row. Locate a full visible name, away from row actions."""
+    x, y, right, _ = box
+    image = st.shot()
+    rows = st.ocr((x+30, y+33, right-8, y+251), 3, image=image)
+    hits = []
+    for text, rect in rows:
+        if names.get(text) != wanted:
+            continue
+        try:
+            identify(text)
+        except gui.StudioError:
+            hits.append(rect)
+        else:
+            raise gui.StudioError("Saved preset name conflicts with a built-in caption")
+    if len(hits) != 1:
+        raise gui.StudioError("Cannot locate one full saved preset name in My Presets")
+    rect = hits[0]
+    a, b = ui.center(rect)
+    if not (x+32 <= rect[0] < rect[2] <= right-10 and y+46 <= b <= y+238):
+        raise gui.StudioError("The saved export preset is clipped")
+    mark = image.crop((x+12, b-8, x+28, b+8)).convert("L")
+    if (sum(mark.histogram()[160:]) >= 6) != checked:
+        raise gui.StudioError("The saved preset selection changed")
+    return a, b
+
+
+def _navigate(st, selected, panorama, box, over, previous, preset, names):
+    x, y, right, _ = box
+    scroll = (x+73, y+108)
+    saved = previous in names.values()
+    if saved:
+        _personal(st, box, names, previous, True)
+    if names:
+        _popup(st, selected, box, over)
+        st.wheel(*scroll, 24)
+        time.sleep(.65)
+    image = st.shot()
+    rows = st.ocr((x-3, y+35, right+9, y+238), 3, image=image)
+    current, points = menu(image, box, rows, panorama, allow_hidden=saved)
+    if current != (None if saved else previous):
+        raise gui.StudioError(ui.STALE)
+    if preset in points:
+        return points[preset]
+    _popup(st, selected, box, over)
+    st.wheel(*scroll, -24)
+    time.sleep(.65)
+    return _personal(st, box, names, preset, previous == preset)
+
+
 def choose(st, selected, panorama, preset):
+    entries = catalog.read()
+    names = catalog.names(entries, panorama)
     over = gui._export_surface(st)[0]
     box = bounds(st, selected)
-    previous = caption(st, box)
-    x, y, right, bottom = box
-    if preset not in choices(panorama) or gui._export_surface(st)[0] != over:
+    previous = caption(st, box, names)
+    x, y, right, _ = box
+    if (preset not in choices(panorama) and preset not in names.values()) or gui._export_surface(st)[0] != over:
         raise gui.StudioError(ui.STALE)
     st._send(over, right-18, y+14)
     time.sleep(.65)
     try:
-        if len(gui._export_dialogs(st)) != 2 or st.overlay() != over:
-            raise gui.StudioError("Studio did not open the preset menu")
-        image = st.shot()
-        rows = st.ocr((x-3, y+35, right+9, y+238), 3, image=image)
-        current, points = menu(image, box, rows, panorama)
-        if (previous != current or len(gui._export_dialogs(st)) != 2 or st.overlay() != over
-                or bounds(st, selected) != box):
+        _popup(st, selected, box, over)
+        point = _navigate(st, selected, panorama, box, over, previous, preset, names)
+        _popup(st, selected, box, over)
+        if catalog.read() != entries or caption(st, box, names) != previous:
             raise gui.StudioError(ui.STALE)
-        st._send(over, *points[preset])
+        st._send(over, *point)
         time.sleep(.8)
     finally:
-        if len(gui._export_dialogs(st)) == 2 and st.overlay() == over:
+        if len(gui._export_dialogs(st)) == 2 and st.overlay() == over and bounds(st, selected) == box:
             st._send(over, x-112, y+14)
             time.sleep(.5)
-    if gui._export_surface(st)[0] != over or caption(st, box) != preset:
+    if gui._export_surface(st)[0] != over or caption(st, box, names) != preset or catalog.read() != entries:
         raise gui.StudioError("Studio did not confirm the requested export preset")
-    return list(points)
+    return choices(panorama)
 
 
 def verify(settings, preset):
+    if preset.startswith("saved_"):
+        row = catalog.resolve(catalog.read(), preset, settings["panorama"])
+        if (settings["preset_text"] != gui.norm_text(row["name"])
+                or settings["ten_bit"] != (row["colorDepth"] == 10)
+                or bool(settings["watermark"]) != row["waterMark"]["enabled"]):
+            raise gui.StudioError("The saved preset, color depth or watermark changed during setup")
+        return
     if identify(settings["preset_text"] or "") != preset:
         raise gui.StudioError("The export preset changed during setup")
     if preset != "custom":

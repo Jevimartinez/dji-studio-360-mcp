@@ -95,7 +95,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Manual keys in tracking gaps | `dji_tracking_keyframe` | Read, add, adjust or remove an individual framing key outside active tracking ranges |
 | Reset tracking | `dji_reset_tracking` | Preview every affected group and confirm the Manual Framing reset on one shot |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Preview a target box, set speed multiplier tracking, track multiple ranges, inspect joins or remove a confirmed range |
-| Output | `dji_export_folder`, `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
+| Output | `dji_export_preset`, `dji_export_folder`, `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
 
 ### Start with an empty editor
 
@@ -468,6 +468,8 @@ To separate the sound, start with one normal-speed MP4 or MOV at the timeline st
 - To keep the current destination, omit `output_folder`. Pass `expected_folder` to reject a stale destination. The job must match the complete MP4 or batch directory path. If `folder_change.preferences_verified` is false, check both preferences before the next export.
 
 With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible MOV, OSV, MP4 or mixed video track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try a format, pass `resolution="2.7K"` and `fps=50`. Regular video supports 720P, 1080P, 2.7K and 4K. Panoramic options are 4K, 6K and 8K. Use 24, 25, 30, 48, 50 or 60 fps when available. The preview restores the original format and bitrate before closing. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
+
+Call `dji_export_preset` to list personal presets saved by Studio. Pass the returned `saved_preset` reference and matching `panorama` flag to `dji_export_settings` at 100% Windows scaling. Check the actual settings before using the same arguments with `dji_export`. Omit `preset`, resolution, frame rate and bitrate controls. The reference changes when Studio edits the preset. The connector requires a unique, fully readable name on the last page of My Presets. Clipped or ambiguous labels stop selection.
 
 To see the official export presets, call `dji_export_settings` with `preset="custom"` at 100% Windows scaling. Set `panorama=true` for the panoramic menu. The response includes `available_presets`. Pass one of those names to preview it. The connector checks the menu tick, preset caption, resolution and bitrate, cancels and reopens the same export scope to verify restoration. Check the returned frame rate and ten-bit switch before rendering.
 

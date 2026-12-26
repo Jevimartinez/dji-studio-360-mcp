@@ -735,8 +735,13 @@ def _dashboard_words(words):
             yield box
         elif word.casefold() == "panel" and i+2 < len(words):
             (prefix, middle), (tail, last) = words[i+1:i+3]
-            if (prefix.casefold() == "de" and len(labels.key(tail)) >= 4
-                    and "instrumentos".startswith(labels.key(tail))
+            suffix = labels.key(tail)
+            after_speed = (i > 0 and gui.matches("speed", words[i-1][0])
+                           and 16 <= box[0]-words[i-1][1][2] <= 26
+                           and abs(center(words[i-1][1])[1]-center(box)[1]) <= 4)
+            # Without Effects the tab follows Speed and the fade clips two more letters.
+            if (prefix.casefold() == "de" and (len(suffix) >= 4 or after_speed and suffix in ("in", "ins"))
+                    and "instrumentos".startswith(suffix)
                     and all(abs(center(a)[1]-center(b)[1]) <= 4 and 0 <= b[0]-a[2] <= 12
                             for a, b in ((box, middle), (middle, last)))):
                 yield box[0], min(box[1], middle[1], last[1]), last[2], max(box[3], middle[3], last[3])

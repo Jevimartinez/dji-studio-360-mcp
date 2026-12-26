@@ -46,6 +46,16 @@ def test_spanish_dashboard_header(words, present):
         assert not list(ui._dashboard_words(rows))
 
 
+@pytest.mark.parametrize("prev,gap,tail,ok", [
+    ("Velocidad", 22, "in", True), ("Velocidad", 22, "ins", True),
+    ("Belleza", 22, "in", False), ("Velocidad", 48, "in", False), ("Velocidad", 22, "i", False),
+])
+def test_shortest_dashboard_caption_requires_adjacent_speed(prev, gap, tail, ok):
+    words = [(prev, (10, 50, 90-gap, 62)), ("Panel", (90, 50, 120, 62)),
+             ("de", (125, 50, 140, 62)), (tail, (145, 50, 155, 62))]
+    assert bool(list(ui._dashboard_words(words))) is ok
+
+
 def test_duplicate_dashboard_headers_are_ambiguous(monkeypatch):
     st = Mock()
     monkeypatch.setattr(ui, "_header", lambda _: (0, 30, 289, 79))

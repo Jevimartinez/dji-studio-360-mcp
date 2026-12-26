@@ -1237,6 +1237,8 @@ With Mosaic and General on one Free View OSV, opening the rightmost tab hid Vide
 
 The stdio client opened Dashboard, Video, Dashboard, Image, Effects, Adjust, Dashboard, Beauty, Effects, Speed and Video in sequence. These OSV samples had no audio stream. The separate MP4 check covers Audio. A request for Audio on this silent OSV stopped without changing the saved project. Opening General from the timeline showed an active, enabled Dashboard with only Video, Image, Adjust and Beauty in the visible strip. Changing Mosaic to 0.50 and undoing the edit restored the effect data. Disabling Mosaic, returning to Video and reopening Effects kept the switch off. Enabling it again restored the original effect. The saved dashboard and playhead stayed unchanged. Right-clicking the effect badge opened the clip menu. Its Delete clip command affects the entire shot.
 
+After undoing Mosaic, the Spanish Dashboard tab followed Speed directly. The fading right edge left just “Panel de in” readable. A short suffix is accepted only with Speed immediately before the label at the observed spacing. The panel switch still has to appear. A separate stdio run verified Video → Dashboard → Video on the recovered project with no effect applied. The summary, dashboard and paused frame were unchanged.
+
 Run `python tests/live_effects.py --edit-scratch-project ID --tabs` on EffectBench with Mosaic and General applied to its only shot. Select the shot and pause at zero. The test reads the active inspector after each switch and compares the timeline after each call.
 
 ### Effects inspector

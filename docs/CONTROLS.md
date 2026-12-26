@@ -1102,6 +1102,8 @@ At 868 × 488 the confirmed automatic correction moved six pixels right and four
 
 Each outgoing snapshot matched its pre-edit grayscale pixels exactly. The snapshot measurements track up to 1,000 features per pair and discard forward/backward errors of one pixel or more. Compare values within each table because the image sizes differ.
 
+The live `--join` test also split the shot at frame 120, applied the same automatic drag to the right clip and measured +0.02174° yaw and +0.10476° pitch directly across the saved cut. It checks both axes against the MCP result, then undoes the correction and the split separately. A separate inspector-only check on the intact shot changed yaw and left the +1.43619° pitch jump in place.
+
 The stdio test first used the inspector on the uncut shot. Setting yaw to 2.7° reduced its difference to +0.05728° and left pitch intact. After Undo, a split at frame 120 created two copies of each path. The default drag on the right shot produced the same residual as the unsplit viewer test. All three other group nodes matched. Undo restored the split and a second Undo restored the original single shot. Repeat on the disposable TrackCutBench fixture with `python tests/live_tracking.py --edit-scratch-project ID --join`.
 
 ### Adjust a recorded path

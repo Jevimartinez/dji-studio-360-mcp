@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import math
 import os
 import sys
 
@@ -209,10 +210,20 @@ async def join_cycle(call, pid, clip, groups, nodes):
               "Use a correctable join and inspect the preview")
         result = await call("dji_tracking_join", **args, confirm=True, expected_revision=plan["expected_revision"])
         after = state()[1]
-        check(result["status"] == "verified" and before[1].keys() == after.keys()
+        check(result["status"] == "verified" and result["action"] == plan["action"]
+              and before[1].keys() == after.keys()
               and [key for key in after if after[key] != before[1][key]] == [gid]
-              and sum(v*v for v in result["residual"].values()) < sum(v*v for v in result["before"].values()),
-              "Inspect the saved paths and angular residual")
+              and sum(v*v for v in result["remaining_error"].values())
+              < sum(v*v for v in plan["alignment_error"].values()), "Inspect the saved paths and alignment")
+        # This fixture has two separate 120-sample groups. Measure both sides
+        # directly from the saved poses, independently of the reported offset.
+        outgoing = after[plan["previous_group"]]["keyframes"][-1]["v"]
+        incoming = after[gid]["keyframes"][0]["v"]
+        for index, axis in enumerate(("pitch", "yaw")):
+            angle = math.degrees(incoming[index] - outgoing[index])
+            if axis == "yaw":
+                angle = (angle + 180) % 360 - 180
+            check(abs(result["residual"][axis] - angle) < .0002, "Check the saved " + axis + " residual")
         await call("dji_timeline", **cut, command="undo")
         check(state() == before, "Inspect Undo of the join correction")
         if method == "auto":

@@ -285,6 +285,11 @@ def keys_verified(before, after, index, positions, fps):
 
 def movement_history(before, after):
     """Recognize Studio's separate history entry for an unlinked movement asset and metadata."""
+    return asset_history(before, after, movement_only=True)
+
+
+def asset_history(before, after, *, movement_only=False):
+    """An intermediate Undo may only restore an unreferenced asset in the project's asset list."""
     from .movement import ORDER
 
     def nodes(doc):
@@ -295,20 +300,30 @@ def movement_history(before, after):
         return result
 
     a, b = nodes(before), nodes(after)
-    if not a or not b or abs(len(a)-len(b)) != 2:
+    if not a or not b or abs(len(a)-len(b)) not in (1, 2):
         return None
     small, large = (a, b) if len(a) < len(b) else (b, a)
     if not small.keys() < large.keys():
         return None
     extra = [large[k] for k in large.keys()-small.keys()]
-    if {n.get("__type__") for n in extra} != {"Asset", "Metadata"}:
-        return None
-    asset, metadata = sorted(extra, key=lambda n: n["__type__"])
-    presets = {("WA" if i == len(ORDER)-1 else "")+"Camera_360_"+number
-               for i, row in enumerate(ORDER) for number in row.split()}
-    if (asset.get("type") != 15 or asset.get("locator") not in presets or asset.get("ref_nodes")
-            or asset.get("metadata_id") != metadata["id"] or metadata.get("parent_id") != asset["id"]):
-        return None
+    if len(extra) == 1 and not movement_only:
+        asset = extra[0]
+        name = asset.get("locator")
+        if (asset.get("__type__") != "Asset" or asset.get("type") != 16 or asset.get("scheme") != 5
+                or not isinstance(name, str) or not name.isascii() or not name.isidentifier()
+                or len(name) > 64 or asset.get("ref_nodes")):
+            return None
+        details = {"history_change": "watermark_asset", "design": name}
+    else:
+        if {n.get("__type__") for n in extra} != {"Asset", "Metadata"}:
+            return None
+        asset, metadata = sorted(extra, key=lambda n: n["__type__"])
+        presets = {("WA" if i == len(ORDER)-1 else "")+"Camera_360_"+number
+                   for i, row in enumerate(ORDER) for number in row.split()}
+        if (asset.get("type") != 15 or asset.get("locator") not in presets or asset.get("ref_nodes")
+                or asset.get("metadata_id") != metadata["id"] or metadata.get("parent_id") != asset["id"]):
+            return None
+        details = {"history_change": "movement_asset", "preset": asset["locator"]}
     changed = [key for key, node in small.items() if node != large[key]]
     if len(changed) != 1 or small[changed[0]].get("__type__") != "Draft":
         return None
@@ -317,8 +332,7 @@ def movement_history(before, after):
     if (ids.count(asset["id"]) != 1 or asset["id"] in old.get("assets", [])
             or dict(new, assets=[key for key in ids if key != asset["id"]]) != old):
         return None
-    return {"history_change": "movement_asset", "asset_action": "restored" if small is a else "removed",
-            "preset": asset["locator"], "track_changed": False}
+    return {**details, "asset_action": "restored" if small is a else "removed", "track_changed": False}
 
 
 def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected_magnet=None,
@@ -413,8 +427,10 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             new = draft.summarize(saved)
         except (OSError, ValueError):
             continue
-        layout_changed = history and new == old and draft.dashboard_controls(saved, include_source=True) != layout
-        resource = movement_history(doc, saved) if history and old == new and not layout_changed else None
+        layout_changed = history and new == old and (
+            draft.dashboard_controls(saved, include_source=True) != layout
+            or draft.watermark_summary(saved) != draft.watermark_summary(doc))
+        resource = asset_history(doc, saved) if history and old == new and not layout_changed else None
         if new == old and not layout_changed and not resource:
             continue
         if ui.editor(st, pid) != player.state:

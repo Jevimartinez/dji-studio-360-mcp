@@ -407,6 +407,12 @@ In a 1706 × 960 window several rows sat below the fixed footer. A single Set re
 
 Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` reports the UI sign. Disabling basic correction keeps the values. Re-enabling restores their effect. Reset sets all 13 levels to zero.
 
+## Project watermark
+
+`dji_read_project` exposes the project's linked watermark separately from the tracks. `dji_watermark` compares that resource with the live switch and position selector at 100% Windows scaling. Preview leaves the draft unchanged. Confirmed edits wait for the saved position as the menu can refresh before Studio saves.
+
+On two OSVs, a fresh MCP client enabled the watermark, selected all six positions and disabled it. The draft matched its original contents after returning to the starting position and disabling the mark. The single-file export preview reflected the enabled mark at the top center. No export job was submitted. Studio can split a design change into several native Undo steps, including an intermediate state with no watermark and an unlinked resource. Read the project after each step.
+
 ## Log color recovery
 
 `dji_log_recovery` operates the selected OSV's **Adjust > Basic > Color Recovery** panel. A new client read the automatic switch, applied Avata 360 D-Log M, disabled recovery, re-enabled it and reset to automatic. Disabling removed the clip's filter link even though the project retained an unused resource. Re-enabling restored the manual profile. Reset removed the link on this test shot, for which automatic detection showed None. Undoing all four edits restored the original draft, including the resource list.

@@ -81,6 +81,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
+| Project watermark | `dji_watermark` | Read, enable, disable or move the project watermark using the Basic inspector |
 | Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
 | Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
@@ -408,6 +409,10 @@ Use `dji_dashboard_activities` with the project, clip and dashboard IDs to check
 To remove a registration from the shared list, put the shot on video data, then pass `action="remove"` and the absolute local `file` path. Review the preview and reference counts. Only with permission, repeat with `confirm=true` and `expected_preview` set to the returned `preview`. Studio's trash button acts immediately. This build kept the original FIT file. Undo in the editor did not recover its list entry. Import it again if needed. The reference check covers current local Nova drafts, excluding archived or recycled projects and older generations.
 
 For an active FIT source, read `dashboard.offset_ms` and pass that value as `expected_offset_ms` to `dji_dashboard_alignment` with the project, clip and dashboard IDs. Select `unit` from `100ms`, `1s`, `10s`, `1min`, `10min` or `60min`. Use `step=1` for plus, `step=-1` for minus or omit the step to change only the unit. Read back the saved offset before each change. The unit can save even if the offset step fails.
+
+### Position a project watermark
+
+Select one OSV and call `dji_watermark` with `project_id` and `clip_id`. The selection opens Adjust > Basic. **The watermark affects the entire project.** Changes preview by default. To enable it, call `action="enable"` and repeat with `confirm=true`. Use `action="position"` with `position="top_left"`, `"top"`, `"top_right"`, `"bottom_left"`, `"bottom"` or `"bottom_right"`. Choose `action="disable"` to hide it. Check the mark against any dashboard or title at the same edge. Use a single regular timeline export for a watermarked video.
 
 ### Recover Log footage in Studio
 

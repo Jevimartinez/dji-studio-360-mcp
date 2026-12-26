@@ -1,0 +1,167 @@
+"""DJI Studio's project-wide watermark in Adjust > Basic."""
+from __future__ import annotations
+
+import time
+from typing import Literal
+
+from . import curves, draft, export_controls, framing, gui, image_controls, studio_ui as ui
+
+Action = Literal["status", "enable", "disable", "position"]
+Position = export_controls.Position
+POSITIONS = export_controls.POSITIONS
+
+
+def validate(action, position):
+    if action == "position":
+        if position not in POSITIONS:
+            raise ValueError("Choose one of the six watermark positions")
+    elif action not in ("status", "enable", "disable") or position is not None:
+        raise ValueError("Only position accepts a watermark position")
+
+
+def panel(st):
+    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
+    items = [i for i, _ in ui.controls(st) if i["box"][0] > right
+             and top+42 < i["box"][1] and i["box"][3] < bottom+24]
+    switches = [i for i in items if i["role"] == "CheckBox" and gui.matches("watermark", i.get("name", ""))]
+    if len(switches) != 1 or not switches[0]["enabled"] or "checked" not in switches[0]:
+        raise gui.StudioError("Cannot identify the Watermark switch")
+    switch = switches[0]
+    x, y, _, end = switch["box"]
+    combos = [i for i in items if i["role"] == "ComboBox" and i["box"][1] > end]
+    if len(combos) != 1 or abs(x-right-21) > 3 or abs(end-y-19) > 3:
+        raise gui.StudioError("Unexpected Watermark controls")
+    combo = combos[0]
+    expected = x+70, y+67, x+256, y+91
+    if (any(abs(a-b) > 3 for a, b in zip(combo["box"], expected))
+            or combo["enabled"] != switch["checked"]):
+        raise gui.StudioError("Cannot verify Watermark position selector")
+    value = export_controls._identify(POSITIONS, combo.get("name", ""))
+    return (x, y), switch["checked"], value
+
+
+def menu_area(st, player, box):
+    dialogs = st.dialogs()
+    if (len(dialogs) != 1 or dialogs[0].ClassName != "QQuickPopupItem"
+            or ui.identity(st) != (*player.state[:-1], (box,))):
+        raise gui.StudioError("Unexpected Watermark popup")
+
+
+def position_rows(lines, box):
+    x, y, right, bottom = box
+    if tuple(export_controls._identify(POSITIONS, t) for t, _ in lines) != POSITIONS:
+        raise gui.StudioError("Cannot identify all six watermark positions")
+    points = [ui.center(rect) for _, rect in lines]
+    if any(not x+25 < a < right or abs(b-y-19-32*i) > 4 for i, (a, b) in enumerate(points)):
+        raise gui.StudioError("Unexpected watermark position rows")
+    return dict(zip(POSITIONS, points))
+
+
+def choose_position(st, box, position, check):
+    x, y, right, bottom = box
+    for _ in range(3):
+        check()
+        point = position_rows(st.ocr((x+30, y, right, bottom), 3), box)[position]
+        check()
+        st._send(st.hwnd, *point, hover=.06)
+        time.sleep(.65)
+        if not st.dialogs():
+            return
+    raise gui.StudioError("Studio kept the position menu open")
+
+
+def dropdown(st, player, anchor, position, guard):
+    x, y = anchor
+    point = x+242, y+79
+    box = x+70, y+95, x+256, y+291
+    for _ in range(3):
+        guard()
+        st._send(st.hwnd, *point, hover=.06)
+        time.sleep(.65)
+        if st.dialogs() or st.overlay():
+            break
+    menu_area(st, player, box)
+
+    def check():
+        guard(popup=True)
+        menu_area(st, player, box)
+
+    try:
+        choose_position(st, box, position, check)
+    finally:
+        if ui.identity(st) == (*player.state[:-1], (box,)):
+            st._send(st.hwnd, *point, hover=.06)
+            time.sleep(.5)
+
+
+def target(before, action, position):
+    if not before or not before["linked"] or not before["design"] or not before["position"]:
+        raise gui.StudioError("Expected a linked built-in project watermark")
+    expected = {key: before[key] for key in ("design", "position", "enabled")}
+    if action in ("enable", "disable"):
+        expected["enabled"] = action == "enable"
+    elif action == "position":
+        if not before["enabled"]:
+            raise ValueError("Enable the project watermark first")
+        expected["position"] = position
+    return expected
+
+
+def matches(saved, expected):
+    return bool(saved and saved["linked"] and all(saved[k] == v for k, v in expected.items()))
+
+
+def change(st, pid, clip_id, action, position, confirm):
+    validate(action, position)
+    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
+    if player.scale != 1:
+        raise gui.StudioError("Use 100% Windows scaling for watermark edits")
+    curves.tab(st, pid, "basic")
+    image_controls.scroll_image(st, player, bottom=True)
+    initial = panel(st)
+    anchor, enabled, current = initial
+    document = draft.load(pid)[1]
+    before = draft.watermark_summary(document)
+    expected = target(before, action, position)
+    if (enabled, current) != (before["enabled"], before["position"]):
+        raise gui.StudioError("Watermark panel and saved project disagree")
+    frame = player.frame()
+
+    def guard(*, popup=False):
+        if not popup:
+            player.check()
+        if (player.running() or player.frame() != frame or framing.selection(st, clips, 1)[1] != [idx]
+                or draft.load(pid)[1]["data"] != document["data"] or (not popup and panel(st) != initial)):
+            raise gui.StudioError(ui.STALE)
+
+    guard()
+    result = {"scope": "project", "watermark": before}
+    if action == "status":
+        return {**result, "status": "verified"}
+    if matches(before, expected):
+        return {**result, "status": "unchanged"}
+    if not confirm:
+        return {**result, "status": "preview", "target": expected}
+    backup = str(draft.backup(pid))
+    try:
+        if action == "position":
+            dropdown(st, player, anchor, position, guard)
+        else:
+            guard()
+            st._send(st.hwnd, anchor[0]+7, anchor[1]+9, hover=.06)
+        deadline = time.monotonic()+15
+        while time.monotonic() < deadline:
+            time.sleep(.45)
+            player.check()
+            saved = draft.load(pid)[1]
+            mark = draft.watermark_summary(saved)
+            if (player.running() or player.frame() != frame or draft.summarize(saved) != old
+                    or draft.dashboard_controls(saved, include_source=True)
+                    != draft.dashboard_controls(document, include_source=True)):
+                raise gui.StudioError(ui.STALE)
+            if (matches(mark, expected) and panel(st) == (anchor, mark["enabled"], mark["position"])
+                    and framing.selection(st, clips, 1)[1] == [idx]):
+                return {"scope": "project", "status": "verified", "watermark": mark, "backup": backup}
+        raise gui.StudioError("Unconfirmed project watermark")
+    except Exception as exc:
+        raise gui.StudioError(f"{exc}. Inspect the project before retrying. Backup: {backup}") from exc

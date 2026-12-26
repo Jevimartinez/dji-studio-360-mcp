@@ -297,6 +297,32 @@ def dashboard_controls(doc, dashboard_id=None, *, include_source=False):
     return state
 
 
+def watermark_summary(doc):
+    """Read the project watermark separately from the timeline and transient export options."""
+    nodes = doc.get("data", {}).get("nodes", [])
+    by = {node["id"]: node for node in nodes if "id" in node}
+    root = next((node for node in nodes if node.get("__type__") == "Draft"), {})
+    if not root.get("watermark"):
+        return None
+    mark = by.get(root["watermark"], {})
+    asset = by.get(mark.get("resource_asset"), {})
+    name = asset.get("locator")
+    builtin = (asset.get("scheme") == 5 and isinstance(name, str) and name.isascii()
+               and name.isidentifier() and len(name) <= 64)
+    linked = (mark.get("__type__") == "Watermark" and mark.get("parent_id") == root.get("id")
+              and asset.get("__type__") == "Asset" and asset.get("type") == 16
+              and mark.get("id") in asset.get("ref_nodes", []) and asset.get("id") in root.get("assets", []))
+    x, y = mark.get("translate_x", 0), mark.get("translate_y", 0)
+    position = None
+    if (type(x) in (float, int) and type(y) in (float, int)
+            and -1 <= x <= 1 and 0 < abs(y) <= 1):
+        position = ("top" if y < 0 else "bottom") + ("_left" if x < 0 else "_right" if x > 0 else "")
+    return {"enabled": not mark.get("disable", False), "linked": linked,
+            "design": name if builtin else None, "position": position,
+            "translate_x": x, "translate_y": y, "scale_x": mark.get("scale_x", 1),
+            "scale_y": mark.get("scale_y", 1), "content_mode": mark.get("content_mode", 0)}
+
+
 def summarize(doc: dict) -> dict:
     nodes = doc["data"]["nodes"]
     by = {n["id"]: n for n in nodes}

@@ -17,8 +17,10 @@ def plan(clip, group_id, expected_frame, frame, fps):
         group, limits = region_range.region(clip, group_id, fps)
         keys = group["keyframes"]
     else:
-        if clip.get("view_mode") != "free view":
-            raise ValueError("Use Free View or supply a Camera View region ID")
+        if clip.get("view_mode") not in ("free view", "direction lock"):
+            raise ValueError("Use Free View, Direction Lock or supply a Camera View region ID")
+        if clip["view_mode"] == "direction lock" and clip.get("keyframe_groups"):
+            raise ValueError("Choose a Direction Lock shot without groups")
         group, limits, keys = None, (first, last), clip["keyframes"]
         if clip.get("keyframe_groups"):
             limits = gap(clip, expected_frame, fps)
@@ -43,6 +45,8 @@ def channel(doc, clip_id, group_id):
     if group_id is not None:
         return group_id
     target = next(n for n in doc["data"]["nodes"] if n["id"] == clip_id)
+    if target.get("view_type") == 1:
+        return target.get("dir_lock_kfs_id")
     return target.get("freedom_kfs_id")
 
 
@@ -95,6 +99,8 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
     clip = clips[index]
     group, limits, idx, frames = plan(clip, group_id, expected_frame, frame, fps)
     channel_id = channel(doc, clip_id, group_id)
+    locked = clip["view_mode"] == "direction lock"
+    protected = framing.manual_channels(doc, clip_id, keys=True) if locked else None
     keys = nodes(doc).get(channel_id, {}).get("keyframes", [])
     first, last = (round(t*fps) for t in clip["timeline"])
     if [first+round((k.get("p", 0)/1e6-clip["source_in"])*fps) for k in keys] != frames:
@@ -108,7 +114,7 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
         current = draft.load(pid)[1]
         boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [index] or player.running() or draft.summarize(current) != before
-                or nodes(current) != nodes(doc)):
+                or nodes(current) != nodes(doc) or locked and current != doc):
             raise gui.StudioError(ui.STALE)
         image = st.shot()
         header = framing.osv_header(boxes[index], clips)
@@ -155,6 +161,8 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
         saved = draft.load(pid)[1]
         if nodes(saved) == nodes(doc):
             continue
+        if locked and framing.manual_channels(saved, clip_id, keys=True) != protected:
+            break
         if verified(doc, saved, channel_id, idx, clip["source_in"], frame-first, fps):
             player.check()
             return dict(result, status="verified", backup=backup)

@@ -932,6 +932,7 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     For split, trim_left, trim_right, add_keyframe or remove_keyframe, provide the video clip_id
     to select that shot and check all tracks. Required over music. Preview returns planned ranges,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
+    Add or remove manual keys in normal-speed Free View or Direction Lock without linked groups.
     Targeted cuts require normal speed and no markers, manual keys, linked effects or transitions.
     Split also accepts Free View shots with Smart Tracking. Studio copies all paths to both halves.
     Read tracking for the visible left and right frame intervals and the new right group IDs.
@@ -1506,7 +1507,8 @@ def dji_reset_regions(project_id: int, clip_id: str, expected_frame: int,
 def dji_move_keyframe(project_id: int, clip_id: str, expected_frame: int, frame: int,
                       group_id: str | None = None) -> str:
     """Drag one framing diamond from expected_frame to frame, both in timeline frames.
-    For Camera View supply its region group_id. Free View keys must stay in the same untracked interval.
+    Direction Lock uses its own keys. For Camera View supply its region group_id.
+    Free View keys must stay in the same untracked interval.
     Pause, show the full normal-speed shot at 100% scaling and zoom in to separate the keys.
     Stay inside the shot or region without crossing neighboring keys. The playhead moves.
     """

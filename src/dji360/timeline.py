@@ -111,9 +111,9 @@ def validate(cmd, summary, frame, fps):
         return
     _, clip, left, _ = clip_at(summary, frame, fps)
     if cmd.endswith("_keyframe"):
-        if (clip.get("view_mode") != "free view" or clip.get("keyframe_groups")
+        if (clip.get("view_mode") not in ("free view", "direction lock") or clip.get("keyframe_groups")
                 or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
-            raise gui.StudioError("Select an untracked normal-speed Free View clip")
+            raise gui.StudioError("Select an untracked normal-speed Free View or Direction Lock clip")
         if (frame-left in key_positions(clip, fps)) != (cmd == "remove_keyframe"):
             raise ValueError("Keyframe state does not match the requested change")
     elif frame == left:
@@ -239,7 +239,7 @@ def video_verified(expected, after, fps):
 
 
 def key_plan(before, command, clip_id, frame, fps):
-    """Plan a Free View diamond on one selected OSV, even above an audio track."""
+    """Plan a manual framing diamond on one selected OSV, even above an audio track."""
     from . import framing
 
     clips = framing.video_layer(before)
@@ -250,7 +250,7 @@ def key_plan(before, command, clip_id, frame, fps):
     i, clip, start, _ = clip_at(picture, frame, fps)
     if (clip["type"] != "PanoramaVideo" or not clip_id or clip["clip_id"] != clip_id
             or sum(c["clip_id"] == clip_id for c in clips) != 1):
-        raise ValueError("Confirm the Free View OSV clip under the playhead")
+        raise ValueError("Confirm the Free View or Direction Lock OSV clip under the playhead")
     positions = [start+f for f in key_positions(clip, fps)]
     if len(set(positions)) != len(positions):
         raise gui.StudioError("Ambiguous framing keys at the same frame")
@@ -345,7 +345,12 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     old = draft.summarize(doc)
     history = command in ("undo", "redo")
     tracking = None
+    protected = None
     details = {}
+    if command.endswith("_keyframe") and clip_id is None and len(tracks(old)) == 1:
+        _, target, _, _ = clip_at(old, frame, fps)
+        if target.get("view_mode") == "direction lock":
+            clip_id = target["clip_id"]
     if expected_magnet is not None and (clip_id is None or command not in ("trim_left", "trim_right")):
         raise ValueError("Use expected_magnet with a targeted trim")
     if marker_scope is not None and command not in ("add_marker", "remove_marker"):
@@ -376,6 +381,9 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if command in ("add_keyframe", "remove_keyframe"):
             index, positions = key_plan(old, command, clip_id, frame, fps)
             details["key_frames"] = positions
+            if framing.video_layer(old)[index]["view_mode"] == "direction lock":
+                protected = framing.manual_channels(doc, clip_id, keys=True, offset=True)
+                details["view_mode"] = "direction lock"
             expected = old
         else:
             expected, index = video_plan(old, command, clip_id, frame, fps, magnet)
@@ -416,6 +424,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             or draft.summarize(current) != old
             or history and (draft.dashboard_controls(current, include_source=True) != layout
                             or current.get("data", {}).get("nodes") != doc.get("data", {}).get("nodes"))
+            or protected and current != doc
             or tracking and tracking_cut.snapshot(current, old, index) != tracking):
         raise gui.StudioError(ui.STALE)
     st.click(*point)
@@ -444,6 +453,8 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                 break
         elif clip_id is not None:
             if "key_frames" in details:
+                if protected and framing.manual_channels(saved, clip_id, keys=True, offset=True) != protected:
+                    break
                 if not keys_verified(old, new, index, details["key_frames"], fps):
                     break
             elif tracking:

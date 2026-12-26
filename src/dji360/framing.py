@@ -399,23 +399,37 @@ def pose_at(clip, offset, fps):
 
 
 def static_channels(doc, clip_id):
-    """Preserve inactive channels, keys, dashboard and watermark across a static edit."""
+    return manual_channels(doc, clip_id, offset=True)
+
+
+def manual_channels(doc, clip_id, *, keys=False, offset=False):
+    """Snapshot every framing channel except the active fields being edited."""
     nodes = doc["data"]["nodes"]
     by_id = {n["id"]: n for n in nodes}
     shot = by_id.get(clip_id, {})
-    active = shot.get("freedom_view_id")
-    view = by_id.get(active, {})
-    if (not active or view.get("__type__") != "PanoramaViewData" or view.get("parent_id") != clip_id
-            or shot.get("view_type", 0) != 0):
-        raise gui.StudioError("Cannot verify the selected Free View channel")
+    mode = shot.get("view_type", 0)
+    prefix = {0: "freedom", 1: "dir_lock"}.get(mode)
+    active = shot.get(f"{prefix}_view_id")
+    channel = shot.get(f"{prefix}_kfs_id")
+    for ref, kind in [(active, "PanoramaViewData"), (channel, "PanoramaViewKeyframes")]:
+        if kind == "PanoramaViewKeyframes" and not keys and mode == 0:
+            continue
+        node = by_id.get(ref, {})
+        if (not prefix or not ref or node.get("__type__") != kind or node.get("parent_id") != clip_id
+                or node.get("view_type", 0) != mode):
+            raise gui.StudioError("Cannot verify the selected manual framing channel")
     keep = {}
     for node in nodes:
         kind = node["__type__"]
         if kind == "PanoramaVideo":
             keep[node["id"]] = {k: v for k, v in node.items() if k.endswith(("_kfs_id", "_view_id"))}
         elif kind in ("PanoramaViewKeyframes", "PanoramaKeyframeGroup", "PanoramaViewData", "CustomRenderFilter"):
-            keep[node["id"]] = (node if node["id"] != active else
-                                {k: v for k, v in node.items() if k != "view_offset"})
+            current = node.copy()
+            if offset and node["id"] == active:
+                current.pop("view_offset", None)
+            if keys and node["id"] == channel:
+                current.pop("keyframes", None)
+            keep[node["id"]] = current
     return keep, draft.watermark_summary(doc)
 
 

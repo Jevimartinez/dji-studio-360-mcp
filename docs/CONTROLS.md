@@ -302,6 +302,12 @@ The video inspector offers three modes. Pause inside the selected shot before ch
 | direction_lock | 1 | dir_lock |
 | camera_view | 2 | viewing |
 
+### Direction Lock manual keys
+
+On a normal-speed OSV without groups, `dji_timeline` can add and remove manual diamonds in Direction Lock. The preview and the verified edit both report `key_frames` in timeline frames. At 30 fps, a shot trimmed from source second 16 stored timeline frame 90 at source second 19 in its own Direction Lock channel. A second key at frame 150 moved to 165 with `dji_move_keyframe`, changing its time from 5 to 5.5 seconds. Undo restored the original nodes. Removing the second key left just frame 90, exactly as previewed. The Free View and Camera View channels stayed unchanged.
+
+### Switching perspectives
+
 The round trip used Direction Lock, Free View and Camera View on the first clip. Applying Camera View to both clips and then applying Free View to both restored each original view key. Pass `apply_all=true` only when the selected shot already has the desired perspective.
 
 Selecting a newly appended second OSV briefly blocked Studio's message loop. On recovery the second clip was already selected at frame 240. The connector now waits for the player, selected shot and unchanged frame without repeating a click or marquee. The Spanish perspective popup placed the three captions six pixels farther left than expected. Checking a wider area between the lens icons and check mark recovered all three, and Studio confirmed Free View on the second clip. The command checks the option order, spacing and original project before selection.

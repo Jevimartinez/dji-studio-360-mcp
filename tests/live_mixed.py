@@ -141,7 +141,10 @@ async def check_dashboard(call, pid, original, index):
     """Add General, show and reposition its timer, then check every native Undo."""
     baseline = normalized(pid)
     shot = original["tracks"][0]["clips"][index]
-    check(not shot.get("dashboard") and original["ratio"] == [16, 9], "Use a clean shot on a 16:9 canvas")
+    sizes = {(16, 9): [1920, 1080], (9, 16): [1080, 1920], (1, 1): [1080, 1080],
+             (4, 3): [1440, 1080], (3, 4): [1080, 1440]}
+    canvas = sizes.get(tuple(original["ratio"]))
+    check(not shot.get("dashboard") and canvas, "Use a clean shot on a Studio canvas")
     start = await call("player")
     check(not start["playing"], "Pause the timeline")
     frame = round(shot["timeline"][0]*30)+45
@@ -158,6 +161,7 @@ async def check_dashboard(call, pid, original, index):
     check(shown["status"] == "verified" and shown["indicators"]["timer"] == "selected", "Check the timer")
     params["expected_frame"] = frame
     layout = await call("dashboard_layout", **params)
+    check(layout["canvas"] == canvas, "Check the dashboard reference dimensions")
     move = dict(params, action="move", metric="timer", x=465, y=480, expected_revision=layout["revision"])
     preview = await call("dashboard_layout", **move, preview=True)
     check(preview["status"] == "preview" and normalized(pid) == visible, "The preview changed the draft")

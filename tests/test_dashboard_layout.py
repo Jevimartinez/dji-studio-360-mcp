@@ -250,3 +250,95 @@ def test_centered_timer_uses_fractional_inset_and_uniform_scale_on_first_move():
 def test_reject_unknown_centered_timer_defaults(changes):
     with pytest.raises(gui.StudioError):
         dl.layout({"stickers": [dict(timer_template(), **changes)]})
+
+
+@pytest.mark.parametrize("ratio,render,origin,timer", [
+    ((9, 16), (275, 488), (27, 85.333333), (327, 84.48, 426, 132)),
+    ((1, 1), (488, 488), (21.6, 38.4), (369.6, 38.016, 340.8, 105.6)),
+    ((4, 3), (651, 488), (32.4, 43.2), (528.3, 42.768, 383.4, 118.8)),
+    ((3, 4), (366, 488), (27, 64), (327, 63.36, 426, 132)),
+])
+def test_general_templates_and_measurement_by_canvas(ratio, render, origin, timer):
+    canvas = dl.CANVASES[ratio]
+    w, h = render
+    box = (100, 40, 1074, 528)
+    assert dl.geometry(box, (130, 40, 130+w, 40+h), canvas) == (30, 0, w, h)
+    with pytest.raises(gui.StudioError):
+        dl.geometry(box, (130, 40, 140+w, 40+h), canvas)
+    old = sample()
+    for entry in old["stickers"]:
+        entry.update(graphicRatio=0, width=500 if entry["type"] == "date" else 258)
+    placed = dl.layout(old, canvas)
+    assert (placed["date"]["x"], placed["date"]["y"]) == pytest.approx(origin)
+    assert placed["altitude"]["height"] == pytest.approx(156*canvas.scale)
+    old = {"stickers": [timer_template()]}
+    old["stickers"][0]["items"][0].update(y=36, height=54, fontSize=48, text="private")
+    items = dl.layout(old, canvas)
+    assert tuple(items["timer"][k] for k in ("x", "y", "width", "height")) == pytest.approx(timer)
+    view = (30, 0, w, h)
+    target, _ = dl.plan(items, view, "move", "timer", 465, 480, canvas)
+    assert target == pytest.approx(dict(x=timer[0]+round((465-timer[0])*w/canvas.width)*canvas.width/w,
+                                       y=timer[1]+round((480-timer[1])*h/canvas.height)*canvas.height/h))
+    new = deepcopy(old)
+    new["stickers"][0].update(**target, shouldNoEdge=None, graphicRatio=canvas.scale, width=timer[2], height=timer[3])
+    text = new["stickers"][0]["items"][0]
+    text.update(y=36*canvas.scale, height=54*canvas.scale, fontSize=48*canvas.scale, width=185)
+    summary = {"tracks": [{"clips": [{"dashboard": {"metrics": ["timer"]}}]}]}
+    args = summary, summary, 0, old, new, "timer", target
+    assert dl.verified(*args, canvas=canvas)
+    assert not dl.layout(new, canvas)["timer"]["template_width"]
+    for field in ("y", "height", "fontSize", "text"):
+        prior = text[field]
+        text[field] = 4
+        assert not dl.verified(*args, canvas=canvas)
+        text[field] = prior
+
+
+def test_portrait_distinguishes_top_edge_buttons_and_measures_narrow_altitude():
+    image = Image.new("L", (490, 180))
+    box = (356, 86, 388, 125)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle(box, outline=255)
+    assert dl.measured(image, (356, 86, 422, 126)) == (356, 86, 388, 126)
+    for x in (356, 388):
+        draw.ellipse((x-7, 79, x+7, 93), fill=255)
+    assert not dl.selected(image, box, True, 8)
+    assert not dl.close_icon(image, box, 8)
+    for side in (-1, 1):
+        draw.line((352, 86+side*2, 360, 86+side*2), fill=125)
+        draw.line((385, 86+side*3, 391, 86-side*3), fill=65)
+    assert dl.selected(image, box, True, 8)
+    assert dl.close_icon(image, box, 8)
+    assert not dl.close_icon(image, (324, 86, 356, 125), 8)
+    draw.line((352, 84, 360, 84), fill=255)
+    assert not dl.selected(image, box, True, 8)
+
+
+def test_portrait_uses_tall_bounds_and_rejects_stale_scale():
+    canvas = dl.CANVASES[9, 16]
+    view = (349, 0, 275, 488)
+    items = dl.layout({"stickers": [timer_template()]}, canvas)
+    dl.validate("move", 1, "timer", 300, 1500, "revision", False)
+    target, _ = dl.plan(items, view, "move", "timer", 300, 1500, canvas)
+    assert abs(target["y"]-1500) < 2
+    for x, y in ((800, 100), (100, 1800)):
+        with pytest.raises(ValueError):
+            dl.plan(items, view, "move", "timer", x, y, canvas)
+    with pytest.raises(gui.StudioError):
+        dl.layout(sample(), dl.CANVASES[1, 1])
+    with pytest.raises(gui.StudioError):
+        dl.layout({"stickers": [dict(timer_template(), graphicRatio=0)]}, canvas)
+
+
+def test_portrait_close_uses_visible_right_edge_after_rounding():
+    image = Image.new("L", (520, 200))
+    projected = (356, 22, 427, 51)
+    visible = (356, 22, 426, 51)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle(visible, outline=255)
+    draw.ellipse((419, 15, 433, 29), fill=255)
+    for side in (-1, 1):
+        draw.line((423, 22+side*3, 429, 22-side*3), fill=65)
+    assert dl.measured(image, projected) == visible
+    assert dl.close_icon(image, visible, 8)
+    assert not dl.close_icon(image, (356, 22, 430, 51), 8)

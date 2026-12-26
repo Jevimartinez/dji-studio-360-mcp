@@ -1813,7 +1813,7 @@ Both synthetic flat clips started with no indicators selected. Only Timer was av
 
 Eleven consecutive Undo operations restored each previous set of saved nodes, including the independent soundtrack. The connector checks all neighboring nodes by ID, including unrounded audio values, and rejects duplicate dashboard references. This test used video data only. It did not import an activity.
 
-To repeat the timer test, cache General first and use a 16:9 InsertBench fixture with an optional independent WAV. Start with a clip without a dashboard. Run `python tests/live_mixed.py --edit-scratch-project ID --dashboard mp4`. This passed on the MP4. The test adds General, shows Timer, previews a move, applies it, then checks all three Undo steps. The test also accepts `mov` or `osv` if Timer starts available and unselected. The template can reveal recording details in the local preview.
+To repeat the timer test, cache General first and use an InsertBench fixture with an optional independent WAV. Start with a clip without a dashboard. Run `python tests/live_mixed.py --edit-scratch-project ID --dashboard mp4`. This passed on the MP4. The test adds General, shows Timer, previews a move, applies it, then checks all three Undo steps. The test also accepts `mov` or `osv` if Timer starts available and unselected. The template can reveal recording details in the local preview.
 
 ### Ratio changes with an existing dashboard
 
@@ -1833,7 +1833,23 @@ The FIT distance switch cycled from metres through feet and miles and back to me
 
 Studio used bottom-right alignment for speed. The client switched the gauge from km/h to mph and previewed a move 200 viewer pixels left and 50 up. The saved position matched the preview. Studio measured the new unit text on that drag. The comparison allows changes to the horizontal positions and widths of text inside the selected gauge while checking that its contents remain intact.
 
-Use one populated OSV track, 16:9 and 100% Windows scaling. Placement requires recognizable coordinates and unscaled indicators. A drag on the lower right corner moved the indicator without resizing it. Other ratios, sizes and switches with more than three units remain unverified.
+### Dashboard coordinates by project ratio
+
+Studio stores placement in a reference canvas independent of the export resolution. The General template starts with a centered timer and unmeasured text. The first edit can change the stored geometry of every visible indicator. The tests used 100% Windows scaling. The four additional ratios used the same paused OSV on a mixed video track.
+
+| Ratio | Reference canvas | Visible player | Timer width × height | Timer left, top |
+|---|---|---|---|---|
+| 16:9 | 1920 × 1080 | 868 × 488 | 426 × 132 | 747, 47.52 |
+| 9:16 | 1080 × 1920 | 275 × 488 | 426 × 132 | 327, 84.48 |
+| 1:1 | 1080 × 1080 | 488 × 488 | 340.8 × 105.6 | 369.6, 38.016 |
+| 4:3 | 1440 × 1080 | 651 × 488 | 383.4 × 118.8 | 528.3, 42.768 |
+| 3:4 | 1080 × 1440 | 366 × 488 | 426 × 132 | 327, 63.36 |
+
+General scales its default graphics to 80% in 1:1 and 90% in 4:3. Both portrait formats use full size. The connector projects the initial date and altitude positions from the template, then uses the saved coordinates directly after Studio measures them. The revision includes the canvas and the viewer rectangle.
+
+The MCP client moved the timer in all four additional ratios. It also moved the date directly from a fresh square template and moved altitude to (470.78, 1270.24) on a fresh vertical template. The saved coordinates matched the preview within 0.001 canvas units. On both 3:4 and 9:16, selecting the altitude arrows changed metres to feet and the date cross removed only the date. In the 275-pixel-wide player the visible date border was one pixel left of the rounded projection. The connector measured the live border before matching the cross. Each test checked the saved indicators and the draft after Undo.
+
+Placement requires recognizable coordinates and a visible selection outline. A drag on the lower right corner moved the indicator without resizing it. Custom sizes, unrecognized templates and switches with more than three units remain unverified.
 
 ### Dashboard data source
 

@@ -229,10 +229,11 @@ def dji_dashboard_layout(project_id: int, clip_id: str, dashboard_id: str, expec
                          action: dashboard_layout.Action = "status", metric: dashboard.Metric | None = None,
                          x: float | None = None, y: float | None = None,
                          expected_revision: str | None = None, preview: bool = False) -> str:
-    """Read or edit visible General dashboard indicators on a paused 16:9 shot at 100% scaling.
+    """Read or edit General dashboard indicators at 100% scaling on a paused shot.
+    Supports 16:9, 9:16, 1:1, 4:3 and 3:4. Read the canvas width and height from status.
     Read status first. For edits pass its revision as expected_revision and choose a metric.
-    Set preview=true to plan without dragging. Move uses absolute top-left x,y on the 1920 by 1080
-    canvas, rounded to player pixels. Use next_unit for two or three units, hide to press the
+    Set preview=true to plan without dragging. Move uses absolute top-left x,y on that canvas,
+    rounded to player pixels. Use next_unit for two or three units, hide to press the
     indicator close button while leaving another indicator visible. Both omit coordinates.
     """
     with gui.studio(launch=False) as st:

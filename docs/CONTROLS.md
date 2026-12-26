@@ -336,6 +336,10 @@ With one visible OSV track, `dji_select_clip` selected the second and then the f
 
 When a Free View shot has no keys, Studio saves inspector changes in `view_offset` alongside the original `view_param`. The project reader combines both vectors before converting angles to degrees. At frame 90 the inspector and `static_view` agreed on yaw 13°, pitch −16°, roll 9°, FOV 71° and distortion 0.80. Adding the first diamond at 3 seconds moved these values to the key and cleared the offset. Undo restored the exact static view data.
 
+The stdio client repeated all five field edits on an unkeyed OSV and returned `unchanged` for a repeated value. From yaw 13°, pitch −16°, roll 9°, FOV 71° and distortion 0.80, a 60 by 25 pixel reframe drag changed yaw to 34.54° and pitch to −5.76°. The remaining values stayed fixed. Undo recovered the saved draft. The plus magnifier gave FOV 77.5° and distortion 0.85 and the minus magnifier restored both original values.
+
+The four static lens presets matched the table above. Studio preserved yaw 13° and roll 9° through Ultra Wide, Wide, Spherical Correction and Asteroid without creating any keys.
+
 The circular arrow in Manual Framing is `dji_clear_view_keys`. It removed both keys of the selected shot, preserved the second shot and left a static view. Undo restored the keys. The tool requires the saved clip ID and expected count, and rejects tracking groups.
 
 The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. For lens presets the server checks the red selection icon between attempts and requires the saved framing values.

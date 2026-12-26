@@ -33,10 +33,13 @@ def confirm(clip, actual, action, offset, fps, delta):
         if set(expect) != set(after) or any(abs(expect[k]-after[k]) > .0001 for k in expect):
             return False
         return {**clip, "transform": after} == actual
-    key = framing.key_at(clip, offset, fps)
-    updated = framing.key_at(actual, offset, fps)
+    key = framing.pose_at(clip, offset, fps)
+    updated = framing.pose_at(actual, offset, fps)
     if (key["yaw"], key["pitch"]) == (updated["yaw"], updated["pitch"]):
         return False
+    if clip.get("static_view"):
+        expected = {**key, "yaw": updated["yaw"], "pitch": updated["pitch"]}
+        return {**clip, "static_view": expected} == actual
     keys = [{**k, "yaw": updated["yaw"], "pitch": updated["pitch"]} if k is key else k
             for k in clip["keyframes"]]
     return {**clip, "keyframes": keys} == actual
@@ -95,7 +98,8 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
             raise ValueError("Use reframe to adjust a Smart Tracking group")
         return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
     player = Player(st, pid)
-    old = draft.summarize(draft.load(pid)[1])
+    original = draft.load(pid)[1]
+    old = draft.summarize(original)
     if action == "reframe":
         from . import tracking_key
 
@@ -115,10 +119,13 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
             raise gui.StudioError("Pause on the specified frame and select its OSV shot")
 
     guard()
+    static = action == "reframe" and bool(clip.get("static_view"))
     if action == "reframe":
         if clip.get("view_mode") != "free view":
             raise ValueError("Reframe requires Free View")
-        framing.key_at(clip, frame-left, player.fps)
+        framing.pose_at(clip, frame-left, player.fps)
+        if static:
+            channels = framing.static_channels(original, clip_id)
     elif "transform" not in clip or old["ratio"] != [16, 9]:
         raise ValueError("Translate requires a 16:9 canvas with an existing transform")
     render, _ = st.player()
@@ -126,18 +133,21 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     width, height = render[2]-render[0], render[3]-render[1]
     mode(st, player, overlay, action)
     result = {"mode": action, "frame": frame, "clip_id": clip_id, "width": width, "height": height}
+    if static:
+        result.update(scope="static", previous=clip["static_view"])
     if not dx and not dy:
         return {**result, "status": "verified"}
     backup = str(draft.backup(pid))
     guard()
-    if st.player()[0] != render:
+    if st.player()[0] != render or (static and draft.load(pid)[1] != original):
         raise gui.StudioError(ui.STALE)
     drag(st, overlay, start, end)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.45)
         try:
-            new = draft.summarize(draft.load(pid)[1])
+            saved = draft.load(pid)[1]
+            new = draft.summarize(saved)
         except (ValueError, OSError):
             continue
         if new == old:
@@ -146,13 +156,15 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         if len(rows) != 1 or len(rows[0]) != len(clips):
             break
         actual = rows[0][idx]
+        if static and (not actual.get("static_view") or framing.static_channels(saved, clip_id) != channels):
+            break
         if not confirm(clip, actual, action, frame-left, player.fps, (2*dx/width, 2*dy/height)):
             break
         clips[idx] = actual
         if new == old:
             player.check()
             value = (actual["transform"] if action == "translate"
-                     else framing.key_at(actual, frame-left, player.fps))
+                     else framing.pose_at(actual, frame-left, player.fps))
             return {**result, "status": "verified", "saved": value, "backup": backup}
         break
     raise gui.StudioError(f"Unconfirmed player drag. Check the saved clip before retrying. Backup: {backup}")

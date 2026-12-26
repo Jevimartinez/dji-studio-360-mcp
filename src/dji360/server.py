@@ -841,7 +841,9 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     region, pass its group_id and pause exactly on one of its visible keys. A movement edit
     returns movement_id and pose changes across adjacent movements in joins.
     In Free View, set rocksteady or horizon with a boolean. At a normal-speed keyframe, set yaw,
-    pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments. Use the displayed
+    pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments. With no keys or
+    groups, a Free View pose edit changes the entire normal-speed shot without adding keys.
+    Use the displayed
     angle rounded to one decimal as the starting value on grouped keys.
     Omit value for a preset or the native zoom_plus and zoom_minus magnifiers. Check the returned values as some controls interact.
     """
@@ -1097,7 +1099,8 @@ def dji_guides(project_id: int, guide: guides.Guide | None = None, enabled: bool
 def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expected_frame: int,
                     dx: int = 0, dy: int = 0, group_id: str | None = None) -> str:
     """Choose the player globe mode and optionally drag from the center in pixels, right and down positive.
-    Reframe changes yaw/pitch on an existing Free View key. For a manual key in a tracking gap,
+    Reframe changes yaw/pitch on an existing Free View key. On an unkeyed, untracked Free View
+    shot it changes the static framing of the entire shot. For a manual key in a tracking gap,
     omit group_id and move at least four pixels on one axis. For an entire Smart Tracking range
     pass its group_id and drag at least four pixels on an active sample in reframe mode.
     Translate moves the whole 16:9 image

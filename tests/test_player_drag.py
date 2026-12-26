@@ -29,3 +29,18 @@ def test_reframing_requires_a_change_to_only_the_active_view_key():
     assert not player_drag.confirm(before, after, "reframe", 30, 30, None)
     after["keyframes"][1]["pitch"] = -27
     assert not player_drag.confirm(before, after, "reframe", 0, 30, None)
+
+
+def test_drag_without_keys_only_moves_the_static_pose():
+    before = fixture()
+    before["static_view"] = before["keyframes"][0]
+    before["keyframes"] = []
+    after = deepcopy(before)
+    assert not player_drag.confirm(before, after, "reframe", 60, 30, None)
+    after["static_view"].update(yaw=-13, pitch=12)
+    assert player_drag.confirm(before, after, "reframe", 60, 30, None)
+    after["static_view"]["fov"] = 33
+    assert not player_drag.confirm(before, after, "reframe", 60, 30, None)
+    after["static_view"]["fov"] = 58
+    after["transform"]["rotation"] = 10
+    assert not player_drag.confirm(before, after, "reframe", 60, 30, None)

@@ -37,7 +37,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Player layout | `dji_multiview` | Switch between single view and four additional views. Inspect all angles with `dji_screenshot`. |
 | Side view | `dji_multiview_angle` | Preview a native thumbnail, then choose its angle for a Free View key or a tracked path. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
-| Drag mode | `dji_player_drag` | Choose the globe state, rotate the view on an existing key or move the whole image |
+| Drag mode | `dji_player_drag` | Choose the globe state, rotate a static view or an existing key, or move the whole image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
 | Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
@@ -90,7 +90,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |
 | Move a framing key | `dji_move_keyframe` | Slide one diamond to a different timeline frame and verify the full saved pose |
 | Camera View | `dji_region_keyframe`, `dji_region_range`, `dji_reset_regions` | Create and resize regions, edit individual keys or preview and confirm a reset of all regions on the shot |
-| Free View | `dji_view` | RockSteady, horizon leveling, lens presets and individual keyframe parameters |
+| Free View | `dji_view` | RockSteady, horizon leveling, lens presets, static framing and individual keyframe parameters |
 | Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
 | Clip inspector | `dji_inspector` | Read the active section and visible tabs or open Video, Image, Audio, Adjust, Beauty, Speed, Effects or Dashboard. |
 | Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, zoom, add, move, remove and reset |
@@ -182,8 +182,10 @@ To inspect the current selection, call `dji_select_clip` with just `project_id`.
 With an audio row below the video, list video IDs first and audio IDs second. Keep each row in timeline order with no skipped clips. For example, `clip_ids=["video2", "audio1", "audio2"]` selects one shot with two audio segments. One rectangle must be able to reach them without touching other clips. Show blank space below the audio for audio-only groups and when isolating a selected audio segment. This changes selection only. Mixing and removal keep their own scope checks.
 
 1. Read the timeline with `dji_read_project`. Select the desired `clip_id` with `dji_select_clip` and seek within its range. Selection and playback position are independent.
-2. On an untracked Free View clip at normal speed, move to a keyframe or add one using `dji_timeline`. Pass `clip_id`, `expected_frame` and `command="add_keyframe"` or `"remove_keyframe"` for a targeted edit over music. Set `preview=true` to see the resulting `key_frames` in absolute timeline frames without changing selection. Keep the Video inspector scrolled to the top.
+2. For a fixed view throughout an untracked, normal-speed Free View shot, leave it without keys. For animation, move to an existing key or add one using `dji_timeline`. Pass `clip_id`, `expected_frame` and `command="add_keyframe"` or `"remove_keyframe"` for a targeted edit over music. Set `preview=true` to see the resulting `key_frames` in absolute timeline frames without changing selection. Keep the Video inspector scrolled to the top.
 3. Call `dji_view` with `project_id`, `expected_frame`, `setting` and `value`. For example, use `"pitch"` with `-30` or `"distortion"` with `0.35`. Check the returned view before choosing another parameter. Changing RockSteady can also change the horizon switch. For a preset, omit `value` and choose `asteroid`, `ultra_wide`, `wide` or `spherical_correction`.
+
+**A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
 Use `zoom_plus` and `zoom_minus` for the two magnifiers in Manual Framing. These change the saved lens values. The circular arrow removes every framing key in the selected clip. To remove just one key, use `dji_timeline` with `remove_keyframe`.
 

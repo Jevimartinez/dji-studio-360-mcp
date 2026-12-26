@@ -389,6 +389,36 @@ def key_at(clip, offset, fps):
     return keys[0]
 
 
+def pose_at(clip, offset, fps):
+    """Manual controls act on the whole shot only before its first key."""
+    if (clip.get("view_mode") == "free view" and not clip.get("keyframes")
+            and not clip.get("keyframe_groups") and clip.get("static_view")
+            and clip.get("speed_type") != 3 and clip.get("speed", 1) == 1):
+        return clip["static_view"]
+    return key_at(clip, offset, fps)
+
+
+def static_channels(doc, clip_id):
+    """Preserve inactive channels, keys, dashboard and watermark across a static edit."""
+    nodes = doc["data"]["nodes"]
+    by_id = {n["id"]: n for n in nodes}
+    shot = by_id.get(clip_id, {})
+    active = shot.get("freedom_view_id")
+    view = by_id.get(active, {})
+    if (not active or view.get("__type__") != "PanoramaViewData" or view.get("parent_id") != clip_id
+            or shot.get("view_type", 0) != 0):
+        raise gui.StudioError("Cannot verify the selected Free View channel")
+    keep = {}
+    for node in nodes:
+        kind = node["__type__"]
+        if kind == "PanoramaVideo":
+            keep[node["id"]] = {k: v for k, v in node.items() if k.endswith(("_kfs_id", "_view_id"))}
+        elif kind in ("PanoramaViewKeyframes", "PanoramaKeyframeGroup", "PanoramaViewData", "CustomRenderFilter"):
+            keep[node["id"]] = (node if node["id"] != active else
+                                {k: v for k, v in node.items() if k != "view_offset"})
+    return keep, draft.watermark_summary(doc)
+
+
 def delta(setting, value, current):
     *_, low, high, unit = FIELDS[setting]
     if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
@@ -402,7 +432,7 @@ def delta(setting, value, current):
 def verified(clip, offset, fps, setting, value):
     if setting in SWITCHES:
         return clip[SWITCHES[setting]] == value
-    key = key_at(clip, offset, fps)
+    key = pose_at(clip, offset, fps)
     if setting in PRESETS:
         return (key["pitch"], key["fov"], key["distortion"]) == PRESETS[setting][1:]
     return math.isclose(key[setting], value, abs_tol=.005)
@@ -511,6 +541,20 @@ def view_change(before, after, idx, setting, offset, fps):
     if setting in SWITCHES:
         for field in SWITCHES.values():
             previous[field] = current[field]
+    elif previous.get("static_view"):
+        if not current.get("static_view"):
+            return False
+        key = previous["static_view"]
+        pose = current["static_view"]
+        if setting in FIELDS:
+            fields = {setting}
+        elif setting in ("zoom_plus", "zoom_minus"):
+            fields = {"fov", "distortion"}
+        elif setting in PRESETS:
+            fields = {"pitch", "fov", "distortion"}
+        else:
+            return False
+        key.update({name: pose[name] for name in fields})
     else:
         key = key_at(previous, offset, fps)
         pose = key_at(current, offset, fps)
@@ -560,6 +604,10 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
     x, y, _, _ = controls["rocksteady"]["box"]
     scale = player.scale
     magnifier = setting in ("zoom_plus", "zoom_minus")
+    static = setting not in SWITCHES and group_id is None and bool(clip.get("static_view"))
+    if static:
+        details["scope"] = "static"
+        details["previous"] = clip["static_view"]
     if setting in SWITCHES:
         if type(value) is not bool:
             raise ValueError("Set the switch to true or false")
@@ -568,7 +616,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             raise gui.StudioError("Switch unavailable or still saving. Enable RockSteady before horizon leveling.")
         point = ui.center(control["box"]) if setting == "horizon" else (x+round(7*scale), ui.center(control["box"])[1])
     else:
-        key = key_at(clip, offset, player.fps)
+        key = pose_at(clip, offset, player.fps)
         if magnifier and value is None:
             dx, dy = (244 if setting == "zoom_plus" else 178), 201
         elif setting in PRESETS and value is None:
@@ -576,12 +624,12 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         elif setting in FIELDS:
             dx, dy = FIELDS[setting][:2]
             current = key[setting]
-            if group_id is not None and value != current:
-                # Grouped key fields scrub relative to their displayed precision.
+            if (static or group_id is not None) and value != current:
+                # Static and grouped fields scrub relative to their displayed precision.
                 current = round(current, 2 if setting == "distortion" else 1)
             steps = delta(setting, value, current)
-            if group_id is not None and not steps and value != key[setting]:
-                raise ValueError("The selected key already displays this value. No drag is possible")
+            if (static or group_id is not None) and not steps and value != key[setting]:
+                raise ValueError("The inspector already displays this value. No drag is possible")
         else:
             raise ValueError("Choose a supported setting. Omit value for a preset.")
         # Require the visible Zoom section at the expected height before using the field grid.
@@ -602,6 +650,8 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             or video_selection(st, old, scale)[1] != [idx] or draft.summarize(current_doc) != old
             or snapshot and move_key.nodes(current_doc) != snapshot[0]):
         raise gui.StudioError(ui.STALE)
+    if static:
+        channels = static_channels(current_doc, clip["clip_id"])
     if setting in FIELDS:
         # Studio's popup can silently parse fractional text as a different number.
         # Scrub the actual field instead and verify the saved keyframe.
@@ -616,6 +666,8 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             player.check()
             if player.frame() != expected_frame or player.running() or video_selection(st, old, scale)[1] != [idx]:
                 raise gui.StudioError(ui.STALE)
+            if static and draft.load(pid)[1] != current_doc:
+                break
             if snapshot:
                 current_doc = draft.load(pid)[1]
                 if draft.summarize(current_doc) != old or move_key.nodes(current_doc) != snapshot[0]:
@@ -644,8 +696,11 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         updated = pose_view(rows[0][idx], group_id, offset, player.fps)
         if updated["clip_id"] != clip["clip_id"]:
             break
+        if static and (not updated.get("static_view")
+                       or static_channels(saved_doc, clip["clip_id"]) != channels):
+            break
         if magnifier:
-            changed = lens_changed(key, key_at(updated, offset, player.fps), 1 if setting == "zoom_plus" else -1)
+            changed = lens_changed(key, pose_at(updated, offset, player.fps), 1 if setting == "zoom_plus" else -1)
         else:
             changed = verified(updated, offset, player.fps, setting, value)
         if changed:
@@ -667,7 +722,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
                 continue
             return {"status": "verified", "clip_id": clip["clip_id"], "setting": setting,
                     **details, "rocksteady": updated["stabilize"], "horizon": updated["horizon_correct"],
-                    "view": None if setting in SWITCHES else key_at(updated, offset, player.fps),
+                    "view": None if setting in SWITCHES else pose_at(updated, offset, player.fps),
                     "backup": backup}
     raise gui.StudioError(f"Unconfirmed {setting}. Inspect the saved clip before retrying. Backup: {backup}")
 

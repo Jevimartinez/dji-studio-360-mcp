@@ -122,3 +122,126 @@ def test_selection_rechecks_audio_and_frame_before_edit(monkeypatch):
     with pytest.raises(gui.StudioError):
         image.image_panel(st, 1, "right", "adjust", allow_flat=True)
     image.ui.inspector.assert_called_once()
+
+
+def panorama(doc):
+    rows = doc["data"]["nodes"]
+    rows[0]["filters"].append({"k": "PanoramaFilter", "v": "pf"})
+    rows.append(dict(id="pf", __type__="PanoramaFilter", parent_id="left",
+                     base_mode=-1, stabilize_inter_frame=1, de_distortion=1))
+    return rows[-1]
+
+
+@pytest.mark.parametrize("setting,field", image.PANORAMA_FIELDS.items())
+def test_panorama_checks_only_allow_one_native_attribute(setting, field):
+    doc = nodes()
+    pf = panorama(doc)
+    before = deepcopy(doc)
+    keep = image.protected_nodes(doc, ["left"], setting)
+    assert doc == before
+    pf[field] = "calibration" if setting == "composition_correction" else 0
+    assert image.protected_nodes(doc, ["left"], setting) == keep
+    for other in ("base_mode", "stabilize_inter_frame", "unrecognized"):
+        stale = deepcopy(doc)
+        stale["data"]["nodes"][-1][other] = 77
+        assert image.protected_nodes(stale, ["left"], setting) != keep
+    with pytest.raises(gui.StudioError, match="panorama video"):
+        image.protected_nodes(doc, ["right"], setting)
+    with pytest.raises(gui.StudioError, match="Missing"):
+        image.protected_nodes(nodes(), ["left"], setting)
+    pf["parent_id"] = "right"
+    with pytest.raises(gui.StudioError, match="ownership"):
+        image.protected_nodes(doc, ["left"], setting)
+
+
+def test_deflicker_filter_can_appear_or_disappear_but_must_belong_to_the_osv():
+    doc = nodes()
+    pf = panorama(doc)
+    keep = image.protected_nodes(deepcopy(doc), ["left"], "deflicker")
+    rows = doc["data"]["nodes"]
+    rows[0]["filters"].append(dict(k="DeflickerFilter", v="df"))
+    rows.append(dict(id="df", __type__="DeflickerFilter", parent_id="left", high_level=1))
+    assert image.protected_nodes(doc, ["left"], "deflicker") == keep
+    pf["base_mode"] = 1
+    assert image.protected_nodes(doc, ["left"], "deflicker") != keep
+    rows[-1]["parent_id"] = "right"
+    with pytest.raises(gui.StudioError, match="ownership"):
+        image.protected_nodes(doc, ["left"], "deflicker")
+
+
+@pytest.mark.parametrize("problem", [None, "flat", "deselected", "volume", "frame", "mismatch"])
+def test_read_native_image_above_audio_never_edits(monkeypatch, problem):
+    state, doc = project(), nodes()
+    panorama(doc)
+    clips = state["tracks"][0]["clips"]
+    clips[0]["image"] = dict(spherical_correction=True)
+    player = Mock(scale=1, pid=1)
+    player.running.return_value = False
+    player.frame.return_value = 183
+    st, backup, opened = Mock(), Mock(), Mock()
+    monkeypatch.setattr(image, "Player", lambda *args: player)
+    monkeypatch.setattr(image.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(image.draft, "summarize", lambda _: deepcopy(state))
+    monkeypatch.setattr(image.draft, "backup", backup)
+    monkeypatch.setattr(image.ui, "inspector", opened)
+    idx = int(problem == "flat")
+    selected = [idx]
+    monkeypatch.setattr(image.framing, "video_selection", lambda *args: ([], selected))
+    monkeypatch.setattr(image, "group", lambda *_: ({}, {"spherical_correction": {"checked": problem != "mismatch"}}))
+
+    def scroll(*args, **kwargs):
+        if problem == "deselected":
+            selected.clear()
+        if problem == "volume":
+            doc["data"]["nodes"][3]["volume"] += 1e-10
+        if problem == "frame":
+            player.frame.return_value += 1
+
+    monkeypatch.setattr(image, "scroll_image", scroll)
+    args = (st, 1, clips[idx]["clip_id"], "spherical_correction")
+    if problem:
+        with pytest.raises(ValueError if problem == "flat" else gui.StudioError):
+            image.change(*args, "status")
+        if problem == "flat":
+            opened.assert_not_called()
+    else:
+        assert image.change(*args, "status") == {"status": "verified", "clip_id": "left", "image": clips[0]["image"]}
+        assert image.change(*args, True)["status"] == "unchanged"
+    assert not st.mock_calls
+    backup.assert_not_called()
+
+
+@pytest.mark.parametrize("stale", ["identity", "selection", "frame", "settings", None])
+def test_deflicker_rechecks_the_project_with_the_native_menu_open(monkeypatch, stale):
+    old, doc = project(), nodes()
+    panorama(doc)
+    current = deepcopy(old)
+    player = Mock(pid=1, scale=1, state=(91, 22, None, (1,), (0, 0, 800, 600), ()))
+    player.running.return_value = False
+    player.frame.return_value = 183
+    st, menu = Mock(), Mock(ClassName="QQuickPopupItem")
+    st.overlay.return_value = None
+    st.dialogs.side_effect = [[menu], [menu], [menu], []]
+    st.rel.return_value = (110, 125, 210, 230)
+    monkeypatch.setattr(image.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(image.draft, "summarize", lambda _: deepcopy(current))
+    monkeypatch.setattr(image.draft, "open_project_ids", lambda: [1])
+    monkeypatch.setattr(image.time, "sleep", lambda _: None)
+    monkeypatch.setattr(image.ui, "identity", lambda _: (92 if stale == "identity" else 91, *player.state[1:-1],
+                                                         (st.rel.return_value,)))
+    monkeypatch.setattr(image.framing, "video_selection", lambda *_: ([], [] if stale == "selection" else [0]))
+    monkeypatch.setattr(image.framing, "mode_label", Mock(side_effect=[
+        (145, y, 195, y+20) for y in (130, 165, 200)]))
+    edit = image.PictureEdit(st, player, old, 0, "deflicker")
+    if stale == "frame":
+        player.frame.return_value += 1
+    if stale == "settings":
+        current["tracks"][0]["clips"][0]["image"] = {"deflicker": "default"}
+    args = (st, 1, {"box": (110, 100, 210, 125)}, "high", 1, edit)
+    if stale:
+        with pytest.raises(gui.StudioError):
+            image.choose_level(*args)
+        st._send.assert_not_called()
+    else:
+        image.choose_level(*args)
+        st._send.assert_called_once_with(st.hwnd, 170, 210, hover=.03)

@@ -9,7 +9,7 @@ from . import draft, flight_mode, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
-def image_panel(st, pid, clip_id, section="image", *, allow_flat=False):
+def image_panel(st, pid, clip_id, section="image", *, allow_flat=False, require_osv=False):
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(old)
@@ -23,6 +23,8 @@ def image_panel(st, pid, clip_id, section="image", *, allow_flat=False):
         _, active = framing.selection(st, clips, player.scale, allow_flat=False)
     if len(active) != 1 or clips[active[0]]["clip_id"] != clip_id:
         raise gui.StudioError("First select the specified clip with dji_select_clip")
+    if require_osv and clips[active[0]]["type"] != "PanoramaVideo":
+        raise ValueError("Select an OSV for the panorama Image controls")
     ui.inspector(st, pid, section)
     return player, old, clips, active[0]
 
@@ -32,12 +34,21 @@ FILTER_TYPES = {"basic": "ColorAdjustFilter", "beauty": "BytedEffectsFilter", "h
                 "log_wheels": "LogWheelsFilter"}
 
 
+PANORAMA_FIELDS = {"chromatic_correction": "stitcher_color_adjust", "stitching": "stitcher_precise",
+                   "composition_correction": "eis_intrinsic_extrinsic", "spherical_correction": "de_distortion"}
+
+
 def protected_nodes(doc, ids, field):
     """Exclude only the selected inspector section. Preserve other shots and raw audio values."""
     if field == "both_wheels":
         primary = protected_nodes(doc, ids, "wheels")
         return protected_nodes({"data": {"nodes": list(primary.values())}}, ids, "log_wheels")
-    kind = FILTER_TYPES[field]
+    if field in PANORAMA_FIELDS:
+        kind = "PanoramaFilter"
+    elif field == "deflicker":
+        kind = "DeflickerFilter"
+    else:
+        kind = FILTER_TYPES[field]
     nodes = doc["data"]["nodes"]
     by = {node["id"]: node for node in nodes}
     if len(by) != len(nodes):
@@ -46,13 +57,21 @@ def protected_nodes(doc, ids, field):
         shot = by.get(cid, {})
         if shot.get("__type__") not in ("VideoClip", "PanoramaVideo"):
             raise gui.StudioError("Cannot identify the selected video clip")
+        if (field in PANORAMA_FIELDS or field == "deflicker") and shot["__type__"] != "PanoramaVideo":
+            raise gui.StudioError("Expected a panorama video")
         rows = shot.get("filters", [])
         refs = [row["v"] for row in rows if row["k"] == kind]
         if not refs:
+            if field in PANORAMA_FIELDS:
+                raise gui.StudioError("Missing panorama filter")
             continue
         node = by.get(refs[0], {})
         if len(refs) != 1 or node.get("__type__") != kind or node.get("parent_id") != cid:
             raise gui.StudioError("Cannot verify ownership of the selected adjustment")
+        if field in PANORAMA_FIELDS:
+            # Preserve every other flag, even inactive flight and stabilization settings.
+            by[refs[0]] = {k: v for k, v in node.items() if k != PANORAMA_FIELDS[field]}
+            continue
         if field == "beauty":
             aid = node.get("resource_asset")
             asset = by.get(aid, {})
@@ -122,13 +141,17 @@ class PictureEdit:
             raise gui.StudioError(ui.STALE)
         self.keep = protected_nodes(original, self.ids, field)
 
-    def check(self):
+    def check(self, *, popup=False):
         p = self.player
-        p.check()
+        if popup:
+            if ui.identity(self.st)[:-1] != p.state[:-1]:
+                raise gui.StudioError(ui.STALE)
+        else:
+            p.check()
         if (p.running() or p.frame() != self.frame
                 or framing.video_selection(self.st, self.summary, p.scale)[1] != [self.idx]):
             raise gui.StudioError(ui.STALE)
-        self.read()
+        return self.read()
 
     def read(self, doc=None):
         if doc is None:
@@ -181,6 +204,8 @@ METHODS = ("optical_flow", "high_precision")
 
 
 def validate(setting, value):
+    if value == "status" and (setting in PANORAMA_FIELDS or setting == "deflicker"):
+        return
     if setting == "flight_mode" and value in ("fpv", "follow", "status"):
         return
     if setting == "deflicker" and value in LEVELS:
@@ -192,11 +217,11 @@ def validate(setting, value):
     raise ValueError("Check the value type and allowed options for this image setting")
 
 
-def choose_level(st, pid, combo, value, scale):
-    choose_menu(st, pid, combo, value, scale, "reduction ", LEVELS)
+def choose_level(st, pid, combo, value, scale, edit):
+    choose_menu(st, pid, combo, value, scale, "reduction ", LEVELS, edit=edit)
 
 
-def choose_menu(st, pid, combo, value, scale, prefix, choices):
+def choose_menu(st, pid, combo, value, scale, prefix, choices, *, edit=None):
     st.click(*ui.center(combo["box"]))
     time.sleep(.45)
     dialogs = st.dialogs()
@@ -214,6 +239,8 @@ def choose_menu(st, pid, combo, value, scale, prefix, choices):
             or st.rel(dialogs[0]) != (a, b, r, d) or not st.dialogs()):
         raise gui.StudioError(ui.STALE)
     for _ in range(3):
+        if edit is not None and edit.check(popup=True) != edit.summary:
+            raise gui.StudioError(ui.STALE)
         live = st.dialogs()
         if (len(live) != 1 or live[0].ClassName != "QQuickPopupItem" or st.rel(live[0]) != (a, b, r, d)
                 or st.overlay() or draft.open_project_ids() != [pid]):
@@ -234,29 +261,29 @@ def matches(combo, toggles, setting, value):
 
 def change(st, pid, clip_id, setting, value):
     validate(setting, value)
+    player, old, clips, idx = image_panel(st, pid, clip_id, allow_flat=True, require_osv=True)
     if setting == "flight_mode":
-        player, old, clips, idx = image_panel(st, pid, clip_id, allow_flat=True)
         scroll_image(st, player, bottom=False)
         return flight_mode.change(st, player, old, clips, idx, value)
-    player, old, clips, idx = image_panel(st, pid, clip_id)
+    edit = PictureEdit(st, player, old, idx, setting)
     scroll_image(st, player, bottom=True)
     combo, toggles = group(st, player.scale)
     saved = clips[idx]["image"]
     before = saved[setting]
     if not matches(combo, toggles, setting, before):
         raise gui.StudioError("Image inspector and saved clip disagree. Wait for Studio to save.")
-    if before == value:
-        return {"clip_id": clip_id, "status": "unchanged", "image": saved}
+    if value == "status" or before == value:
+        if edit.check() != old or group(st, player.scale) != (combo, toggles):
+            raise gui.StudioError(ui.STALE)
+        return {"clip_id": clip_id, "status": "verified" if value == "status" else "unchanged", "image": saved}
     target = combo if setting == "deflicker" else toggles[value if setting == "stitching" else setting]
     if not target["enabled"]:
         raise gui.StudioError("This image setting is disabled")
     backup = str(draft.backup(pid))
-    player.check()
-    if (player.running() or framing.selection(st, clips, player.scale)[1] != [idx]
-            or group(st, player.scale) != (combo, toggles) or draft.summarize(draft.load(pid)[1]) != old):
+    if edit.check() != old or group(st, player.scale) != (combo, toggles):
         raise gui.StudioError(ui.STALE)
     if setting == "deflicker":
-        choose_level(st, pid, combo, value, player.scale)
+        choose_level(st, pid, combo, value, player.scale, edit)
     else:
         st.click(*ui.center(target["box"]))
     saved[setting] = value
@@ -264,12 +291,11 @@ def change(st, pid, clip_id, setting, value):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            if st.overlay() or st.dialogs() or draft.summarize(draft.load(pid)[1]) != old:
+            if st.overlay() or st.dialogs() or edit.read() != old:
                 continue
         except (ValueError, OSError):
             continue
-        player.check()
-        if matches(*group(st, player.scale), setting, value):
+        if edit.check() == old and matches(*group(st, player.scale), setting, value):
             return {"clip_id": clip_id, "status": "verified", "image": saved, "backup": backup}
     raise gui.StudioError(f"Unconfirmed image setting. Check Studio before retrying. Backup: {backup}")
 

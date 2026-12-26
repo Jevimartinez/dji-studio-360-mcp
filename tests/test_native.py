@@ -92,6 +92,70 @@ def two_shots():
          "view_mode": "free view", "keyframes": [{"t": 0}]} for n, name in enumerate("ab")]}]}
 
 
+def test_tracking_preview_warns_only_for_a_black_player():
+    from PIL import Image
+
+    image = Image.new("RGB", (10, 10))
+    assert "dji_snapshot" in native.preview_warning(image)["preview_warning"]
+    image.putpixel((1, 2), (0, 0, 1))
+    assert not native.preview_warning(image)
+
+
+def test_locked_tracking_only_excludes_one_owned_group():
+    clip = {"clip_id": "c", "view_mode": "direction lock"}
+    channel = {"__type__": "PanoramaViewKeyframes", "id": "k", "parent_id": "c", "view_type": 1}
+    inactive = dict(channel, id="f", view_type=0)
+    nodes = [{"__type__": "PanoramaVideo", "id": "c", "view_type": 1, "dir_lock_kfs_id": "k",
+              "dir_lock_view_id": "v", "freedom_kfs_id": "f"},
+             {"__type__": "PanoramaViewData", "id": "v", "view_type": 1, "parent_id": "c"},
+             channel, inactive]
+    doc = {"data": {"nodes": nodes}}
+    before = native.locked_channels(doc, clip)
+    group = {"__type__": "PanoramaKeyframeGroup", "id": "g", "parent_id": "k", "type": 2}
+    nodes.append(group)
+    channel["group_refs"] = [{"g": "g", "ss": 0, "se": 100}]
+    assert native.locked_channels(doc, clip, "g") == before
+    assert native.locked_channels(doc, clip) != before
+    inactive["keyframes"] = [{"p": 0}]
+    assert native.locked_channels(doc, clip, "g") != before
+    inactive["group_refs"] = [{"g": "g"}]
+    with pytest.raises(gui.StudioError, match="tracking group"):
+        native.locked_channels(doc, clip, "g")
+    del inactive["group_refs"]
+    group["parent_id"] = "f"
+    with pytest.raises(gui.StudioError, match="tracking group"):
+        native.locked_channels(doc, clip, "g")
+
+
+def test_last_lock_removal_uses_the_playhead_pose_in_source_time():
+    clip = {"view_mode": "direction lock", "timeline": [3, 5], "source_in": 21, "keyframe_groups": [{}]}
+    sample = {"p": 21833333, "v": [-.04379177, .10152125, 0, 60, 1]}
+    group = {"keyframes": [sample]}
+    pose = native.removal_pose(clip, group, 115, 30)
+    assert (pose["yaw"], pose["pitch"], pose["t"], pose["ease"]) == (5.82, -2.51, 0, 0)
+    with pytest.raises(gui.StudioError, match="playhead pose"):
+        native.removal_pose(clip, group, 114, 30)
+    group["keyframes"].append(sample)
+    with pytest.raises(gui.StudioError, match="playhead pose"):
+        native.removal_pose(clip, group, 115, 30)
+    clip["keyframe_groups"].append({})
+    assert native.removal_pose(clip, group, 115, 30) is None
+
+
+def test_locked_tracking_requires_explicit_support_from_callers():
+    summary = two_shots()
+    clip = summary["tracks"][0]["clips"][1]
+    clip["view_mode"] = "direction lock"
+    with pytest.raises(gui.StudioError, match="Free View"):
+        native.tracking_target(summary, 30, 30, "b", 30, True)
+    assert native.tracking_target(summary, 30, 30, "b", 30, True, direction_lock=True) == (1, clip)
+    with pytest.raises(gui.StudioError, match="changed"):
+        native.tracking_target(summary, 30, 30, "b", 31, True, direction_lock=True)
+    clip["view_mode"] = "camera view"
+    with pytest.raises(gui.StudioError, match="Direction Lock"):
+        native.tracking_target(summary, 30, 30, "b", 30, True, direction_lock=True)
+
+
 def test_tracking_selects_clip_after_cut():
     assert native.tracking_target(two_shots(), 30, 30, None, None, False)[0] == 1
     assert native.tracking_target(two_shots(), 30, 30, "b", 30, True)[0] == 1

@@ -795,6 +795,12 @@ At this zoom three neighboring pixels could display frame 210. Releasing at the 
 
 The client then added a key at 340, changed its pitch from the displayed −26.8° to −20.8° and removed it. Removing the last key at 300 cleared the region. The saved project matched the state before creating the first key, including both flat shots and the soundtrack.
 
+## Smart Tracking in Direction Lock
+
+On an eight-second OSV at 30 fps, the Spanish Video inspector showed Smart Tracking beside the player toolbar at a window size of 1706 × 960. The connector includes this row in the search. With a black player capture, a standard Studio snapshot at frame 150 returned a usable 1920 × 1080 JPEG. A normalized target box from that frame passed preview and Cancel without changing the saved draft.
+
+Starting the pass at 150 produced 90 distinct samples through frame 239, source seconds 21 through 24. Studio created one type 2 group under the Direction Lock keyframe channel. Free View, Camera View and dashboard data stayed intact. The delete button at 175 held the pose of sample 25 as a static view (5.82° yaw, −2.51° pitch). The verifier checks this pose when removing the last Direction Lock group. Undo restored the exact saved draft with its 90 samples.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

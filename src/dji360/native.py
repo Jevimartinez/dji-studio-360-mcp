@@ -262,11 +262,13 @@ def tracking_joins(clip, fps):
     return result
 
 
-def tracking_target(summary, position, fps, clip_id, expected_frame, editing, expected_groups=None):
+def tracking_target(summary, position, fps, clip_id, expected_frame, editing, expected_groups=None, *, direction_lock=False):
     clips = framing.video_layer(summary)
     index, clip, _, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, position, fps)
-    if clip.get("view_mode") != "free view" or clip["type"] != "PanoramaVideo":
-        raise gui.StudioError("Place the playhead on a Free View OSV shot")
+    modes = ("free view", "direction lock") if direction_lock else ("free view",)
+    if clip.get("view_mode") not in modes or clip["type"] != "PanoramaVideo":
+        allowed = "Free View or Direction Lock" if direction_lock else "Free View"
+        raise gui.StudioError(f"Place the playhead on a {allowed} OSV shot")
     if editing and (len(clips) > 1 or len(timeline.tracks(summary)) > 1) and (clip_id is None or expected_frame is None):
         raise ValueError("Confirm the clip_id and expected_frame from the tracking preview")
     if ((clip_id is not None and clip_id != clip["clip_id"])
@@ -326,6 +328,37 @@ def tracked(old, new, idx, interval=None):
     return groups if new == old else None
 
 
+def locked_channels(doc, clip, group_id=None, *, keys=False, offset=False):
+    """Protect other perspectives and bind a changed group to the Direction Lock channel."""
+    if clip.get("view_mode") != "direction lock":
+        return None
+    cid = clip["clip_id"]
+    keep, mark = framing.manual_channels(doc, cid, keys=keys, offset=offset)
+    ref = keep[cid].get("dir_lock_kfs_id")
+    channel = keep.get(ref, {})
+    if channel.get("view_type") != 1 or channel.get("parent_id") != cid:
+        raise gui.StudioError("Cannot verify Direction Lock keys")
+    if group_id is not None:
+        owners = [node.get("id") for node in keep.values()
+                  if node.get("__type__") == "PanoramaViewKeyframes"
+                  for link in node.get("group_refs", []) if link.get("g") == group_id]
+        group = keep.pop(group_id, {})
+        if (owners != [ref] or group.get("__type__") != "PanoramaKeyframeGroup"
+                or group.get("type") != 2 or group.get("parent_id") != ref):
+            raise gui.StudioError("Cannot verify the Direction Lock tracking group")
+        other = [link for link in channel.pop("group_refs") if link.get("g") != group_id]
+        if other:
+            channel["group_refs"] = other
+    return keep, mark
+
+
+def preview_warning(image):
+    if image.getbbox() is None:
+        return {"preview_warning": "The captured player is entirely black. Check the same paused frame "
+                                   "with dji_snapshot (panorama=false, new JPEG output) before choosing a box."}
+    return {}
+
+
 def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_groups=None,
                 expected_end_frame=None, speed_multiplier=None, preview_box=False):
     """Preview or track the selected shot, guarding the playhead and neighboring clips."""
@@ -339,7 +372,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     original = draft.load(pid)[1]
     old = draft.summarize(original)
     idx, clip = tracking_target(old, position, player_state.fps, clip_id, expected_frame,
-                                box is not None, expected_groups)
+                                box is not None, expected_groups, direction_lock=True)
     available = available_range(clip, position, player_state.fps)
     if box is not None or expected_end_frame is not None:
         confirm_range(available, expected_end_frame)
@@ -347,8 +380,10 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
 
     protected = paths_on_track(old)
     preserved = originals(original, protected)
+    locked = locked_channels(original, clip)
     if box is None:
         return {"project_id": pid, "clip": clip, "frame": position, "player_size": image.size,
+                **preview_warning(image),
                 "available_range": available, "joins": tracking_joins(clip, player_state.fps),
                 "cut_joins": tracking_cut.joins(old, idx, preserved, player_state.fps)}, image
     existing = clip.get("keyframe_groups", [])
@@ -361,21 +396,24 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         raise gui.StudioError("Missing video player")
     x, y, right, bottom = st.rel(player)
     l, t, r, b = st.rect()
-    panel = (right + 1, y, r - l, bottom)
     bar = (x, bottom, right, min(b - t, bottom + round(150 * st.s)))
+    # In a short window the button sits beside the player toolbar.
+    panel = (right + 1, y, r - l, bar[3])
     button = _find(st, panel, "smart")
     if not button:
         raise gui.StudioError("Smart Tracking is not visible on the Video panel")
     _guard(st, pid)
     player_state.check()
+    current = draft.load(pid)[1]
     if (st.player()[0] != frame or player_state.running() or player_state.frame() != position
-            or draft.summarize(draft.load(pid)[1]) != old
+            or draft.summarize(current) != old
+            or locked_channels(current, clip) != locked
             or framing.video_selection(st, old, player_state.scale)[1] != [idx]
             or _find(st, panel, "smart") != button):
         raise gui.StudioError("The player changed. Preview the clip again.")
     backup = str(draft.backup(pid))
     st.until(lambda: st.click(*button), lambda: bool(st.overlay()), "open Smart Tracking", tries=2, wait=3)
-    end = time.monotonic() + 55
+    end = time.monotonic() + 90
     while not _find(st, bar, "select"):
         if time.monotonic() > end or not st.overlay():
             raise gui.StudioError("Studio did not enter target selection")
@@ -400,7 +438,8 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         _guard(st, pid)
         current = draft.load(pid)[1]
         if (st.overlay() != overlay or st.player()[0] != frame or player_state.frame() != position
-                or draft.summarize(current) != old or originals(current, protected) != preserved):
+                or draft.summarize(current) != old or originals(current, protected) != preserved
+                or locked_channels(current, clip) != locked):
             raise gui.StudioError(ui.STALE)
 
     guard()
@@ -427,7 +466,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         player_state.check()
         saved = draft.load(pid)[1]
         if (draft.summarize(saved) != old or originals(saved, protected) != preserved
-                or player_state.frame() != position or player_state.running()):
+                or locked_channels(saved, clip) != locked or player_state.frame() != position or player_state.running()):
             raise gui.StudioError(f"Check the project after the tracking preview. Backup: {backup}")
         return {**settings, "status": "preview", "clip_id": clip["clip_id"], "frame": position,
                 "available_range": available, "box": box, "cancelled": True}, image
@@ -457,6 +496,8 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
         groups = tracked(old, new, idx, interval)
         if groups:
             after = timeline.tracks(new)[0][idx]
+            if locked_channels(saved, clip, groups[0]["id"], keys=True) != locked_channels(original, clip, keys=True):
+                raise gui.StudioError(f"Unexpected framing change during Smart Tracking. Backup: {backup}")
             report = coverage(saved, after, groups[0], available, player_state.fps)
             return {**settings, "status": "saved" if report["complete"] else "partial", "coverage": report,
                     "clip_id": clip["clip_id"], "frame": position,
@@ -468,7 +509,7 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
 
 
 def removal_target(summary, frame, fps, clip_id, group_id):
-    idx, clip = tracking_target(summary, frame, fps, clip_id, frame, False)
+    idx, clip = tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
     beauty = clip.get("beauty", {})
     if any(beauty.get(k) for k in draft.BEAUTY):
@@ -512,6 +553,18 @@ def removed(old, new, idx, group_id=None):
     return expected == new
 
 
+def removal_pose(clip, group, frame, fps):
+    """Studio holds the playhead pose after removing the last Direction Lock path."""
+    if clip.get("view_mode") != "direction lock" or len(clip["keyframe_groups"]) != 1:
+        return None
+    left = round(clip["timeline"][0]*fps)
+    samples = [k for k in group["keyframes"]
+               if left+round((k["p"]/1e6-clip["source_in"])*fps) == frame]
+    if len(samples) != 1 or len(samples[0].get("v", [])) != 5:
+        raise gui.StudioError("Cannot verify the last tracking group's playhead pose")
+    return draft._kf_out({"v": samples[0]["v"]}, 0)
+
+
 def confirm_selection(initial, current, limits, frame):
     if (current != (*initial[:5], True) or not limits[0] < frame < limits[1]-1
             or abs(frame-(limits[0]+limits[1])/2) > 2):
@@ -528,6 +581,9 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     all_groups = clip["keyframe_groups"]
     protected = paths_on_track(old)
     saved_groups = originals(original, protected)
+    locked = locked_channels(original, clip)
+    pose = removal_pose(clip, saved_groups[group_id], expected_frame, player.fps)
+    retained = locked_channels(original, clip, group_id, offset=pose is not None)
     keep = [g for g in all_groups if g["id"] != group_id]
     remaining = [g for g in protected if g["id"] != group_id]
     preserved = originals(original, remaining)
@@ -537,7 +593,8 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
         current = draft.load(pid)[1]
         boxes, selected = framing.video_selection(st, old, scale)
         if (player.running() or player.frame() != frame or draft.summarize(current) != old
-                or originals(current, protected) != saved_groups or selected != [idx]):
+                or originals(current, protected) != saved_groups or selected != [idx]
+                or locked_channels(current, clip) != locked):
             raise gui.StudioError("Pause on the selected shot and verify the tracking group")
         return framing.osv_header(boxes[idx], clips)
 
@@ -596,7 +653,9 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
         if new == old:
             continue
         if (ui.editor(st, pid) == player.state and removed(old, new, idx, group_id)
-                and originals(saved, remaining) == preserved):
+                and originals(saved, remaining) == preserved
+                and locked_channels(saved, clip, offset=pose is not None) == retained
+                and (pose is None or timeline.tracks(new)[0][idx].get("static_view") == pose)):
             actual = timeline.tracks(new)[0][idx]
             return {"status": "verified", "clip_id": clip_id, "removed_group": group_id,
                     "selection_frame": selected_frame,

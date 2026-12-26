@@ -1615,7 +1615,7 @@ def dji_reset_tracking(project_id: int, clip_id: str, expected_frame: int,
 @tool
 def dji_remove_tracking(project_id: int, clip_id: str, group_id: str, expected_frame: int) -> str:
     """Remove the Smart Tracking group under the playhead using Studio's delete button.
-    Pause inside the target range. Confirm its clip_id and keyframe_groups entry ID from dji_read_project.
+    Pause inside the Free View or Direction Lock range. Confirm its clip_id and keyframe_groups entry ID from dji_read_project.
     Multiple groups require a fully visible shot at 100% scaling. Studio selects the visible center.
     A split can leave hidden samples. Deletion removes the entire group on this shot.
     Removing the last group leaves a static view and may re-enable Beauty. It does not restore the original framing key.
@@ -1629,7 +1629,7 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
                     expected_frame: int | None = None, expected_groups: list[str] | None = None,
                     expected_end_frame: int | None = None, speed_multiplier: bool | None = None,
                     preview_box: bool = False) -> list:
-    """Use native Smart Tracking on the Free View OSV shot under the paused playhead.
+    """Use native Smart Tracking on the Free View or Direction Lock OSV shot under the paused playhead.
 
     Use one visible video track, optionally with independent audio. Select a normal-speed OSV
     shot with at most one framing key. Mixed MOV, MP4 and OSV sequences require 100% scaling.
@@ -1637,7 +1637,8 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
     Use an untracked frame on a shot without separate framing keys. Pass available_range.end_frame
     as expected_end_frame to confirm the exclusive limit before starting. This cannot set an arbitrary stop.
     A partial result is already saved. Check coverage, joins and cut_joins before another edit.
-    Call without box for the clip ID, frame and preview. Confirm clip_id and expected_frame when
+    Call without box for the clip ID, frame and preview. For a black preview, use dji_snapshot
+    with a new JPEG output at the same frame and perspective. Confirm clip_id and expected_frame when
     editing a multi-clip track or working over a soundtrack. Pass box [left, top, right, bottom] from 0 to 1 in that
     player image, measured from its top left. With a box, set speed_multiplier to toggle Studio's
     Speed Multiplier Tracking checkbox or omit it to keep the current state. With preview_box=true,

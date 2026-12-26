@@ -34,6 +34,8 @@ Clicking Snow 01 temporarily switched the eight-second player to a three-second 
 
 Call `dji_display` on a paused timeline without optional arguments to read both menu selections. Each read opens the menus and checks the selection marks. Supply one of `quality` and `ratio` to change it.
 
+In a compact layout the Windows OCR engine read 16:9 as `10` or `189` at some magnifications. The tool rejects these readings. A tight crop at 2.75× yielded all five labels in order, including `16-9` and `916`. The connector accepted a change to 9:16 only after checking the row spacing, the single check mark and the saved ratio.
+
 The preview quality sequence was HD to SD, UHD and back to HD. The project summary stayed unchanged. Studio's menu describes this as a preview setting. Export resolution is selected separately.
 
 The project ratio sequence was 16:9, 9:16, 1:1, 4:3, 3:4 and back to 16:9. The final change required a fresh connection after a Windows accessibility error. Each confirmed change matched the saved canvas and the checked menu entry. The connector backs up the project before changing its aspect.

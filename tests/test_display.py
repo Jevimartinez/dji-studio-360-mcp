@@ -54,3 +54,18 @@ def test_retry_only_the_initial_player_read(monkeypatch):
     with pytest.raises(LostSubscriber):
         display.display(None, 1, "HD", None)
     assert attempts == ["read", "read", "menu"]
+
+
+@pytest.mark.parametrize("separator", [":", "-", ".", "•", ""])
+def test_compact_ratio_menu_has_five_distinct_labels(separator):
+    lines = [(text.replace(":", separator), (1292, 627+32*i, 1314, 637+32*i))
+             for i, text in enumerate(display.RATIOS)]
+    assert display.parse(lines, display.RATIOS, 1)["3:4"] == (1303, 760)
+
+
+@pytest.mark.parametrize("bad", ["10", "189", "1:69", "16::9", "16.90", "16/9", "9:16"])
+def test_compact_ratio_menu_never_guesses_digits_or_accepts_duplicate_choices(bad):
+    lines = [(text, (10, 32*i, 30, 32*i+10)) for i, text in enumerate((bad, "916", "1:1", "43", "34"))]
+    with pytest.raises(gui.StudioError):
+        display.parse(lines, display.RATIOS, 1)
+    assert not display.caption("H-D", "HD")

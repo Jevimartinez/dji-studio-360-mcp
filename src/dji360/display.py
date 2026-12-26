@@ -14,11 +14,19 @@ RATIOS = ("16:9", "9:16", "1:1", "4:3", "3:4")
 QUALITY = ("UHD", "HD", "SD")
 
 
+def caption(text, name):
+    if name not in RATIOS:
+        return text == name
+    # Windows OCR sometimes loses the separator or reads it as a dash/dot.
+    # Require the exact digits on each side, even on a small player.
+    return any(text == name.replace(":", sep) for sep in (":", "", "-", ".", "•"))
+
+
 def parse(lines, choices, scale):
     rows = {}
     gap = (32 if choices == RATIOS else 46)*scale
     for name in choices:
-        hits = [ui.center(box) for text, box in lines if text.replace(":", "") == name.replace(":", "")]
+        hits = [ui.center(box) for text, box in lines if caption(text, name)]
         if len(hits) != 1:
             raise gui.StudioError("Unexpected player menu labels")
         rows[name] = hits[0]
@@ -69,7 +77,9 @@ def menu(st, player, choices, want=None):
     # A two-letter HD label is sometimes omitted unless tightly cropped.
     a, b = (-23, 30) if ratio else (-71, -1)
     tight = x+round(a*scale), area[1], x+round(b*scale), area[3]
-    for region, factor in ((wide, 2), (tight, 2), (area, 2), (area, 3), (wide, 3), (area, 4)):
+    attempts = [(tight, 2.75)] if ratio else []
+    attempts.extend(((wide, 2), (tight, 2), (area, 2), (area, 3), (wide, 3), (area, 4)))
+    for region, factor in attempts:
         try:
             rows = parse(st.ocr(region, factor, image=image), choices, scale)
             break

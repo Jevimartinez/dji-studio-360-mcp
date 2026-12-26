@@ -800,7 +800,10 @@ def dji_transform(project_id: int, clip_id: str, action: image_controls.Transfor
 def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, value: image_controls.Value) -> str:
     """Set a selected OSV shot's native Image controls. Choose stitching optical_flow or high_precision,
     deflicker off/default/high or boolean chromatic_correction, composition_correction, spherical_correction.
-    The clip must be selected on a single fully visible OSV track. Verifies both UI and saved filters.
+    For flight_mode, pause inside the selected Camera View shot. Use status to read both switches,
+    fpv or follow to select one. Check active_flight_mode when image.flight_mode is auto. This
+    setting supports a mixed video track and an independent soundtrack. Other Image settings
+    require a single fully visible OSV track. Verifies both UI and saved filters.
     """
     with gui.studio(launch=False) as st:
         return _json(image_controls.change(st, project_id, clip_id, setting, value))

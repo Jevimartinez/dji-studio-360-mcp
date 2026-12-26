@@ -5,7 +5,7 @@ import time
 from PIL import ImageChops
 from typing import Literal
 
-from . import draft, framing, gui, studio_ui as ui, timeline
+from . import draft, flight_mode, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
@@ -173,14 +173,16 @@ def group(st, scale):
     return combo, found
 
 
-Setting = Literal["chromatic_correction", "deflicker", "stitching", "composition_correction",
+Setting = Literal["flight_mode", "chromatic_correction", "deflicker", "stitching", "composition_correction",
                   "spherical_correction"]
-Value = bool | Literal["off", "default", "high", "optical_flow", "high_precision"]
+Value = bool | Literal["fpv", "follow", "status", "off", "default", "high", "optical_flow", "high_precision"]
 LEVELS = ("off", "default", "high")
 METHODS = ("optical_flow", "high_precision")
 
 
 def validate(setting, value):
+    if setting == "flight_mode" and value in ("fpv", "follow", "status"):
+        return
     if setting == "deflicker" and value in LEVELS:
         return
     if setting == "stitching" and value in METHODS:
@@ -232,6 +234,10 @@ def matches(combo, toggles, setting, value):
 
 def change(st, pid, clip_id, setting, value):
     validate(setting, value)
+    if setting == "flight_mode":
+        player, old, clips, idx = image_panel(st, pid, clip_id, allow_flat=True)
+        scroll_image(st, player, bottom=False)
+        return flight_mode.change(st, player, old, clips, idx, value)
     player, old, clips, idx = image_panel(st, pid, clip_id)
     scroll_image(st, player, bottom=True)
     combo, toggles = group(st, player.scale)

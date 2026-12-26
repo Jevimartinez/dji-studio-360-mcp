@@ -39,6 +39,8 @@ LABELS = {
     "effect retro": ("Retro",),
     "copy properties": ("Copy properties", "Copiar propiedades"),
     "flight mode": ("Flight mode", "Modo de vuelo"),
+    "fpv": ("FPV mode", "Modo FPV"),
+    "follow": ("Follow mode", "Modo de seguimiento"),
     "select perspective": ("Select perspective", "Seleccionar perspectiva"),
     "paste properties": ("Paste properties", "Pegar propiedades"),
     "replace": ("Replace", "Sustituir"),

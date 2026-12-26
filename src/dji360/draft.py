@@ -210,6 +210,9 @@ def _kf_out(k: dict, in_us: int) -> dict:
             "roll": _deg(v[2]), "fov": round(v[3], 2), "distortion": round(v[4], 3), "ease": k.get("e", 0)}
 
 
+FLIGHT_MODES = {-1: "auto", 0: "follow", 1: "fpv"}
+
+
 BASIC_FIELDS = ("exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks",
                 "temperature", "tint", "saturation", "vibrance", "sharpness", "vignette")
 
@@ -518,6 +521,8 @@ def summarize(doc: dict) -> dict:
                     "deflicker": ("off" if "DeflickerFilter" not in filt else
                                   "high" if filt["DeflickerFilter"].get("high_level") else "default"),
                 }
+                if "base_mode" in pf:
+                    item["image"]["flight_mode"] = FLIGHT_MODES.get(pf["base_mode"], "unknown")
             for m in by.get(node.get("marks_id"), {}).get("marks", []):
                 source = m.get("p", 0)
                 offset = source - sr[0]

@@ -124,6 +124,10 @@ def test_stacked_clip_badges_require_matching_features_and_a_source():
     source = {"box": (503, 1043, 676, 1057), "enabled": False}
     assert video_headers(group[:3]+[speed, source], [clip], 1) == []
     assert video_headers(group[:3]+[speed, source], [dict(clip, speed=2)], 1) == [group[0]["box"]]
+    styled = dict(clip, filter={"linked": True})
+    assert video_headers(group[:3]+[speed, source], [styled], 1) == [group[0]["box"]]
+    assert video_headers(group[:3]+[speed, source], [dict(clip, filter={"linked": False})], 1) == []
+    assert video_headers(group, [dict(styled, effect={})], 1) == [group[0]["box"]]
 
 
 def test_constant_speed_pair_requires_matching_field_and_slider():

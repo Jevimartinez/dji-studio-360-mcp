@@ -64,7 +64,7 @@ def video_headers(buttons, clips, scale):
             return []
         expected = 1 + int(clip["type"] == "PanoramaVideo")
         badges = int(clip.get("speed_type") == 3 or clip.get("speed", 1) != 1)
-        badges += sum(bool(clip.get(field, {}).get("linked")) for field in ("effect", "dashboard"))
+        badges += sum(bool(clip.get(field, {}).get("linked")) for field in ("effect", "filter", "dashboard"))
         if not expected <= len(group) <= expected+badges:
             return []
     return [group[0] for group in headers]

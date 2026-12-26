@@ -941,6 +941,12 @@ A fresh MCP connection matched a disposable 1080p job at 25%, opened the trash p
 
 The connector checks the project source, job ID, output, progress row, trash icon, prompt and both labels. The active project must contain the first source recorded by Studio. This check alone does not establish project ownership, so the exact output path is also mandatory. Only one active job can be present. The connector never retries a confirmation. It reports a job that finishes during confirmation separately from a cancelled job.
 
+### Finalizing a completed MP4
+
+During the eight-second watermarked export, Studio reported Done while ffprobe still reported a missing movie header. The finalized file had 240 regularly spaced presentation timestamps at 30 fps, 1920 × 1080 square pixels and eight-bit H.264. The top-left watermark overlapped the sports dashboard date on this project. The next export restored Speed priority and the disabled watermark. Both completed files passed a separate job check and the original destinations were restored.
+
+A local replay supplied the first half of that MP4 and appended the remainder after 1.5 seconds. The verifier recovered after three additional reads. Only a missing movie header on a completed Studio job triggers these reads. All clips in a batch share the same limit. There is no second submission.
+
 ### Export history by ID
 
 The status tool found all 11 test jobs. The default list returned the latest five. Looking up an older panorama directly and probing its local file confirmed a 3840 × 1920 equirectangular stream. The latest regular video was 1920 × 1080 with no spherical metadata. A missing ID returned an empty list.

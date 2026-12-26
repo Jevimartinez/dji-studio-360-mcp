@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 from . import diagnostics, draft, export_controls, gui, studio_ui as ui
 from .playback import Player
@@ -91,13 +92,24 @@ def separate(st, pid, clip_ids, options, *, submit=False):
     return result
 
 
+def verify_completed(job, panorama=None, ten_bit=None):
+    report = diagnostics.verify_job(job, panorama, ten_bit)
+    if report.get("header_rechecks") or any(c.get("header_rechecks") for c in report.get("clips", ())):
+        # The queue's first size reading may have come from an incomplete file.
+        paths = job.get("outputs") or [job["output"]]
+        sizes = [gui._output_size(Path(path)) for path in paths]
+        available = all(size is not None for size in sizes)
+        job.update(local_file_available=available, size_mb=round(sum(sizes)/1e6, 1) if available else 0)
+    return report
+
+
 def finish(job, seconds, panorama, ten_bit):
     done = gui.wait_export(job["job"], seconds)
     result = {**job, **done}
     if result.get("status") == "done":
         try:
             depth = result.get("settings", {}).get("ten_bit") if ten_bit is None else ten_bit
-            result["verification"] = diagnostics.verify_job(result, panorama, depth)
+            result["verification"] = verify_completed(result, panorama, depth)
         except Exception as exc:
             result["verification"] = {"issues": [f"Export finished but could not be verified: {exc}"]}
     return result

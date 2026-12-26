@@ -1737,6 +1737,8 @@ def dji_export_status(job: int | None = None, limit: int = 5, verify: bool = Fal
     Studio's done state can outlive a file. Check local_file_available separately. Pass verify=True
     with one finished job to probe the actual local MP4 or MOV, including spherical metadata.
     For batches, request a single job ID to list outputs. Verification checks every file.
+    If Studio is still finalizing the MP4 header, verification briefly rechecks the local file.
+    This never starts another export.
     """
     if verify and job is None:
         raise ValueError("Specify a single job ID to verify")
@@ -1745,7 +1747,7 @@ def dji_export_status(job: int | None = None, limit: int = 5, verify: bool = Fal
         item = jobs[0]
         if item["status"] != "done" or not item["local_file_available"]:
             raise ValueError("Verification requires a completed export with an available local file")
-        item["verification"] = diagnostics.verify_job(item)
+        item["verification"] = export_runs.verify_completed(item)
     return _json(jobs)
 
 

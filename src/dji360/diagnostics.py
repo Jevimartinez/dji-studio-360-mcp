@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import time
 from pathlib import Path
 
 from . import draft, install, media
@@ -44,6 +45,10 @@ def doctor() -> dict:
     return {**result, "issues": issues}
 
 
+class MissingMovieHeader(ValueError):
+    """ffprobe cannot see the MP4/MOV movie header yet."""
+
+
 def verify(file: str, panorama: bool | None = None, expected_seconds: float | None = None,
            ten_bit: bool | None = None) -> dict:
     path = media.source(file, (".mp4", ".mov"))
@@ -51,6 +56,8 @@ def verify(file: str, panorama: bool | None = None, expected_seconds: float | No
                    "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_frames,duration,r_frame_rate,bit_rate,"
                    "sample_aspect_ratio:stream_side_data=side_data_type,projection", "-of", "json", path], 60)
     if r.returncode:
+        if "moov atom not found" in r.stderr.lower():
+            raise MissingMovieHeader("Cannot read export: moov atom not found")
         raise ValueError(f"Cannot read export: {r.stderr[:300]}")
     streams = json.loads(r.stdout).get("streams", [])
     if not streams:
@@ -60,8 +67,29 @@ def verify(file: str, panorama: bool | None = None, expected_seconds: float | No
 
 def verify_job(job, panorama=None, ten_bit=None):
     """Match each output to its shot when the submission plan is still available."""
+    # Studio can report done before the MP4 writer has flushed the movie
+    # header. Share a small retry budget across all files in this job.
+    deadline = None
+    retries_left = 12
+
     def check_file(path, seconds):
-        result = verify(path, panorama, seconds, ten_bit)
+        nonlocal deadline, retries_left
+        attempts = 0
+        while True:
+            try:
+                result = verify(path, panorama, seconds, ten_bit)
+                break
+            except MissingMovieHeader:
+                now = time.monotonic()
+                if deadline is None:
+                    deadline = now + 6
+                if job.get("status") != "done" or retries_left == 0 or now >= deadline:
+                    raise
+                retries_left -= 1
+                attempts += 1
+                time.sleep(min(.5, deadline-now))
+        if attempts:
+            result["header_rechecks"] = attempts
         stream = result.get("stream", {})
         settings = job.get("settings", {})
         size = re.search(r"(\d{3,5})x(\d{3,5})$", settings.get("resolution", ""), re.I)

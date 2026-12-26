@@ -69,7 +69,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Custom LUTs | `dji_lut` | List, import, preview, rename, delete and apply a local 3D .cube through the Filters panel |
 | Filter inspector | `dji_filter` | Read or set filter strength and toggle or reset a filter on an OSV clip |
 | Video effects | `dji_effect_library` | Browse four categories and Favorites, download individual effects and preview installed effects |
-| Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust verified parameters on an OSV shot |
+| Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust verified parameters on OSV, MP4 or MOV shots with an optional soundtrack |
 | Native transitions | `dji_transition` | Browse ten Basic presets and Favorites, retry, download, add, select, adjust duration, reset, apply to all or remove |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
 | Selection | `dji_select_clip` | Read, clear or select consecutive video shots, audio segments or a group across both tracks |
@@ -491,7 +491,7 @@ For a native preview, pause the timeline, show the playhead at 100% Windows scal
 
 The result includes a screenshot and reports `download`, `no_badge` or `unknown` for each visible icon. The separate `cached` flag checks for a local configuration. To download one preset without editing the timeline, use `dji_effect_library` with its category, preset ID and `download=true` only with permission. For example, Soft light uses `category="light"` and `preset="FT_SoftLight"`. Studio keeps the resource in its cache. A repeat request returns `unchanged`. Use a separate call to preview it.
 
-To apply an effect, pass the target `clip_id`, `action="apply"`, category and preset ID to `dji_effect`. For example, Snow 01 uses `category="basic"` and `preset="FT_Snow1"`. Use a paused OSV track with all shot headers visible at 100% Windows scaling. Only directly matched captions can be applied. Give explicit permission with `download=true` to let Studio fetch a missing resource.
+To apply an effect, pass the target `clip_id`, `action="apply"`, category and preset ID to `dji_effect`. For example, Snow 01 uses `category="basic"` and `preset="FT_Snow1"`. Pause at 100% Windows scaling and show every clip on one video track. The track can mix OSV, MP4 and MOV shots and have one independent soundtrack. The connector selects the requested video shot and verifies the unrelated project nodes after each edit. Only directly matched captions can be applied. Give explicit permission with `download=true` to let Studio fetch a missing resource.
 
 For an existing effect, pass `effect_id` from the saved clip's `effect.id`. Choose `action="disable"` or `"enable"` without a preset. To replace it, apply a different preset while the current effect is enabled and include its ID. Recheck the returned ID after replacement.
 
@@ -504,6 +504,8 @@ Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to 
 **Focus** (`FT_FocusV2`) uses `parameter="blurSize"` with a default of 1.00. The Spanish editor shows the same truncated label for Focus and Mosaic. The connector checks the preset, name, control count and stored parameter to distinguish them.
 
 **Soft light** (`FT_SoftLight`) and **Backlight** (`FT_BacklightFocus`) both show an intensity slider. Their saved keys are `strength` and `style_factor`, respectively. The reset arrow restores 0.80 for Soft light and 0.60 for Backlight. Use the exact parameter returned by `status`, or omit it on a single-row effect.
+
+**Rolling film 02** (`FT_RollingShow`), **Film frame 03** (`FT_WhiteFilm`) and **Film frame 04** (`FT_BlackFilm`) each have one `style_factor` control from 0 to 1. Reset restores full intensity.
 
 **Bubbles Zoom** (`FT_BubbleZoom`) uses `speed` then `strength`. **Burst** (`FT_ShootingExtract`) uses `style_factor` then `speed`. Use the parameter name in `controls` to change a specific row. Use `reset` with `parameter="all"` to restore both defaults.
 
@@ -663,7 +665,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.69.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.70.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.70.0 extends Studio effects to mixed video tracks and an independent soundtrack. It checks full saved nodes for unrelated changes and retries delayed captions after a native download.
 
 Version 0.69.0 adds Camera View region support to native splits and trims. The connector checks the visible key positions and all stored copies. After a cut, move visible keys or handles and preview all hidden keys before a region reset.
 

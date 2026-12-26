@@ -177,7 +177,8 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
     if clip["clip_id"] != clip_id or frame == start:
         raise ValueError("Place the playhead strictly inside the requested video clip")
     groups = clip.get("keyframe_groups")
-    panoramic = (clip["type"] == "PanoramaVideo" and clip.get("view_mode") in ("free view", "direction lock"))
+    camera = clip["type"] == "PanoramaVideo" and clip.get("view_mode") == "camera view"
+    panoramic = clip["type"] == "PanoramaVideo" and clip.get("view_mode") in ("free view", "direction lock")
     if clip.get("keyframes"):
         frames = [round(k["t"]*fps) for k in clip["keyframes"]]
         if (not panoramic or frames != sorted(set(frames))
@@ -185,8 +186,8 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
                        for k in clip["keyframes"])):
             raise ValueError("Check manual key poses and frame times on the selected OSV")
     if (clip.get("speed") != 1 or clip.get("speed_type") not in (0, 1)
-            or (groups and (not panoramic or any(g.get("type") != 2 for g in groups)))
-            or (clip.get("dashboard") and not (panoramic and clip["dashboard"].get("linked")))
+            or (groups and (not (panoramic or camera) or any(g.get("type") != (3 if camera else 2) for g in groups)))
+            or (clip.get("dashboard") and not ((panoramic or camera) and clip["dashboard"].get("linked")))
             or any(clip.get(k) for k in ("effect", "filter", "transition_out"))
             or i and clips[i-1].get("transition_out")
             or any(clip.get("audio", {}).get(k) for k in ("separated", "fade_in", "fade_out"))):
@@ -226,6 +227,8 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
         for key in changed.get("keyframes", []):
             key["t"] = round(key["t"]-shift, 3)
         for group in changed.get("keyframe_groups", []):
+            for key in group.get("keyframes", []):
+                key["t"] = round(key["t"]-shift, 3)
             for name in ("first", "last", "active_first", "active_last"):
                 if group.get(name):
                     group[name]["t"] = round(group[name]["t"]-shift, 3)
@@ -366,7 +369,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     if (command.endswith("_keyframe") or cut) and clip_id is None and len(tracks(old)) == 1:
         _, target, _, _ = clip_at(old, frame, fps)
         if ((command.endswith("_keyframe") and target.get("view_mode") == "direction lock")
-                or (cut and target.get("view_mode") in ("free view", "direction lock")
+                or (cut and target.get("view_mode") in ("free view", "direction lock", "camera view")
                     and any(target.get(key) for key in ("keyframes", "dashboard", "keyframe_groups")))):
             clip_id = target["clip_id"]
     if expected_magnet is not None and (clip_id is None or command not in ("trim_left", "trim_right")):
@@ -412,7 +415,9 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                 framing_before = tracking_cut.snapshot(doc, old, index)
                 details["view_mode"] = shot["view_mode"]
                 if shot.get("keyframe_groups"):
-                    if command == "split":
+                    if shot["view_mode"] == "camera view":
+                        details["regions"] = tracking_cut.region_portions(expected, index, command, fps)
+                    elif command == "split":
                         details["tracking"] = tracking_cut.portions(shot, frame, fps)
                     else:
                         details["tracking"] = tracking_cut.retained(tracks(expected)[0][index], fps)
@@ -488,7 +493,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                     if not tracking_cut.verified(expected, new, index, fps, framing_before, saved, ids):
                         break
                     right = tracks(new)[0][index+1].get("keyframe_groups", [])
-                    for item, group in zip(details.get("tracking", []), right):
+                    for item, group in zip(details.get("regions", details.get("tracking", [])), right):
                         item["right_group_id"] = group["id"]
                 elif not tracking_cut.trim_verified(expected, new, index, fps, framing_before, saved):
                     break

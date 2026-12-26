@@ -939,6 +939,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     Read manual_keys for visible_frames and hidden_count on each side or the retained segment.
     Smart Tracking accepts all three cuts. Read tracking for retained_range after a trim, or
     left_range and right_range on a split. The applied split also reports right_group_id.
+    In Camera View read regions for each region's visible_range, visible_frames and hidden_count
+    on the left and right or retained segment. Use right_group_id to edit the new right copy.
     Studio copies the paths, keys, inactive perspectives and dashboard to both halves.
     With the magnet on, trims shift later shots. Pass expected_magnet to guard a trim.
     Undo/redo act on Studio's latest history entry. A movement_asset history_change means

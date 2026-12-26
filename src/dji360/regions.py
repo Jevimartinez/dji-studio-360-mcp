@@ -12,6 +12,49 @@ from .tracking_range import bounds
 Action = Literal["add", "remove"]
 
 
+def channel(doc, clip):
+    """Identify Camera View and check that all saved regions belong to this shot."""
+    nodes = doc["data"]["nodes"]
+    shots = [n for n in nodes if n["id"] == clip["clip_id"] and n["__type__"] == "PanoramaVideo"]
+    if len(shots) != 1 or shots[0].get("view_type") != 2 or clip.get("view_mode") != "camera view":
+        raise gui.StudioError("Cannot verify the Camera View shot")
+    keys = [n for n in nodes if n["id"] == shots[0].get("viewing_kfs_id")]
+    if (len(keys) != 1 or keys[0]["__type__"] != "PanoramaViewKeyframes" or keys[0].get("view_type") != 2
+            or keys[0].get("parent_id") != clip["clip_id"] or keys[0].get("keyframes")):
+        raise gui.StudioError("Cannot verify the Camera View channel")
+    channel = keys[0]
+    groups = clip.get("keyframe_groups", [])
+    refs = channel.get("group_refs", [])
+    ids = [g["id"] for g in groups]
+    if len(set(ids)) != len(groups) or [r.get("g") for r in refs] != ids:
+        raise gui.StudioError("Cannot identify unique Camera View regions")
+    saved = native.originals(doc, groups)
+    for ref, group in zip(refs, groups):
+        node = saved[group["id"]]
+        start, stop = ref.get("ss", 0), ref.get("se", 0)
+        times = [k.get("p", 0) for k in node.get("keyframes", [])]
+        if (group.get("type") != 3 or node.get("type") != 3 or node.get("parent_id") != channel["id"]
+                or (start, stop) != (node.get("source_start", 0), node.get("source_end", 0))
+                or not times or len(times) != group["samples"] or len(times) != len(group.get("keyframes", []))
+                or any(type(t) is not int for t in times) or times != sorted(set(times))
+                or not start <= times[0] <= times[-1] < stop):
+            raise gui.StudioError("Cannot verify Camera View region ownership, bounds and key times")
+    return channel
+
+
+def portion(clip, group, fps):
+    """Report the intersection with the shot, without losing off-screen interpolation keys."""
+    first, end = timeline.ranges([clip], fps)[0]
+    a, b = bounds(clip, group, fps)
+    start, stop = max(first, a), min(end, b)
+    frames = [first+round(k["t"]*fps) for k in group["keyframes"]]
+    if frames != sorted(set(frames)) or not a <= frames[0] <= frames[-1] < b:
+        raise gui.StudioError("Check Camera View key positions against the region bounds")
+    visible = [f for f in frames if start <= f < stop]
+    return {"visible_range": (start, stop) if start < stop else None, "visible_frames": visible,
+            "hidden_count": len(frames)-len(visible)}
+
+
 def target(summary, clip_id, fps, frame, action, group_id):
     clips = framing.video_layer(summary)
     idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)

@@ -1,9 +1,9 @@
-"""Check manual keys, tracking paths and linked dashboards across native cuts."""
+"""Check manual keys, tracking paths, Camera View regions and dashboards across native cuts."""
 from __future__ import annotations
 
 from copy import deepcopy
 
-from . import gui, native, timeline, tracking_range, tracking_view
+from . import gui, native, regions, timeline, tracking_range, tracking_view
 
 
 def visible(clip, group, fps):
@@ -95,6 +95,19 @@ def manual_portions(expected, index, command, fps):
     return result
 
 
+def region_portions(expected, index, command, fps):
+    shots = timeline.tracks(expected)[0]
+    sides = ("left", "right") if command == "split" else ("retained",)
+    result = []
+    for j, group in enumerate(shots[index]["keyframe_groups"]):
+        item = {"group_id": group["id"], "recorded_keys": group["samples"]}
+        for i, side in enumerate(sides, index):
+            shot = shots[i]
+            item[side] = regions.portion(shot, shot["keyframe_groups"][j], fps)
+        result.append(item)
+    return result
+
+
 def framing_nodes(doc):
     """Include inactive perspectives and native dashboard data omitted from the shot summary."""
     result = {}
@@ -161,11 +174,17 @@ def independent_copy(before, after, left, right, old_ids):
     return not created & old_ids and set(after) == set(before) | created
 
 
+def active_channel(doc, clip):
+    if clip.get("view_mode") == "camera view":
+        return regions.channel(doc, clip)
+    return native.tracking_channel(doc, clip)
+
+
 def snapshot(doc, summary, index):
     """Keep the original channel and all path samples, including those outside the cut."""
     clip = timeline.tracks(summary)[0][index]
     groups = clip.get("keyframe_groups", [])
-    channel = native.tracking_channel(doc, clip)
+    channel = active_channel(doc, clip)
     keys = channel.get("keyframes", [])
     if (len(keys) != len(clip.get("keyframes", []))
             or any(type(k.get("p")) is not int for k in keys)
@@ -184,11 +203,12 @@ def snapshot(doc, summary, index):
     for group in sorted(groups, key=lambda g: g["source_in"]):
         node = paths[group["id"]]
         samples = node.get("keyframes", [])
-        if (node.get("parent_id") != channel["id"] or len(samples) < 2
+        camera = clip["view_mode"] == "camera view"
+        if (node.get("parent_id") != channel["id"] or len(samples) < (1 if camera else 2)
                 or end is not None and group["source_in"] < end
                 or group["source_in"] >= group["source_out"]
-                or any(type(k.get("p")) is not int for k in samples)
-                or any(a["p"] >= b["p"] for a, b in zip(samples, samples[1:]))):
+                or any(type(k.get("p", 0 if camera else None)) is not int for k in samples)
+                or any(a.get("p", 0) >= b.get("p", 0) for a, b in zip(samples, samples[1:]))):
             raise gui.StudioError("Check tracking path ownership, sample times and range order")
         for sample in samples:
             tracking_view.pose(sample)
@@ -216,6 +236,26 @@ def manual_times(target, actual, channel, fps):
     return True
 
 
+def group_times(target, actual, fps):
+    """Allow display rounding after exact raw node and reference checks."""
+    planned = target.get("keyframe_groups", [])
+    groups = actual.get("keyframe_groups", [])
+    if len(planned) != len(groups):
+        return False
+    for want, got in zip(planned, groups):
+        for key, actual_key in zip(want.get("keyframes", []), got.get("keyframes", [])):
+            if (abs(key["t"]-actual_key["t"]) > .00101
+                    or round(key["t"]*fps) != round(actual_key["t"]*fps)):
+                return False
+            key["t"] = actual_key["t"]
+        for name in ("first", "last", "active_first", "active_last"):
+            if want.get(name) and got.get(name):
+                if abs(want[name]["t"]-got[name]["t"]) > .00101:
+                    return False
+                want[name]["t"] = got[name]["t"]
+    return True
+
+
 def trim_verified(expected, after, index, fps, original, saved):
     """Trimming shifts the origin without changing any framing or dashboard nodes."""
     rows = timeline.tracks(after)
@@ -231,16 +271,8 @@ def trim_verified(expected, after, index, fps, original, saved):
     # The entire channel, path nodes and group references matched above. Only
     # the clip-relative endpoint times may shift when the source in-point moves.
     actual = rows[0][index]
-    planned = target.get("keyframe_groups", [])
-    groups = actual.get("keyframe_groups", [])
-    if len(planned) != len(groups):
+    if not group_times(target, actual, fps):
         return False
-    for want, got in zip(planned, groups):
-        for name in ("first", "last", "active_first", "active_last"):
-            if want.get(name) and got.get(name):
-                if abs(want[name]["t"]-got[name]["t"]) > .00101:
-                    return False
-                want[name]["t"] = got[name]["t"]
     return (manual_times(target, actual, original[0], fps)
             and timeline.video_verified(adjusted, after, fps))
 
@@ -260,8 +292,8 @@ def verified(expected, after, index, fps, original, saved, old_ids):
     try:
         if not independent_copy(framing, framing_nodes(saved), left, right, old_ids):
             return False
-        copy = native.tracking_channel(saved, right)
-        if (native.tracking_channel(saved, left) != channel
+        copy = active_channel(saved, right)
+        if (active_channel(saved, left) != channel
                 or [ref.get("g") for ref in copy.get("group_refs", [])] != [g["id"] for g in second]
                 or native.originals(saved, [{"id": k} for k in paths]) != paths):
             return False
@@ -274,7 +306,10 @@ def verified(expected, after, index, fps, original, saved, old_ids):
     if not manual_times(target, right, channel, fps):
         return False
     if second:
-        target["keyframe_groups"] = second
+        for want, got in zip(target["keyframe_groups"], second):
+            want["id"] = got["id"]
+        if not group_times(target, right, fps):
+            return False
     if target.get("dashboard"):
         target["dashboard"]["id"] = right.get("dashboard", {}).get("id")
     return timeline.video_verified(adjusted, after, fps)

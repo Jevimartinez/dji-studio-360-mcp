@@ -340,7 +340,7 @@ The stdio client repeated all five field edits on an unkeyed OSV and returned `u
 
 The four static lens presets matched the table above. Studio preserved yaw 13° and roll 9° through Ultra Wide, Wide, Spherical Correction and Asteroid without creating any keys.
 
-The circular arrow on an unkeyed Free View shot is `dji_view` with `setting="reset_static"`. From Asteroid with yaw 13° and roll 9°, the arrow restored the neutral pose with all angles at zero, FOV 60° and distortion 1. A repeat returned `unchanged`. Undo restored all five values and the original saved nodes. The connector checks the normal speed, standard base pose, selected shot, playhead and absence of keys and groups before pressing the arrow.
+The circular arrow on an unkeyed Free View shot is `dji_view` with `setting="reset_static"`. From Asteroid with yaw 13° and roll 9°, the arrow restored the neutral pose with all angles at zero, FOV 60° and distortion 1. A repeat returned `unchanged`. Undo restored all five values and the original saved nodes. The connector checks the normal speed, standard base pose, selected shot, playhead and absence of keys and groups before pressing the arrow. A second check added one diamond at frame 90. The static reset refused the keyed shot with no change to the saved draft. The dedicated key removal command then cleared precisely that key. Undo recovered the keyed shot and a second Undo recovered the initial draft.
 
 For a keyed Free View shot the circular arrow in Manual Framing is `dji_clear_view_keys`. It removed both keys of the selected shot, preserved the second shot and left a static view. Undo restored the keys. The tool requires the saved clip ID and expected count, and rejects tracking groups.
 

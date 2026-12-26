@@ -1047,6 +1047,8 @@ def dji_paste_properties(project_id: int, source_id: str, target_id: str,
     Dashboard adds enabled General indicators, positions and units to a shot without a panel.
     Studio keeps existing panels. Check unavailable and existing_dashboard for differences. This can
     expose the destination's recording data. External activities and time alignment are excluded.
+    Filter copies an enabled style and strength. Check unavailable if the source has no active filter.
+    Read filter_id after a paste. A preview uses a null ID for a filter Studio has yet to create.
     Wheels copies Primary and Log together. Preview lists their differences under wheels and log_wheels.
     Effect copies Basic sharpness and vignette only.
     Light and color are also Basic subgroups. For an individual adjustment use basic_ plus the

@@ -7,7 +7,7 @@ from typing import Literal
 
 from . import apply_color, clip_menu, draft, gui, image_controls, native, studio_ui as ui, timeline
 
-Section = Literal["perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
+Section = Literal["filter", "perspective", "dashboard", "chromatic", "stitching", "spherical_correction",
                   "wheels", "hsl", "light", "color", "effect", "skin", "face", "makeup", "body",
                   "beauty_smooth", "beauty_brightness", "beauty_tan", "beauty_slim_face",
                   "beauty_eyes", "beauty_eye_bags", "beauty_nose", "beauty_mouth", "beauty_teeth",
@@ -18,9 +18,9 @@ Section = Literal["perspective", "dashboard", "chromatic", "stitching", "spheric
                   "basic_saturation", "basic_vibrance", "basic_sharpness", "basic_vignette"]
 # Stable logical IDs, independent of how many rows Studio currently exposes.
 IMAGE = {"chromatic": 1, "stitching": 2, "spherical_correction": 3}
-INDEX = {**IMAGE, "perspective": 32, "dashboard": 34, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
+INDEX = {**IMAGE, "filter": 48, "perspective": 32, "dashboard": 34, "wheels": 5, "hsl": 6, "light": 8, "color": 9, "effect": 10,
          "skin": 12, "face": 16, "makeup": 24, "body": 28}
-LEAVES = {"perspective": (32,), "dashboard": (34,), **{k: (v,) for k, v in IMAGE.items()},
+LEAVES = {"filter": (48,), "perspective": (32,), "dashboard": (34,), **{k: (v,) for k, v in IMAGE.items()},
           "wheels": (5,), "hsl": (6,), "light": (8,), "color": (9,), "effect": (10,),
           "skin": (13, 14, 15), "face": tuple(range(17, 24)), "makeup": (25, 26, 27), "body": (29, 30)}
 FIELDS = {"light": draft.BASIC_FIELDS[:7], "color": draft.BASIC_FIELDS[7:11], "effect": draft.BASIC_FIELDS[11:],
@@ -172,6 +172,16 @@ def plan(old, source_id, target_id, sections, *, doc=None):
     clips = timeline.tracks(expected)[0]
     source, target = clips[si], clips[ti]
     for name in sections:
+        if name == "filter":
+            style = source.get("filter", {})
+            if style.get("enabled"):
+                for item in (style, target.get("filter")):
+                    if item is not None and (not item.get("linked") or not item.get("id")):
+                        raise ValueError("Check the filter links on both shots")
+                existing = target.get("filter", {}).get("id")
+                if dict(style, id=existing) != target.get("filter"):
+                    target["filter"] = dict(style, id=None)
+            continue
         if name == "dashboard":
             if "dashboard" in source and "dashboard" not in target:
                 target["dashboard"] = {**source["dashboard"], "id": None}
@@ -198,9 +208,9 @@ def plan(old, source_id, target_id, sections, *, doc=None):
     return expected
 
 
-def validate_layout(items, area, scale, rows, *, shift=0):
+def validate_layout(items, area, scale, rows, *, shift=0, has_filter=False):
     """Match the visible and offscreen columns, returning stable logical checkbox IDs."""
-    if len(items)-len(rows) not in range(31, 47) or not all(i["enabled"] and "checked" in i for i in items):
+    if len(items)-len(rows)-int(has_filter) not in range(31, 47) or not all(i["enabled"] and "checked" in i for i in items):
         raise gui.StudioError("Expected the OSV Paste Properties dialog")
     left, top, _, _ = area
     boxes = {0: items[0], -1: items[-1], **dict(zip(rows, items[1:]))}
@@ -212,7 +222,7 @@ def validate_layout(items, area, scale, rows, *, shift=0):
 
     # A fully expanded Basic section inserts 7, 4 and 2 children respectively.
     # Require the correct indentation AND the exact child count for every open group.
-    adjust = [4, 5, 6, 7]
+    adjust = [4, 5, 6, INDEX["filter"], 7] if has_filter else [4, 5, 6, 7]
     for group in BASIC:
         adjust.append(INDEX[group])
         if at_x(tail[len(adjust)], 272):
@@ -239,7 +249,7 @@ def validate_layout(items, area, scale, rows, *, shift=0):
         check(i, 48, 118+28*position)
     y = first_row(5, len(adjust)-1)
     for position, i in enumerate(adjust[1:]):
-        check(i, 232 if i < 8 else 252 if i <= 10 else 272, y+28*position)
+        check(i, 232 if i < 8 or i == INDEX["filter"] else 252 if i <= 10 else 272, y+28*position)
     y = first_row(12, 19)
     for i in range(12, 31):
         check(i, 416 if i in (12, 16, 24, 28) else 436, y+28*(i-12))
@@ -308,6 +318,26 @@ def wheels_verified(original, saved, source, target):
     return expected == actual and apply_color.preserved(original, saved, [target["clip_id"]], "wheels")
 
 
+def resolved_filter(original, saved, expected, idx, source, *, only_filter):
+    """Match the copied style by exact payload and bind its destination ID."""
+    target = timeline.tracks(expected)[0][idx]
+    rows = timeline.tracks(draft.summarize(saved))
+    if not rows or len(rows[0]) <= idx:
+        return None
+    style = rows[0][idx].get("filter", {})
+    fid = style.get("id")
+    if (not fid or fid == source["filter"]["id"] or not style.get("linked")
+            or dict(style, id=None) != dict(target["filter"], id=None)):
+        return None
+    if apply_color.payloads(original, [source], "filter") != apply_color.payloads(saved, [target], "filter"):
+        return None
+    if only_filter and not apply_color.preserved(original, saved, [target["clip_id"]], "filter"):
+        return None
+    result = deepcopy(expected)
+    timeline.tracks(result)[0][idx]["filter"]["id"] = fid
+    return result
+
+
 def paste(st, pid, source_id, target_id, sections, *, preview=False):
     original = draft.load(pid)[1]
     old = draft.summarize(original)
@@ -317,6 +347,10 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
     skipped = [name for name in sections if name in IMAGE and IMAGE[name] not in rows]
     idx = clip_menu.index_of(old, target_id)
     before, after = (timeline.tracks(doc)[0][idx] for doc in (old, expected))
+    has_filter = bool(source.get("filter", {}).get("enabled"))
+    if "filter" in sections and not has_filter:
+        skipped.append("filter")
+    copy_filter = "filter" in sections and has_filter
     result = {"source_id": source_id, "target_id": target_id, "sections": sections, "unavailable": skipped}
     layout = None
     if "dashboard" in sections:
@@ -336,6 +370,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
             layout = None
     if preview:
         changes = {}
+        if copy_filter and before.get("filter") != after["filter"]:
+            changes["filter"] = {"before": before.get("filter"), "after": after["filter"]}
         if layout is not None:
             changes["dashboard"] = {"before": None, "after": layout,
                                     "metrics": after["dashboard"]["metrics"]}
@@ -349,6 +385,8 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         return {**result, "status": "preview", "changes": changes}
     if expected == old:
         return {**result, "status": "unchanged"}
+    if copy_filter:
+        apply_color.protected(original, [target_id], "filter", ())
     only_wheels = list(sections) == ["wheels"]
     if only_wheels:
         image_controls.protected_nodes(original, [source_id, target_id], "both_wheels")
@@ -373,7 +411,7 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
 
     def read():
         items = [i for i, _ in ui.controls(st) if i["role"] == "CheckBox"]
-        return validate_layout(items, area, scale, rows, shift=shift)
+        return validate_layout(items, area, scale, rows, shift=shift, has_filter=has_filter)
 
     def reveal():
         nonlocal shift
@@ -464,10 +502,14 @@ def paste(st, pid, source_id, target_id, sections, *, preview=False):
         if st.overlay() or st.dialogs():
             continue
         saved = draft.load(pid)[1]
-        if (panels_verified(original, saved, expected, idx, layout)
+        resolved = (resolved_filter(original, saved, expected, idx, source, only_filter=sections == ["filter"])
+                    if copy_filter else expected)
+        if (resolved is not None and panels_verified(original, saved, resolved, idx, layout)
                 and (not only_wheels or wheels_verified(original, saved, source, after))
                 and draft.watermark_summary(saved) == draft.watermark_summary(original)
                 and (not check_channels or channels_preserved(original, saved))):
             player.check()
+            if copy_filter:
+                result["filter_id"] = timeline.tracks(resolved)[0][idx]["filter"]["id"]
             return {**result, "status": "verified", "backup": backup}
     raise gui.StudioError(f"Unconfirmed property paste. Check both clips before retrying. Backup: {backup}")

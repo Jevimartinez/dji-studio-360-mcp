@@ -394,3 +394,88 @@ def test_wheels_paste_checks_raw_channels_and_protects_the_destination_movement(
     rows[-1]["offset_b"] = -.14
     rows[0]["samples"][1] = 4
     assert not properties.wheels_verified(original, saved, source, target)
+
+
+@pytest.mark.parametrize("dashboard", [False, True])
+@pytest.mark.parametrize("groups", [(), ("color",), properties.BASIC])
+@pytest.mark.parametrize("bottom", [False, True])
+def test_optional_filter_row_retains_every_other_index(groups, dashboard, bottom):
+    rows = [1, 2, 3]
+    area = (0, 0, 600, 460)
+    items = expanded_layout(groups, rows, dashboard, False)
+    first = len(rows)+2
+    count = 7+sum(len(properties.LEAVES[group]) for group in groups)
+    items.insert(first+2, dict(items[first+2], checked=True))
+    shift = max(0, 118+(count-1)*28-342) if bottom else 0
+    for i, item in enumerate(items[first:first+count]):
+        x, y = properties.ui.center(item["box"])[0], 118+i*28-shift
+        item["box"] = x-7, y-7, x+7, y+7
+    boxes = properties.validate_layout(items, area, 1, rows, has_filter=True)
+    assert properties.selected(boxes) == {properties.INDEX["filter"]}
+    assert boxes[7] is items[first+3]
+    assert (34 in boxes) == dashboard
+    with pytest.raises(gui.StudioError):
+        properties.validate_layout(items, area, 1, rows)
+
+
+def test_paste_filter_preview_omits_inactive_sources_and_never_reuses_ids(monkeypatch):
+    old = fixture()
+    a, b, _ = old["tracks"][0]["clips"]
+    monkeypatch.setattr(draft, "load", lambda _: (None, old))
+    monkeypatch.setattr(draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(draft, "backup", lambda _: pytest.fail("unexpected edit"))
+
+    def preview():
+        return properties.paste(None, 1, "a", "b", ["filter"], preview=True)
+
+    b["filter"] = dict(id="dest", resource="B", enabled=True, linked=True, strength=12)
+    assert preview()["unavailable"] == ["filter"]
+    a["filter"] = dict(id="src", resource="A", enabled=False, linked=True, strength=40)
+    assert preview()["changes"] == {}
+    assert properties.paste(None, 1, "a", "b", ["filter"])["status"] == "unchanged"
+    a["filter"]["enabled"] = True
+    assert preview()["changes"] == {"filter": {"before": b["filter"], "after": dict(a["filter"], id=None)}}
+    b["filter"] = dict(a["filter"], id="other")
+    assert properties.paste(None, 1, "a", "b", ["filter"])["status"] == "unchanged"
+    for item in (a, b):
+        item["filter"]["linked"] = False
+        with pytest.raises(ValueError):
+            preview()
+        item["filter"]["linked"] = True
+
+
+def test_resolve_filter_paste_verifies_asset_source_raw_factor_and_surrounding_data(monkeypatch):
+    from copy import deepcopy
+
+    nodes = [dict(id="root", __type__="Draft", assets=["style"]),
+             dict(id="style", __type__="Asset", type=7, locator="A", ref_nodes=["src"]),
+             dict(id="a", __type__="PanoramaVideo", filters=[dict(k="StyleFilter", v="src")]),
+             dict(id="b", __type__="PanoramaVideo", filters=[]),
+             dict(id="src", __type__="StyleFilter", parent_id="a", resource_asset="style", factor=.39)]
+    original = {"data": {"nodes": nodes}}
+    saved = deepcopy(original)
+    rows = saved["data"]["nodes"]
+    rows[1]["ref_nodes"].append("new")
+    rows[3]["filters"].append(dict(k="StyleFilter", v="new"))
+    rows.append(dict(rows[4], id="new", parent_id="b"))
+    old = fixture()
+    source = old["tracks"][0]["clips"][0]
+    source["filter"] = dict(id="src", resource="A", strength=39, linked=True, enabled=True)
+    expected = properties.plan(old, "a", "b", ["filter"])
+    summary = deepcopy(expected)
+    dest = summary["tracks"][0]["clips"][1]["filter"]
+    dest["id"] = "new"
+    monkeypatch.setattr(draft, "summarize", lambda _: summary)
+
+    def verify():
+        return properties.resolved_filter(original, saved, expected, 1, source, only_filter=True)
+
+    assert verify() == summary and expected["tracks"][0]["clips"][1]["filter"]["id"] is None
+    dest["id"] = "src"
+    assert verify() is None
+    dest["id"] = "new"
+    rows[-1]["factor"] += 1e-8
+    assert verify() is None
+    rows[-1]["factor"] = .39
+    rows[4]["factor"] = .4
+    assert verify() is None

@@ -291,6 +291,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         raise gui.StudioError("Pause and check the current frame with dji_player before editing")
     doc = draft.load(pid)[1]
     old = draft.summarize(doc)
+    history = command in ("undo", "redo")
     tracking = None
     details = {}
     if expected_magnet is not None and (clip_id is None or command not in ("trim_left", "trim_right")):
@@ -336,6 +337,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             return {**details, "command": command, "status": "preview", "at_frame": frame,
                     "tracks": [ranges(row, fps) for row in tracks(expected)]}
         framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    layout = draft.dashboard_controls(doc) if history else None
     point = button(ui.controls(st), command)
     x, y = point
     d = round(10*player.scale)
@@ -360,6 +362,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     current = draft.load(pid)[1]
     if (player.running() or player.frame() != frame or button(ui.controls(st), command) != point
             or draft.summarize(current) != old
+            or history and draft.dashboard_controls(current) != layout
             or tracking and tracking_cut.snapshot(current, old, index) != tracking):
         raise gui.StudioError(ui.STALE)
     st.click(*point)
@@ -371,7 +374,8 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             new = draft.summarize(saved)
         except (OSError, ValueError):
             continue
-        if new == old:
+        layout_changed = history and new == old and draft.dashboard_controls(saved) != layout
+        if new == old and not layout_changed:
             continue
         if ui.editor(st, pid) != player.state:
             break
@@ -393,7 +397,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                 break
             if command == "split":
                 details["clip_ids"] = [c["clip_id"] for c in new["tracks"][0]["clips"][index:index+2]]
-        elif not confirmed(command, old, new, frame, fps):
+        elif not layout_changed and not confirmed(command, old, new, frame, fps):
             break
         return {**details, "command": command, "status": "verified", "at_frame": frame, "backup": backup,
                 "markers": new["markers"], "tracks": [ranges(row, fps) for row in tracks(new)]}

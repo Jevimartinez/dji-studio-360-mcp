@@ -73,6 +73,24 @@ def test_validate_action_before_ui(action, key, metric, download):
         dashboard.target(project(), "clip", action, key, metric, download)
 
 
+def test_layout_history_checks_position_and_units_even_if_summary_is_unchanged():
+    node = sample()
+    doc = {"data": {"nodes": [node]}}
+    before = draft.dashboard_controls(doc)
+    data = json.loads(node["custom_data"])
+    data["stickers"][0]["text"] = "different"
+    node["custom_data"] = json.dumps(data)
+    assert draft.dashboard_controls(doc) == before
+    for key in ("x", "y", "width", "height", "unitOption"):
+        changed = deepcopy(data)
+        changed["stickers"][0][key] = 1
+        node["custom_data"] = json.dumps(changed)
+        assert draft.dashboard_summary(node, "clip") == draft.dashboard_summary(sample(), "clip")
+        assert draft.dashboard_controls(doc, "id") != before
+        assert draft.dashboard_controls(doc, "other") == {}
+    assert "private" not in str(before)
+
+
 def test_confirm_exact_change():
     old, after = project(), project()
     entry = after["tracks"][0]["clips"][0]["dashboard"]

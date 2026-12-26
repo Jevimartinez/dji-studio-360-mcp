@@ -771,7 +771,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     Read tracking for the visible left and right frame intervals and the new right group IDs.
     With the magnet on, trims shift later shots. Pass expected_magnet to guard a trim.
     Add or remove keys on a normal-speed, untracked Free View OSV. Undo/redo act on Studio's latest
-    history entry and require a change visible in dji_read_project. Track ranges use frames.
+    history entry and verify a change in dji_read_project or dashboard layout or units.
+    Track ranges use frames.
     """
     with gui.studio(launch=False) as st:
         return _json(timeline.edit(st, project_id, command, expected_frame, clip_id, preview, expected_magnet, marker_scope))

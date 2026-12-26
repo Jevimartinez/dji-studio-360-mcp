@@ -244,7 +244,9 @@ def point_for(st, right, grid, action, metric):
 
 
 def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, download=False):
-    before = filters.read(pid)
+    doc = draft.load(pid)[1]
+    before = draft.summarize(doc)
+    layout = draft.dashboard_controls(doc, dashboard_id) if action == "reset" else None
     idx, active = target(before, clip_id, action, dashboard_id, metric, download)
     player = Player(st, pid)
     if player.scale != 1 or player.running():
@@ -269,6 +271,8 @@ def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, do
             fresh_x, fresh_grid = controls(st, active)
             if (fresh_x, list(fresh_grid.items())) != (right, list(grid.items())):
                 raise gui.StudioError(ui.STALE)
+            if layout is not None and draft.dashboard_controls(draft.load(pid)[1], dashboard_id) != layout:
+                raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *point, hover=.08)
             time.sleep(.8)
             if (action == "reset" or ui.identity(st) != player.state or filters.read(pid) != before
@@ -278,8 +282,9 @@ def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, do
     deadline = time.monotonic()+26
     while time.monotonic() < deadline:
         time.sleep(.5)
-        after = filters.read(pid)
-        if after == before:
+        saved = draft.load(pid)[1]
+        after = draft.summarize(saved)
+        if after == before and (layout is None or draft.dashboard_controls(saved, dashboard_id) == layout):
             continue
         if not verified(before, after, idx, action, metric):
             break

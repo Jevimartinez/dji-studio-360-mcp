@@ -934,13 +934,14 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     to select that shot and check all tracks. Required over music. Preview returns planned ranges,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
     Add or remove manual keys in normal-speed Free View or Direction Lock without linked groups.
-    Targeted cuts require normal speed and no markers, manual keys, linked effects or transitions.
-    Split accepts Free View or Direction Lock shots with Smart Tracking and a linked General dashboard
-    if present. Studio copies the paths, inactive perspectives and dashboard to both halves.
-    Read tracking for the visible left and right frame intervals and the new right group IDs.
+    Targeted cuts require normal speed and no markers, linked effects, fades or transitions.
+    In Free View or Direction Lock, split or trim manual keys with a linked General dashboard if present.
+    Read manual_keys for visible_frames and hidden_count on each side or the retained segment.
+    Split also accepts Smart Tracking. Read tracking for visible intervals and the new right group IDs.
+    Studio copies the paths, keys, inactive perspectives and dashboard to both halves.
     With the magnet on, trims shift later shots. Pass expected_magnet to guard a trim.
-    Add or remove keys on a normal-speed, untracked Free View OSV. Undo/redo act on Studio's latest
-    history entry. A movement_asset history_change means only the template resource changed.
+    Undo/redo act on Studio's latest history entry. A movement_asset history_change means
+    only the template resource changed.
     If track_changed=false, read the project before deciding whether to undo or redo another step.
     History can also affect dashboard placement, units or activity source.
     Track ranges use frames.

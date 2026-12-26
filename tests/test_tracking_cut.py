@@ -40,7 +40,7 @@ def duplicate(before, doc):
         for ref in node.get("group_refs", []):
             ref["g"] += "2"
         nodes.append(node)
-    for group in right["keyframe_groups"]:
+    for group in right.get("keyframe_groups", []):
         group["id"] += "2"
     return expected, after, saved
 
@@ -250,5 +250,119 @@ def test_guard_unrelated_groups_and_bad_samples():
         timeline.video_plan(before, "split", "left", 2, 4, False)
     shot["keyframe_groups"][0]["type"] = 2
     doc["data"]["nodes"][2]["keyframes"][2]["p"] = 0
+    with pytest.raises(gui.StudioError):
+        cut.snapshot(doc, before, 0)
+
+
+def manual_cut(tracked=False):
+    before, doc, *_ = locked_cut()
+    shot = timeline.tracks(before)[0][0]
+    channel = doc["data"]["nodes"][1]
+    if not tracked:
+        shot.pop("keyframe_groups")
+        channel.pop("group_refs")
+        doc["data"]["nodes"] = [node for node in doc["data"]["nodes"]
+                                if node["__type__"] != "PanoramaKeyframeGroup"]
+    else:
+        shot["keyframe_groups"][0]["source_in"] = .5
+        channel["group_refs"][0]["ss"] = 500000
+    times = (0, .25) if tracked else (-.25, 0, .5, 1.75, 2)
+    shot["keyframes"] = [dict(t=t, yaw=0, pitch=0, roll=0, fov=60, distortion=1, ease=3) for t in times]
+    channel["keyframes"] = [dict(p=round(t*1e6), v=[0, 0, 0, 60, 1], e=3) for t in times]
+    return before, doc
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_manual_split_preview_and_copy_on_a_key(monkeypatch, tracked):
+    from unittest.mock import Mock
+
+    before, doc = manual_cut(tracked)
+    original = deepcopy(before)
+    expected, after, saved = duplicate(before, doc)
+    left, right = timeline.tracks(after)[0]
+    right["dashboard"]["id"] = "panel2"
+    assert before == original
+    assert [k["t"] for k in right["keyframes"]] == [k["t"]-.5 for k in left["keyframes"]]
+    snapshot = cut.snapshot(doc, before, 0)
+    ids = {n["id"] for n in doc["data"]["nodes"]}
+    assert cut.verified(expected, after, 0, 4, snapshot, saved, ids)
+    st = Mock()
+    player = Mock(fps=4, scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 2
+    monkeypatch.setattr(timeline, "Player", lambda *_: player)
+    monkeypatch.setattr(timeline.draft, "load", lambda _: (None, doc))
+    monkeypatch.setattr(timeline.draft, "summarize", lambda _: before)
+    monkeypatch.setattr(timeline, "switches", lambda *_: (None, {"magnet": True}))
+    preview = timeline.edit(st, 1, "split", 2, preview=True)
+    assert ("tracking" in preview) == tracked
+    assert preview["manual_keys"] == ({
+        "left": {"visible_frames": [0, 1], "hidden_count": 0},
+        "right": {"visible_frames": [], "hidden_count": 2},
+    } if tracked else {
+        "left": {"visible_frames": [0], "hidden_count": 4},
+        "right": {"visible_frames": [2, 7], "hidden_count": 3},
+    })
+    st.click.assert_not_called()
+
+
+@pytest.mark.parametrize("problem", ["hidden", "original", "rounded", "relative", "lens", "omitted", "extra"])
+def test_split_rejects_lost_or_changed_manual_keys(problem):
+    before, doc = manual_cut()
+    expected, after, saved = duplicate(before, doc)
+    right = timeline.tracks(after)[0][1]
+    right["dashboard"]["id"] = "panel2"
+    nodes = {n["id"]: n for n in saved["data"]["nodes"]}
+    keys = nodes["view2"]["keyframes"]
+    if problem == "hidden":
+        keys[0]["e"] = 2
+    elif problem == "original":
+        nodes["view"]["keyframes"][-1]["v"][1] = .01
+    elif problem == "rounded":
+        keys[-1]["p"] += 1
+    elif problem == "relative":
+        right["keyframes"][2]["t"] += .25
+    elif problem == "lens":
+        right["keyframes"][-1]["fov"] = 61
+    elif problem == "omitted":
+        right["keyframes"].pop()
+    else:
+        keys.append(deepcopy(keys[0]))
+    assert not cut.verified(expected, after, 0, 4, cut.snapshot(doc, before, 0), saved,
+                            {n["id"] for n in doc["data"]["nodes"]})
+
+
+@pytest.mark.parametrize("cmd,magnet,visible", [("trim_left", True, [0, 5]), ("trim_left", False, [2, 7]),
+                                                 ("trim_right", False, [0]), ("trim_right", True, [0])])
+def test_trim_preserves_hidden_keys_dashboard_and_independent_soundtrack(cmd, magnet, visible):
+    before, doc = manual_cut()
+    before["tracks"].append({"type": 2, "id": "music", "clips": [
+        {"type": "AudioClip", "clip_id": "audio", "timeline": [0, 2], "audio": {"extracted": False}}]})
+    snapshot = cut.snapshot(doc, before, 0)
+    expected, i = timeline.video_plan(before, cmd, "left", 2, 4, magnet)
+    assert cut.manual_portions(expected, i, cmd, 4) == {
+        "retained": {"visible_frames": visible, "hidden_count": 5-len(visible)}}
+    after = deepcopy(expected)
+    assert cut.trim_verified(expected, after, i, 4, snapshot, doc)
+    for node in ("inactive", "panel", "view", "pose"):
+        saved = deepcopy(doc)
+        next(n for n in saved["data"]["nodes"] if n["id"] == node)["changed"] = True
+        assert not cut.trim_verified(expected, after, i, 4, snapshot, saved)
+    timeline.tracks(after)[1][0]["timeline"][0] += .25
+    assert not cut.trim_verified(expected, after, i, 4, snapshot, doc)
+
+
+@pytest.mark.parametrize("problem", ["missing", "order", "not_finite", "fractional"])
+def test_preview_rejects_invalid_manual_channel(problem):
+    before, doc = manual_cut()
+    keys = doc["data"]["nodes"][1]["keyframes"]
+    if problem == "missing":
+        keys.pop()
+    elif problem == "order":
+        keys.reverse()
+    elif problem == "not_finite":
+        keys[1]["v"][2] = float("nan")
+    else:
+        keys[2]["p"] += .25
     with pytest.raises(gui.StudioError):
         cut.snapshot(doc, before, 0)

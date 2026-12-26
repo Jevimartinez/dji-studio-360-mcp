@@ -120,6 +120,14 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 
 Without a clip ID, cuts and view keys require a single populated video track. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
 
+### Cutting a manually framed OSV
+
+An eight-second, 30 fps shot had a General dashboard and two Free View keys at frames 60 and 180, with yaw 0° and 9°. Splitting at 120 produced independent copies of both keys in both shots. The second shot reported relative times −2 and +2 seconds. Splitting at 180 put the second key exactly at the start of the right shot. The left shot still stored it at its exclusive end.
+
+With the main track magnet on, trimming the left edge at 91 moved the second key to timeline frame 89. The first key remained stored at −1.033 seconds relative to the new in-point. A separate right trim at 119 left frame 60 visible and kept the later key outside the range. Both source timestamps and easing values matched the original keys. Undo restored the saved draft.
+
+Switching to Direction Lock left the two Free View keys inactive. The test added two Direction Lock keys at 60 and 180 with yaw 0° and −6°. A split at 105 copied both perspectives and the General dashboard independently. A left trim at 60 included the key at the new start, while a right trim at 180 excluded the key at that end. Studio retained both keys in the saved channel after either trim.
+
 ### Cutting video over music
 
 With a five-second WAV at [90, 240), a client selected the audio first and requested a preview of a video split at frame 105. The selection and saved timeline stayed unchanged. Applying the split created two MP4 segments at [0, 105) and [105, 135) and kept the MOV at [135, 255). With the magnet on, trimming the MP4 at 120 shifted the MOV to [120, 240). Without the magnet, a left trim of the MOV at 150 left a 15-frame gap. The saved audio track matched the original in each case.

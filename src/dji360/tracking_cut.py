@@ -1,4 +1,4 @@
-"""Verify the independent copies of Smart Tracking paths created by Studio's Split."""
+"""Check manual keys, tracking paths and linked dashboards across native cuts."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -75,6 +75,20 @@ def portions(clip, frame, fps):
     return result
 
 
+def manual_portions(expected, index, command, fps):
+    """Report visible timeline frames separately from keys retained outside each shot."""
+    shots = timeline.tracks(expected)[0]
+    sides = ("left", "right") if command == "split" else ("retained",)
+    result = {}
+    for i, side in enumerate(sides, index):
+        shot = shots[i]
+        start, end = timeline.ranges([shot], fps)[0]
+        frames = [start+f for f in timeline.key_positions(shot, fps)]
+        active = [f for f in frames if start <= f < end]
+        result[side] = {"visible_frames": active, "hidden_count": len(frames)-len(active)}
+    return result
+
+
 def framing_nodes(doc):
     """Include inactive perspectives and native dashboard data omitted from the shot summary."""
     result = {}
@@ -144,14 +158,21 @@ def independent_copy(before, after, left, right, old_ids):
 def snapshot(doc, summary, index):
     """Keep the original channel and all path samples, including those outside the cut."""
     clip = timeline.tracks(summary)[0][index]
-    groups = clip["keyframe_groups"]
+    groups = clip.get("keyframe_groups", [])
     channel = native.tracking_channel(doc, clip)
+    keys = channel.get("keyframes", [])
+    if (len(keys) != len(clip.get("keyframes", []))
+            or any(type(k.get("p")) is not int for k in keys)
+            or any(a["p"] >= b["p"] for a, b in zip(keys, keys[1:]))):
+        raise gui.StudioError("Cannot verify manual key times")
+    for key in keys:
+        tracking_view.pose(key)
     refs = channel.get("group_refs", [])
     ids = [g["id"] for g in groups]
     others = [g for c in timeline.tracks(summary)[0] for g in c.get("keyframe_groups", [])]
     paths = native.originals(doc, others)
     if (len(paths) != len(others) or not all(paths) or channel.get("parent_id") != clip["clip_id"]
-            or [ref.get("g") for ref in refs] != ids or channel.get("keyframes")):
+            or [ref.get("g") for ref in refs] != ids):
         raise gui.StudioError("Cannot identify independent tracking paths")
     end = None
     for group in sorted(groups, key=lambda g: g["source_in"]):
@@ -175,6 +196,36 @@ def snapshot(doc, summary, index):
     return channel, paths, framing
 
 
+def manual_times(target, actual, channel, fps):
+    """Allow millisecond display rounding only after checking exact native keys."""
+    keys = channel.get("keyframes", [])
+    planned, saved = target.get("keyframes", []), actual.get("keyframes", [])
+    if len(keys) != len(planned) or len(keys) != len(saved):
+        return False
+    for raw, want, got in zip(keys, planned, saved):
+        if (abs(got["t"]-want["t"]) > .00101 or round(got["t"]*fps) != round(want["t"]*fps)
+                or abs(got["t"]+actual["source_in"]-raw["p"]/1e6) > .00101):
+            return False
+        want["t"] = got["t"]
+    return True
+
+
+def trim_verified(expected, after, index, fps, original, saved):
+    """Trimming shifts the origin without changing any framing or dashboard nodes."""
+    rows = timeline.tracks(after)
+    if not rows or len(rows[0]) <= index:
+        return False
+    try:
+        if snapshot(saved, after, index) != original:
+            return False
+    except gui.StudioError:
+        return False
+    adjusted = deepcopy(expected)
+    target = timeline.tracks(adjusted)[0][index]
+    return (manual_times(target, rows[0][index], original[0], fps)
+            and timeline.video_verified(adjusted, after, fps))
+
+
 def verified(expected, after, index, fps, original, saved, old_ids):
     """Accept new identities only for an exact copy of the right-hand tracking channel."""
     rows = timeline.tracks(after)
@@ -183,8 +234,8 @@ def verified(expected, after, index, fps, original, saved, old_ids):
     left, right = rows[0][index:index+2]
     first = left.get("keyframe_groups", [])
     second = right.get("keyframe_groups", [])
-    if (not first or len(first) != len(second) or right.get("clip_id") in old_ids
-            or [g["id"] for g in first] != [ref["g"] for ref in original[0]["group_refs"]]):
+    if (len(first) != len(second) or right.get("clip_id") in old_ids
+            or [g["id"] for g in first] != [ref["g"] for ref in original[0].get("group_refs", [])]):
         return False
     channel, paths, framing = original
     try:
@@ -201,7 +252,10 @@ def verified(expected, after, index, fps, original, saved, old_ids):
     # and its reference already matched exactly, including easing and hidden keys.
     adjusted = deepcopy(expected)
     target = timeline.tracks(adjusted)[0][index+1]
-    target["keyframe_groups"] = second
+    if not manual_times(target, right, channel, fps):
+        return False
+    if second:
+        target["keyframe_groups"] = second
     if target.get("dashboard"):
         target["dashboard"]["id"] = right.get("dashboard", {}).get("id")
     return timeline.video_verified(adjusted, after, fps)

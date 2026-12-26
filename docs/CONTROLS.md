@@ -811,6 +811,12 @@ An eight-second shot had a 72-sample path at [150, 222). The connector reported 
 
 From frame 80, the previous arrow navigated to 60 and the next arrow to 115. Back at 80, Linear changed only the first outgoing key. Apply to all propagated Linear to both keys and all 72 tracking samples. On a short inspector the tool reveals the grid, checks the selected tile, waits for Studio’s notification to close and returns to the top. The saved paths matched the confirmed preview.
 
+Adding another key at 234 left a short gap after the path. At frame 227, Smooth applied to all 72 samples of the preceding path and preserved every manual key. With the playhead at 80, the reset preview listed 60 and 115 before the third key was added. A later preview at 175 listed 60, 115 and 234. Both resets cleared the listed keys and the path, restored the default static view and preserved the other perspectives. Undo recovered the saved samples and keys after each reset.
+
+### Reset tracking and manual keys in Free View
+
+On the same source, a Free View pass saved all 90 samples from frame 150 through 239. Adding a key at 80 changed the reset scope to `all_tracking_and_manual_keys_on_clip`. The preview listed one manual frame and 90 recorded samples. The confirmed reset cleared both and returned to a neutral static view with 60° FOV and distortion 1.
+
 ## Smart Tracking on consecutive shots
 
 `dji_smart_track` takes the clip ID and expected timeline frame from its own preview. Use a paused, selected Free View shot. The tool checks both the saved clip under the playhead and the selection outline before starting. On a multi-clip track the tool refuses a missing or stale ID or frame.

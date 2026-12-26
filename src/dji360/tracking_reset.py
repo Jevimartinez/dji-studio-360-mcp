@@ -51,16 +51,25 @@ def region_plan(pid, summary, nodes, clip_id, frame, fps):
                  "expected_revision": revision(pid, clip_id, frame, summary, nodes)}
 
 
-def plan(pid, summary, nodes, clip_id, frame, fps):
-    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False)
+def plan(pid, summary, nodes, clip_id, frame, fps, *, channel=None):
+    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
     ids = [g.get("id") for g in groups]
     if (not clip_id or not ids or not all(ids) or len(set(ids)) != len(ids)
-            or set(ids) != nodes.keys() or clip["keyframes"] or clip.get("speed_type") == 3
+            or set(ids) != nodes.keys() or clip.get("speed_type") == 3
+            or (clip["keyframes"] and channel is None)
             or clip.get("speed") != 1 or any(g.get("type") != 2 for g in groups)):
-        raise gui.StudioError("Use a normal-speed Free View OSV shot with only Smart Tracking groups")
+        raise gui.StudioError("Use a normal-speed Free View or Direction Lock OSV shot with Smart Tracking")
     if any(clip.get("beauty", {}).get(k) for k in draft.BEAUTY):
         raise gui.StudioError("Check existing Beauty levels before clearing tracking")
+    manual = []
+    if channel is not None:
+        manual = tracking_range.manual_frames(clip, fps)
+        left = round(clip["timeline"][0]*fps)
+        actual = [left+round((k.get("p", 0)/1e6-clip["source_in"])*fps) for k in channel.get("keyframes", [])]
+        if (manual != actual or [r.get("g") for r in channel.get("group_refs", [])] != ids
+                or any(n.get("parent_id") != channel.get("id") for n in nodes.values())):
+            raise gui.StudioError("Cannot verify every manual key and tracking path on the selected channel")
     paths = []
     for group in groups:
         node = nodes[group["id"]]
@@ -71,9 +80,10 @@ def plan(pid, summary, nodes, clip_id, frame, fps):
         start, stop = tracking_range.bounds(clip, group, fps)
         paths.append({"group_id": group["id"], "start_frame": start, "end_frame": stop,
                       "samples": count, "active_samples": group["active_samples"]})
-    return idx, {"clip_id": clip_id, "frame": frame, "scope": "all_tracking_on_clip",
+    scope = "all_tracking_and_manual_keys_on_clip" if manual else "all_tracking_on_clip"
+    return idx, {"clip_id": clip_id, "frame": frame, "scope": scope, "manual_frames": manual,
                  "groups": paths, "recorded_samples": sum(item["samples"] for item in paths),
-                 "expected_revision": revision(pid, clip_id, frame, summary, nodes)}
+                 "expected_revision": revision(pid, clip_id, frame, summary, [nodes, channel])}
 
 
 def movement_plan(pid, summary, nodes, channel, clip_id, frame, fps):
@@ -124,6 +134,11 @@ def verified(before, after, idx, doc, *, movements=False):
         target["keyframes"] = []
     if target.get("view_mode") == "camera view":
         return expected == after
+    if target["keyframes"]:
+        channel = native.tracking_channel(doc, target)
+        if channel.get("keyframes") or channel.get("group_refs"):
+            return False
+        target["keyframes"] = []
     target["static_view"] = {"t": 0, "yaw": 0, "pitch": 0, "roll": 0,
                              "fov": 60, "distortion": 1, "ease": 0}
     if expected == after:
@@ -175,15 +190,21 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
     if camera:
         _, clip = camera_target(before, expected_frame, player.fps)
     else:
-        _, clip = native.tracking_target(before, expected_frame, player.fps, clip_id, expected_frame, False)
+        _, clip = native.tracking_target(before, expected_frame, player.fps, clip_id, expected_frame, False,
+                                         direction_lock=not movements)
     groups = clip.get("keyframe_groups", [])
     nodes = native.originals(doc, groups)
     if movements:
         channel = native.free_channel(doc, clip_id)
         idx, info = movement_plan(pid, before, nodes, channel, clip_id, expected_frame, player.fps)
+    elif camera:
+        idx, info = region_plan(pid, before, nodes, clip_id, expected_frame, player.fps)
     else:
-        preview = region_plan if camera else plan
-        idx, info = preview(pid, before, nodes, clip_id, expected_frame, player.fps)
+        channel = native.tracking_channel(doc, clip)
+        idx, info = plan(pid, before, nodes, clip_id, expected_frame, player.fps, channel=channel)
+        protected = native.tracking_channels(doc, clip)
+        retained = native.tracking_channels(doc, clip, nodes, keys=True, offset=True)
+    tracking = not camera and not movements
     if (confirm or expected_revision is not None) and expected_revision != info["expected_revision"]:
         raise ValueError("Confirm the exact expected_revision from a fresh reset preview")
 
@@ -194,6 +215,7 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
             raise gui.StudioError("Select the shot and pause on the expected frame at 100% Windows scaling")
         saved = draft.load(pid)[1]
         if (draft.summarize(saved) != before or native.originals(saved, groups) != nodes
+                or tracking and native.tracking_channels(saved, clip) != protected
                 or movements and native.free_channel(saved, clip_id) != channel):
             raise gui.StudioError(ui.STALE)
 
@@ -229,7 +251,8 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
             continue
         player.check()
         if (player.running() or player.frame() != expected_frame
-                or not verified(before, after, idx, saved, movements=movements)):
+                or not verified(before, after, idx, saved, movements=movements)
+                or tracking and native.tracking_channels(saved, clip, offset=True) != retained):
             break
         if camera:
             return {**info, "status": "verified", "backup": backup, "removed_groups": len(groups)}

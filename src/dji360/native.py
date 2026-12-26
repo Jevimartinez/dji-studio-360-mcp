@@ -342,20 +342,28 @@ def locked_channels(doc, clip, group_id=None, *, keys=False, offset=False):
     """Protect other perspectives and bind a changed group to the Direction Lock channel."""
     if clip.get("view_mode") != "direction lock":
         return None
+    groups = () if group_id is None else (group_id,)
+    return tracking_channels(doc, clip, groups, keys=keys, offset=offset)
+
+
+def tracking_channels(doc, clip, groups=(), *, keys=False, offset=False):
+    """Snapshot all perspectives except confirmed edits on the active tracking channel."""
     cid = clip["clip_id"]
     keep, mark = framing.manual_channels(doc, cid, keys=keys, offset=offset)
-    ref = keep[cid].get("dir_lock_kfs_id")
+    mode = {"free view": 0, "direction lock": 1}.get(clip.get("view_mode"))
+    ref = keep[cid].get("dir_lock_kfs_id" if mode == 1 else "freedom_kfs_id")
     channel = keep.get(ref, {})
-    if channel.get("view_type") != 1 or channel.get("parent_id") != cid:
-        raise gui.StudioError("Cannot verify Direction Lock keys")
-    if group_id is not None:
+    if (mode is None or channel.get("__type__") != "PanoramaViewKeyframes"
+            or channel.get("view_type", 0) != mode or channel.get("parent_id") != cid):
+        raise gui.StudioError("Cannot verify the active tracking channel")
+    for group_id in groups:
         owners = [node.get("id") for node in keep.values()
                   if node.get("__type__") == "PanoramaViewKeyframes"
                   for link in node.get("group_refs", []) if link.get("g") == group_id]
         group = keep.pop(group_id, {})
         if (owners != [ref] or group.get("__type__") != "PanoramaKeyframeGroup"
                 or group.get("type") != 2 or group.get("parent_id") != ref):
-            raise gui.StudioError("Cannot verify the Direction Lock tracking group")
+            raise gui.StudioError("Cannot verify the selected tracking group")
         other = [link for link in channel.pop("group_refs") if link.get("g") != group_id]
         if other:
             channel["group_refs"] = other

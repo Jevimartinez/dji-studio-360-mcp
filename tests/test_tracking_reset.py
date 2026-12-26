@@ -96,6 +96,71 @@ def test_require_default_view_no_residual_nodes_and_no_other_edits():
     assert not reset.verified(before, after, 1, saved)
 
 
+def locked_paths():
+    before, paths = fixture()
+    clip = before["tracks"][0]["clips"][1]
+    clip.update(view_mode="direction lock", timeline=[2, 5], keyframes=[{"t": 2.333}])
+    for group in paths.values():
+        group["parent_id"] = "lock"
+    channel = {"__type__": "PanoramaViewKeyframes", "id": "lock", "parent_id": "test", "view_type": 1,
+               "group_refs": [{"g": "left"}, {"g": "right"}],
+               "keyframes": [{"p": 12333333, "v": [0., .1, 0., 60., 1.]}]}
+    nodes = [{"__type__": "PanoramaVideo", "id": "test", "view_type": 1, "dir_lock_kfs_id": "lock",
+              "dir_lock_view_id": "pose", "freedom_kfs_id": "free"},
+             {"__type__": "PanoramaViewData", "id": "pose", "parent_id": "test", "view_type": 1},
+             {"__type__": "PanoramaViewKeyframes", "id": "free", "parent_id": "test"},
+             channel, *paths.values()]
+    return before, clip, paths, channel, {"data": {"nodes": nodes}}
+
+
+@pytest.mark.parametrize("mode", ["free view", "direction lock"])
+def test_tracking_reset_lists_all_keys_and_binds_their_exact_values(mode):
+    before, clip, paths, channel, doc = locked_paths()
+    if mode == "free view":
+        clip["view_mode"] = mode
+        shot, pose, inactive = doc["data"]["nodes"][:3]
+        shot.update(view_type=0, freedom_kfs_id="lock", freedom_view_id="pose", dir_lock_kfs_id="free")
+        shot.pop("dir_lock_view_id")
+        inactive["view_type"] = 1
+        del pose["view_type"]
+        del channel["view_type"]
+    idx, result = reset.plan(1, before, paths, "test", 7, 3, channel=channel)
+    assert result["scope"] == "all_tracking_and_manual_keys_on_clip"
+    assert result["manual_frames"] == [13] and result["recorded_samples"] == 6
+    channel["keyframes"][0]["v"][1] += .000001
+    changed = reset.plan(1, before, paths, "test", 7, 3, channel=channel)[1]
+    assert result["expected_revision"] != changed["expected_revision"]
+    expected = reset.native.tracking_channels(doc, clip, paths, keys=True, offset=True)
+    cleared_doc = deepcopy(doc)
+    nodes = cleared_doc["data"]["nodes"]
+    del nodes[4:]
+    after = cleared(before)
+    after["tracks"][0]["clips"][1]["keyframes"] = []
+    assert not reset.verified(before, after, idx, cleared_doc)
+    del nodes[3]["group_refs"]
+    del nodes[3]["keyframes"]
+    assert reset.verified(before, after, idx, cleared_doc)
+    assert reset.native.tracking_channels(cleared_doc, clip, offset=True) == expected
+    nodes[2]["keyframes"] = [{"p": 1}]
+    assert reset.native.tracking_channels(cleared_doc, clip, offset=True) != expected
+
+
+@pytest.mark.parametrize("problem", ["extra_ref", "wrong_time", "foreign", "covered"])
+def test_locked_reset_rejects_mismatched_paths_and_keys(problem):
+    before, clip, paths, channel, doc = locked_paths()
+    if problem == "extra_ref":
+        channel["group_refs"].append({"g": "extra"})
+    elif problem == "wrong_time":
+        channel["keyframes"][0]["p"] += 500000
+    elif problem == "foreign":
+        paths["left"]["parent_id"] = "free"
+    else:
+        clip["keyframes"][0]["t"] = 1
+        channel["keyframes"][0]["p"] = 11000000
+    with pytest.raises(gui.StudioError):
+        reset.plan(1, before, paths, "test", 7, 3, channel=channel)
+
+
 def camera_fixture():
     before, nodes = fixture()
     clip = before["tracks"][0]["clips"][1]
@@ -281,7 +346,13 @@ def test_check_arrow_before_reset():
 
 def editor(monkeypatch):
     before, nodes = fixture()
-    doc = {"data": {"nodes": list(nodes.values())}}
+    for node in nodes.values():
+        node["parent_id"] = "channel"
+    doc = {"data": {"nodes": [
+        {"id": "test", "__type__": "PanoramaVideo", "freedom_kfs_id": "channel", "freedom_view_id": "view"},
+        {"id": "view", "parent_id": "test", "__type__": "PanoramaViewData"},
+        {"id": "channel", "__type__": "PanoramaViewKeyframes", "parent_id": "test",
+         "group_refs": [{"g": "left"}, {"g": "right"}]}, *nodes.values()]}}
     st, player = Mock(), Mock(scale=1, fps=3)
     player.running.return_value = False
     player.frame.return_value = 7
@@ -296,6 +367,21 @@ def editor(monkeypatch):
     monkeypatch.setattr(reset, "reset_point", Mock(return_value=(100, 100)))
     monkeypatch.setattr(reset.time, "sleep", lambda _: None)
     return st, player, nodes
+
+
+def test_manual_key_change_after_reset_preview_does_not_click(monkeypatch):
+    st, _, _ = editor(monkeypatch)
+    before, _, _, channel, doc = locked_paths()
+    monkeypatch.setattr(reset.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(before))
+    preview = reset.change(st, 1, "test", 7)
+    assert preview["manual_frames"] == [13]
+    channel["keyframes"][0]["v"][1] += .000001
+    with pytest.raises(ValueError, match="expected_revision"):
+        reset.change(st, 1, "test", 7, preview["expected_revision"], True)
+    reset.ui.inspector.assert_not_called()
+    reset.draft.backup.assert_not_called()
+    st._send.assert_not_called()
 
 
 def test_preview_and_missing_or_stale_revision_cannot_click(monkeypatch):

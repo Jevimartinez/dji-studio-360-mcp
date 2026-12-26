@@ -496,7 +496,7 @@ With a separate five-second WAV at frames 165–314, the same checks passed insi
 
 For Flight mode, pause on the selected Camera View OSV. The two switches are mutually exclusive. On the test shot, `status` read Follow with `image.flight_mode="auto"`. Choosing Follow again kept the automatic value. Switching to FPV and back to Follow saved 1 and 0 respectively. The connector verified both labels, both switches and every saved node. Repeats left the draft unchanged and Undo restored each previous state.
 
-On a MOV, OSV and MP4 track, the client paused at frame 165 inside the OSV. It read Follow in automatic mode and selected FPV. Only the OSV's panorama filter changed. A second request returned `unchanged` and Undo restored all three shots.
+On a MOV, OSV and MP4 track, the client paused at frame 165 inside the OSV. It read Follow in automatic mode and selected FPV. Only the OSV's panorama filter changed. A second request returned `unchanged` and Undo restored all three shots. With a separate WAV overlapping the OSV at frame 200, the same switch changed only `base_mode` from −1 to 1. The audio and both neighboring clips stayed intact.
 
 In a 1706 × 960 window, the spherical switch initially sat below the visible panel. The connector scrolled Image down, verified all five switches and changed the three correction flags on one OSV. It then scrolled up to Transform, changed proportional scale to 103% and verified that Undo restored both axes to 100%.
 

@@ -224,6 +224,17 @@ All positions are pixels relative to the reported surface. Global settings may a
 
 4. Check the returned image and saved state. A `sent` result only confirms input delivery. Inspect again before another gesture. Tokens expire after three minutes and are consumed on use. A different project, changed target pixels or a moved control invalidates the action.
 
+### Image controls on a mixed timeline
+
+Select the OSV by ID with `dji_select_clip`. The same video track may contain MOV and MP4 clips. Keep the video and any independent audio track fully visible. Call `dji_image` with `value="status"` to check a setting against the inspector before editing it. The response includes the saved `image` settings.
+
+| Setting | Values to apply |
+|---|---|
+| `chromatic_correction`, `composition_correction`, `spherical_correction` | `true` or `false` |
+| `stitching` | `optical_flow` or `high_precision` |
+| `deflicker` | `off`, `default` or `high` |
+| `flight_mode` | `fpv` or `follow` in Camera View |
+
 ### Flight mode in Camera View
 
 Pause inside an OSV, select it with `dji_select_clip` and choose `camera_view` with `dji_perspective`. Call `dji_image` with `setting="flight_mode"` and `value="status"`. Read `active_flight_mode` for the switch Studio displays. The saved `image.flight_mode` can still be `auto`. Use `value="fpv"` or `value="follow"` to change the switch. Choosing the active switch leaves the saved value intact.
@@ -443,7 +454,7 @@ For an active FIT source, read `dashboard.offset_ms` and pass that value as `exp
 
 ### Position a project watermark
 
-Select one OSV and call `dji_watermark` with `project_id` and `clip_id`. The selection opens Adjust > Basic. **The watermark affects the entire project.** Changes preview by default. To enable it, call `action="enable"` and repeat with `confirm=true`. Use `action="position"` with `position="top_left"`, `"top"`, `"top_right"`, `"bottom_left"`, `"bottom"` or `"bottom_right"`. Choose `action="disable"` to hide it. Check the mark against any dashboard or title at the same edge. Use a single regular timeline export for a watermarked video.
+Select one OSV, MOV or MP4 and call `dji_watermark` with `project_id` and `clip_id`. Keep the video track and any independent soundtrack visible. The selection opens Adjust > Basic. **The watermark affects the entire project.** Changes preview by default. To enable it, call `action="enable"` and repeat with `confirm=true`. Use `action="position"` with `position="top_left"`, `"top"`, `"top_right"`, `"bottom_left"`, `"bottom"` or `"bottom_right"`. Choose `action="disable"` to hide it. Check the mark against any dashboard or title at the same edge. Use a single regular timeline export for a watermarked video.
 
 For another logo, preview `action="design", design="osmo_360_2"`. Repeat with `confirm=true` to apply the change. Studio replaces the project resource and can record several Undo steps for a single design change. Inspect `history_change` and `dji_read_project` after each Undo. See [the verified design list](docs/CONTROLS.md#project-watermark) for the available names.
 
@@ -702,7 +713,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.78.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.79.0 exposes 109 tools in the Studio profile and 123 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.79.0 extends all Image controls to OSVs on mixed video tracks with an optional independent soundtrack. Each setting supports a read-only status check. The project watermark can also be opened from any of the three clip types.
 
 Version 0.78.0 adds Camera View flight switches and selective Flight mode transfers through Paste Properties.
 

@@ -987,6 +987,12 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     if desired == [c.get("view_mode") for c in clips]:
         return {**result, "status": "unchanged"}
 
+    # Selecting a shot does not move the playhead. Studio can show the title
+    # while leaving both the badge arrow and the inspector dropdown disabled.
+    start, end = (round(t*player.fps) for t in clips[idx]["timeline"])
+    if not start <= player.frame() < end:
+        raise gui.StudioError(f"Seek with dji_player to a frame from {start} through {end-1} "
+                              "inside the selected shot before changing perspective")
     if via == "timeline":
         from . import perspective_badge
 

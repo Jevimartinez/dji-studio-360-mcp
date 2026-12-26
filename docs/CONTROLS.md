@@ -294,7 +294,7 @@ On a shot with two adjacent Smart Tracking groups, a direct click inside the fir
 
 ## Perspective selection
 
-The video inspector offers three modes. `dji_perspective` opens the dropdown, checks the three labels in order and verifies both the selected label and the saved mode. `dji_read_project` reads the active keyframe channel.
+The video inspector offers three modes. Pause inside the selected shot before changing modes. With the second shot selected and the playhead in the first, both the inspector and the timeline arrow were inactive. The connector reports the usable frame range for `dji_player`. `dji_perspective` opens the dropdown, checks the three labels in order and verifies both the selected label and the saved mode. `dji_read_project` reads the active keyframe channel.
 
 | Command mode | Saved view type | Keyframe channel |
 |---|---|---|

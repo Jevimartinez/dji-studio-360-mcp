@@ -137,3 +137,21 @@ def test_verify_selection_menu_and_original_project_before_choice(monkeypatch, c
         with pytest.raises(gui.StudioError):
             badge.change(st, player, old, 0, "camera view")
         assert st._send.call_count == (0 if case in ("moved", "changed") else 1)
+
+
+@pytest.mark.parametrize("via", ["inspector", "timeline"])
+@pytest.mark.parametrize("frame", [0, 239, 1005])
+def test_perspective_requires_playhead_inside_selected_shot_before_opening(monkeypatch, via, frame):
+    from types import SimpleNamespace
+    from dji360 import framing
+
+    shot = {"clip_id": "b", "type": "PanoramaVideo", "view_mode": "free view", "timeline": [8, 33.5]}
+    summary = {"tracks": [{"clips": [dict(shot, clip_id="a", timeline=[0, 8]), shot]}]}
+    player = SimpleNamespace(scale=1, fps=30, frame=lambda: frame, running=lambda: False)
+    monkeypatch.setattr(framing, "Player", lambda *args: player)
+    monkeypatch.setattr(framing.draft, "load", lambda _: (None, summary))
+    monkeypatch.setattr(framing.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(framing, "video_selection", lambda *args: ([], [1]))
+    with pytest.raises(gui.StudioError, match="240 through 1004"):
+        framing.perspective(None, 1, "b", "direction_lock", False, via)
+    assert framing.perspective(None, 1, "b", "free_view", False, via)["status"] == "unchanged"

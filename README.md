@@ -58,7 +58,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
 | Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
-| Camera movements | `dji_camera_movement` | Browse seven categories, preview a sample and apply a native motion to a Free View shot |
+| Camera movements | `dji_camera_movement`, `dji_remove_movement` | Browse, preview, insert, replace or remove one linked camera movement |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity list | `dji_dashboard_activities` | Inspect Studio's shared FIT list and preview or confirm removal of an unused registration |
 | Activity sources | `dji_dashboard_source` | Load a trusted FIT activity, select a listed activity or go back to video data |
@@ -350,6 +350,14 @@ To step through movement keys, select the shot and call `dji_animation` with `co
 The response identifies the new `group`. When other groups were present, `preserved_groups` and `replaced_group` describe the change. Each entry in `joins` reports the two timeline frames, the number of empty frames between them and the change in yaw, pitch, roll, field of view and distortion. Check both sides in Studio. The values compare saved poses and cannot establish how smoothly the rendered image moves.
 
 Check `keyframe_groups` in `dji_read_project`. A linked movement includes a `movement` object with the Studio preset ID and name. To reverse the most recent action immediately, check the project and playhead, then use `dji_timeline` with `command="undo"`.
+
+### Remove one camera movement
+
+Select the normal-speed Free View OSV shot. Pause strictly between the target movement's first and last keys. Keep the entire shot visible at 100% Windows scaling, with enough space between the key diamonds. Call `dji_remove_movement` with `project_id`, `clip_id`, the target `group_id` from `keyframe_groups` and `expected_frame`. Check the preset, key frames, other group IDs and any manual keys in the preview.
+
+To remove that movement, repeat the call with `expected_revision` from the preview and `confirm=true`. The connector backs up the project, selects the orange strip, checks the highlight and both endpoint diamonds, then directs Delete to Studio once. It checks the entire saved sequence and the original data of surviving movements. Use one OSV track with no active Beauty levels. **Delete clip** in the context menu removes the whole shot.
+
+Studio can record removal as two history entries. If `dji_timeline` reports `history_change="movement_asset"` and `track_changed=false`, only the template resource changed. Read the shot before deciding whether to take another history step. Never assume that two Undo commands are always necessary.
 
 ### Show a sports dashboard
 

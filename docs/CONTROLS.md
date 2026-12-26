@@ -1136,6 +1136,16 @@ Use `python tests/live_movements.py --edit-scratch-project ID --chain` with a di
 
 On the second OSV the stdio client applied Push In at frame 270 and Pull Out at 450. Starting at 330, Previous reached 270. Three Next commands reached 390, 450 and 570. Two Previous commands returned to 450 and 390. Each response identified the correct movement. Both complete group nodes and the saved project summary remained unchanged. Undo restored the shot after each application.
 
+### Delete a single camera movement
+
+Right-clicking the orange area opened a clip menu with **Delete clip**. Right-clicking an endpoint did not expose a movement menu. A compact movement displayed two thin orange lines. Once selected, the highlight covered the height of the shot and the end diamonds turned white. The removal command verifies the saved interval, the selected shot outline, room between keys and the highlight before sending Delete once to the Studio window. It refuses to delete with a text field focused, a different selection or an expired preview.
+
+On the second OSV the stdio client previewed Push In at frame 330. It reported keys 270 and 390 and the ID of the later Pull Out movement. A stale revision was rejected. Confirming the preview removed only Push In. The entire saved Pull Out node and source reference were unchanged. The earlier shot, its dashboard and the paused frame were preserved. Removing the only movement in a separate test left a static Free View shot.
+
+A second test used Push In twice, with adjacent endpoints at 390 and 391. Deleting the first instance left the second intact, including its source reference. One Undo restored both instances because the template remained in use.
+
+When no other movement used Push In, the first Undo restored only a type 15 asset and its metadata. The second Undo relinked the movement to the shot. Redo removed the link before removing the unused asset. The connector recognizes the separate asset change only if both nodes match, their IDs agree with the draft asset list and every other saved node is unchanged. The stdio test checked the sequence in both directions and verified the restored track after undoing the original applications.
+
 ### Saved movement templates
 
 The saved group references a camera template asset. Studio omits a hidden mirror tail when saving rolls and flips. On a separate two-shot sequence with a manual key at zero, Push In started one frame into the second shot. It retained the existing manual key and changed the field of view from 80° to 40° over four seconds.

@@ -47,6 +47,24 @@ async def check_chain(client, call, pid, clip, tracks):
     second = await add(151, "Camera_360_06", expected_groups=[first["id"]])
     check(second["preserved_groups"] == [first["id"]] and second["joins"][0]["gap_frames"] == 0,
           "The first movement or the join changed")
+    await seek(90)
+    previous = await call("dji_animation", project_id=pid, expected_frame=90, command="previous")
+    check(previous["frame"] == 30 and previous["movement_id"] == first["id"], "Check the first key")
+    await seek(90)
+    request = dict(project_id=pid, clip_id=clip["clip_id"], group_id=first["id"], expected_frame=90)
+    preview = await call("dji_remove_movement", **request)
+    check(preview["key_frames"] == [30, 150] and preview["preserved_groups"] == [second["group"]["id"]]
+          and await current() == snapshots[-1], "Inspect the movement removal preview")
+    removed = await call("dji_remove_movement", **request, expected_revision=preview["expected_revision"], confirm=True)
+    dropped = await current()
+    check(removed["removed_group"] == first["id"] and dropped[0]["clips"][0]["keyframe_groups"] == [second["group"]],
+          "Check the surviving movement")
+    undo = await call("dji_timeline", project_id=pid, command="undo", expected_frame=90)
+    if undo.get("history_change") == "movement_asset":
+        check(undo["asset_action"] == "restored" and undo["preset"] == "Camera_360_05"
+              and not undo["track_changed"] and await current() == dropped, "Unexpected template history step")
+        await call("dji_timeline", project_id=pid, command="undo", expected_frame=90)
+    check(await current() == snapshots[-1], "Verify both movements after Undo")
     groups = snapshots[-1][0]["clips"][0]["keyframe_groups"]
     replacement = await add(151, "Camera_360_05", expected_groups=[g["id"] for g in groups],
                             replace_group_id=second["group"]["id"])
@@ -58,7 +76,7 @@ async def check_chain(client, call, pid, clip, tracks):
         snapshots.pop()
         check(await current() == snapshots[-1], "Inspect the saved track after Undo")
     await seek(0)
-    print("Verified adjacent movements, explicit replacement and three Undo operations")
+    print("Verified navigation, adjacent movements, selective removal, explicit replacement and history")
 
 
 async def run(pid, categories, presets, preview=False, at_frame=None, chain=False):

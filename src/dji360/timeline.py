@@ -283,6 +283,44 @@ def keys_verified(before, after, index, positions, fps):
     return expected == after
 
 
+def movement_history(before, after):
+    """Recognize Studio's separate history entry for an unlinked movement asset and metadata."""
+    from .movement import ORDER
+
+    def nodes(doc):
+        rows = doc.get("data", {}).get("nodes", [])
+        result = {n.get("id"): n for n in rows}
+        if len(result) != len(rows) or not all(result):
+            return {}
+        return result
+
+    a, b = nodes(before), nodes(after)
+    if not a or not b or abs(len(a)-len(b)) != 2:
+        return None
+    small, large = (a, b) if len(a) < len(b) else (b, a)
+    if not small.keys() < large.keys():
+        return None
+    extra = [large[k] for k in large.keys()-small.keys()]
+    if {n.get("__type__") for n in extra} != {"Asset", "Metadata"}:
+        return None
+    asset, metadata = sorted(extra, key=lambda n: n["__type__"])
+    presets = {("WA" if i == len(ORDER)-1 else "")+"Camera_360_"+number
+               for i, row in enumerate(ORDER) for number in row.split()}
+    if (asset.get("type") != 15 or asset.get("locator") not in presets or asset.get("ref_nodes")
+            or asset.get("metadata_id") != metadata["id"] or metadata.get("parent_id") != asset["id"]):
+        return None
+    changed = [key for key, node in small.items() if node != large[key]]
+    if len(changed) != 1 or small[changed[0]].get("__type__") != "Draft":
+        return None
+    old, new = small[changed[0]], large[changed[0]]
+    ids = new.get("assets", [])
+    if (ids.count(asset["id"]) != 1 or asset["id"] in old.get("assets", [])
+            or dict(new, assets=[key for key in ids if key != asset["id"]]) != old):
+        return None
+    return {"history_change": "movement_asset", "asset_action": "restored" if small is a else "removed",
+            "preset": asset["locator"], "track_changed": False}
+
+
 def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected_magnet=None,
          marker_scope=None):
     player = Player(st, pid)
@@ -362,7 +400,8 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     current = draft.load(pid)[1]
     if (player.running() or player.frame() != frame or button(ui.controls(st), command) != point
             or draft.summarize(current) != old
-            or history and draft.dashboard_controls(current, include_source=True) != layout
+            or history and (draft.dashboard_controls(current, include_source=True) != layout
+                            or current.get("data", {}).get("nodes") != doc.get("data", {}).get("nodes"))
             or tracking and tracking_cut.snapshot(current, old, index) != tracking):
         raise gui.StudioError(ui.STALE)
     st.click(*point)
@@ -375,7 +414,8 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         except (OSError, ValueError):
             continue
         layout_changed = history and new == old and draft.dashboard_controls(saved, include_source=True) != layout
-        if new == old and not layout_changed:
+        resource = movement_history(doc, saved) if history and old == new and not layout_changed else None
+        if new == old and not layout_changed and not resource:
             continue
         if ui.editor(st, pid) != player.state:
             break
@@ -397,6 +437,8 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                 break
             if command == "split":
                 details["clip_ids"] = [c["clip_id"] for c in new["tracks"][0]["clips"][index:index+2]]
+        elif resource:
+            details.update(resource)
         elif not layout_changed and not confirmed(command, old, new, frame, fps):
             break
         return {**details, "command": command, "status": "verified", "at_frame": frame, "backup": backup,

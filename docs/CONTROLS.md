@@ -272,6 +272,8 @@ The video inspector offers three modes. `dji_perspective` opens the dropdown, ch
 
 The round trip used Direction Lock, Free View and Camera View on the first clip. Applying Camera View to both clips and then applying Free View to both restored each original view key. Pass `apply_all=true` only when the selected shot already has the desired perspective.
 
+Selecting a newly appended second OSV briefly blocked Studio's message loop. On recovery the second clip was already selected at frame 240. The connector now waits for the player, selected shot and unchanged frame without repeating a click or marquee. The Spanish perspective popup placed the three captions six pixels farther left than expected. Checking a wider area between the lens icons and check mark recovered all three, and Studio confirmed Free View on the second clip. The command checks the option order, spacing and original project before selection.
+
 Camera View can follow the recorded flight view even when its keyframe list is empty. The default stored view parameters are not a fixed camera pose.
 
 ## Free View inspector

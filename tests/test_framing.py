@@ -133,6 +133,34 @@ def test_clear_guards_before_click(monkeypatch, clip_id, count, groups):
         f.clear_keys(None, 1, 0, clip_id, count)
 
 
+@pytest.mark.parametrize("case", ["first", "retry", "missing", "ambiguous", "reordered", "spacing"])
+def test_verify_menu_labels_before_switching_perspectives(case):
+    from unittest.mock import Mock
+
+    st = Mock()
+    rows = [("Vista de cámara", (2031, 172, 2124, 183)), ("Vista libre", (2031, 227, 2088, 238)),
+            ("Bloqueo de dirección", (2031, 282, 2155, 296))]
+    damaged = [("istadecámara", rows[0][1]), *rows[1:]]
+    if case == "missing":
+        rows = damaged
+    elif case == "ambiguous":
+        rows += [rows[1]]
+    elif case == "reordered":
+        rows[0], rows[1] = (rows[1][0], rows[0][1]), (rows[0][0], rows[1][1])
+    elif case == "spacing":
+        rows[1] = ("Vista libre", (2031, 191, 2088, 202))
+    st.ocr.side_effect = [damaged if case == "retry" else rows, rows]
+    if case in ("first", "retry"):
+        result = f.perspective_choices(st, (1986, 160, 2274, 331), 1)
+        assert result["free view"] == rows[1][1]
+        assert [c.args[0][0] for c in st.ocr.call_args_list] == ([2029, 2037] if case == "retry" else [2029])
+    else:
+        with pytest.raises(gui.StudioError):
+            f.perspective_choices(st, (1986, 160, 2274, 331), 1)
+    st.shot.assert_called_once()
+    st._send.assert_not_called()
+
+
 def test_perspective_requires_unambiguous_mode_label():
     box = (10, 20, 200, 30)
     assert f.mode_label([("Vista de cámara", box)], "camera view") == box
@@ -248,3 +276,29 @@ def test_selecting_a_shot_avoids_seeking_on_tracking_and_region_bars(monkeypatch
     else:
         drag.assert_not_called()
         st.click.assert_called_once_with(141, 285)
+
+
+@pytest.mark.parametrize("outcome", ["recovered", "moved", "timeout", "wrong_window"])
+def test_busy_selection_rechecks_without_a_second_gesture(monkeypatch, outcome):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1)
+    player.running.return_value = False
+    player.frame.side_effect = [10, 10, 11 if outcome == "moved" else 10]
+    busy = gui.StudioNotResponding(gui.NOT_RESPONDING)
+    player.check.side_effect = [None, busy, gui.StudioError("wrong window") if outcome == "wrong_window" else None]
+    summary = {"tracks": [{"clips": [{"clip_id": "video", "type": "PanoramaVideo"}]}]}
+    boxes = [(106, 250, 176, 264)]
+    monkeypatch.setattr(f, "Player", lambda *_: player)
+    monkeypatch.setattr(f.draft, "load", lambda _: (None, summary))
+    monkeypatch.setattr(f.draft, "summarize", lambda data: data)
+    monkeypatch.setattr(f, "selection", Mock(side_effect=[(boxes, []), (boxes, []), (boxes, [0])]))
+    clock = Mock(side_effect=[0, 16 if outcome == "timeout" else 2])
+    monkeypatch.setattr(f, "time", SimpleNamespace(monotonic=clock, sleep=Mock()))
+    if outcome == "recovered":
+        assert f.select_ids(st, 1, ["video"])["frame"] == 10
+    else:
+        with pytest.raises(gui.StudioError):
+            f.select_ids(st, 1, ["video"])
+    st.click.assert_called_once_with(141, 285)

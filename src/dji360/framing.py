@@ -360,10 +360,19 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
             player.check()
             ui._drag(st, st.hwnd, *points)
         time.sleep(.65)
-    player.check()
-    if (state()[1] != desired
-            or draft.summarize(draft.load(pid)[1]) != original or player.frame() != frame or player.running()):
-        raise gui.StudioError("Cannot verify clip selection and playhead position")
+    # Loading a new OSV into the inspector may briefly block Studio. Never repeat the gesture.
+    deadline = time.monotonic()+15
+    while True:
+        try:
+            player.check()
+            if (state()[1] != desired or draft.summarize(draft.load(pid)[1]) != original
+                    or player.frame() != frame or player.running()):
+                raise gui.StudioError("Cannot verify clip selection and playhead position")
+            break
+        except gui.StudioNotResponding:
+            if active == desired or time.monotonic() >= deadline:
+                raise
+            time.sleep(.25)
     return {"clip_ids": [all_clips[i]["clip_id"] for i in desired], "frame": frame, "status": "verified"}
 
 
@@ -779,6 +788,26 @@ def mode_label(lines, name):
     return hits[0]
 
 
+def perspective_choices(st, box, scale):
+    """Match all three labels in one snapshot, excluding the lens icons and check mark."""
+    left, top, right, bottom = box
+    image = st.shot()
+    for inset in (43, 51):
+        # The Spanish menu can start six pixels to the left of the original layout.
+        lines = st.ocr((left+round(inset*scale), top, right-round(45*scale), bottom), 3, image=image)
+        hits = {name: [r for t, r in lines if gui.matches(name, t)] for name in MODES}
+        if any(len(rows) > 1 for rows in hits.values()):
+            raise gui.StudioError("Ambiguous perspective menu")
+        if not all(hits.values()):
+            continue
+        choices = {name: rows[0] for name, rows in hits.items()}
+        centers = [ui.center(r)[1] for r in choices.values()]
+        if any(not 45*scale <= b-a <= 65*scale for a, b in zip(centers, centers[1:])):
+            raise gui.StudioError("Unexpected perspective option order or spacing")
+        return choices
+    raise gui.StudioError("Cannot verify all three Studio perspectives")
+
+
 def video_layer(summary):
     """Resolve the picture row without treating a soundtrack as a second video layer."""
     rows = timeline.tracks(summary)
@@ -898,12 +927,11 @@ def perspective(st, pid, clip_id, mode, apply_all):
             if (len(dialogs) != 1 or dialogs[0].ClassName != "QQuickPopupItem" or st.overlay()
                     or draft.open_project_ids() != [pid] or st.rect() != player.state[4]):
                 raise gui.StudioError("Cannot verify the Studio perspective dropdown")
-            # Exclude lens icons. OCR can merge the camera glyph into the label.
-            _, a, _, b = region(81, 252)
-            lines = st.ocr((left+round(51*scale), a, right-round(45*scale), b), 3)
-            choices = {name: mode_label(lines, name) for name in MODES}
-            if [r[1] for r in choices.values()] != sorted(r[1] for r in choices.values()):
-                raise gui.StudioError("Unexpected perspective option order")
+            choices = perspective_choices(st, region(81, 252), scale)
+            if (st.overlay() or [c.ClassName for c in st.dialogs()] != ["QQuickPopupItem"]
+                    or st.rect() != player.state[4] or draft.open_project_ids() != [pid]
+                    or draft.summarize(draft.load(pid)[1]) != old):
+                raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *ui.center(choices[target]), hover=.03)
             time.sleep(.5)
             if not st.dialogs() or st.overlay():

@@ -96,7 +96,8 @@ def finish(job, seconds, panorama, ten_bit):
     result = {**job, **done}
     if result.get("status") == "done":
         try:
-            result["verification"] = diagnostics.verify_job(result, panorama, ten_bit)
+            depth = result.get("settings", {}).get("ten_bit") if ten_bit is None else ten_bit
+            result["verification"] = diagnostics.verify_job(result, panorama, depth)
         except Exception as exc:
             result["verification"] = {"issues": [f"Export finished but could not be verified: {exc}"]}
     return result

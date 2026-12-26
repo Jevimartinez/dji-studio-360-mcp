@@ -5,7 +5,7 @@ import re
 import time
 from typing import Literal, get_args
 
-from . import clip_menu, draft, framing, gui, studio_ui as ui, timeline
+from . import clip_menu, draft, export_presets, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
@@ -407,7 +407,10 @@ def open_scope(st, pid, old, clip_id, clip_ids, individual):
 
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
             noise_priority=None, watermark_position=None, individual_clips=None,
-            bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None):
+            bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None, preset=None):
+    export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
+    if preset:
+        panorama = bool(panorama)
     validate_format(resolution, fps)
     change_format = resolution is not None or fps is not None
     validate_bitrate(bitrate, bitrate_mbps)
@@ -434,7 +437,7 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
             raise gui.StudioError(ui.STALE)
         original_kind = bool(switches(st)[1][1])
         change_kind = panorama is not None and panorama != original_kind
-        if change_kind or noise_priority or watermark_position or individual_clips is not None or change_rate:
+        if change_kind or noise_priority or watermark_position or individual_clips is not None or change_rate or preset:
             gui._activate_export(st)
         if change_kind:
             gui.set_kind(st, panorama)
@@ -445,6 +448,10 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
         try:
             if original:
                 method(st, False, prepare=True, individual=individual_clips)
+            if preset:
+                from_menu = clip_id is not None or clip_ids is not None
+                baseline = read(st, from_menu, preview=True)
+                available = export_presets.choose(st, from_menu, panorama, preset)
             if change_rate:
                 mode = bitrate_mode(gui._row_value(st, "bitrate"))
                 restore_rate = (None, bitrate_slider(st)[0]) if mode == "custom" else (mode, None)
@@ -458,6 +465,9 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
             settings = read(st, clip_id is not None or clip_ids is not None, preview=original is None,
                             individual=bool(individual_clips))
             settings.update(choices)
+            if preset:
+                export_presets.verify(settings, preset)
+                settings.update(preset=preset, available_presets=available)
             check_format(settings, resolution, fps)
             if ((bitrate_mbps is not None and settings.get("bitrate_mbps") != bitrate_mbps)
                     or (bitrate is not None and bitrate_mode(settings["bitrate"]) != bitrate_mode(bitrate))):
@@ -485,4 +495,10 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
         gui.cancel_export_dialog(st)
     if ui.editor(st, pid) != player.state or draft.summarize(draft.load(pid)[1]) != old:
         raise gui.StudioError(ui.STALE)
+    if preset:
+        # Choosing Custom again retains values from the last official preset.
+        # Cancel and reopen the same scope to check Studio's actual original settings.
+        reopened = inspect(st, pid, clip_id, panorama=panorama, individual_clips=individual_clips, clip_ids=clip_ids)
+        export_presets.restored(baseline, reopened)
+        settings["restored"] = True
     return {"status": "preview", "clip_id": clip_id, "timeline_seconds": round(seconds, 3), **settings}

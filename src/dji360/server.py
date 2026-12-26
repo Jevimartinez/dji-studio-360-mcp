@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_destination, export_queue, export_runs, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, wheels
+from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_alignment, dashboard_source, diagnostics, display, effects, export_controls, export_destination, export_presets, export_queue, export_runs, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, luts, marker_menu, movement, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -1593,7 +1593,8 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
                         watermark_position: export_controls.Position | None = None,
                         individual_clips: bool | None = None, bitrate: str | None = None,
                         bitrate_mbps: int | None = None, resolution: str | None = None,
-                        fps: int | None = None, clip_ids: list[str] | None = None) -> str:
+                        fps: int | None = None, clip_ids: list[str] | None = None,
+                        preset: export_presets.Preset | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
     Pause with just this project open. Omit clip_id for the full timeline, or select a video clip
@@ -1603,12 +1604,14 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
     Set individual_clips=true for one MP4 per shot, false for a single file or omit to read the current method.
     Try resolution 720P/1080P/2.7K/4K (4K/6K/8K for panorama) and fps 24/25/30/48/50/60.
     Try bitrate low, recommended or high, or bitrate_mbps for the native custom slider at 100% scaling.
+    Try preset="custom" at 100% scaling to list official presets for the selected export type.
+    When choosing a preset, omit resolution, fps and bitrate controls. Reopens to check restoration.
     Preview panorama, noise reduction, ten-bit color and watermark settings. Restore them before closing.
     """
     options = dict(clip_id=clip_id, noise_reduction=noise_reduction, watermark=watermark, ten_bit=ten_bit,
                    panorama=panorama, noise_priority=noise_priority, watermark_position=watermark_position,
                    individual_clips=individual_clips, bitrate=bitrate, bitrate_mbps=bitrate_mbps,
-                   resolution=resolution, fps=fps)
+                   resolution=resolution, fps=fps, preset=preset)
     with gui.studio(launch=False) as st:
         report = export_runs.separate(st, project_id, clip_ids, options)
         if report is None:
@@ -1624,11 +1627,14 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
                noise_priority: export_controls.Priority | None = None,
                watermark_position: export_controls.Position | None = None, individual_clips: bool = False,
                bitrate_mbps: int | None = None, clip_ids: list[str] | None = None,
-               expected_folder: str | None = None, output_folder: str | None = None) -> str:
+               expected_folder: str | None = None, output_folder: str | None = None,
+               preset: export_presets.Preset | None = None) -> str:
     """Export a project with DJI Studio. Omit output_folder to use Studio's current folder.
     An explicit output_folder must be an existing local directory and changes Studio's saved
     destination for this video type across projects. Use 100% scaling to change it.
     Pass expected_folder from dji_export_folder or dji_export_settings to stop if the destination changes.
+    Use preset from dji_export_settings at 100% scaling without resolution, fps or bitrate arguments.
+    Check the preview first. An official preset can also change the frame rate and ten-bit switch.
 
     panorama=False: the reframed video. resolution 720P/1080P/2.7K/4K, fps 24/25/30/48/50/60, bitrate low/recommended/high.
     panorama=True: full 360° video (keyframes and effects are not applied). resolution 4K/6K/8K, same fps and
@@ -1653,7 +1659,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
                    clip_id=clip_id, noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
                    noise_priority=noise_priority, watermark_position=watermark_position,
                    individual_clips=individual_clips, bitrate_mbps=bitrate_mbps, expected_folder=expected_folder,
-                   output_folder=output_folder)
+                   output_folder=output_folder, preset=preset)
     with gui.studio() as st:
         report = export_runs.separate(st, project_id, clip_ids, options, submit=True)
         if report is None:

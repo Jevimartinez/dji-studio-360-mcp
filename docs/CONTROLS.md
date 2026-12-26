@@ -819,6 +819,16 @@ Checking a panoramic video control through accessibility can leave both video ty
 
 Studio can ignore clicks on the export overlay after opening it in the background. The cancellation fallback sends Tab and Escape only to the verified Studio overlay. Never repeat an unconfirmed export before checking the queue.
 
+### Official export presets
+
+The regular video menu offered Custom and four official entries, with High and Recommended bitrate choices for 4K and 1080p. The panoramic menu had the same pairs for 8K and 6K. The native selector verified each tick and all four rows. Across the eight selections Studio displayed 3840 × 2160, 1920 × 1080, 7680 × 3840 and 6000 × 3000 respectively. This project displayed 60 fps with ten-bit color enabled on all eight presets. The connector reads the current values for each project.
+
+The regular export started at 1080p30, eight-bit color. After choosing an official preset, reselecting Custom kept 60 fps and ten-bit color. Cancel and reopen restored the initial settings. A separate stdio test checked Custom, the 1080p Recommended preset for a selected shot, 4K High for a single file and 8K Recommended for a panorama. The queue stayed unchanged throughout these previews.
+
+Submitting 1080p High through the client produced 480 HEVC frames at 60 fps with 10-bit color. A custom export restored the starting preferences and produced 240 H.264 frames at 30 fps with 8-bit color. Both eight-second files had square pixels and evenly spaced presentation timestamps. The client confirmed each file's pixel format against the switch read from Studio. A separate form ignored both Escape attempts. Its Cancel button dismissed it without submitting a job. The fallback checks that button's label and bounds twice and requires a separate Export button to its right.
+
+To repeat the menu previews, open only a paused disposable eight-second Free View OSV project named EffectBench in Spanish Studio at 100% scaling. Run `python tests/live_export_presets.py --scratch-project ID` with the project ID. The script checks the queue and timeline after every preview.
+
 ### Change the export folder
 
 The native Change button opened Studio's Windows folder picker at 100% scaling. A regular video selection persisted through Cancel. The connector preview left the queue and both preferences intact. A stale `expected_folder` stopped before opening the export form. The full timeline and individual files tests produced eight-second H.264 outputs with 240 frames at 1920 × 1080 and 30 fps. Reusing the base name for a batch produced a suffixed folder and left the first file intact.
@@ -1240,6 +1250,6 @@ The recovered editor showed one tab while Studio's open-project list was missing
 | Inspector | Open video, image, audio, adjust, beauty and speed tabs, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
 | Smart Tracking | Single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, path offsets and previewed join correction in the inspector and viewer, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more viewer sizes for fine join adjustment |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, bitrate presets and custom slider, native folder selection, exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, bitrate presets and custom slider, native folder selection, exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

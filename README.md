@@ -469,6 +469,17 @@ To separate the sound, start with one normal-speed MP4 or MOV at the timeline st
 
 With one paused project open, call `dji_export_settings` with its project ID. For one shot, pass its `clip_id` on a visible MOV, OSV, MP4 or mixed video track. The preview reads Studio's range, method, resolution, frame rate, bitrate and size estimate. To try a format, pass `resolution="2.7K"` and `fps=50`. Regular video supports 720P, 1080P, 2.7K and 4K. Panoramic options are 4K, 6K and 8K. Use 24, 25, 30, 48, 50 or 60 fps when available. The preview restores the original format and bitrate before closing. To try the switches, pass `noise_reduction=false` and `watermark=true`. The tool restores them before canceling. It leaves the shot selected.
 
+To see the official export presets, call `dji_export_settings` with `preset="custom"` at 100% Windows scaling. Set `panorama=true` for the panoramic menu. The response includes `available_presets`. Pass one of those names to preview it. The connector checks the menu tick, preset caption, resolution and bitrate, cancels and reopens the same export scope to verify restoration. Check the returned frame rate and ten-bit switch before rendering.
+
+| Type | High bitrate | Recommended bitrate |
+|---|---|---|
+| Regular 4K | `4k_high` | `4k_recommended` |
+| Regular 1080p | `1080p_high` | `1080p_recommended` |
+| Panorama 8K | `8k_high` | `8k_recommended` |
+| Panorama 6K | `6k_high` | `6k_recommended` |
+
+Use the same `preset` with `dji_export` to render. Omit `resolution`, `fps`, `bitrate` and `bitrate_mbps` when choosing a preset. Studio can remember the last submitted values across projects. Choosing Custom keeps the current settings.
+
 `dji_export` submits a project export. For a separate MP4 per shot, pass `individual_clips=true` to `dji_export_settings` and then to `dji_export`. Use a single populated video track with up to 100 clips. Omit `clip_id`, use regular video and leave the watermark off. Studio creates one folder and one queue entry. The preview returns the planned clip IDs and durations in order, then restores the previous method. A normal project export selects **Single clip** even if Studio remembers the batch setting.
 
 To export just a run of consecutive shots, use `clip_ids` with 2–100 IDs in timeline order, without `individual_clips` or `clip_id`. Pass the same IDs to `dji_export_settings` and `dji_export`. The connector selects the group and opens **Export selected clips** on the last shot. The preview reports `range="selected_clips"`, the individual durations and their sum. Studio leaves those shots selected.

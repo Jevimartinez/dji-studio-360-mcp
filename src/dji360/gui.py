@@ -758,6 +758,23 @@ def _export_surface(st: Studio):
     return over, confirm
 
 
+def _cancel_point(st: Studio, over):
+    current, confirm = _export_surface(st)
+    dialog, _ = _confirm(st)
+    buttons = [c for c in dialog.GetChildren() if c.ControlTypeName == "ButtonControl"
+               and not c.AutomationId and c.IsEnabled and c.ClassName.startswith("BaseConfirmBtn_")]
+    if current != over or len(buttons) != 1:
+        raise StudioError("Cannot identify the export Cancel button")
+    x, y, right, bottom = st.rel(buttons[0])
+    a, b, _, d = st.rel(confirm)
+    if not (x < right < a and abs(b-y) <= 2 and abs(d-bottom) <= 2 and bottom-y > 12):
+        raise StudioError("Cannot separate Cancel from Export")
+    rows = st.ocr((x-2, y-2, right+2, bottom+2), 3, True)
+    if len(rows) != 1 or not matches("cancel export", rows[0][0]):
+        raise StudioError("Missing export Cancel label")
+    return (x+right)//2, (y+bottom)//2
+
+
 def cancel_export_dialog(st: Studio) -> None:
     if not _export_open(st):
         return
@@ -788,6 +805,17 @@ def cancel_export_dialog(st: Studio) -> None:
                 return
         if _export_surface(st)[0] != over:
             raise StudioError("Export dialog changed during cancellation")
+    # Some forms ignore both Escape attempts after the Windows folder picker.
+    _activate_export(st)
+    point = _cancel_point(st, over)
+    if _cancel_point(st, over) != point or _export_surface(st)[0] != over:
+        raise StudioError("Export dialog moved before cancellation")
+    st._send(over, *point)
+    for _ in range(12):
+        time.sleep(.2)
+        if not _export_dialogs(st):
+            _dismiss_queue(st)
+            return
     raise StudioError("Studio did not dismiss the export dialog")
 
 
@@ -1089,9 +1117,10 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  noise_priority: str | None = None, watermark_position: str | None = None,
                  individual_clips: bool = False, bitrate_mbps: int | None = None,
                  clip_ids: list[str] | None = None, expected_project=None, expected_folder: str | None = None,
-                 output_folder: str | None = None) -> dict:
-    from . import clip_menu, export_controls, export_destination
+                 output_folder: str | None = None, preset: str | None = None) -> dict:
+    from . import clip_menu, export_controls, export_destination, export_presets
 
+    export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
     export_controls.validate_format(resolution, fps)
     export_controls.validate_bitrate(bitrate, bitrate_mbps)
     export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark, clip_ids)
@@ -1135,6 +1164,8 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         _activate_export(st)
         set_kind(st, panorama)
         export_controls.method(st, from_menu, prepare=True, individual=individual_clips)
+        if preset:
+            export_presets.choose(st, from_menu, panorama, preset)
         export_controls.set_format(st, resolution, fps)
         if bitrate is not None or bitrate_mbps is not None:
             export_controls.set_bitrate(st, bitrate, bitrate_mbps)
@@ -1168,13 +1199,16 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
             raise StudioError("Project changed during export setup")
         if not selected and not requested:
             export_controls.method(st, False)
-        if selected or requested:
+        if selected or requested or preset:
             preview = export_controls.read(st, from_menu, individual=individual_clips)
             settings.update({key: preview[key] for key in options})
             if ((selected and draft.summarize(draft.load(pid)[1]) != old) or preview["panorama"] != panorama
                     or any(preview[k] != v for k, v in requested.items())
                     or preview["name"] != final or any(preview[k] != v for k, v in settings.items())):
                 raise StudioError("The clip or export settings changed")
+            if preset:
+                export_presets.verify(preview, preset)
+                settings["preset"] = preset
         settings.update(choices)
         if pick_folder and panorama:
             export_controls._scroll(st, 12)

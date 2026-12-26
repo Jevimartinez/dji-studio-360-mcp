@@ -159,6 +159,7 @@ LABELS = {
     "cancel tracking": ("Cancel", "Cancelar"),
     "speed multiplier tracking": ("Enable Speed Multiplier Tracking",
                                   "Habilitar Seguimiento de Multiplicador de Velocidad"),
+    "cancel export": ("Cancel", "Cancelar"),
     "cancel still": ("Cancel", "Cancelar"),
     "smart": ("Smart Tracking", "Intelligent Tracking", "Seguimiento inteligente", "智能跟随", "智能跟踪"),
     "select": ("Select a target to track in the camera view", "Select a subject to track in the camera view",

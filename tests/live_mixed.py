@@ -137,8 +137,8 @@ async def check_image(call, pid, original):
           and normalized(pid) == baseline, "Check the final playhead and project")
 
 
-async def check_dashboard(call, pid, original, index):
-    """Add General, show and reposition its timer, then check every native Undo."""
+async def check_dashboard(call, pid, original, index, metric):
+    """Add General, show and reposition one indicator, then check every native Undo."""
     baseline = normalized(pid)
     shot = original["tracks"][0]["clips"][index]
     sizes = {(16, 9): [1920, 1080], (9, 16): [1080, 1920], (1, 1): [1080, 1080],
@@ -153,29 +153,29 @@ async def check_dashboard(call, pid, original, index):
     check(normalized(pid) == baseline, "The fixture changed")
     panel = await call("dashboard", **params, action="add")
     added = normalized(pid)
-    check(panel["status"] == "verified" and panel["indicators"]["timer"] == "available"
+    check(panel["status"] == "verified" and panel["indicators"][metric] == "available"
           and not panel["dashboard"]["external_data"], "Check the installed General template and video source")
     params["dashboard_id"] = panel["dashboard"]["id"]
-    shown = await call("dashboard", **params, action="show", metric="timer")
+    shown = await call("dashboard", **params, action="show", metric=metric)
     visible = normalized(pid)
-    check(shown["status"] == "verified" and shown["indicators"]["timer"] == "selected", "Check the timer")
+    check(shown["status"] == "verified" and shown["indicators"][metric] == "selected", f"Check the {metric} indicator")
     params["expected_frame"] = frame
     layout = await call("dashboard_layout", **params)
     check(layout["canvas"] == canvas, "Check the dashboard reference dimensions")
-    move = dict(params, action="move", metric="timer", x=465, y=480, expected_revision=layout["revision"])
+    move = dict(params, action="move", metric=metric, x=465, y=480, expected_revision=layout["revision"])
     preview = await call("dashboard_layout", **move, preview=True)
     check(preview["status"] == "preview" and normalized(pid) == visible, "The preview changed the draft")
     result = await call("dashboard_layout", **move)
     check(result["status"] == "verified" and all(
-        abs(result["indicators"]["timer"][k]-preview["target"][k]) < .001 for k in ("x", "y")
-    ), "Check timer placement")
+        abs(result["indicators"][metric][k]-preview["target"][k]) < .001 for k in ("x", "y")
+    ), f"Check {metric} placement")
     for prior in (visible, added, baseline):
         await call("timeline", command="undo", expected_frame=frame)
         check(normalized(pid) == prior, "Inspect the dashboard and audio before continuing")
     await call("select_clip", clip_ids=[])
     check((await call("player", command="seek", frame=start["frame"]))["frame"] == start["frame"]
           and normalized(pid) == baseline, "Check the final playhead and project")
-    print("Verified General dashboard, timer placement and Undo", flush=True)
+    print(f"Verified General dashboard, {metric} placement and Undo", flush=True)
 
 
 async def check_recovery(call, pid, original, index):
@@ -242,7 +242,8 @@ async def run(pid, options):
             await check_canvases(call, pid, original)
             return
         if options.dashboard:
-            await check_dashboard(call, pid, original, ("mov", "osv", "mp4").index(options.dashboard))
+            await check_dashboard(call, pid, original, ("mov", "osv", "mp4").index(options.dashboard),
+                                  options.indicator or "timer")
             return
         if options.recovery:
             await check_recovery(call, pid, original, ("mov", "osv", "mp4").index(options.recovery))
@@ -480,7 +481,9 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
-    group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move its timer and undo")
+    group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move an indicator and undo")
+    parser.add_argument("--indicator", choices=("timer", "altimeter", "power", "torque"),
+                        help="Indicator to place with --dashboard (default: timer)")
     group.add_argument("--recovery", choices=("mov", "osv", "mp4"), help="Check a test Log profile and undo")
     group.add_argument("--canvases", action="store_true", help="Check all ratios and vertical OSV positioning")
     group.add_argument("--image", action="store_true", help="Check OSV Image controls with an optional WAV")
@@ -488,4 +491,6 @@ if __name__ == "__main__":
     group.add_argument("--separate-export-preview", action="store_true", help="Preview the MOV and MP4 only")
     group.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")
     args = parser.parse_args()
+    if args.indicator and not args.dashboard:
+        parser.error("--indicator requires --dashboard")
     asyncio.run(run(args.edit_scratch_project, args))

@@ -1849,6 +1849,10 @@ General scales its default graphics to 80% in 1:1 and 90% in 4:3. Both portrait 
 
 The MCP client moved the timer in all four additional ratios. It also moved the date directly from a fresh square template and moved altitude to (470.78, 1270.24) on a fresh vertical template. The saved coordinates matched the preview within 0.001 canvas units. On both 3:4 and 9:16, selecting the altitude arrows changed metres to feet and the date cross removed only the date. In the 275-pixel-wide player the visible date border was one pixel left of the rounded projection. The connector measured the live border before matching the cross. Each test checked the saved indicators and the draft after Undo.
 
+The OSV offered six General indicators. The live client checked each one on the 9:16 player. Date and altitude were visible by default. Timer, altimeter, power and torque were added separately. The altimeter started at (378, 672) and its arrows changed metres to feet. Power started at (540, 1344) and the visible label was only 26 pixels wide. Its close button removed power and kept date and altitude. Torque started at (264.72, 990.72) because Studio measures its initial inset from the right edge. All three instrument moves matched their previews on both 9:16 and 1:1. The square player also confirmed that torque uses a scaled inset from the right. These results verify the controls and saved placements. They do not establish that each recording contains valid power or torque samples.
+
+Use `python tests/live_mixed.py --edit-scratch-project ID --dashboard osv --indicator altimeter` to check a fresh template, movement and three Undo operations. Replace `altimeter` with `power`, `torque` or `timer` for another available indicator. The test stops if the recording lacks the requested control.
+
 Placement requires recognizable coordinates and a visible selection outline. A drag on the lower right corner moved the indicator without resizing it. Custom sizes, unrecognized templates and switches with more than three units remain unverified.
 
 ### Dashboard data source

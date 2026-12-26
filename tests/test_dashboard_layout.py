@@ -342,3 +342,81 @@ def test_portrait_close_uses_visible_right_edge_after_rounding():
     assert dl.measured(image, projected) == visible
     assert dl.close_icon(image, visible, 8)
     assert not dl.close_icon(image, (356, 22, 430, 51), 8)
+
+
+def instrument(metric):
+    align, x, y, w, h = {
+        "power": (0, .5, .7, 315, 156),
+        "torque": (2, .516, .516, 258, 156),
+        "altimeter": (0, .35, .35, 240, 483),
+    }[metric]
+    units = {"power": ["W"], "torque": ["N.M"], "altimeter": ["M", "FT"]}
+    return dict(type=metric, x=0, y=0, xRatio=x, yRatio=y, xAlignment=align, yAlignment=0,
+                width=w, height=h, unitOption=0, units=units[metric], items=[dict(x=0, width=220)])
+
+
+@pytest.mark.parametrize("metric,x,y,width,left,right,unit", [
+    ("altimeter", 378, 672, 240, 445, 505, "M"),
+    ("power", 540, 1344, 108.1875, 487, 513, "W"),
+    ("torque", 264.72, 990.72, 139.6875, 416, 451, "N.M"),
+])
+def test_first_drag_of_a_fractionally_positioned_gauge(metric, x, y, width, left, right, unit):
+    canvas = dl.CANVASES[9, 16]
+    view = (349, 0, 275, 488)
+    old = {"stickers": [instrument(metric)]}
+    items = dl.layout(old, canvas)
+    entry = items[metric]
+    assert entry["x"] == pytest.approx(x) and entry["y"] == pytest.approx(y)
+    assert entry["template_width"] and entry["unit"] == unit
+    box = dl.rect(entry, view, canvas)
+    assert box[0] == left
+    start = dl.start_point(entry, box, metric)
+    assert left+11 <= start[0] <= right-11
+    target, end = dl.plan(items, view, "move", metric, x+134, y-201, canvas)
+    assert end == (start[0]+34, start[1]-51)
+    assert target == pytest.approx({"x": x+34*1080/275, "y": y-51*1920/488})
+    new = deepcopy(old)
+    new["stickers"][0].update(**target, width=width, graphicRatio=1, shouldNoEdge=None)
+    summary = {"tracks": [{"clips": [{"dashboard": {"metrics": [metric]}}]}]}
+    assert dl.verified(summary, summary, 0, old, new, metric, target, canvas=canvas)
+    saved = dl.layout(new, canvas)[metric]
+    assert not saved["template_width"] and saved["x"] == target["x"]
+    assert dl.plan({metric: saved}, view, "move", metric, x, y, canvas)[0] == pytest.approx(dict(x=x, y=y))
+
+
+@pytest.mark.parametrize("metric", ["altimeter", "power", "torque"])
+@pytest.mark.parametrize("change", [dict(xRatio=.8), dict(yRatio=.8), dict(x=1), dict(width=30), dict(yAlignment=2)])
+def test_refuse_unknown_instrument_templates(metric, change):
+    with pytest.raises(gui.StudioError):
+        dl.layout({"stickers": [dict(instrument(metric), **change)]}, dl.CANVASES[9, 16])
+
+
+def test_small_cross_has_a_dark_center_and_four_distinct_diagonals():
+    image = Image.new("L", (135, 120))
+    draw = ImageDraw.Draw(image)
+    box = (45, 50, 72, 92)
+    draw.ellipse((64, 42, 80, 58), fill=255)
+    draw.point((72, 50), fill=80)
+    for dx, dy in ((-2, -2), (-2, 2), (2, -2), (2, 2)):
+        assert not dl.close_icon(image, box, 8)
+        draw.point((72+dx, 50+dy), fill=132)
+    assert dl.close_icon(image, box, 8)
+    draw.point((72, 50), fill=255)
+    assert not dl.close_icon(image, box, 8)
+
+
+@pytest.mark.parametrize("metric,box,right", [
+    ("altimeter", (380, 137, 466, 311), 465),
+    ("power", (438, 273, 552, 330), 477),
+    ("torque", (436, 201, 530, 258), 486),
+])
+def test_square_gauges_keep_their_own_anchor_and_use_live_width(metric, box, right):
+    canvas = dl.CANVASES[1, 1]
+    item = dl.layout({"stickers": [instrument(metric)]}, canvas)[metric]
+    assert dl.rect(item, (243, 0, 488, 488), canvas) == box
+    image = Image.new("L", (974, 488))
+    measured = (box[0], box[1], right, box[3])
+    ImageDraw.Draw(image).rectangle(measured, outline=255)
+    assert dl.measured(image, box) == measured
+    assert dl.selected(image, measured)
+    assert box[0]+17 <= dl.start_point(item, box, metric)[0] <= right-17

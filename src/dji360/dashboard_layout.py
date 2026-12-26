@@ -30,13 +30,38 @@ CANVASES = {
 }
 
 
+# New indicators use fractional insets until Studio first saves their absolute positions.
+# Each entry is (horizontal alignment, x fraction, y fraction, template width, height).
+ANCHORS = {
+    "timer": (1, 0, .044, 426, 132),
+    "altimeter": (0, .35, .35, 240, 483),
+    "power": (0, .5, .7, 315, 156),
+    "torque": (2, .516, .516, 258, 156),
+}
+
+
+def anchor(item):
+    spec = ANCHORS.get(item.get("type"))
+    if (spec and item.get("yAlignment") == 0 and "graphicRatio" not in item
+            and (item.get("x"), item.get("y")) == (0, 0)
+            and tuple(item.get(k) for k in ("xAlignment", "xRatio", "yRatio", "width", "height")) == spec):
+        return spec
+    return None
+
+
 def project(item, canvas):
     """Expand General's templates once. Saved measured placements already use canvas units."""
     scale = canvas.scale
-    if centered_timer(item):
-        width = item["width"]*scale
-        return dict(item, x=(canvas.width-width)/2, y=canvas.height*item["yRatio"]*scale,
-                    width=width, height=item["height"]*scale, graphicRatio=0)
+    spec = anchor(item)
+    if spec:
+        align, left, top, width, height = spec
+        x = left*canvas.width*scale
+        if align == 1:
+            x = (canvas.width-width*scale)/2
+        elif align == 2:
+            x = canvas.width-x-width*scale
+        return dict(item, x=x, y=canvas.height*top*scale, width=width*scale, height=height*scale,
+                    graphicRatio=0)
     if item.get("graphicRatio") == 0 and item.get("type") in ("date", "altitude"):
         return dict(item, x=item["x"]*canvas.width/WIDTH*scale, y=item["y"]*canvas.height/HEIGHT*scale,
                     width=item["width"]*scale, height=item["height"]*scale)
@@ -62,11 +87,6 @@ def timer_geometry(item, scale=1):
                     for k, size in (("width", 426), ("height", 132))))
 
 
-def centered_timer(item):
-    return (timer_geometry(item) and "graphicRatio" not in item
-            and (item.get("x"), item.get("y")) == (0, 0))
-
-
 def layout(data, canvas=LANDSCAPE):
     result = {}
     for item in data["stickers"]:
@@ -79,8 +99,10 @@ def layout(data, canvas=LANDSCAPE):
         item = project(item, canvas)
         alignment = item.get("xAlignment"), item.get("yAlignment")
         values = [item.get(k) for k in ("x", "y", "width", "height")]
+        torque = (metric == "torque" and alignment == (2, 0)
+                  and (item.get("xRatio"), item.get("yRatio")) == (.516, .516))
         if (metric not in dashboard.GRID or metric in result
-                or (alignment not in ((0, 0), (2, 2)) and not timer_geometry(item, canvas.scale))
+                or (alignment not in ((0, 0), (2, 2)) and not (torque or timer_geometry(item, canvas.scale)))
                 or type(item.get("graphicRatio")) not in (int, float)
                 or item["graphicRatio"] not in (0, canvas.scale)):
             raise gui.StudioError("Unrecognized dashboard geometry")
@@ -91,7 +113,7 @@ def layout(data, canvas=LANDSCAPE):
             raise gui.StudioError("Unsupported dashboard bounds or unit selection")
         # Never pass free-form activity strings through the tool.
         known = ("m", "ft", "km", "mi", "km/h", "mph", "m/s", "°C", "°F", "W", "bpm", "rpm",
-                 "M", "FT", "MILE", "KM/H", "MPH", "°")
+                 "N.M", "M", "FT", "MILE", "KM/H", "MPH", "°")
         result[metric] = dict(x=x, y=y, width=w, height=h, unit_index=index,
                               template_width=item["graphicRatio"] == 0,
                               unit_count=len(units), unit=units[index] if units[index] in known else None)
@@ -114,10 +136,15 @@ def rect(item, view, canvas=LANDSCAPE):
             l+round((x+item["width"])*w/canvas.width), t+round((y+item["height"])*h/canvas.height))
 
 
-def start_point(item, box):
+def start_point(item, box, metric):
     x, y = ui.center(box)
     # Reset stores the template width until Studio measures the rendered text.
-    inset = min(28, max(15, (box[2]-box[0])//4)) if item["unit_count"] > 1 else 28
+    inset = 28
+    if item["unit_count"] > 1 or metric == "torque":
+        inset = min(28, max(15, (box[2]-box[0])//4))
+    if metric == "power":
+        # A three-digit template can render as a single short power label.
+        inset = min(28, max(13, (box[2]-box[0])//6))
     return (min(x, box[0]+inset) if item["template_width"] else x), y
 
 
@@ -181,8 +208,8 @@ def plan(items, view, action, metric, x, y, canvas=LANDSCAPE):
         raise ValueError("Choose a visible dashboard indicator")
     item = items[metric]
     box = rect(item, view, canvas)
-    start = start_point(item, box)
-    if box[2]-box[0] < 30 or box[3]-box[1] < 27:
+    start = start_point(item, box, metric)
+    if box[2]-box[0] < (24 if metric == "power" else 30) or box[3]-box[1] < 27:
         raise ValueError("Enlarge the player to separate the indicator controls")
     for other, entry in items.items():
         if other != metric:
@@ -257,13 +284,15 @@ def close_icon(image, box, radius=19):
     if r+radius >= image.width or t < radius or t+radius >= image.height or r < radius:
         return False
     gray = image.convert("L")
-    arm = round(radius*.32)
+    # A thin diagonal can straddle two pixels on a 15 px button.
+    arm = round(radius*(.27 if radius < 10 else .32))
+    diagonal = 150 if radius < 10 else 95
     reach = round(radius*.68)
     if gray.crop((r-1, t-1, r+2, t+2)).getextrema()[0] > 100:
         return False
     for dx in (-arm, arm):
         for dy in (-arm, arm):
-            if gray.crop((r+dx-1, t+dy-1, r+dx+2, t+dy+2)).getextrema()[0] > 95:
+            if gray.crop((r+dx-1, t+dy-1, r+dx+2, t+dy+2)).getextrema()[0] > diagonal:
                 return False
     return all(gray.getpixel((r+dx, t+dy)) > 180
                for dx, dy in ((0, reach), (0, -reach), (reach, 0), (-reach, 0)))
@@ -360,7 +389,7 @@ def change(st, pid, clip_id, dashboard_id, frame, action="status", metric=None,
     items = result["indicators"]
     target, end = plan(items, view, action, metric, x, y, canvas)
     bounds = rect(items[metric], view, canvas)
-    start = start_point(items[metric], bounds)
+    start = start_point(items[metric], bounds, metric)
     if preview or (action == "move" and start == end):
         return dict(result, status="preview" if preview else "unchanged", metric=metric, target=target)
     backup = str(draft.backup(pid))

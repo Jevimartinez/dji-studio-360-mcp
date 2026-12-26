@@ -115,8 +115,9 @@ def test_channel_requires_an_unambiguous_free_view_link():
         key.native.free_channel(doc, "clip")
 
 
-def test_preview_only_and_refresh_stale_selection(monkeypatch):
-    before, old = timeline([])
+@pytest.mark.parametrize("frames", [[], [-2], [10], [-2, 10]])
+def test_preview_only_and_refresh_stale_selection(monkeypatch, frames):
+    before, old = timeline(frames)
     clip = target(before)
     clip["type"] = "PanoramaVideo"
     before["tracks"] = before["tracks"][:1]
@@ -147,6 +148,15 @@ def test_preview_only_and_refresh_stale_selection(monkeypatch):
     key.ui.inspector.assert_not_called()
     key.draft.backup.assert_not_called()
     st._send.assert_not_called()
+
+
+@pytest.mark.parametrize("index", [0, -1])
+def test_gap_edit_requires_exact_hidden_key_copies(index):
+    before, old = timeline([-2, 10])
+    after, new = timeline([-2, 4, 10])
+    assert key.verified(before, after, 0, old, new, "add", 34, 10)
+    new["keyframes"][index]["p"] += 1
+    assert not key.verified(before, after, 0, old, new, "add", 34, 10)
 
 
 def test_indeterminate_red_diamond_is_not_a_delete_button():

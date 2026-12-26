@@ -122,7 +122,7 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     before = draft.summarize(doc)
     idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     start, stop = gap(clip, frame, fps)
-    tracking_range.manual_frames(clip, fps)
+    tracking_range.manual_frames(clip, fps, allow_hidden=True)
     groups = clip["keyframe_groups"]
     paths = native.originals(doc, groups)
     protected = native.locked_channels(doc, clip, keys=True)

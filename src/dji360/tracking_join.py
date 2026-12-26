@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-from . import draft, gui, native, timeline, tracking_cut, tracking_reset, tracking_view as view
+from . import draft, gui, native, timeline, tracking_cut, tracking_range, tracking_reset, tracking_view as view
 from .playback import Player
 
 Method = Literal["auto", "inspector", "player"]
@@ -44,9 +44,10 @@ def boundary(summary, paths, clip_id, group_id, frame, fps):
         previous = timeline.tracks(summary)[0][idx-1]
     left = tracking_cut.edge_sample(previous, paths, frame-1, fps)
     right = tracking_cut.edge_sample(clip, paths, frame, fps)
-    if (not left or not right or left[0] == group_id or right[0] != group_id
-            or previous["keyframes"] or clip["keyframes"]):
-        raise gui.StudioError("Use adjoining tracked frames without separate manual keys")
+    if not left or not right or left[0] == group_id or right[0] != group_id:
+        raise gui.StudioError("Use adjoining tracked frames")
+    if previous is not clip:
+        tracking_range.manual_frames(previous, fps, allow_hidden=True)
     jump = {k: view.delta(left[1][k], right[1][k], k) for k in view.CHANNELS}
     if (any(abs(jump[k]) > .0002 for k in ("roll", "fov", "distortion"))
             or any(abs(jump[k]) > 10 for k in AXES)):

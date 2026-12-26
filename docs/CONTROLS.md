@@ -128,6 +128,16 @@ With the main track magnet on, trimming the left edge at 91 moved the second key
 
 Switching to Direction Lock left the two Free View keys inactive. The test added two Direction Lock keys at 60 and 180 with yaw 0° and −6°. A split at 105 copied both perspectives and the General dashboard independently. A left trim at 60 included the key at the new start, while a right trim at 180 excluded the key at that end. Studio retained both keys in the saved channel after either trim.
 
+### Cuts combining manual keys and Smart Tracking
+
+Studio saved a partial Direction Lock path at [150, 158) and a separate manual key at frame 90. Splitting at 154 kept the manual key visible on the left and hidden on the right. Each side retained the eight original samples, with four visible. The test compared all seven frame-to-frame changes in the saved poses across the split.
+
+The original yaw step was +0.320315°. A right-side edit raised it to +3.365914°. Applying the join preview's −3° inspector adjustment brought it to +0.365914°, leaving 0.045599° of alignment error. Pitch stepped by −0.074360° throughout. Every other step, both manual key copies, the inactive perspectives and the General dashboard remained unchanged. Undo restored the exact draft after each edit.
+
+With the main track magnet on, a left trim at 154 moved the visible tracking samples to [0, 4) and hid the manual key. A separate right trim at 154 kept [150, 154) visible and retained frame 90. Both previews matched the saved ranges. The native samples, manual key, view channels and dashboard data matched the original in both tests.
+
+A further left trim at 160 hid all eight tracking samples and the manual key. The preview reported a null retained range and one hidden key. Adding a key at frame 30 of the shortened timeline preserved every hidden sample and the original key, now at −2.333 seconds. Both Undo steps restored the preceding drafts.
+
 ### Cutting video over music
 
 With a five-second WAV at [90, 240), a client selected the audio first and requested a preview of a video split at frame 105. The selection and saved timeline stayed unchanged. Applying the split created two MP4 segments at [0, 105) and [105, 135) and kept the MOV at [135, 255). With the magnet on, trimming the MP4 at 120 shifted the MOV to [120, 240). Without the magnet, a left trim of the MOV at 150 left a 15-frame gap. The saved audio track matched the original in each case.

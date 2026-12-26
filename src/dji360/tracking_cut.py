@@ -75,6 +75,12 @@ def portions(clip, frame, fps):
     return result
 
 
+def retained(shot, fps):
+    """Report the trimmed timeline range after accounting for the main track magnet."""
+    return [{"group_id": g["id"], "recorded_samples": g["samples"], "retained_range": visible(shot, g, fps)}
+            for g in shot["keyframe_groups"]]
+
+
 def manual_portions(expected, index, command, fps):
     """Report visible timeline frames separately from keys retained outside each shot."""
     shots = timeline.tracks(expected)[0]
@@ -222,7 +228,20 @@ def trim_verified(expected, after, index, fps, original, saved):
         return False
     adjusted = deepcopy(expected)
     target = timeline.tracks(adjusted)[0][index]
-    return (manual_times(target, rows[0][index], original[0], fps)
+    # The entire channel, path nodes and group references matched above. Only
+    # the clip-relative endpoint times may shift when the source in-point moves.
+    actual = rows[0][index]
+    planned = target.get("keyframe_groups", [])
+    groups = actual.get("keyframe_groups", [])
+    if len(planned) != len(groups):
+        return False
+    for want, got in zip(planned, groups):
+        for name in ("first", "last", "active_first", "active_last"):
+            if want.get(name) and got.get(name):
+                if abs(want[name]["t"]-got[name]["t"]) > .00101:
+                    return False
+                want[name]["t"] = got[name]["t"]
+    return (manual_times(target, actual, original[0], fps)
             and timeline.video_verified(adjusted, after, fps))
 
 

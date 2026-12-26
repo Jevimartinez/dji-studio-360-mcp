@@ -16,14 +16,14 @@ def bounds(clip, group, fps):
     return tuple(left+round((group[key]-clip["source_in"])*fps) for key in ("source_in", "source_out"))
 
 
-def manual_frames(clip, fps):
+def manual_frames(clip, fps, *, allow_hidden=False):
     """Keep manual keys outside the active portions of all tracked paths."""
     left, right = (round(t*fps) for t in clip["timeline"])
     frames = [left+round(k["t"]*fps) for k in clip["keyframes"]]
     if not frames:
         return frames
     limits = [bounds(clip, group, fps) for group in clip["keyframe_groups"]]
-    if (frames != sorted(set(frames)) or not left <= frames[0] <= frames[-1] < right
+    if (frames != sorted(set(frames)) or (not allow_hidden and not left <= frames[0] <= frames[-1] < right)
             or any(a <= f < b for a, b in limits for f in frames)):
         raise gui.StudioError("Manual keys must occupy distinct frames outside Smart Tracking")
     return frames

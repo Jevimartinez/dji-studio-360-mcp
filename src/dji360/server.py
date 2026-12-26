@@ -937,7 +937,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     Targeted cuts require normal speed and no markers, linked effects, fades or transitions.
     In Free View or Direction Lock, split or trim manual keys with a linked General dashboard if present.
     Read manual_keys for visible_frames and hidden_count on each side or the retained segment.
-    Split also accepts Smart Tracking. Read tracking for visible intervals and the new right group IDs.
+    Smart Tracking accepts all three cuts. Read tracking for retained_range after a trim, or
+    left_range and right_range on a split. The applied split also reports right_group_id.
     Studio copies the paths, keys, inactive perspectives and dashboard to both halves.
     With the magnet on, trims shift later shots. Pass expected_magnet to guard a trim.
     Undo/redo act on Studio's latest history entry. A movement_asset history_change means
@@ -1540,6 +1541,7 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
     Select the incoming shot and pause on its first visible group frame at 100% scaling.
     Use adjoining normal-speed Free View or Direction Lock ranges in one perspective on continuous footage.
     Auto chooses a measured player drag or one inspector field. Confirm the same arguments and expected_revision.
+    Manual keys must be outside all active paths. Hidden keys are preserved.
     For matching split paths, original_step is the camera motion to preserve. Check alignment_error before
     confirming and remaining_error afterward. The whole incoming path moves, including hidden samples.
     Review both ends. A review result means Studio saved an edit without reducing the alignment error.

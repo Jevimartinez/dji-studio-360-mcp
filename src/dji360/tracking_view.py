@@ -37,7 +37,8 @@ def target(before, nodes, clip_id, group_id, frame, fps):
             or len(groups) != len(nodes) or {g["id"] for g in groups} != nodes.keys()
             or len(hits) != 1 or hits[0]["id"] != group_id):
         raise gui.StudioError("Confirm the exact group at this frame on a normal-speed tracked shot")
-    tracking_range.manual_frames(clip, fps)
+    # Split and Trim keep off-screen keys. The edit guard compares all of them at full precision.
+    tracking_range.manual_frames(clip, fps, allow_hidden=True)
     group, = hits
     node = nodes[group_id]
     samples = node.get("keyframes", [])

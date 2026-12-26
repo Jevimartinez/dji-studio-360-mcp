@@ -97,8 +97,8 @@ def test_direction_lock_cut_checks_both_visible_ranges_and_all_linked_copies():
     assert timeline.tracks(expected)[0][1]["dashboard"]["id"] == "panel"
     clip = timeline.tracks(before)[0][0]
     for command in ("trim_left", "trim_right"):
-        with pytest.raises(ValueError):
-            timeline.video_plan(before, command, "left", 2, 4, False)
+        planned, i = timeline.video_plan(before, command, "left", 2, 4, False)
+        assert cut.trim_verified(planned, planned, i, 4, snapshot, doc)
     clip["dashboard"]["linked"] = False
     with pytest.raises(ValueError):
         timeline.video_plan(before, "split", "left", 2, 4, False)
@@ -243,9 +243,9 @@ def test_hidden_join_not_reported_and_duplicate_group_ids_refused():
 def test_guard_unrelated_groups_and_bad_samples():
     before, doc = fixture()
     shot = timeline.tracks(before)[0][0]
+    shot["keyframe_groups"][0]["type"] = 3
     with pytest.raises(ValueError):
         timeline.video_plan(before, "trim_left", "left", 2, 4, False)
-    shot["keyframe_groups"][0]["type"] = 3
     with pytest.raises(ValueError):
         timeline.video_plan(before, "split", "left", 2, 4, False)
     shot["keyframe_groups"][0]["type"] = 2
@@ -366,3 +366,46 @@ def test_preview_rejects_invalid_manual_channel(problem):
         keys[2]["p"] += .25
     with pytest.raises(gui.StudioError):
         cut.snapshot(doc, before, 0)
+
+
+@pytest.mark.parametrize("cmd,magnet,spans,shift", [
+    ("trim_left", True, [(0, 2), (2, 6)], .5),
+    ("trim_left", False, [(2, 4), (4, 8)], .5),
+    ("trim_right", True, [(0, 2), None], 0),
+    ("trim_right", False, [(0, 2), None], 0),
+])
+def test_tracked_trim_projects_remaining_ranges_and_preserves_every_sample(cmd, magnet, spans, shift):
+    before, doc, *_ = locked_cut()
+    shot = timeline.tracks(before)[0][0]
+    for g in shot["keyframe_groups"]:
+        g["first"] = dict(t=g["source_in"], yaw=1)
+        g["last"] = dict(t=g["source_out"]-.25, yaw=2)
+    original = cut.snapshot(doc, before, 0)
+    expected, i = timeline.video_plan(before, cmd, "left", 2, 4, magnet)
+    retained = timeline.tracks(expected)[0][i]
+    assert cut.retained(retained, 4) == [
+        dict(group_id=name, recorded_samples=4, retained_range=span)
+        for name, span in zip(("a", "b"), spans)]
+    assert retained["keyframe_groups"][0]["first"]["t"] == -shift
+    assert retained["keyframe_groups"][1]["last"]["t"] == 1.75-shift
+    after = deepcopy(expected)
+    assert cut.trim_verified(expected, after, i, 4, original, doc)
+    for group in ("a", "b"):
+        saved = deepcopy(doc)
+        node = next(n for n in saved["data"]["nodes"] if n["id"] == group)
+        node["keyframes"][1]["v"][1] += .000001
+        assert not cut.trim_verified(expected, after, i, 4, original, saved)
+    timeline.tracks(after)[0][0]["keyframe_groups"][0]["first"]["t"] += .25
+    assert not cut.trim_verified(expected, after, i, 4, original, doc)
+
+
+@pytest.mark.parametrize("cmd,kept", [("trim_left", (0, 1)), ("trim_right", (2, 3))])
+def test_mixed_tracking_and_manual_trim(cmd, kept):
+    before, doc = manual_cut(tracked=True)
+    original = cut.snapshot(doc, before, 0)
+    expected, i = timeline.video_plan(before, cmd, "left", 3, 4, True)
+    info = cut.manual_portions(expected, i, cmd, 4)["retained"]
+    assert info["visible_frames"] == ([] if cmd == "trim_left" else [0, 1])
+    assert info["hidden_count"] == (2 if cmd == "trim_left" else 0)
+    assert cut.retained(timeline.tracks(expected)[0][i], 4)[0]["retained_range"] == kept
+    assert cut.trim_verified(expected, expected, i, 4, original, doc)

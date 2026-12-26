@@ -185,12 +185,12 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
                        for k in clip["keyframes"])):
             raise ValueError("Check manual key poses and frame times on the selected OSV")
     if (clip.get("speed") != 1 or clip.get("speed_type") not in (0, 1)
-            or (groups and (not panoramic or command != "split" or any(g.get("type") != 2 for g in groups)))
+            or (groups and (not panoramic or any(g.get("type") != 2 for g in groups)))
             or (clip.get("dashboard") and not (panoramic and clip["dashboard"].get("linked")))
             or any(clip.get(k) for k in ("effect", "filter", "transition_out"))
             or i and clips[i-1].get("transition_out")
             or any(clip.get("audio", {}).get(k) for k in ("separated", "fade_in", "fade_out"))):
-        raise ValueError("Use a normal-speed shot without linked effects, fades or transitions. Only Split supports Smart Tracking.")
+        raise ValueError("Use a normal-speed shot without linked effects, fades, transitions or camera templates.")
     if not clip.get("file") or not clip["source_in"] < clip["source_out"]:
         raise ValueError("Cannot verify the video source interval")
     expected = deepcopy(before)
@@ -222,8 +222,13 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
     if command in ("split", "trim_left"):
         # Studio keeps source timestamps, including keys now hidden before the new in-point.
         changed = result[i+1] if command == "split" else shot
+        shift = (frame-start)/fps
         for key in changed.get("keyframes", []):
-            key["t"] = round(key["t"]-(frame-start)/fps, 3)
+            key["t"] = round(key["t"]-shift, 3)
+        for group in changed.get("keyframe_groups", []):
+            for name in ("first", "last", "active_first", "active_last"):
+                if group.get(name):
+                    group[name]["t"] = round(group[name]["t"]-shift, 3)
     return expected, i
 
 
@@ -407,7 +412,10 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
                 framing_before = tracking_cut.snapshot(doc, old, index)
                 details["view_mode"] = shot["view_mode"]
                 if shot.get("keyframe_groups"):
-                    details["tracking"] = tracking_cut.portions(shot, frame, fps)
+                    if command == "split":
+                        details["tracking"] = tracking_cut.portions(shot, frame, fps)
+                    else:
+                        details["tracking"] = tracking_cut.retained(tracks(expected)[0][index], fps)
                 if shot.get("keyframes"):
                     details["manual_keys"] = tracking_cut.manual_portions(expected, index, command, fps)
         if preview:

@@ -74,7 +74,7 @@ def test_wrong_boundary_missing_sample_manual_keys_and_limits():
         plan(summary, paths)
     summary, paths = fixture(True)
     summary["tracks"][0]["clips"][0]["keyframes"] = [{"t": 0.}]
-    with pytest.raises(gui.StudioError, match="manual"):
+    with pytest.raises(gui.StudioError, match="Manual keys"):
         plan(summary, paths)
 
 
@@ -210,3 +210,14 @@ def test_preview_stale_confirmation_and_saved_overshoot(monkeypatch):
     assert result["status"] == "review" and result["backup"] == "backup"
     assert result["residual"]["yaw"] == pytest.approx(3.05)
     edit.assert_called_once_with(*args, drag=(10, -6), expected_state=(summary, paths, BOX))
+
+
+def test_split_with_manual_keys_outside_the_tracking_interval():
+    summary, paths = fixture(True)
+    left, right = summary["tracks"][0]["clips"]
+    left["keyframes"] = [{"t": -.1}, {"t": .6}]
+    right["keyframes"] = [{"t": -.4}, {"t": .3}]
+    assert plan(summary, paths)["action"] == {"drag": (10, -6)}
+    right["keyframes"].insert(1, {"t": .1})
+    with pytest.raises(gui.StudioError, match="Manual keys"):
+        plan(summary, paths)

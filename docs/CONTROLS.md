@@ -120,6 +120,14 @@ Use the same two-shot fixture at frame 30. Each action goes through the toolbar.
 
 Without a clip ID, cuts and view keys require a single populated video track. A clip marker can be stored in source time even when the displayed position is in project time. Avoid placing overlapping clip and timeline markers. Studio can retain keys outside a trimmed source range. Their reported clip-relative times can be negative.
 
+### Cuts with native effects and style filters
+
+At 30 fps the eight-second OSV had a General dashboard, the A01 filter at 40% and Film frame 03 at 0.60. The preview at frame 120 reported both linked IDs. The split retained those IDs on the left and created two new ones on the right, with both assets shared. Editing the right filter to 60% and the right effect to 0.40 kept the original values on the left. The checks compare raw filter nodes including unrounded strength, layer, enabled state, effect parameters and asset references.
+
+With the main track magnet on, trimming the left edge at frame 90 kept source seconds [19, 24). Trimming the right edge at frame 150 on the original shot kept [16, 21). Both produced 150 timeline frames and retained the entire filter, effect and dashboard nodes. The second trim used automatic targeting without a clip ID.
+
+The GPU window capture was black. Studio exported the same three frames as 1920 × 1080 JPEGs on both timelines. The largest mean absolute difference among the RGB channels was 0.19, 0.18 and 0.53 levels out of 255 at frames 119, 120 and 121. Comparing with the other two frames gave at least 6.98 levels. Each frame matched its own time most closely. This is a timing check on one effect. The images differed, particularly near the edges at frame 121. Inspect time-dependent effects across a cut even when the saved settings match.
+
 ### Cutting a manually framed OSV
 
 An eight-second, 30 fps shot had a General dashboard and two Free View keys at frames 60 and 180, with yaw 0° and 9°. Splitting at 120 produced independent copies of both keys in both shots. The second shot reported relative times −2 and +2 seconds. Splitting at 180 put the second key exactly at the start of the right shot. The left shot still stored it at its exclusive end.

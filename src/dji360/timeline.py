@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from typing import Literal
 
-from . import draft, gui, studio_ui as ui
+from . import draft, filter_cut, gui, studio_ui as ui
 from .playback import Player
 
 MarkerScope = Literal["timeline", "clip"]
@@ -188,10 +188,11 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
     if (clip.get("speed") != 1 or clip.get("speed_type") not in (0, 1)
             or (groups and (not (panoramic or camera) or any(g.get("type") != (3 if camera else 2) for g in groups)))
             or (clip.get("dashboard") and not ((panoramic or camera) and clip["dashboard"].get("linked")))
-            or any(clip.get(k) for k in ("effect", "filter", "transition_out"))
+            or clip.get("transition_out")
             or i and clips[i-1].get("transition_out")
             or any(clip.get("audio", {}).get(k) for k in ("separated", "fade_in", "fade_out"))):
-        raise ValueError("Use a normal-speed shot without linked effects, fades, transitions or camera templates.")
+        raise ValueError("Use a normal-speed shot without fades, transitions or camera templates.")
+    filter_cut.linked(clip)
     if not clip.get("file") or not clip["source_in"] < clip["source_out"]:
         raise ValueError("Cannot verify the video source interval")
     expected = deepcopy(before)
@@ -363,12 +364,14 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     old = draft.summarize(doc)
     history = command in ("undo", "redo")
     framing_before = None
+    filters_before = None
     protected = None
     details = {}
     cut = command in ("split", "trim_left", "trim_right")
     if (command.endswith("_keyframe") or cut) and clip_id is None and len(tracks(old)) == 1:
         _, target, _, _ = clip_at(old, frame, fps)
         if ((command.endswith("_keyframe") and target.get("view_mode") == "direction lock")
+                or (cut and any(key in target for key in filter_cut.KINDS))
                 or (cut and target.get("view_mode") in ("free view", "direction lock", "camera view")
                     and any(target.get(key) for key in ("keyframes", "dashboard", "keyframe_groups")))):
             clip_id = target["clip_id"]
@@ -409,6 +412,9 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         else:
             expected, index = video_plan(old, command, clip_id, frame, fps, magnet)
             shot = tracks(old)[0][index]
+            if links := filter_cut.linked(shot):
+                filters_before = filter_cut.snapshot(doc, old)
+                details.update(links)
             if any(shot.get(key) for key in ("keyframes", "dashboard", "keyframe_groups")):
                 from . import tracking_cut
 
@@ -454,7 +460,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             or draft.summarize(current) != old
             or history and (draft.dashboard_controls(current, include_source=True) != layout
                             or current.get("data", {}).get("nodes") != doc.get("data", {}).get("nodes"))
-            or protected and current != doc
+            or (protected or filters_before) and current != doc
             or framing_before and tracking_cut.snapshot(current, old, index) != framing_before):
         raise gui.StudioError(ui.STALE)
     st.click(*point)
@@ -482,6 +488,13 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             if not marker_verified(command, old, new, frame, fps, marker_scope, clip_id):
                 break
         elif clip_id is not None:
+            if filters_before:
+                old_ids = {node["id"] for node in current["data"]["nodes"]}
+                result = filter_cut.resolve(expected, new, index, command, filters_before, saved, old_ids)
+                if result is None:
+                    break
+                expected, copied = result
+                details.update(copied)
             if "key_frames" in details:
                 if protected and framing.manual_channels(saved, clip_id, keys=True, offset=True) != protected:
                     break

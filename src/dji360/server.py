@@ -936,7 +936,9 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     to select that shot and check all tracks. Required over music. Preview returns planned ranges,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
     Add or remove manual keys in normal-speed Free View or Direction Lock without linked groups.
-    Targeted cuts require normal speed and no markers, linked effects, fades or transitions.
+    Targeted cuts require normal speed and no markers, fades or transitions. With a native effect or
+    style filter the preview returns effect_id or filter_id. A verified split also returns
+    right_effect_id or right_filter_id for the independent copies on the right.
     In Free View or Direction Lock, split or trim manual keys with a linked General dashboard if present.
     Read manual_keys for visible_frames and hidden_count on each side or the retained segment.
     Smart Tracking accepts all three cuts. Read tracking for retained_range after a trim, or

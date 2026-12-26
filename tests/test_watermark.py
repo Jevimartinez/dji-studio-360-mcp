@@ -99,3 +99,104 @@ def test_watermark_position_rows_are_unique_in_native_order():
     for invalid in [lines[:-1], lines[::-1], lines+[lines[-1]], [(labels[0], lines[1][1])]+lines[1:]]:
         with pytest.raises(gui.StudioError):
             watermark.position_rows(invalid, box)
+
+
+@pytest.mark.parametrize("extra", [None, "volume", "track", "camera", "new_asset"])
+def test_enable_preserves_mixed_tracks_and_full_precision_audio(extra):
+    from copy import deepcopy
+
+    old = {"data": {"nodes": [
+        {"id": "p", "__type__": "Draft", "assets": ["file"], "tracks": ["video", "music"]},
+        {"id": "file", "__type__": "Asset", "type": 1},
+        {"id": "video", "__type__": "Track", "clips": ["mov", "osv"]},
+        {"id": "music", "__type__": "Track", "clips": ["bed"]},
+        {"id": "v", "__type__": "AudioBasicFilter", "volume": .123456789},
+        {"id": "cam", "__type__": "PanoramaFilter", "base_mode": -1},
+    ]}}
+    saved = deepcopy(old)
+    rows = saved["data"]["nodes"]
+    rows[0].update(watermark="w", assets=["file", "a"])
+    rows.extend(document()["data"]["nodes"][1:])
+    if extra == "volume":
+        rows[4]["volume"] += 1e-10
+    if extra == "track":
+        rows[3]["clips"] = []
+    if extra == "camera":
+        rows[5]["base_mode"] = 1
+    if extra == "new_asset":
+        rows.append({"id": "extra", "__type__": "Asset", "scheme": 5, "type": 16, "locator": "dji"})
+        rows[0]["assets"].append("extra")
+    original = deepcopy(saved)
+    assert watermark.preserved(old, saved) == (extra is None)
+    assert saved == original
+
+
+def test_watermark_design_can_leave_an_unused_asset_but_cannot_claim_a_shared_resource():
+    old, new = document(), document()
+    rows = new["data"]["nodes"]
+    rows[0]["assets"].append("b")
+    rows[1]["resource_asset"] = "b"
+    rows.append(dict(rows[2], id="b", locator="dji"))
+    del rows[2]["ref_nodes"]
+    assert watermark.preserved(old, new)
+    rows[-1]["ref_nodes"] = ["w", "other"]
+    with pytest.raises(gui.StudioError, match="ownership"):
+        watermark.preserved(old, new)
+    rows[-1]["ref_nodes"] = []
+    with pytest.raises(gui.StudioError, match="links"):
+        watermark.preserved(old, new)
+
+
+@pytest.mark.parametrize("action,changes", [
+    ("enable", {"disable": False}), ("disable", {"disable": True}),
+    ("position", {"translate_x": .9, "translate_y": .8}),
+])
+def test_existing_watermark_switch_and_position_preserve_scale_and_design(action, changes):
+    before, saved = document(), document()
+    if action == "enable":
+        before["data"]["nodes"][1]["disable"] = True
+    mark, asset = saved["data"]["nodes"][1:]
+    mark.update(changes)
+    assert watermark.preserved(before, saved, action)
+    mark["scale_x"] += .001
+    assert not watermark.preserved(before, saved, action)
+    mark["scale_x"] = 1.1
+    asset["locator"] = "dji"
+    assert not watermark.preserved(before, saved, action)
+    del saved["data"]["nodes"][0]["watermark"]
+    assert not watermark.preserved(before, saved, action)
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_mixed_watermark_preview_rechecks_the_selected_shot_before_confirming(monkeypatch, index):
+    from unittest.mock import Mock
+
+    doc = document()
+    clips = [{"type": kind, "clip_id": str(i)}
+             for i, kind in enumerate(("VideoClip", "PanoramaVideo", "VideoClip"))]
+    audio = {"type": "AudioClip", "clip_id": "bed", "audio": {"extracted": False}}
+    old = {"tracks": [{"id": "picture", "type": 1, "clips": clips},
+                      {"id": "music", "type": 2, "clips": [audio]}]}
+    player = Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 165
+    selected = Mock(return_value=([], [index]))
+    backup = Mock()
+    monkeypatch.setattr(watermark.image_controls, "Player", lambda *_: player)
+    monkeypatch.setattr(watermark.framing, "video_selection", selected)
+    monkeypatch.setattr(watermark.ui, "inspector", Mock())
+    monkeypatch.setattr(watermark.curves, "tab", Mock())
+    monkeypatch.setattr(watermark.image_controls, "scroll_image", Mock())
+    monkeypatch.setattr(watermark, "panel", lambda _: ((0, 0), True, "top_left"))
+    monkeypatch.setattr(draft, "load", lambda _: (None, doc))
+    monkeypatch.setattr(draft, "summarize", lambda _: old)
+    monkeypatch.setattr(draft, "backup", backup)
+    st = Mock()
+    result = watermark.change(st, 1, str(index), "position", "bottom", False)
+    assert result["status"] == "preview" and result["scope"] == "project"
+    assert result["target"]["position"] == "bottom" and doc == document()
+    selected.side_effect = [([], [index]), ([], [(index+1) % 3])]
+    with pytest.raises(gui.StudioError):
+        watermark.change(st, 1, str(index), "position", "bottom", True)
+    backup.assert_not_called()
+    assert not st.mock_calls

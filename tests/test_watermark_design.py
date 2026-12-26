@@ -83,7 +83,7 @@ def test_preview_only_uses_installed_icon_and_truncates_odd_width(monkeypatch, t
 
 def test_project_change_during_navigation_stops_before_backup(monkeypatch):
     player = SimpleNamespace(scale=1)
-    monkeypatch.setattr(watermark.image_controls, "image_panel", lambda *a: (player, {"tracks": []}, [], 0))
+    monkeypatch.setattr(watermark.image_controls, "image_panel", lambda *a, allow_flat: (player, {"tracks": []}, [], 0))
     monkeypatch.setattr(watermark.curves, "tab", lambda *a: None)
     monkeypatch.setattr(watermark.image_controls, "scroll_image", lambda *a, **k: None)
     monkeypatch.setattr(watermark, "panel", lambda _: ((20, 200), True, "top"))

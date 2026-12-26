@@ -734,7 +734,8 @@ def dji_watermark(project_id: int, clip_id: str, action: watermark.Action = "sta
                   position: watermark.Position | None = None, design: watermark.designs.Design | None = None,
                   confirm: bool = False) -> str:
     """Inspect or change the project watermark in Adjust > Basic at 100% Windows scaling.
-    Select one OSV to open the inspector. Changes apply to the entire project. Preview by default,
+    Select one OSV, MOV or MP4 to open the inspector. Changes apply to the entire project.
+    Show the whole video track and any independent soundtrack. Preview by default,
     then pass confirm=true to enable, disable or change the mark. Enable before using position or design.
     Action design selects the installed icon by its exact built-in name, for example avata_360_2.
     """

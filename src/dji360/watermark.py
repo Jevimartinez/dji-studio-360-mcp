@@ -132,9 +132,65 @@ def matches(saved, expected):
                 and all(saved[k] == v for k, v in expected.items()))
 
 
+def watermark_nodes(doc):
+    """Identify a single project and check its active watermark before an edit."""
+    rows = doc["data"]["nodes"]
+    by = {n["id"]: n for n in rows}
+    roots = [n for n in rows if n["__type__"] == "Draft"]
+    if len(by) != len(rows) or len(roots) != 1:
+        raise gui.StudioError("Ambiguous project nodes")
+    root = roots[0].copy()
+    by[root["id"]] = root
+    mid = root.get("watermark")
+    if not mid:
+        return by, root, None
+    mark = draft.watermark_summary(doc)
+    if not mark["linked"] or not mark["design"]:
+        raise gui.StudioError("Cannot verify project watermark links")
+    aid = by[mid]["resource_asset"]
+    if root["assets"].count(aid) != 1 or by[aid].get("ref_nodes") != [mid]:
+        raise gui.StudioError("Cannot verify exclusive watermark ownership")
+    return by, root, aid
+
+
+def preserved(before, after, action=None):
+    """Studio can keep the earlier design as an unused asset after a switch."""
+    old, new = watermark_nodes(before), watermark_nodes(after)
+    if old[2] and action in ("enable", "disable", "position"):
+        # A position or switch edit must keep the original linked design and scale.
+        fields = ("translate_x", "translate_y") if action == "position" else ("disable",)
+        for by, root, aid in (old, new):
+            if not aid:
+                return False
+            mid = root["watermark"]
+            by[mid] = {k: v for k, v in by[mid].items() if k not in fields}
+        return old[0] == new[0]
+
+    for by, root, active in (old, new):
+        mid = root.pop("watermark", None)
+        if mid:
+            del by[mid]
+        assets = list(root.get("assets", []))
+        for aid in {old[2], new[2]} - {None}:
+            if aid not in by:
+                continue
+            node = by[aid]
+            if (aid != active and (node.get("ref_nodes") or node.get("__type__") != "Asset"
+                                  or node.get("scheme") != 5 or node.get("type") != 16
+                                  or assets.count(aid) != 1)):
+                return False
+            assets.remove(aid)
+            del by[aid]
+        if assets:
+            root["assets"] = assets
+        else:
+            root.pop("assets", None)
+    return old[0] == new[0]
+
+
 def change(st, pid, clip_id, action, position, confirm, design=None):
     validate(action, position, design)
-    player, old, clips, idx = image_controls.image_panel(st, pid, clip_id, "adjust")
+    player, old, _, idx = image_controls.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     if player.scale != 1:
         raise gui.StudioError("Use 100% Windows scaling for watermark edits")
     curves.tab(st, pid, "basic")
@@ -153,7 +209,7 @@ def change(st, pid, clip_id, action, position, confirm, design=None):
     def guard(*, popup=False):
         if not popup:
             player.check()
-        if (player.running() or player.frame() != frame or framing.selection(st, clips, 1)[1] != [idx]
+        if (player.running() or player.frame() != frame or framing.video_selection(st, old, 1)[1] != [idx]
                 or draft.load(pid)[1]["data"] != document["data"] or (not popup and panel(st) != initial)):
             raise gui.StudioError(ui.STALE)
 
@@ -165,6 +221,7 @@ def change(st, pid, clip_id, action, position, confirm, design=None):
         return {**result, "status": "unchanged"}
     if not confirm:
         return {**result, "status": "preview", "target": expected}
+    watermark_nodes(document)
     backup = str(draft.backup(pid))
     try:
         if action in ("position", "design"):
@@ -182,8 +239,9 @@ def change(st, pid, clip_id, action, position, confirm, design=None):
                     or draft.dashboard_controls(saved, include_source=True)
                     != draft.dashboard_controls(document, include_source=True)):
                 raise gui.StudioError(ui.STALE)
-            if (mark and matches(mark, expected) and panel(st) == (anchor, mark["enabled"], mark["position"])
-                    and framing.selection(st, clips, 1)[1] == [idx]):
+            if (mark and matches(mark, expected) and preserved(document, saved, action)
+                    and panel(st) == (anchor, mark["enabled"], mark["position"])
+                    and framing.video_selection(st, old, 1)[1] == [idx]):
                 return {"scope": "project", "status": "verified", "watermark": mark, "backup": backup}
         raise gui.StudioError("Unconfirmed project watermark")
     except Exception as exc:

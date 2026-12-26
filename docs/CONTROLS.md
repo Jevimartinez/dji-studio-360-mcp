@@ -540,6 +540,10 @@ Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` rep
 
 `dji_read_project` exposes the project's linked watermark separately from the tracks. `dji_watermark` compares that resource with the live switch and position selector at 100% Windows scaling. Preview leaves the draft unchanged. Confirmed edits wait for the saved position as the menu can refresh before Studio saves.
 
+On the mixed MOV, OSV and MP4 track with an independent WAV, all three clips opened the project watermark controls. The client enabled the built-in DJI design from the OSV, moved it to the upper left from the MOV and disabled it from the MP4. Only the two translation coordinates changed during positioning. Only the disable flag changed when hiding the mark. Repeating each change returned `unchanged`. The client checks the selected video and all saved nodes outside the project watermark and its linked resource.
+
+Changing DJI to `avata_360_2` from the MP4 took three Undo steps to reverse. Studio first removed the new design, then restored the original asset, then linked the DJI watermark to that asset. All video and audio nodes matched the starting project after each step.
+
 On two OSVs, a fresh MCP client enabled the watermark, selected all six positions and disabled it. The draft matched its original contents after returning to the starting position and disabling the mark. The single-file export preview reflected the enabled mark at the top center. No export job was submitted. Studio can split a design change into several native Undo steps, including an intermediate state with no watermark and an unlinked resource. Read the project after each step.
 
 Use `action="design"` while the mark is enabled. The last number selects a variant under the model heading, in UI order. The capital P in `osmo_pocket4P` is part of the installed name.

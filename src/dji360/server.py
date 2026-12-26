@@ -978,7 +978,8 @@ def dji_paste_properties(project_id: int, source_id: str, target_id: str,
     Spherical correction copies the enabled switch. Studio omits disabled Image groups (unavailable).
     Use dji_image to turn a correction off or to set composition correction.
     Effect copies Basic sharpness and vignette only.
-    Light and color are also Basic subgroups. Skin, face, makeup and body
+    Light and color are also Basic subgroups. For an individual adjustment use basic_ plus the
+    dji_adjust field, such as basic_exposure, basic_temperature or basic_vignette. Skin, face, makeup and body
     are Beauty subgroups. For a single Beauty setting, prefix its dji_beauty name with beauty_.
     Omit its parent group. Enable the requested adjustment groups on both shots before copying.
     """

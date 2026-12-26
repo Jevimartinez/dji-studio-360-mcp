@@ -161,6 +161,9 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 | light | Exposure, brightness, contrast, highlights, shadows, whites and blacks |
 | color | Temperature, tint, saturation and vibrance |
 | effect | Sharpness and vignette |
+| basic_exposure, basic_brightness, basic_contrast, basic_highlights, basic_shadows, basic_whites, basic_blacks | Individual Light settings |
+| basic_temperature, basic_tint, basic_saturation, basic_vibrance | Individual Color settings |
+| basic_sharpness, basic_vignette | Individual Effect settings |
 | skin, face, makeup, body | Corresponding Beauty subgroups |
 | beauty_smooth, beauty_brightness, beauty_tan | Individual Skin settings |
 | beauty_slim_face, beauty_eyes, beauty_eye_bags, beauty_nose, beauty_mouth, beauty_teeth, beauty_chin | Individual Face settings |
@@ -168,6 +171,8 @@ Use `dji_paste_properties` with two distinct OSV clip IDs and a list of sections
 | beauty_legs, beauty_head | Individual Body settings |
 
 Choose either a parent group or specific entries within that group. For example, `["skin", "beauty_head"]` is valid. Combining `skin` with `beauty_tan` would toggle the same field twice and is rejected before the menu opens.
+
+Opening the three Basic groups added seven, four and two checkboxes. The connector locates each disclosure button on its parent row and checks the indentation and spacing of all children after expansion. Two alternating selections transferred seven and six of the thirteen levels between two OSVs, including blacks −13 and vignette −19. The preview matched the saved values, the other levels stayed zero and Undo restored the destination after each test.
 
 The source had nonzero values for all fifteen Beauty fields. Two alternating selections copied eight and seven settings respectively. The preview and saved target matched each time, including mouth −13, legs 22 and head 17 across the two runs. Unselected levels stayed zero. Undo restored the destination after each test.
 

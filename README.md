@@ -76,7 +76,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
-| Copy properties | `dji_paste_properties` | Preview or copy Image, color and Beauty groups or individual Beauty settings between OSV shots |
+| Copy properties | `dji_paste_properties` | Preview or copy Image, color and Beauty groups or individual Basic and Beauty settings between OSV shots |
 | Apply to all | `dji_apply_color` | Copy one section (Curves, Wheels, HSL, Filter or Beauty) from the selected OSV across a confirmed track |
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
@@ -214,6 +214,8 @@ All positions are pixels relative to the reported surface. Global settings may a
 4. Check the returned image and saved state. A `sent` result only confirms input delivery. Inspect again before another gesture. Tokens expire after three minutes and are consumed on use. A different project, changed target pixels or a moved control invalidates the action.
 
 ### Copy properties between two OSV shots
+
+For one Basic level, use the field name from `dji_adjust` with a `basic_` prefix. For instance, `sections=["basic_exposure", "basic_temperature", "basic_vignette"]` copies just three values. Use `beauty_brightness` for skin brightness and `basic_brightness` for the whole image. Omit a parent group when choosing fields within it.
 
 To copy selected adjustments, call `dji_paste_properties` with `project_id`, `source_id`, `target_id`, `sections=["stitching", "beauty_smooth", "beauty_head"]` and `preview=true`. Inspect `changes` and `unavailable`. Repeat with `preview=false` to apply the available choices. Studio omits disabled Image corrections. See the [property list](docs/CONTROLS.md#copy-and-paste-properties) for the exact groups.
 

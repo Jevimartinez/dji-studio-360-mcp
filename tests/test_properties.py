@@ -27,7 +27,7 @@ def test_property_subset_preserves_other_adjustments():
 
 
 def test_all_groups_cover_basic_and_beauty():
-    after = properties.plan(fixture(), "a", "b", [key for key in properties.INDEX if not key.startswith("beauty_")])
+    after = properties.plan(fixture(), "a", "b", [key for key in properties.INDEX if not key.startswith(("beauty_", "basic_"))])
     a, b, _ = after["tracks"][0]["clips"]
     assert b == {**a, "clip_id": "b"}
 
@@ -227,3 +227,87 @@ def test_paste_scroll_keeps_mouth_and_head_visible(monkeypatch):
     monkeypatch.setattr(draft, "backup", lambda _: "backup")
     assert properties.paste(st, 1, "a", "b", names)["status"] == "verified"
     assert clicks == [(21, 298), (30, 342)]
+
+
+@pytest.mark.parametrize("field", draft.BASIC_FIELDS)
+def test_individual_basic_paste_preserves_other_levels(field):
+    name = "basic_"+field
+    result = properties.plan(fixture(), "a", "b", [name])
+    expected = fixture()
+    expected["tracks"][0]["clips"][1]["basic"][field] = 9
+    assert result == expected
+    parent, = [k for k in properties.BASIC if field in properties.FIELDS[k]]
+    assert properties.INDEX[name] in properties.LEAVES[parent]
+    with pytest.raises(ValueError, match="parent"):
+        properties.plan(fixture(), "a", "b", [parent, name])
+
+
+def expanded_layout(groups, rows, dashboard, bottom):
+    items = layout(dashboard, rows=rows)
+    first = len(rows)+2
+    xs = [232]*3
+    for group, count in zip(("light", "color", "effect"), (7, 4, 2)):
+        xs.append(252)
+        if group in groups:
+            xs.extend([272]*count)
+    shift = max(0, 118+(len(xs)-1)*28-342) if bottom else 0
+    adjust = []
+    for i, x in enumerate(xs):
+        y = 118+i*28-shift
+        adjust.append({**items[first], "box": (x-7, y-7, x+7, y+7)})
+    items[first:first+6] = adjust
+    return items
+
+
+@pytest.mark.parametrize("mask", range(8))
+@pytest.mark.parametrize("bottom", [True, False])
+@pytest.mark.parametrize("rows,dashboard", [([1, 2, 3], False), ([2], True)])
+def test_basic_disclosures_preserve_semantic_indices(mask, bottom, rows, dashboard):
+    expanded = [group for i, group in enumerate(properties.BASIC) if mask & (1 << i)]
+    items = expanded_layout(expanded, rows, dashboard, bottom)
+    boxes = properties.validate_layout(items, (0, 0, 600, 460), 1, rows)
+    assert properties.ui.center(boxes[11]["box"]) == (416, 84)
+    assert (34 in boxes) == dashboard
+    assert not properties.selected(boxes)
+    expected = set()
+    for group in properties.BASIC:
+        boxes[properties.INDEX[group]]["checked"] = True
+        children = properties.LEAVES[group]
+        if group in expanded:
+            # Expanded groups are verified through their children, even with a partial parent mark.
+            assert properties.selected(boxes) == expected
+            boxes[children[-1]]["checked"] = True
+            expected.add(children[-1])
+        else:
+            assert not set(children).intersection(boxes)
+            expected.update(children)
+        assert properties.selected(boxes) == expected
+
+
+@pytest.mark.parametrize("change", ["extra", "missing", "misaligned", "bad_indent"])
+def test_malformed_expanded_basic_group(change):
+    rows = [1, 2, 3]
+    items = expanded_layout(properties.BASIC, rows, True, False)
+    if change == "extra":
+        items.insert(11, items[11])
+    elif change == "missing":
+        del items[11]
+    elif change == "misaligned":
+        items[11]["box"] = items[10]["box"]
+    else:
+        items[11]["box"] = (245, 279, 259, 293)
+    with pytest.raises(gui.StudioError):
+        properties.validate_layout(items, (0, 0, 600, 460), 1, rows)
+
+
+def test_disclosure_requires_unique_enabled_button_on_parent_row():
+    from types import SimpleNamespace
+    parent = {"box": (245, 195, 259, 209)}
+    item = {"role": "Button", "enabled": True, "box": (283, 194, 299, 210)}
+    button = SimpleNamespace(ClassName="UIIconButton_QMLTYPE")
+    controls = [(item, button), ({**item, "box": (296, 222, 312, 238)}, button)]
+    assert properties.disclosure(controls, parent, 1) == (291, 202)
+    for invalid in [controls[1:], controls*2, [({**item, "enabled": False}, button)],
+                    [(item, SimpleNamespace(ClassName="Unknown"))]]:
+        with pytest.raises(gui.StudioError):
+            properties.disclosure(invalid, parent, 1)

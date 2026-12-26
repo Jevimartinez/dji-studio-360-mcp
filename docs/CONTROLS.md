@@ -479,7 +479,7 @@ These tests check saved settings, including smoothing on synthetic test clips. T
 
 ## Image inspector
 
-Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The two stitching switches are mutually exclusive. The tool reads the saved filters and checks the controls again after Studio finishes processing.
+Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The two stitching switches are mutually exclusive. Use `value="status"` for any setting to compare that control with its saved filter. The command can open and scroll the inspector. It leaves the draft unchanged. A change to a switch checks the saved nodes outside the selected field, including dormant flight settings and precise audio levels. For Deflicker, Studio can create or remove a separate filter on that shot. The tool checks the owner of the filter, the selection and the paused frame before choosing a menu entry.
 
 | Setting | Tested values | Saved evidence |
 |---|---|---|
@@ -489,6 +489,10 @@ Select a single OSV with `dji_select_clip` and use its ID with `dji_image`. The 
 | stitching | high_precision, optical_flow | Precise stitching flag |
 | composition_correction | true, false | Calibration present or absent. The project reader omits calibration details. |
 | spherical_correction | false, true | Distortion correction flag |
+
+On an OSV between a MOV and MP4 at frame 165, the client switched off chromatic and spherical correction, enabled composition correction, changed optical flow to high precision and selected high deflicker. The first four edits each changed one field in the panorama filter. High deflicker created a linked filter. Each repeat returned `unchanged`. Undo restored all saved nodes after each change.
+
+With a separate five-second WAV at frames 165–314, the same checks passed inside the overlapping interval. The test covered both default and high deflicker. It compared all saved nodes on each repeat and after each Undo, including the WAV's source interval and audio levels. To repeat, run `python tests/live_mixed.py --edit-scratch-project ID --image` on the disposable InsertBench fixture with a default Camera View OSV. The independent WAV is optional.
 
 For Flight mode, pause on the selected Camera View OSV. The two switches are mutually exclusive. On the test shot, `status` read Follow with `image.flight_mode="auto"`. Choosing Follow again kept the automatic value. Switching to FPV and back to Follow saved 1 and 0 respectively. The connector verified both labels, both switches and every saved node. Repeats left the draft unchanged and Undo restored each previous state.
 

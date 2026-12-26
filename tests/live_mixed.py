@@ -17,6 +17,58 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
+async def check_image(call, pid, original):
+    """Use the OSV between two flat shots. Check the entire saved project after each Undo."""
+    def normalized():
+        doc = draft.load(pid)[1]
+        doc.pop("signature", None)
+        doc["data"]["nodes"].sort(key=lambda node: node["id"])
+        return doc
+
+    baseline = normalized()
+    shot = original["tracks"][0]["clips"][1]
+    key = shot["clip_id"]
+    cases = [("chromatic_correction", False), ("spherical_correction", False),
+             ("composition_correction", True), ("stitching", "high_precision"),
+             ("deflicker", "default"), ("deflicker", "high")]
+    check(shot["type"] == "PanoramaVideo" and shot["view_mode"] == "camera view"
+          and all(shot["image"][setting] != value for setting, value in cases),
+          "Start with the Camera View OSV at default Image settings")
+    start = await call("player")
+    check(not start["playing"], "Pause the timeline")
+    frame = 165
+    if len(original["tracks"]) == 2:
+        track = original["tracks"][1]
+        check(track["type"] == 2 and len(track["clips"]) == 1, "Use a single independent WAV")
+        sound = track["clips"][0]
+        check(sound["type"] == "AudioClip" and not sound["audio"]["extracted"],
+              "Use a single independent WAV")
+        frame = max(frame, round(sound["timeline"][0]*30)+1)
+        check(frame < min(round(c["timeline"][1]*30) for c in (shot, sound)), "Overlap the OSV and WAV")
+    check((await call("player", command="seek", frame=frame))["frame"] == frame, "Check the paused playhead")
+    for setting, value in cases:
+        check(normalized() == baseline, "The fixture changed")
+        await call("select_clip", clip_id=key)
+        params = dict(clip_id=key, setting=setting)
+        read = await call("image", **params, value="status")
+        check(read["status"] == "verified" and read["image"] == shot["image"] and normalized() == baseline,
+              "Reading the setting changed the fixture")
+        result = await call("image", **params, value=value)
+        expected = deepcopy(original)
+        expected["tracks"][0]["clips"][1]["image"][setting] = value
+        edited = normalized()
+        check(result["status"] == "verified" and draft.summarize(edited) == expected,
+              "Check the Image setting and unrelated tracks")
+        repeat = await call("image", **params, value=value)
+        check(repeat["status"] == "unchanged" and normalized() == edited, "Repeated setting changed the project")
+        await call("timeline", command="undo", expected_frame=frame)
+        check(normalized() == baseline, "Undo did not restore all nodes")
+        print("Verified", setting, value, flush=True)
+    await call("select_clip", clip_ids=[])
+    check((await call("player", command="seek", frame=start["frame"]))["frame"] == start["frame"]
+          and normalized() == baseline, "Check the final playhead and project")
+
+
 async def run(pid, options):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
@@ -31,13 +83,17 @@ async def run(pid, options):
               "Open only the scratch project named InsertBench")
         original = draft.summarize(draft.load(pid)[1])
         tracks = original["tracks"]
-        check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == (2 if options.markers else 1)
+        check(original["fps"] == [30, 1] and not original["markers"]
+              and (len(tracks) in (1, 2) if options.image else len(tracks) == (2 if options.markers else 1))
               and len(tracks[0]["clips"]) == 3, "Use three test videos on one track at 30 fps")
         clips = tracks[0]["clips"]
         check([Path(c["file"]).suffix.lower() for c in clips] == [".mov", ".osv", ".mp4"]
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.image:
+            await check_image(call, pid, original)
+            return
         if options.markers:
             audio = tracks[1]["clips"]
             check(len(audio) == 1 and audio[0]["type"] == "AudioClip"
@@ -268,6 +324,7 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
+    group.add_argument("--image", action="store_true", help="Check OSV Image controls with an optional WAV")
     group.add_argument("--inspector", action="store_true", help="Check shared clip inspector controls")
     group.add_argument("--separate-export-preview", action="store_true", help="Preview the MOV and MP4 only")
     group.add_argument("--zoom-only", action="store_true", help="Check all zoom levels without retiming")

@@ -25,6 +25,7 @@ def tab(st, pid, section):
     a = round(x+21*scale+TABS.index(section)*width)
     y = top+round(28*scale)
     point = a+round(width/2), y
+    scrolled = False
     for attempt in range(5):
         if ui.editor(st, pid) != state:
             raise gui.StudioError(ui.STALE)
@@ -39,6 +40,14 @@ def tab(st, pid, section):
             if any(i["role"] == "CheckBox" and i["box"][0] > x and gui.matches(label, i.get("name", ""))
                    for i, _ in ui.controls(st)):
                 return {"section": section, "status": "verified"}
+            # Qt can omit the Basic switch entirely after scrolling to the last row.
+            if section == "basic" and not scrolled and attempt < 4:
+                if ui.editor(st, pid) != state:
+                    raise gui.StudioError(ui.STALE)
+                st.wheel(x+round(40*scale), top+round(180*scale), 8)
+                scrolled = True
+                time.sleep(.65)
+                continue
         if attempt != 4:
             st._send(st.hwnd, *point, hover=.03)
             time.sleep(.5)

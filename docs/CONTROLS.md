@@ -398,6 +398,8 @@ Use `dji_adjust` with `action="set"` and a dictionary of integer values in Studi
 | Color | temperature, tint, saturation, vibrance | −18, 19, −20, 21 |
 | Effects | sharpness, vignette | −22, 23 |
 
+In a 1706 × 960 window several rows sat below the fixed footer. A single Set request reached all thirteen fields and saved the requested values from exposure 7 through vignette −19, leaving the adjacent shot at zero. After scrolling to the bottom, Qt omitted the Basic correction switch. Selecting Basic again brought it back and all thirteen levels still matched the draft.
+
 Studio stores Blacks and Vignette with the opposite sign. `dji_read_project` reports the UI sign. Disabling basic correction keeps the values. Re-enabling restores their effect. Reset sets all 13 levels to zero.
 
 ## Adjust panels and tone curves

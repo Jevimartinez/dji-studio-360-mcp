@@ -33,3 +33,19 @@ def test_link_and_separate_channel_edits():
 def test_bad_curve_operations(cmd, x, y, index):
     with pytest.raises(ValueError):
         curves.plan(flat(), cmd, "linked", x, y, index)
+
+
+def test_basic_tab_recovers_when_its_switch_has_scrolled_out(monkeypatch):
+    from types import SimpleNamespace
+
+    events = []
+    image = SimpleNamespace(getpixel=lambda pt: (55 if pt[0] < 1480 else 30, 0, 0))
+    st = SimpleNamespace(s=.4, shot=lambda: image, wheel=lambda *args: events.append(args))
+    check = {"role": "CheckBox", "name": "Basic correction", "box": (1430, 215, 1546, 243)}
+    monkeypatch.setattr(curves.ui, "controls", lambda _: [(check, None)] if events else [])
+    monkeypatch.setattr(curves.ui, "_header", lambda _: (1409, 0, 1705, 79))
+    monkeypatch.setattr(curves.ui, "inspector", lambda *a: None)
+    monkeypatch.setattr(curves.ui, "editor", lambda *a: ())
+    monkeypatch.setattr(curves.time, "sleep", lambda _: None)
+    assert curves.tab(st, 1, "basic")["status"] == "verified"
+    assert events == [(1449, 259, 8)]

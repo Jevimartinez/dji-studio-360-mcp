@@ -125,3 +125,54 @@ def test_basic_levels_match_panel_units_and_signs():
 def test_bad_basic_values(values):
     with pytest.raises(ValueError):
         image.basic_target(image.draft.basic_values({}), "set", values)
+
+
+def basic_panel(monkeypatch, offset):
+    items = [({"role": "Slider", "box": (1583, 635, 1659, 659)}, SimpleNamespace(ClassName="LightSlider_QML"))]
+    if offset < 240:
+        items.append(({"role": "CheckBox", "name": "Corrección básica", "enabled": True, "checked": True,
+                       "box": (1430, 215-offset, 1546, 243-offset)}, None))
+    y = 283-offset
+    for i, name in enumerate(image.draft.BASIC_FIELDS):
+        if i:
+            y += 75 if i in (7, 11) else 28
+        items.append(({"role": "Slider", "enabled": True, "value": i, "box": (1508, y, 1650, y+12)},
+                      SimpleNamespace(ClassName="LightCenterSlider_QML")))
+    monkeypatch.setattr(image.ui, "controls", lambda _: items)
+    return SimpleNamespace(s=.4, by_id=lambda _: None, rel=lambda _: (435, 80, 1409, 568)), items
+
+
+@pytest.mark.parametrize("offset", [0, 144, 271])
+def test_basic_read_clipped_rows_and_ignore_zoom(monkeypatch, offset):
+    st, items = basic_panel(monkeypatch, offset)
+    assert image.read_levels(st) == {"enabled": True, **dict(zip(image.draft.BASIC_FIELDS, range(13)))}
+    if offset == 271:
+        with pytest.raises(gui.StudioError):
+            image.correction(st)
+    items[-1][0]["enabled"] = False
+    with pytest.raises(gui.StudioError):
+        image.read_levels(st)
+    items[-1][0]["enabled"] = True
+    items[-1][0]["box"] = items[-2][0]["box"]
+    with pytest.raises(gui.StudioError):
+        image.read_levels(st)
+
+
+def test_basic_scroll_stops_before_entering_a_number(monkeypatch):
+    st, _ = basic_panel(monkeypatch, 0)
+    events = []
+    player = SimpleNamespace(scale=1, check=lambda: None)
+
+    def wheel(x, y, n):
+        assert (x, y, n) == (1449, 324, -1)
+        events.append(n)
+        basic_panel(monkeypatch, 72*len(events))
+
+    st.wheel = wheel
+    monkeypatch.setattr(image.time, "sleep", lambda _: None)
+    assert image.basic_field(st, player, "vignette", lambda: None) == (1672, 575)
+    assert events == [-1, -1]
+    st.wheel = lambda *args: None
+    basic_panel(monkeypatch, 0)
+    with pytest.raises(gui.StudioError, match="reveal"):
+        image.basic_field(st, player, "vignette", lambda: None)

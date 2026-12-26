@@ -305,20 +305,44 @@ def transform(st, pid, clip_id, action, value):
 Basic = Literal["set", "enable", "disable", "reset"]
 
 
-def correction(st):
-    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
-    items = [i for i, _ in ui.controls(st) if i["box"][0] > right and top <= i["box"][1] < bottom]
-    checkboxes = [i for i in items if i["role"] == "CheckBox"
-                  and gui.matches("basic correction", i.get("name", ""))]
-    sliders = sorted((i for i in items if i["role"] == "Slider"), key=lambda i: i["box"][1])
-    if len(checkboxes) != 1 or len(sliders) != len(draft.BASIC_FIELDS):
-        raise gui.StudioError("Open Adjust > Basic and show the full correction panel")
-    check = checkboxes[0]
-    if (any(i["box"][0] != sliders[0]["box"][0] or i["box"][1] <= check["box"][3]
-            or i.get("value") is None or i["enabled"] != check.get("checked") for i in sliders)
-            or not check["enabled"]):
-        raise gui.StudioError("Unexpected basic correction slider layout")
+def correction(st, *, allow_hidden=False):
+    """Read the whole Basic column, including Qt rows clipped by the fixed footer."""
+    _, _, right, _ = st.rel(st.by_id("playerOverlay"))
+    items = [(i, c) for i, c in ui.controls(st) if i["box"][0] > right]
+    checks = [i for i, _ in items if i["role"] == "CheckBox"
+              and gui.matches("basic correction", i.get("name", ""))]
+    sliders = sorted((i for i, c in items if i["role"] == "Slider"
+                      and c.ClassName.startswith("LightCenterSlider_")), key=lambda i: i["box"][1])
+    if len(sliders) != len(draft.BASIC_FIELDS) or len(checks) > 1 or (not checks and not allow_hidden):
+        raise gui.StudioError("Cannot identify the Basic correction panel")
+    check = checks[0] if checks else None
+    scale = st.s/.4
+    if check and (not check["enabled"] or "checked" not in check or check["box"][3] >= sliders[0]["box"][1]):
+        raise gui.StudioError("Unexpected Basic correction switch")
+    enabled = check["checked"] if check else sliders[0]["enabled"]
+    for index, item in enumerate(sliders):
+        gap = 75 if index in (7, 11) else 28
+        if (item["box"][0] != sliders[0]["box"][0] or item.get("value") is None
+                or item["enabled"] != enabled
+                or (index and abs(item["box"][1]-sliders[index-1]["box"][1]-gap*scale) > 3)):
+            raise gui.StudioError("Unexpected basic correction slider layout")
     return check, dict(zip(draft.BASIC_FIELDS, sliders))
+
+
+def basic_field(st, player, name, guard):
+    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
+    scale = player.scale
+    for attempt in range(7):
+        guard()
+        _, sliders = correction(st, allow_hidden=True)
+        box = sliders[name]["box"]
+        if top+45*scale <= box[1] and box[3] < bottom+22*scale:
+            return box[2]+round(22*scale), ui.center(box)[1]
+        if attempt < 6:
+            player.check()
+            st.wheel(right+round(40*scale), (top+bottom)//2, -1 if box[3] >= bottom+22*scale else 1)
+            time.sleep(.65)
+    raise gui.StudioError("Cannot reveal the requested Basic adjustment")
 
 
 def basic_target(before, action, values):
@@ -343,14 +367,19 @@ def basic_target(before, action, values):
 
 
 def read_levels(st):
-    check, sliders = correction(st)
-    return {"enabled": check["checked"], **{k: i["value"] for k, i in sliders.items()}}
+    check, sliders = correction(st, allow_hidden=True)
+    return {"enabled": check["checked"] if check else sliders["exposure"]["enabled"], **{k: i["value"] for k, i in sliders.items()}}
 
 
 def adjust(st, pid, clip_id, action, values):
     from .curves import tab
     player, old, clips, idx = image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     tab(st, pid, "basic")
+    scroll_image(st, player, bottom=False)
+    check, _ = correction(st)
+    _, top, _, bottom = st.rel(st.by_id("playerOverlay"))
+    if check["box"][1] < top+45*player.scale or check["box"][3] >= bottom+22*player.scale:
+        raise gui.StudioError("Expand the Basic inspector to show the correction switch")
     before = clips[idx]["basic"]
     goal = basic_target(before, action, values)
     if read_levels(st) != before:
@@ -371,10 +400,7 @@ def adjust(st, pid, clip_id, action, values):
             for name in draft.BASIC_FIELDS:
                 if current[name] == goal[name]:
                     continue
-                guard()
-                _, sliders = correction(st)
-                box = sliders[name]["box"]
-                point = box[2]+round(22*scale), ui.center(box)[1]
+                point = basic_field(st, player, name, guard)
                 enter_number(st, pid, point, goal[name], scale, compact=True)
                 time.sleep(.35)
                 current[name] = goal[name]
@@ -382,7 +408,9 @@ def adjust(st, pid, clip_id, action, values):
                     raise gui.StudioError(f"Studio rejected {name}")
         else:
             guard()
-            check, sliders = correction(st)
+            live_check, sliders = correction(st)
+            if live_check != check:
+                raise gui.StudioError(ui.STALE)
             x = check["box"][0]+round(7*scale)
             y = ui.center(check["box"])[1]
             if action == "reset":

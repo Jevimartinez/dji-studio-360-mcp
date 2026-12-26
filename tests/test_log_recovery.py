@@ -371,3 +371,49 @@ def test_dlog2_disclosure_reads_the_live_style_and_disabled_controls(monkeypatch
 def test_profile_argument_only_valid_for_apply(action):
     with pytest.raises(ValueError):
         recovery.change(None, 1, "c", action, "osmo_pocket_4p_dlog2")
+
+
+@pytest.mark.parametrize("mode,expected", [("auto", (47, 82)), ("none", (37, 118))])
+def test_log_mode_category_needs_both_labels(mode, expected):
+    lines = [("LUT personalizada", (13, 44, 99, 56)), ("Detección aut...", (13, 76, 81, 88)),
+             ("Ninguno", (13, 112, 61, 124)), ("Serie Pocket", (13, 144, 81, 156))]
+    area = (0, 0, 256, 276)
+    assert recovery.mode_category(lines, area, mode) == expected
+    for bad in (lines[1:], lines[::-1], [lines[0], (lines[1][0], lines[2][1]), *lines[2:]]):
+        with pytest.raises(gui.StudioError):
+            recovery.mode_category(bad, area, mode)
+
+
+@pytest.mark.parametrize("mode", ["auto", "none"])
+def test_mode_option_needs_highlight_and_matching_right_label(mode):
+    image = Image.new("RGB", (256, 276))
+    y = 82 if mode == "auto" else 118
+    area = (0, 0, 256, 276)
+    choices = [("Det...", (149, 45, 177, 55)), ("Ninguno", (188, 45, 236, 55))] if mode == "auto" else [
+        ("Ninguno", (149, 45, 199, 55))]
+    st = SimpleNamespace(shot=lambda: image, ocr=lambda *a, **kw: choices)
+    with pytest.raises(gui.StudioError, match="category"):
+        recovery.mode_row(st, area, mode)
+    image.putpixel((8, y), (53, 55, 56))
+    assert recovery.mode_row(st, area, mode) == ((163, 50) if mode == "auto" else (174, 50))
+    choices[0] = ("D-Log", (149, 45, 177, 55))
+    with pytest.raises(gui.StudioError):
+        recovery.mode_row(st, area, mode)
+
+
+def test_none_and_auto_are_distinct_even_if_the_draft_does_not_change():
+    empty, manual = pair()
+    for mode in ("none", "auto"):
+        recovery.validate(mode, None)
+        with pytest.raises(ValueError):
+            recovery.validate(mode, "avata")
+        assert recovery.verified(empty, empty, 0, mode, None, True, mode)
+        assert recovery.verified(manual, empty, 0, mode, None, True, mode)
+        assert not recovery.verified(manual, manual, 0, mode, None, True, mode)
+        assert not recovery.verified(empty, empty, 0, mode, None, False, "off")
+        other = "none" if mode == "auto" else "auto"
+        assert not recovery.verified(empty, empty, 0, mode, None, True, other)
+    detected = deepcopy(manual)
+    detected["tracks"][0]["clips"][0]["log_recovery"]["manual"] = False
+    assert recovery.verified(empty, detected, 0, "auto", None, True, "auto")
+    assert not recovery.verified(empty, detected, 0, "none", None, True, "none")

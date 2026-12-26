@@ -739,6 +739,7 @@ def dji_log_recovery(project_id: int, clip_id: str, action: log_recovery.Action 
     """Inspect or edit Adjust > Basic > Color Recovery on a selected OSV at 100% scaling.
     Status separates the live switch and Log mode from the saved filter. Auto can have no filter.
     Expand or collapse the style controls when a style is present. Disabled sliders are read-only.
+    Use none to leave the switch on without a LUT, or auto for automatic detection.
     Enable or disable the switch. Reset restores automatic detection. Use apply with an explicit camera
     profile only for matching footage. For models with multiple modes use the suffix matching the recording
     (dlog, dlogm or dlog2). For example mavic_3_pro_dlogm differs from mavic_3_pro_dlog.

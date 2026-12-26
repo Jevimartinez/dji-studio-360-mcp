@@ -436,6 +436,10 @@ With the mark at the top left, each design change took four native Undo steps to
 
 `dji_log_recovery` operates the selected OSV's **Adjust > Basic > Color Recovery** panel. A new client read the automatic switch, applied Avata 360 D-Log M, disabled recovery, re-enabled it and reset to automatic. Disabling removed the clip's filter link even though the project retained an unused resource. Re-enabling restored the manual profile. Reset removed the link on this test shot, for which automatic detection showed None. Undoing all four edits restored the original draft, including the resource list.
 
+The Log selector also has two separate choices above the camera series. Use `action="none"` for None and `action="auto"` for Auto detection. Both require the switch to be enabled. The connector checks the left category highlight and the corresponding right-hand choice, including the truncated automatic caption. On the second test OSV, None and Auto both left the switch on and the draft unchanged. The live selector distinguished the modes. A second request for None returned `unchanged`.
+
+Starting with Avata 360 D-Log M applied, each choice removed the recovery filter from the shot. One native Undo restored the exact project with the manual profile. A second Undo restored the entire starting draft. Automatic detection can also select a filter on other footage.
+
 The connector identifies the camera series, checks the model headings separately from repeated mode captions, and compares the saved filter's parent, resource reference in both directions, manual selection flag and factor with the expected edit. The legacy `dlogm_lut` field indicates the presence of a recovery filter. Use `log_recovery.profile` on the saved shot for the actual built-in resource. Custom paths are omitted.
 
 | Profile | Native mode | Observed saved resource |

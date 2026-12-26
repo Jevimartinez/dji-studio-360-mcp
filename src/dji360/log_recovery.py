@@ -11,7 +11,7 @@ import psutil
 
 from . import curves, draft, framing, gui, image_controls, labels, studio_ui as ui, timeline
 
-Action = Literal["status", "enable", "disable", "reset", "apply", "expand", "collapse"]
+Action = Literal["status", "enable", "disable", "reset", "apply", "expand", "collapse", "auto", "none"]
 Profile = Literal["avata_360", "avata_2", "avata", "osmo_360", "osmo_360_ii",
                   "osmo_nano", "air_3s", "air_3", "air_2s", "mini_5_pro", "mini_4_pro", "mini_3_pro",
                   "lito_x1", "flip",
@@ -114,7 +114,7 @@ def validate(action, profile):
     if action == "apply":
         if profile not in PROFILES:
             raise ValueError("Choose a supported camera profile")
-    elif action not in ("status", "enable", "disable", "reset", "expand", "collapse") or profile is not None:
+    elif action not in ("status", "enable", "disable", "reset", "expand", "collapse", "auto", "none") or profile is not None:
         raise ValueError("Only apply accepts a camera profile")
 
 
@@ -140,11 +140,16 @@ def verified(old, new, idx, action, profile, enabled, mode):
         _, _, caption, resource = PROFILES[profile]
         if not saved or not saved["manual"] or saved["profile"] != resource or mode != labels.key(caption):
             return False
-    elif action == "reset":
+    elif action == "none":
+        if mode != "none" or saved:
+            return False
+    elif action in ("reset", "auto"):
         if mode != "auto" or (saved and saved["manual"]):
             return False
     elif action == "enable":
-        if mode != "auto" and not any(saved and saved["profile"] == code and labels.key(title) == mode
+        if mode == "none" and saved:
+            return False
+        if mode not in ("auto", "none") and not any(saved and saved["profile"] == code and labels.key(title) == mode
                                       for _, _, title, code in PROFILES.values()):
             return False
     clip.pop("log_recovery", None)
@@ -208,6 +213,8 @@ def read_panel(st):
         raise gui.StudioError("Cannot read the Log mode selector")
     value = values[0]
     mode = "auto" if value.startswith(("deteccionaut", "autodetect")) else value
+    if mode in ("none", "ninguno"):
+        mode = "none"
     style, point = style_panel(st, items, (x, y), gap > 200) if gap > 100 else (None, None)
     return ((x, y), True, mode), style, point
 
@@ -276,6 +283,45 @@ def model_row(st, area, profile):
     return target
 
 
+MENU_MODES = ("auto", "none")
+
+
+def mode_category(lines, area, mode):
+    """Auto detection and None each open a second choice on the right."""
+    left, top, _, _ = area
+    names = [labels.key(text) for text, _ in lines]
+    if (len(names) < 4 or not names[1].startswith(("deteccionaut", "autodetect"))
+            or names[2] not in ("ninguno", "none") or names[3] not in ("seriepocket", "pocketseries")):
+        raise gui.StudioError("Cannot verify Auto detection and None in the Log menu")
+    for index, dy in ((1, 82), (2, 118)):
+        a, b = ui.center(lines[index][1])
+        if not left+10 < a < left+102 or abs(b-top-dy) > 3:
+            raise gui.StudioError("Unexpected Log mode category position")
+    return ui.center(lines[1 if mode == "auto" else 2][1])
+
+
+def mode_row(st, area, mode):
+    left, top, right, _ = area
+    image = st.shot()
+    highlighted = tuple(image.getpixel((left+8, top+y))[0] > 40 for y in (82, 118))
+    if highlighted != (mode == "auto", mode == "none"):
+        raise gui.StudioError("Cannot verify selected Log mode category")
+    options = st.ocr((left+140, top+36, right-6, top+64), 3, image=image)
+    if not options:
+        raise gui.StudioError("Missing Log mode choice")
+    # Auto may show a dim detection result beside a truncated caption.
+    label = labels.key(options[0][0])
+    if mode == "auto":
+        if not label.startswith(("det", "aut")):
+            raise gui.StudioError("Cannot identify the automatic Log mode")
+    elif len(options) != 1 or label not in ("ninguno", "none"):
+        raise gui.StudioError("Cannot identify None in the Log menu")
+    x, y = ui.center(options[0][1])
+    if not left+140 <= x < left+220 or abs(y-top-50) > 4:
+        raise gui.StudioError("Unexpected Log mode choice position")
+    return x, y
+
+
 def choose(st, player, anchor, profile, guard):
     x, y = anchor
     area = x, y+59, x+256, y+335
@@ -294,37 +340,44 @@ def choose(st, player, anchor, profile, guard):
         if st.dialogs() or st.overlay():
             break
     menu()
-    series = PROFILES[profile][0]
+    special = profile in MENU_MODES
+    series = None if special else PROFILES[profile][0]
+    find = mode_row if special else model_row
     submitted = False
     try:
         # The menu remembers its last scroll position.
-        st.wheel(x+55, y+239, 8 if series in ("360", "nano", "action", "pocket") else -8)
+        st.wheel(x+55, y+239, 8 if special or series in ("360", "nano", "action", "pocket") else -8)
         time.sleep(.7)
         menu()
         lines = st.ocr((x, area[1]+34, x+104, area[3]-1), 3)
-        hits = [ui.center(box) for text, box in lines if box[0] < x+110
-                and labels.key(text) in ("serie"+series, series+"series")]
-        if len(hits) != 1 or not area[1]+40 < hits[0][1] < area[3]-8:
-            raise gui.StudioError("Cannot identify the camera series")
+        if special:
+            category = mode_category(lines, area, profile)
+            steps = ()
+        else:
+            hits = [ui.center(box) for text, box in lines if box[0] < x+110
+                    and labels.key(text) in ("serie"+series, series+"series")]
+            if len(hits) != 1 or not area[1]+40 < hits[0][1] < area[3]-8:
+                raise gui.StudioError("Cannot identify the camera series")
+            category = hits[0]
+            steps, _ = page_layout(profile)
         for attempt in range(3):
             menu()
-            st._send(st.hwnd, *hits[0], hover=.06)
+            st._send(st.hwnd, *category, hover=.06)
             time.sleep(.55)
             menu()
-            steps, _ = page_layout(profile)
             for step in steps:
                 st.wheel(x+196, area[1]+180, step)
                 time.sleep(.65)
                 menu()
             try:
-                point = model_row(st, area, profile)
+                point = find(st, area, profile)
                 break
             except gui.StudioError:
                 if attempt == 2:
                     raise
         for _ in range(3):
             menu()
-            if model_row(st, area, profile) != point:
+            if find(st, area, profile) != point:
                 raise gui.StudioError(ui.STALE)
             guard(popup=True)
             menu()
@@ -393,10 +446,10 @@ def change(st, pid, clip_id, action, profile):
             if info["expanded"] == expanded:
                 return {**result, "status": "verified", "style": info}
         raise gui.StudioError("Cannot confirm the Log style disclosure")
-    if not enabled and action in ("apply", "reset"):
+    if not enabled and action in ("apply", "reset", *MENU_MODES):
         raise ValueError("Enable Color Recovery before selecting a Log profile")
     if ((action == "enable" and enabled) or (action == "disable" and not enabled)
-            or (action in ("reset", "apply") and verified(old, old, idx, action, profile, enabled, mode))):
+            or (action in ("reset", "apply", *MENU_MODES) and verified(old, old, idx, action, profile, enabled, mode))):
         return {**result, "status": "unchanged"}
 
     if (action == "apply" and equivalent_osmo(st, profile, saved)
@@ -404,8 +457,8 @@ def change(st, pid, clip_id, action, profile):
         return {**result, "status": "equivalent", "requested_profile": profile}
     backup = str(draft.backup(pid))
     try:
-        if action == "apply":
-            choose(st, player, anchor, profile, guard)
+        if action == "apply" or action in MENU_MODES:
+            choose(st, player, anchor, profile if action == "apply" else action, guard)
         else:
             x, y = anchor
             point = (x+246, y+10) if action == "reset" else (x+7, y+9)

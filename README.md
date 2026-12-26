@@ -422,6 +422,8 @@ Select one OSV with `dji_select_clip` and call `dji_log_recovery` with its `proj
 
 Use `action="enable"` if necessary. For footage recorded in Avata 360 D-Log M, use `action="apply", profile="avata_360"`. See the [camera and mode table](docs/CONTROLS.md#log-color-recovery) for all 37 choices. Some models have two modes. Choose `mavic_3_pro_dlog` or `mavic_3_pro_dlogm` to match the recording. For Pocket 4P choose `osmo_pocket_4p_dlog` or `osmo_pocket_4p_dlog2`. For Osmo 360 II, Studio can save the Osmo 360 resource. The tool reports `equivalent` only after checking the installed filter settings and comparing both LUT files byte for byte. Check the recording mode first. A matching camera name alone does not establish that the source is Log footage.
 
+Use `action="none"` to leave recovery enabled with no filter, or `action="auto"` to let Studio detect the mode. They can look identical in the saved project. Check the live `mode` returned by `dji_log_recovery` to distinguish them.
+
 `action="disable"` turns off recovery. Re-enabling it can recall a previous manual choice. Use `action="reset"` while enabled to restore automatic detection. When `style` is present, use `action="expand"` to read the gain, protection and clarity sliders, including their enabled state. Use `action="collapse"` to hide them. These operations only change the panel layout. This tool uses the native Adjust panel at 100% Windows scaling. For creative LUTs use the separate Filter tab below.
 
 ### Use a custom LUT

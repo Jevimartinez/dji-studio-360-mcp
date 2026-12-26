@@ -471,7 +471,11 @@ With one paused project open, call `dji_export_settings` with its project ID. Fo
 
 Call `dji_export_preset` to list personal presets saved by Studio. Pass the returned `saved_preset` reference and matching `panorama` flag to `dji_export_settings` at 100% Windows scaling. Check the actual settings before using the same arguments with `dji_export`. Omit `preset`, resolution, frame rate and bitrate controls. The reference changes when Studio edits the preset. The connector requires a unique, fully readable name on the last page of My Presets. Clipped or ambiguous labels stop selection.
 
+To inspect the priority and position currently selected in Studio, call `dji_export_settings` with `include_advanced=true`. The response includes `noise_priority` when noise reduction is on and `watermark_position` when the watermark is on. A personal preset preview reads these automatically, including after it reopens the original settings. A saved watermark requires a regular single-file timeline export. The preview selects Single clip temporarily and rejects clip selection or batch mode.
+
 To create a personal preset, pause one project with Custom selected. Use `dji_export_preset(action="save", project_id=…, name="TravelHD", resolution="1080P", fps=30, bitrate="recommended")`. Check the returned settings and repeat with the same arguments plus `confirm=true` and the returned `expected_preview`. Use `panorama=true` for the separate panoramic collection. The preview dismisses Save as Preset and the export form. Confirmation saves one persistent preset through Studio. Neither call renders a file.
+
+For example, add `noise_reduction=true, noise_priority="quality", watermark=true, watermark_position="top_left"` to both calls to save Quality priority and a top-left watermark. The connector keeps these choices active while the Save as Preset dialog is open. It compares Studio's summary with the switches before pressing Save. A disagreement cancels the save.
 
 Use a new name of 1–14 ASCII letters, digits, spaces, underscores or hyphens starting with a letter. Short, distinct names help Studio display the whole label. Save checks the active format, bitrate, color depth, noise reduction and watermark settings. If confirmation is interrupted, list presets before trying again.
 

@@ -1120,7 +1120,8 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  output_folder: str | None = None, preset: str | None = None) -> dict:
     from . import clip_menu, export_controls, export_destination, export_presets
 
-    export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
+    saved = export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
+    export_presets.check_scope(saved, clip_id, clip_ids, individual_clips)
     export_controls.validate_format(resolution, fps)
     export_controls.validate_bitrate(bitrate, bitrate_mbps)
     export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark, clip_ids)
@@ -1172,7 +1173,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         options = {"noise_reduction": noise_reduction, "ten_bit": ten_bit, "watermark": watermark}
         requested = {key: value for key, value in options.items() if value is not None}
         if requested:
-            export_controls.configure(st, **options, click=True)
+            export_controls.configure(st, **options)
         choices = export_controls.advanced(st, noise_priority, watermark_position)
         folders = {*folders_before, destination, Path.home() / "Videos"}
         jobs = export_jobs(50)
@@ -1206,6 +1207,10 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                     or any(preview[k] != v for k, v in requested.items())
                     or preview["name"] != final or any(preview[k] != v for k, v in settings.items())):
                 raise StudioError("The clip or export settings changed")
+            if saved or choices:
+                preview.update(choices)
+                choices = export_controls.read_choices(st, preview)
+                preview.update(choices)
             if preset:
                 export_presets.verify(preview, preset)
                 settings["preset"] = preset

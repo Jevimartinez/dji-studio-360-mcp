@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import time
+from contextlib import contextmanager
 from typing import Literal, get_args
 
 from . import clip_menu, draft, export_presets, framing, gui, studio_ui as ui, timeline
@@ -34,6 +35,8 @@ def method(st, selected, *, prepare=False, preview=False, individual=False):
     if not selected and not preview and (current[1] == "individual_clips") != individual:
         if not prepare:
             raise gui.StudioError("Studio did not select the requested export method")
+        # Closing Save as Preset can leave the export overlay click-through.
+        gui._activate_export(st)
         if gui._export_surface(st)[0] != over:
             raise gui.StudioError(ui.STALE)
         st._send(over, right-round(19*scale), y+round(146*scale))
@@ -80,7 +83,8 @@ def _scroll(st, notches):
     time.sleep(.65)
 
 
-def configure(st, noise_reduction, watermark, ten_bit=None, *, click=False):
+def configure(st, noise_reduction, watermark, ten_bit=None):
+    """Use native clicks. UIA Toggle can leave Studio's underlying export settings unchanged."""
     over, _ = gui._export_surface(st)
     for index, value in ((2, noise_reduction), (3, ten_bit), (4, watermark)):
         if value is None:
@@ -95,22 +99,19 @@ def configure(st, noise_reduction, watermark, ten_bit=None, *, click=False):
             raise gui.StudioError("The requested export switch is unavailable")
         expected = before.copy()
         expected[index] = int(value)
-        if click:
-            _scroll(st, -12)
-            checks, current = switches(st)
-            x, y, right, bottom = st.rel(checks[index])
-            a, b, c, d = st.rel(gui._form(st)[0])
-            if (not (a <= x < right <= c and b <= y < bottom <= d) or not checks[index].IsEnabled
-                    or current != before or gui._export_surface(st)[0] != over):
-                raise gui.StudioError("Studio's export switch moved or is not visible")
-            st._send(over, x+round(20*st.s) if index == 4 else (x+right)//2, (y+bottom)//2)
-        else:
-            target.GetTogglePattern().Toggle()
+        gui._activate_export(st)
+        _scroll(st, -12)
+        checks, current = switches(st)
+        x, y, right, bottom = st.rel(checks[index])
+        a, b, c, d = st.rel(gui._form(st)[0])
+        if (not (a <= x < right <= c and b <= y < bottom <= d) or not checks[index].IsEnabled
+                or current != before or gui._export_surface(st)[0] != over):
+            raise gui.StudioError("Studio's export switch moved or is not visible")
+        st._send(over, x+round(20*st.s) if index == 4 else (x+right)//2, (y+bottom)//2)
         time.sleep(.6)
         if gui._export_surface(st)[0] != over or switches(st)[1] != expected:
             raise gui.StudioError("Studio did not confirm the requested export switches")
-        if click:
-            _scroll(st, 12)
+        _scroll(st, 12)
 
 
 Priority = Literal["speed", "quality"]
@@ -163,6 +164,7 @@ def _select(st, options, value):
     current, box = _choice(st, options)
     if current == value:
         return
+    gui._activate_export(st)
     x, y, right, bottom = box
     scale = st.s / .4
     if gui._export_surface(st)[0] != over:
@@ -193,13 +195,17 @@ def _select(st, options, value):
         raise gui.StudioError("Studio did not confirm the requested export option")
 
 
-def advanced(st, noise_priority, watermark_position, *, preview=False):
+@contextmanager
+def option_scope(st, noise_priority, watermark_position, *, preview):
+    """Keep both choices active until the caller has inspected or saved the visible form."""
     desired = (("noise_priority", PRIORITIES, noise_priority),
                ("watermark_position", POSITIONS, watermark_position))
-    if not any(value is not None for _, _, value in desired):
-        return {}
+    if noise_priority is None and watermark_position is None:
+        yield {}
+        return
     undo, result = [], {}
     over, _ = gui._export_surface(st)
+    at_top = False
     _scroll(st, -12)
     try:
         for key, options, value in desired:
@@ -207,14 +213,50 @@ def advanced(st, noise_priority, watermark_position, *, preview=False):
                 undo.append((options, _choice(st, options)[0]))
                 _select(st, options, value)
                 result[key] = value
-        return result
+        _scroll(st, 12)
+        at_top = True
+        if gui._export_surface(st)[0] != over:
+            raise gui.StudioError(ui.STALE)
+        yield result
     finally:
         if gui._export_surface(st)[0] != over:
             raise gui.StudioError(ui.STALE)
-        if preview:
-            for options, value in reversed(undo):
-                _select(st, options, value)
+        if preview and undo:
+            if at_top:
+                _scroll(st, -12)
+            try:
+                for options, value in reversed(undo):
+                    _select(st, options, value)
+            finally:
+                _scroll(st, 12)
+        elif not at_top:
+            _scroll(st, 12)
+
+
+def advanced(st, noise_priority, watermark_position, *, preview=False):
+    with option_scope(st, noise_priority, watermark_position, preview=preview) as choices:
+        return choices
+
+
+def read_choices(st, settings):
+    """Read enabled submenus without toggling their parent switches."""
+    values = {}
+    if not (settings["noise_reduction"] or settings["watermark"]):
+        return values
+    over = gui._export_surface(st)[0]
+    _scroll(st, -12)
+    try:
+        if settings["noise_reduction"]:
+            values["noise_priority"] = _choice(st, PRIORITIES)[0]
+        if settings["watermark"]:
+            values["watermark_position"] = _choice(st, POSITIONS)[0]
+    finally:
+        if gui._export_surface(st)[0] != over:
+            raise gui.StudioError(ui.STALE)
         _scroll(st, 12)
+    if any(k in settings and settings[k] != value for k, value in values.items()):
+        raise gui.StudioError("Studio changed an advanced export option")
+    return values
 
 
 RESOLUTIONS = ("720P", "1080P", "2.7K", "4K", "6K", "8K")
@@ -405,12 +447,25 @@ def open_scope(st, pid, old, clip_id, clip_ids, individual):
     return selected
 
 
+def restore_options(st, initial, baseline):
+    # A preset can leave Studio's watermark enabled across Cancel even when
+    # the caller supplied no explicit switches. Restore it on the live form.
+    configure(st, bool(initial[2]), bool(initial[4]) if len(initial) == 5 else None, bool(initial[3]))
+    if baseline:
+        advanced(st, baseline.get("noise_priority"), baseline.get("watermark_position"))
+    if switches(st)[1] != initial:
+        raise gui.StudioError("Could not restore the initial export switches")
+
+
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
             noise_priority=None, watermark_position=None, individual_clips=None,
-            bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None, preset=None, capture=None):
-    export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
+            bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None, preset=None, capture=None,
+            include_advanced=False):
+    saved = export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
+    individual_clips = export_presets.check_scope(saved, clip_id, clip_ids, individual_clips)
     if preset:
         panorama = bool(panorama)
+        include_advanced = include_advanced or saved is not None
     validate_format(resolution, fps)
     change_format = resolution is not None or fps is not None
     validate_bitrate(bitrate, bitrate_mbps)
@@ -437,20 +492,25 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
             raise gui.StudioError(ui.STALE)
         original_kind = bool(switches(st)[1][1])
         change_kind = panorama is not None and panorama != original_kind
-        if capture or change_kind or noise_priority or watermark_position or individual_clips is not None or change_rate or preset:
+        change_switches = any(v is not None for v in (noise_reduction, watermark, ten_bit))
+        if (include_advanced or capture or change_kind or change_switches
+                or individual_clips is not None or change_rate or preset):
             gui._activate_export(st)
         if change_kind:
             gui.set_kind(st, panorama)
         state = ui.identity(st)
         _, initial = switches(st)
         original = method(st, False, preview=True) if individual_clips is not None else None
-        restore_rate = restore_format = None
+        baseline = restore_rate = restore_format = None
         try:
             if original:
                 method(st, False, prepare=True, individual=individual_clips)
             if preset:
                 from_menu = clip_id is not None or clip_ids is not None
                 baseline = read(st, from_menu, preview=True)
+                if include_advanced or baseline["watermark"]:
+                    baseline.update(read_choices(st, baseline))
+                    include_advanced = True
                 available = export_presets.choose(st, from_menu, panorama, preset)
             if change_rate:
                 mode = bitrate_mode(gui._row_value(st, "bitrate"))
@@ -460,31 +520,32 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
                     set_format(st, resolution, fps)
                 if bitrate is not None or bitrate_mbps is not None:
                     set_bitrate(st, bitrate, bitrate_mbps)
-            configure(st, noise_reduction, watermark, ten_bit)
-            choices = advanced(st, noise_priority, watermark_position, preview=True)
-            settings = read(st, clip_id is not None or clip_ids is not None, preview=original is None,
-                            individual=bool(individual_clips))
-            settings.update(choices)
-            if preset:
-                export_presets.verify(settings, preset)
-                settings.update(preset=preset, available_presets=available)
-            check_format(settings, resolution, fps)
-            if ((bitrate_mbps is not None and settings.get("bitrate_mbps") != bitrate_mbps)
-                    or (bitrate is not None and bitrate_mode(settings["bitrate"]) != bitrate_mode(bitrate))):
-                raise gui.StudioError("The bitrate changed during preview")
-            if capture:
-                if ui.identity(st) != state or draft.summarize(draft.load(pid)[1]) != old:
-                    raise gui.StudioError(ui.STALE)
-                capture(settings)
-            if "clips" in selected:
-                settings.update(selected)
+            if change_switches:
+                configure(st, noise_reduction, watermark, ten_bit)
+            with option_scope(st, noise_priority, watermark_position, preview=True) as choices:
+                settings = read(st, clip_id is not None or clip_ids is not None, preview=original is None,
+                                individual=bool(individual_clips))
+                settings.update(choices)
+                if include_advanced:
+                    settings.update(read_choices(st, settings))
+                if preset:
+                    export_presets.verify(settings, preset)
+                    settings.update(preset=preset, available_presets=available)
+                check_format(settings, resolution, fps)
+                if ((bitrate_mbps is not None and settings.get("bitrate_mbps") != bitrate_mbps)
+                        or (bitrate is not None and bitrate_mode(settings["bitrate"]) != bitrate_mode(bitrate))):
+                    raise gui.StudioError("The bitrate changed during preview")
+                if capture:
+                    if ui.identity(st) != state or draft.summarize(draft.load(pid)[1]) != old:
+                        raise gui.StudioError(ui.STALE)
+                    capture(settings)
+                if "clips" in selected:
+                    settings.update(selected)
         finally:
             if ui.identity(st) != state:
                 raise gui.StudioError(ui.STALE)
-            if any(v is not None for v in (noise_reduction, watermark, ten_bit)):
-                configure(st, bool(initial[2]), bool(initial[4]) if len(initial) == 5 else None, bool(initial[3]))
-                if switches(st)[1] != initial:
-                    raise gui.StudioError("Could not restore the initial export switches")
+            if change_switches or baseline is not None:
+                restore_options(st, initial, baseline)
             if restore_format:
                 set_format(st, *restore_format)
             if restore_rate:
@@ -502,7 +563,8 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
     if preset:
         # Choosing Custom again retains values from the last official preset.
         # Cancel and reopen the same scope to check Studio's actual original settings.
-        reopened = inspect(st, pid, clip_id, panorama=panorama, individual_clips=individual_clips, clip_ids=clip_ids)
+        reopened = inspect(st, pid, clip_id, panorama=panorama, individual_clips=individual_clips,
+                           clip_ids=clip_ids, include_advanced=include_advanced)
         export_presets.restored(baseline, reopened)
         settings["restored"] = True
     return {"status": "preview", "clip_id": clip_id, "timeline_seconds": round(seconds, 3), **settings}

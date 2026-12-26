@@ -92,16 +92,21 @@ def test_native_export_ratio_and_type():
 def test_switch_guard_rejects_an_unrelated_change(monkeypatch):
     state = [1, 0, 1, 0, 0]
 
-    def change():
+    def change(*_):
         state[2] = 0
         state[3] = 1
 
-    switch = SimpleNamespace(IsEnabled=True, GetTogglePattern=lambda: SimpleNamespace(Toggle=change))
+    switch = SimpleNamespace(IsEnabled=True)
+    st = SimpleNamespace(s=.4, rel=lambda item: (20, 30, 44, 44) if item is switch else (0, 0, 100, 100),
+                         _send=change)
+    monkeypatch.setattr(gui, "_activate_export", lambda s: None)
+    monkeypatch.setattr(gui, "_form", lambda s: (None, {}))
+    monkeypatch.setattr(export_controls, "_scroll", lambda *args: None)
     monkeypatch.setattr(gui, "_export_surface", lambda s: (55, None))
     monkeypatch.setattr(export_controls, "switches", lambda s: ([switch]*5, state.copy()))
     monkeypatch.setattr(gui.time, "sleep", lambda t: None)
     with pytest.raises(gui.StudioError, match="confirm"):
-        export_controls.configure(None, False, None)
+        export_controls.configure(st, False, None)
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -188,13 +193,14 @@ def test_watermark_requires_regular_export():
 def test_native_switch_clicks_are_bound_to_the_visible_form(monkeypatch):
     state = [1, 0, 1, 0, 0]
     target = SimpleNamespace(IsEnabled=True)
+    monkeypatch.setattr(gui, "_activate_export", lambda s: None)
     st = SimpleNamespace(s=.4, rel=lambda item: (120, 230, 144, 244) if item is target else (0, 0, 100, 100))
     monkeypatch.setattr(gui, "_export_surface", lambda s: (55, None))
     monkeypatch.setattr(gui, "_form", lambda s: (None, {}))
     monkeypatch.setattr(export_controls, "_scroll", lambda *args: None)
     monkeypatch.setattr(export_controls, "switches", lambda s: ([target]*5, state.copy()))
     with pytest.raises(gui.StudioError, match="moved"):
-        export_controls.configure(st, None, None, True, click=True)
+        export_controls.configure(st, None, None, True)
     assert state == [1, 0, 1, 0, 0]
 
 

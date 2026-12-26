@@ -71,15 +71,25 @@ def _open(st, over):
 
 def _details(st, settings):
     values = {k: settings[k] for k in FIELDS if k in settings}
-    controls._scroll(st, -12)
-    try:
-        if values["noise_reduction"]:
-            values["noise_priority"] = controls._choice(st, controls.PRIORITIES)[0]
-        if values["watermark"]:
-            values["watermark_position"] = controls._choice(st, controls.POSITIONS)[0]
-    finally:
-        controls._scroll(st, 12)
+    values.update(controls.read_choices(st, settings))
     return values
+
+
+def _summary_switches(st, box, image, values):
+    """Accessibility can toggle a checkbox without updating Studio's saved settings."""
+    a, b, c, _ = box
+    rows = st.ocr((a+161, b+133, c-14, b+277), 3, image=image)
+    fields = [("noise_reduction", 217), ("ten_bit", 240)]
+    if not values["panorama"]:
+        fields.append(("watermark", 263))
+    for key, offset in fields:
+        hits = [text for text, rect in rows if abs(ui.center(rect)[1] - (b+offset)) <= 6]
+        if len(hits) != 1:
+            raise gui.StudioError(f"Cannot read {key} in Studio's preset summary")
+        flag = labels.key(re.split(r"[;,]", hits[0], maxsplit=1)[0])
+        allowed = ("activada", "enabled", "on") if values[key] else ("desactivada", "disabled", "off")
+        if flag not in allowed:
+            raise gui.StudioError(f"Studio's preset summary disagrees with {key}. No preset saved")
 
 
 def _fill(st, over, name, pid, before, expected, values):
@@ -97,6 +107,7 @@ def _fill(st, over, name, pid, before, expected, values):
         if (box != current or save is None or field.GetValuePattern().Value != name
                 or red < 180 or green > 100 or blue > 135):
             raise gui.StudioError("Studio has not enabled Save for this name")
+        _summary_switches(st, current, image, values)
         summary = image.crop((a+28, b+101, c-28, b+282))
         # Bind confirmation to the visible summary, including options not decoded by OCR.
         preview = catalog.revision([pid, name, values, before, hashlib.sha256(summary.tobytes()).hexdigest()])
@@ -156,7 +167,8 @@ def save(st, pid, name, panorama, confirm, expected, **options):
             raise gui.StudioError("Studio settings changed while saving. Inspect the new preset")
         result.update(status="verified", **item)
 
-    controls.inspect(st, pid, None, panorama=panorama, capture=capture, **options)
+    controls.inspect(st, pid, None, panorama=panorama, capture=capture,
+                     individual_clips=False if options.get("watermark") else None, **options)
     if gui.export_jobs(100) != jobs or draft.open_project_ids() != [pid]:
         raise gui.StudioError("Project or queue changed. Check saved presets before retrying")
     if confirm:

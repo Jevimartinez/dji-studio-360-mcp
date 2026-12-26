@@ -21,12 +21,22 @@ def validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps):
         return
     if not isinstance(preset, str):
         raise ValueError("Expected an export preset reference")
+    saved = None
     if preset.startswith("saved_"):
-        catalog.resolve(catalog.read(), preset, panorama)
+        saved = catalog.resolve(catalog.read(), preset, panorama)
     elif preset not in choices(panorama):
         raise ValueError(f"Choose a preset for this export type from {choices(panorama)}")
     if any(v is not None for v in (resolution, fps, bitrate, bitrate_mbps)):
         raise ValueError("Omit resolution, fps, bitrate and bitrate_mbps when selecting a preset")
+    return saved
+
+
+def check_scope(saved, clip_id, clip_ids, individual):
+    if saved and saved["waterMark"]["enabled"]:
+        if clip_id is not None or clip_ids is not None or individual or saved["mode"]:
+            raise ValueError("A saved watermark requires a regular single-file timeline export")
+        return False
+    return individual
 
 
 def identify(text):
@@ -207,6 +217,7 @@ def verify(settings, preset):
 
 def restored(before, after):
     fields = ("range", "method", "panorama", "configured_folder", "resolution", "frame rate", "bitrate",
-              "bitrate_mbps", "ten_bit", "noise_reduction", "watermark", "preset_text")
+              "bitrate_mbps", "ten_bit", "noise_reduction", "watermark", "preset_text",
+              "noise_priority", "watermark_position")
     if any(before.get(k) != after.get(k) for k in fields):
         raise gui.StudioError("Reopened export settings differ from the original values. Check Studio")

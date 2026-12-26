@@ -7,7 +7,7 @@ import pytest
 from dji360 import export_save as save, gui
 
 ROW = dict(id="old", mode=0, name="Test HD", colorDepth=8, waterMark={"enabled": False})
-SETTINGS = dict(panorama=False, ten_bit=False, watermark=False)
+SETTINGS = dict(panorama=False, ten_bit=False, watermark=False, noise_reduction=True)
 NEW = dict(ROW, id="new", name="Fast")
 
 
@@ -38,6 +38,9 @@ def test_one_exact_addition_only():
 def form(monkeypatch):
     st = Mock()
     st.overlay.return_value = 10
+    st.ocr.return_value = [("Activada;Prioridaddevelocidad", (170, 212, 310, 222)),
+                           ("Desactivada", (170, 235, 230, 245)),
+                           ("Desactivada", (170, 258, 230, 268))]
     field = Mock()
     value = field.GetValuePattern.return_value
     value.Value = ""
@@ -94,3 +97,39 @@ def test_lost_response_never_retries_or_clicks_again(form):
     with pytest.raises(gui.StudioError, match="lost"):
         fill(st, key)
     st._send.assert_called_once_with(10, 288, 332)
+
+
+@pytest.mark.parametrize("problem", ["unchecked", "absent", "duplicate", "ambiguous", "shifted"])
+def test_summary_must_confirm_watermark_before_save(form, problem):
+    st, _, _ = form
+    rows = st.ocr.return_value
+    label, rect = rows[-1]
+    if problem == "absent":
+        rows.pop()
+    elif problem == "duplicate":
+        rows.append(("Activada;Camera", rect))
+    elif problem == "ambiguous":
+        rows[-1] = ("Unknown", rect)
+    elif problem == "shifted":
+        rows[-1] = ("Activada;Camera", (170, 272, 310, 280))
+    with pytest.raises(gui.StudioError, match="watermark"):
+        fill(st, "0"*64, dict(SETTINGS, watermark=True))
+    st._send.assert_called_once_with(10, 190, 332)
+
+
+def test_watermark_summary_is_omitted_only_in_panorama(form):
+    st, _, image = form
+    st.ocr.return_value.pop()
+    box = (0, 0, 360, 370)
+    save._summary_switches(st, box, image, dict(SETTINGS, panorama=True, watermark=None))
+    with pytest.raises(gui.StudioError, match="watermark"):
+        save._summary_switches(st, box, image, SETTINGS)
+
+
+def test_summary_reads_switch_independently_of_truncated_logo(form):
+    st, _, image = form
+    st.ocr.return_value[-1] = ("Activada;Camera;Esquinasupc", (170, 258, 346, 268))
+    box = (0, 0, 360, 370)
+    save._summary_switches(st, box, image, dict(SETTINGS, watermark=True))
+    with pytest.raises(gui.StudioError, match="watermark"):
+        save._summary_switches(st, box, image, SETTINGS)

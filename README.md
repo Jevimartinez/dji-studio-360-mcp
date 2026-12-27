@@ -39,7 +39,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Side view | `dji_multiview_angle` | Preview a pane in Free View, Direction Lock or Camera View. Apply its angle to a static Free View shot, a manual or linked movement key, or a tracked path. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
 | Drag mode | `dji_player_drag` | Choose the OSV globe state, rotate a static view or an existing key, or move an OSV, MP4 or MOV image |
-| Player wheel | `dji_player_zoom` | Zoom the native 360° lens on a static view, a selected key or a tracked path |
+| Player wheel and Zoom field | `dji_player_zoom` | Zoom the native 360° lens on a static view, a selected key or a tracked path |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
 | Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
@@ -215,15 +215,21 @@ For a separate manual key outside the linked movement, omit `group_id` and pause
 
 **A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
-Use `dji_player_zoom` for the wheel over the 360° player. Select one normal-speed OSV in single view and pause on the target frame. Omit `notches` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
+Use `dji_player_zoom` for the wheel over the 360° player. Select one normal-speed OSV in single view and pause on the target frame. Omit `notches` and `inspector_pixels` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
 
 ```json
 {"project_id": 7, "clip_id": "<selected OSV ID>", "expected_frame": 90, "notches": 1}
 ```
 
-For a static shot, the wheel changes the entire view. For manual keys, pause exactly on the diamond. Include `group_id` for a movement or Camera View region at its diamond. **On Smart Tracking, the wheel affects the whole selected path.** Supply the active tracking group ID and check `active_samples` and `hidden_samples` first. The tool verifies all stored samples, including any outside the visible interval.
+For a finer adjustment, use `inspector_pixels` alone at 100% Windows scaling. Show the top of the Video inspector. The tool drags the number between the two magnifiers in Manual Framing by 3 to 60 pixels. A positive drag widens the view. A negative drag tightens it. Each pixel adjusts FOV by 0.65° and distortion by 0.005 until either reaches its limit.
 
-The wheel changes field of view and distortion together in either globe mode. One notch from 60° and 1.0 produced 54.58° and 0.958. Use `dji_view` for independent lens settings and `dji_zoom` for the timeline display. Check `saved` after a wheel edit. If verification times out, inspect the saved shot before sending another relative change. See [live wheel checks](docs/CONTROLS.md#native-360-player-wheel).
+```json
+{"project_id": 7, "clip_id": "<selected OSV ID>", "expected_frame": 90, "inspector_pixels": -17}
+```
+
+For a static shot, either control changes the entire view. For manual keys, pause exactly on the diamond. Include `group_id` for a movement or Camera View region at its diamond. **On Smart Tracking, either control affects the whole selected path.** Supply the active tracking group ID and check `active_samples` and `hidden_samples` first. The tool verifies all stored samples, including any outside the visible interval.
+
+The wheel changes field of view and distortion together in either globe mode. One notch from 60° and 1.0 produced 54.58° and 0.958. Use `dji_view` for independent lens settings and `dji_zoom` for the timeline display. Check `saved` after either edit. If verification times out, inspect the saved shot before sending another relative change. See the [wheel](docs/CONTROLS.md#native-360-player-wheel) and [inspector](docs/CONTROLS.md#inspector-zoom-field) checks.
 
 Use `zoom_plus` and `zoom_minus` for the two magnifiers in Manual Framing. These change the saved lens values. For a static Free View or Direction Lock shot with the standard base pose, `dji_view(setting="reset_static")` uses the circular arrow to restore zero angles, FOV 60° and distortion 1. Omit `value` and `group_id`. It stops if any keys or groups are present. On an animated shot the same arrow removes every framing key in the selected clip. To remove just one key, use `dji_timeline` with `remove_keyframe`.
 

@@ -24,7 +24,7 @@ Navigation reads all saved clip edges including audio. Pause before seeking. For
 
 ### Native 360° player wheel
 
-The connector sends a single wheel event at the center of the Studio player overlay after verifying the selected OSV, visible canvas, frame and overlay ownership. On the tested Windows build one positive notch subtracts 130/24 degrees of field of view and 1/24 of distortion. The wheel clamps the two values independently to 20–150° and 0–1. A direct wheel check reached 145° before the end of the range. The inspector's numeric field has its own bounds.
+The connector sends a single wheel event at the center of the Studio player overlay after verifying the selected OSV, visible canvas, frame and overlay ownership. On the tested Windows build one positive notch subtracts 130/24 degrees of field of view and 1/24 of distortion. The wheel clamps the two values independently to 20–150° and 0–1. A direct wheel check reached 145° before the end of the range. Separate tests of the manual FOV field reached both 20° and 150°.
 
 | Native target | Test | Saved result |
 |---|---|---|
@@ -565,6 +565,21 @@ The circular arrow on an unkeyed Free View shot is `dji_view` with `setting="res
 For a keyed Free View shot the circular arrow in Manual Framing is `dji_clear_view_keys`. It removed both keys of the selected shot, preserved the second shot and left a static view. Undo restored the keys. The tool requires the saved clip ID and expected count, and rejects tracking groups.
 
 The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. For lens presets the server checks the red selection icon between attempts and requires the saved framing values.
+
+### Inspector Zoom field
+
+Use `dji_player_zoom` with `inspector_pixels` to drag the number between the magnifiers. The displayed Zoom angle combines two lens parameters. A rightward pixel adds 0.65° of field of view and 0.005 of distortion, each with its own limit. The leftward gesture subtracts both. One and two pixels did not move the lens. Three pixels did. The tool accepts 3–60 pixels in either direction at 100% scaling and requires the Zoom caption and a visible number.
+
+| Target | Drag in pixels | FOV and distortion saved by Studio |
+|---|---:|---|
+| Static Free View | −17 | 60° and 1 to 48.95° and 0.915 |
+| Static Direction Lock | +20 | 60° and 1 to 73° and 1 |
+| Manual key | +3 | 58° and 0.35 to 59.95° and 0.365 |
+| Linked movement at frame 91 | −13 | 80° and 0.35 to 71.55° and 0.285 |
+| Camera View middle diamond at frame 315 | +16 | 73.71° and 0.300 to 84.11° and 0.380 |
+| Smart Tracking at frame 60 | −12 | 60° and 1 to 52.2° and 0.94 on all 120 samples of the first path |
+
+The connector checks the same saved nodes as the [player wheel](#native-360-player-wheel). The second tracking path, neighboring diamonds, timing and both image scale axes stayed intact. Undo restored the drafts. Wrong frame and group ID requests stopped before the gesture.
 
 ### Animation between keyframes
 

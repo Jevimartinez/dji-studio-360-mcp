@@ -1,4 +1,4 @@
-"""Operate the native wheel on Studio's 360° player and verify the saved lens."""
+"""Operate the native player wheel or inspector Zoom field and verify the saved lens."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -169,10 +169,36 @@ def wheel(st, overlay, box, render, steps, guard):
     send(0x20A, ((120*steps) & 65535) << 16, ((b & 65535) << 16) | (a & 65535))
 
 
-def change(st, pid, clip_id, frame, steps=0, group_id=None):
+def inspector_drag(st, pid, pixels, guard):
+    """Use the numeric Zoom scrubber between the magnifiers, in Studio pixels."""
+    ui.inspector(st, pid, "video")
+    controls = framing.switches(st)
+    x, y = controls["rocksteady"]["box"][:2]
+    size = st.shot().size
+    start = ui.check_point((x+210, y+201), size)
+    end = ui.check_point((start[0]+pixels, start[1]), size)
+    label = st.ocr((x, y+183, x+95, y+216), 3)
+    number = st.ocr((x+189, y+186, x+232, y+215), 4)
+    if (not any(t.lower() == "zoom" for t, _ in label)
+            or not any(sum(c.isdigit() for c in t) >= 2 for t, _ in number)):
+        raise gui.StudioError("Scroll Video to the top and show the numeric Zoom control")
+    guard()
+    if st.overlay() or st.dialogs() or framing.switches(st) != controls or st.shot().size != size:
+        raise gui.StudioError(ui.STALE)
+    ui._drag(st, st.hwnd, start, end)
+
+
+def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=0):
     if type(steps) is not int or abs(steps) > 24:
         raise ValueError("Use a whole number of wheel notches from -24 to 24")
+    if (type(inspector_pixels) is not int
+            or inspector_pixels and (steps or not 3 <= abs(inspector_pixels) <= 60)):
+        raise ValueError("Use either notches or a Zoom drag of 3 to 60 whole pixels in either direction")
     player = Player(st, pid)
+    if inspector_pixels and player.scale != 1:
+        raise gui.StudioError("Use 100% Windows scaling for the inspector Zoom field")
+    # Positive drag widens the lens. One pixel covers 1/200 of the range.
+    units = -inspector_pixels*24/200 if inspector_pixels else steps
     original = draft.load(pid)[1]
     summary = draft.summarize(original)
     idx, target = resolve(original, summary, clip_id, frame, group_id, player.fps)
@@ -198,18 +224,23 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None):
     index = target.index if target.scope == "tracking_group" else 0
     values = before[0]
     previous = values[index]
-    fov, distortion = lens(previous, steps)
+    fov, distortion = lens(previous, units)
     result = dict(clip_id=clip_id, frame=frame, notches=steps, scope=target.scope,
                   group_id=group_id, samples=len(values), active_samples=target.active_samples,
                   hidden_samples=len(values)-target.active_samples,
                   previous=dict(fov=previous[3], distortion=previous[4]),
                   requested=dict(fov=fov, distortion=distortion))
-    if not steps:
+    if inspector_pixels:
+        result["inspector_pixels"] = inspector_pixels
+    if not units:
         return dict(result, status="read")
-    if all(matches_lens(a, a, steps) for a in values):
+    if all(matches_lens(a, a, units) for a in values):
         return dict(result, status="unchanged", saved=result["previous"])
     backup = str(draft.backup(pid))
-    wheel(st, overlay, box, render, steps, guard)
+    if inspector_pixels:
+        inspector_drag(st, pid, inspector_pixels, guard)
+    else:
+        wheel(st, overlay, box, render, steps, guard)
     deadline = time.monotonic()+25
     while time.monotonic() < deadline:
         time.sleep(.45)
@@ -221,7 +252,7 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None):
             continue
         try:
             after = snapshot(saved, clip_id, target)
-            if not verify(before, after, steps, globe):
+            if not verify(before, after, units, globe):
                 break
             guard(False)
             if draft.load(pid)[1] != saved:

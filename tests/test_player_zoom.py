@@ -283,3 +283,71 @@ def test_group_owned_by_another_channel_is_rejected():
     doc["data"]["nodes"].append(dict(id="other", __type__="PanoramaViewKeyframes", group_refs=[{"g": "group"}]))
     with pytest.raises(gui.StudioError):
         zoom.resolve(doc, summary, "shot", 0, "group", 30)
+
+
+@pytest.mark.parametrize("steps,pixels", [(1, 4), (-2, -10), (0, True), (0, 1), (0, -1), (0, 4.5),
+                                            (0, -2), (0, 2), (0, -61), (0, 61), (0, None)])
+def test_bad_inspector_requests_are_rejected_before_touching_studio(steps, pixels):
+    with pytest.raises(ValueError):
+        zoom.change(None, 1, "shot", 0, steps, inspector_pixels=pixels)
+
+
+@pytest.fixture
+def inspector(simulation, monkeypatch):
+    st, sent = simulation
+    st.shot.return_value.size = (1920, 1080)
+    st.ocr.side_effect = [[("Zoom", ())], [("183.0°", ())]]
+    st.overlay.return_value = None
+    st.dialogs.return_value = []
+    controls = {"rocksteady": {"box": (1644, 186, 1736, 205)}}
+    monkeypatch.setattr(zoom.framing, "switches", Mock(return_value=controls))
+    monkeypatch.setattr(zoom.ui, "inspector", Mock())
+    monkeypatch.setattr(zoom.ui, "_drag", Mock(side_effect=lambda *args: sent()))
+    return st, sent
+
+
+@pytest.mark.parametrize("pixels,fov,d", [(-17, 48.95, .915), (24, 75.6, 1.), (-4, 57.4, .98),
+                                          (3, 61.95, 1.), (-60, 21., .7), (60, 99., 1.)])
+def test_zoom_field_uses_relative_pixels_and_checks_both_components(inspector, pixels, fov, d):
+    st, sent = inspector
+    st.saved["data"]["nodes"][2]["view_offset"][3:] = [fov-60., d-1.]
+    result = zoom.change(st, 1, "shot", 10, inspector_pixels=pixels)
+    assert result["status"] == "verified" and result["inspector_pixels"] == pixels and not result["notches"]
+    assert result["saved"] == pytest.approx(dict(fov=fov, distortion=d))
+    assert result["requested"] == pytest.approx(result["saved"])
+    zoom.ui._drag.assert_called_once_with(st, st.hwnd, (1854, 387), (1854+pixels, 387))
+    zoom.ui.inspector.assert_called_once_with(st, 1, "video")
+    sent.assert_called_once()
+
+
+@pytest.mark.parametrize("problem", ["scale", "label", "value", "edge", "overlay", "dialog", "moved", "selection"])
+def test_inspector_rechecks_field_and_selection_before_drag(inspector, problem):
+    st, sent = inspector
+    if problem == "scale":
+        st.player_state.scale = 1.25
+    if problem == "label":
+        st.ocr.side_effect = [[("FOV", ())], [("183.0°", ())]]
+    if problem == "value":
+        st.ocr.side_effect = [[("Zoom", ())], []]
+    if problem == "edge":
+        st.shot.return_value.size = (1860, 1080)
+    if problem == "overlay":
+        st.overlay.return_value = 55
+    if problem == "dialog":
+        st.dialogs.return_value = [Mock()]
+    if problem == "moved":
+        zoom.framing.switches.side_effect = [zoom.framing.switches.return_value, {}]
+    if problem == "selection":
+        zoom.ui.inspector.side_effect = lambda *args: st.selection.clear()
+    with pytest.raises((gui.StudioError, ValueError)):
+        zoom.change(st, 1, "shot", 10, inspector_pixels=20)
+    sent.assert_not_called()
+    zoom.ui._drag.assert_not_called()
+
+
+def test_wrong_inspector_step_is_not_replayed(inspector):
+    st, sent = inspector
+    with pytest.raises(gui.StudioError, match="Backup"):
+        zoom.change(st, 1, "shot", 10, inspector_pixels=-10)
+    sent.assert_called_once()
+    zoom.ui._drag.assert_called_once()

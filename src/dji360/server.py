@@ -1165,15 +1165,18 @@ def dji_guides(project_id: int, guide: guides.Guide | None = None, enabled: bool
 
 @tool
 def dji_player_zoom(project_id: int, clip_id: str, expected_frame: int, notches: int = 0,
-                    group_id: str | None = None) -> str:
-    """Use the Studio player wheel on the selected, paused normal-speed 360° OSV shot.
-    Omit notches to read the scope and lens. Positive notches zoom in and negative zoom out (up to 24).
+                    group_id: str | None = None, inspector_pixels: int = 0) -> str:
+    """Zoom a selected, paused normal-speed 360° OSV using the player wheel or the Video inspector.
+    Omit both inputs to read the scope and lens. Positive notches zoom in and negative zoom out (up to 24).
+    For finer moves use inspector_pixels alone at 100% scaling. Drag Zoom 3 to 60 pixels right (positive,
+    wider) or left (negative, tighter). Each pixel changes FOV by 0.65 degrees and distortion by 0.005.
     This changes FOV and distortion, independent of the globe. Without keys it affects the entire shot.
     Pause on a manual key or pass group_id at a Camera View or movement diamond. On Smart Tracking,
-    supply the active group_id. The wheel changes the entire recorded path including hidden samples.
+    supply the active group_id. Both controls change the entire recorded path including hidden samples.
     """
     with gui.studio(launch=False) as st:
-        return _json(player_zoom.change(st, project_id, clip_id, expected_frame, notches, group_id))
+        return _json(player_zoom.change(st, project_id, clip_id, expected_frame, notches, group_id,
+                                        inspector_pixels=inspector_pixels))
 
 
 @tool

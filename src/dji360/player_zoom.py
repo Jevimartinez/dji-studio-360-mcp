@@ -1,0 +1,233 @@
+"""Operate the native wheel on Studio's 360° player and verify the saved lens."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import time
+
+from . import draft, framing, gui, native, player_drag, studio_ui as ui, timeline
+from . import tracking_key, tracking_view
+from .playback import Player
+
+
+@dataclass(frozen=True)
+class Target:
+    scope: str
+    node_id: str
+    index: int | None
+    active_samples: int = 1
+
+
+def resolve(doc, summary, clip_id, frame, group_id, fps):
+    clips = framing.video_layer(summary)
+    idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)
+    if (not clip_id or framing.video_index(summary, clip_id) != idx or clip["type"] != "PanoramaVideo"
+            or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
+        raise gui.StudioError("Pause on the requested normal-speed OSV shot")
+    view = clip.get("view_mode")
+    groups = clip.get("keyframe_groups", [])
+    offset = frame-start
+    if group_id is not None:
+        if not group_id or not any(g["id"] == group_id for g in groups):
+            raise gui.StudioError("Check group_id on the selected OSV")
+        if all(g["type"] == 2 for g in groups):
+            paths = native.originals(doc, groups)
+            native.tracking_channels(doc, clip, [group_id])
+            _, _, group, index = tracking_view.target(summary, paths, clip_id, group_id, frame, fps)
+            return idx, Target("tracking_group", group_id, index, group["active_samples"])
+        if view not in ("free view", "camera view"):
+            raise gui.StudioError("Choose Free View for movements or Camera View for a region")
+        _, index = player_drag.grouped_key(doc, clip, group_id, offset, fps)
+        return idx, Target("region_key" if view == "camera view" else "movement_key", group_id, index)
+    if view not in ("free view", "direction lock"):
+        raise gui.StudioError("Camera View needs the region group_id at a visible key")
+    framing.manual_channels(doc, clip_id, keys=True)
+    channel = native.tracking_channel(doc, clip)
+    if groups and all(g["type"] == 2 for g in groups):
+        tracking_key.gap(clip, frame, fps)
+    else:
+        player_drag.manual_pose(clip, offset, fps)
+    if not groups and clip.get("static_view"):
+        if channel.get("keyframes") or channel.get("group_refs"):
+            raise gui.StudioError("Unexpected keys on the static view")
+        shot = next(n for n in doc["data"]["nodes"] if n["id"] == clip_id)
+        ref = shot["freedom_view_id" if view == "free view" else "dir_lock_view_id"]
+        return idx, Target("static", ref, None)
+    key = tracking_key.at_frame(channel, clip, frame, fps)
+    if not key:
+        raise gui.StudioError("Pause exactly on one manual key or provide its group_id")
+    return idx, Target("manual_key", channel["id"], channel["keyframes"].index(key))
+
+
+def lens(vector, steps):
+    """Studio spans 130 degrees of FOV and one unit of distortion in 24 notches."""
+    return (min(150., max(20., vector[3]-steps*130/24)),
+            min(1., max(0., vector[4]-steps/24)))
+
+
+def vectors(node, target):
+    if target.scope == "static":
+        base, offset = node["view_param"], node.get("view_offset", [0.]*5)
+        tracking_view.pose({"v": base})
+        tracking_view.pose({"v": offset})
+        return [[a+b for a, b in zip(base, offset)]]
+    samples = node["keyframes"]
+    if target.scope != "tracking_group":
+        samples = [samples[target.index]]
+    for sample in samples:
+        tracking_view.pose(sample)
+    return [s["v"] for s in samples]
+
+
+def snapshot(doc, clip_id, target):
+    """Keep all nodes except the exact lens components and the shot's FOV edit flag."""
+    nodes = doc["data"]["nodes"]
+    keep = {n["id"]: n for n in nodes}
+    if not clip_id or len(keep) != len(nodes) or keep.get(clip_id, {}).get("__type__") != "PanoramaVideo":
+        raise gui.StudioError("Cannot verify unique shot and lens nodes")
+    node = keep[target.node_id]
+    values = vectors(node, target)
+    if any(not (19.9999 <= v[3] <= 150.0001 and -.0001 <= v[4] <= 1.0001) for v in values):
+        raise gui.StudioError("Unsupported native lens values")
+    if target.scope == "static":
+        keep[node["id"]] = dict(node, view_offset=node.get("view_offset", [0.]*5)[:3])
+    else:
+        keys = list(node["keyframes"])
+        for i in range(len(keys)) if target.scope == "tracking_group" else (target.index,):
+            keys[i] = dict(keys[i], v=keys[i]["v"][:3])
+        keep[node["id"]] = dict(node, keyframes=keys)
+
+    shot = keep[clip_id].copy()
+    mid = shot.get("metadata_id")
+    flag = None
+    if mid:
+        meta = keep.get(mid, {})
+        if (meta.get("__type__") != "Metadata" or meta.get("parent_id") != clip_id
+                or not isinstance(meta.get("entries"), dict)
+                or any(n.get("metadata_id") == mid and n["id"] != clip_id for n in nodes)):
+            raise gui.StudioError("Cannot verify the lens metadata")
+        entries = meta["entries"].copy()
+        flag = entries.pop("clip.fovChanged", None)
+        if flag not in (None, "0", "1"):
+            raise gui.StudioError("Unknown FOV flag")
+        if flag and not entries and set(meta) == {"id", "__type__", "parent_id", "entries"}:
+            del keep[mid], shot["metadata_id"]
+        else:
+            keep[mid] = dict(meta, entries=entries)
+    keep[clip_id] = shot
+    return values, keep, mid, flag
+
+
+def settings(nodes):
+    matches = [n for n in nodes.values() if n["__type__"] == "DraftSettings"]
+    mode = matches[0].get("panorama_gesture_mode", 0) if len(matches) == 1 else None
+    if type(mode) is not int or mode not in (0, 1):
+        raise gui.StudioError("Unknown player gesture mode")
+    return matches[0]
+
+
+def matches_lens(previous, actual, steps):
+    fov, distortion = lens(previous, steps)
+    return (previous[:3] == actual[:3] and abs(actual[3]-fov) < .00004
+            and abs(actual[4]-distortion) < .000002)
+
+
+def verify(before, after, steps, globe):
+    old, keep, mid, flag = before
+    new, current, saved_mid, saved_flag = after
+    # Studio can first persist a previously selected globe state with this edit.
+    gesture = settings(keep)
+    expected = dict(keep)
+    if settings(current) != gesture:
+        expected[gesture["id"]] = dict(gesture, panorama_gesture_mode=int(globe))
+    if (expected != current or len(old) != len(new) or (mid and saved_mid != mid)
+            or (saved_flag != flag and saved_flag != "1") or (not mid and saved_mid and saved_flag != "1")):
+        return False
+    return (any(a[3:] != b[3:] for a, b in zip(old, new))
+            and all(matches_lens(a, b, steps) for a, b in zip(old, new)))
+
+
+def wheel(st, overlay, box, render, steps, guard):
+    """Send exactly one wheel message to the selected Studio player window."""
+    hwnd = overlay.NativeWindowHandle
+    if not hwnd or overlay.ProcessId != st.root().ProcessId or overlay.AutomationId != "playerOverlay":
+        raise gui.StudioError("Cannot identify the Studio player overlay")
+    (x, y), _ = player_drag.points(box, render, 0, 0)
+    left, top, _, _ = st.rect()
+    a, b = left+box[0]+x, top+box[1]+y
+    if not (-32768 <= a <= 32767 and -32768 <= b <= 32767):
+        raise gui.StudioError("Player center outside Windows wheel coordinates")
+
+    def send(message, delta, pos):
+        if (st.overlay() or not gui._user32.IsWindowVisible(hwnd)
+                or gui.uia.ControlFromHandle(hwnd).ProcessId != overlay.ProcessId
+                or not gui._user32.PostMessageW(hwnd, message, delta, pos)):
+            raise gui.StudioError("Studio wheel target changed")
+
+    send(0x200, 0, (y << 16) | x)
+    time.sleep(.15)
+    guard()
+    send(0x20A, ((120*steps) & 65535) << 16, ((b & 65535) << 16) | (a & 65535))
+
+
+def change(st, pid, clip_id, frame, steps=0, group_id=None):
+    if type(steps) is not int or abs(steps) > 24:
+        raise ValueError("Use a whole number of wheel notches from -24 to 24")
+    player = Player(st, pid)
+    original = draft.load(pid)[1]
+    summary = draft.summarize(original)
+    idx, target = resolve(original, summary, clip_id, frame, group_id, player.fps)
+    before = snapshot(original, clip_id, target)
+    settings(before[1])
+    overlay = st.by_id("playerOverlay")
+    if not overlay:
+        raise gui.StudioError("Return to the single timeline player")
+    box, render = st.rel(overlay), st.player()[0]
+    player_drag.points(box, render, 0, 0)
+    point = box[2]-round(132*player.scale), box[3]+round(32*player.scale)
+    globe = timeline.switch_state(st.shot(), point, player.scale)
+
+    def guard(before_input=True):
+        player.check()
+        if (player.running() or player.frame() != frame or st.rel(overlay) != box
+                or st.player()[0] != render or timeline.switch_state(st.shot(), point, player.scale) != globe
+                or framing.video_selection(st, summary, player.scale)[1] != [idx]
+                or before_input and draft.load(pid)[1] != original):
+            raise gui.StudioError("Pause at the expected frame and keep only the target shot selected")
+
+    guard()
+    index = target.index if target.scope == "tracking_group" else 0
+    values = before[0]
+    previous = values[index]
+    fov, distortion = lens(previous, steps)
+    result = dict(clip_id=clip_id, frame=frame, notches=steps, scope=target.scope,
+                  group_id=group_id, samples=len(values), active_samples=target.active_samples,
+                  hidden_samples=len(values)-target.active_samples,
+                  previous=dict(fov=previous[3], distortion=previous[4]),
+                  requested=dict(fov=fov, distortion=distortion))
+    if not steps:
+        return dict(result, status="read")
+    if all(matches_lens(a, a, steps) for a in values):
+        return dict(result, status="unchanged", saved=result["previous"])
+    backup = str(draft.backup(pid))
+    wheel(st, overlay, box, render, steps, guard)
+    deadline = time.monotonic()+25
+    while time.monotonic() < deadline:
+        time.sleep(.45)
+        try:
+            saved = draft.load(pid)[1]
+        except (ValueError, OSError):
+            continue
+        if saved == original or timeline.gesture_history(original, saved):
+            continue
+        try:
+            after = snapshot(saved, clip_id, target)
+            if not verify(before, after, steps, globe):
+                break
+            guard(False)
+            if draft.load(pid)[1] != saved:
+                break
+            value = after[0][index]
+            return dict(result, status="verified", saved=dict(fov=value[3], distortion=value[4]), backup=backup)
+        except (KeyError, IndexError, TypeError, ValueError, gui.StudioError):
+            break
+    raise gui.StudioError(f"Unconfirmed player zoom. Inspect Studio before retrying. Backup: {backup}")

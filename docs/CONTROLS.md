@@ -22,6 +22,28 @@ Test fixture: two adjacent Free View shots of the same OSV, 3 and 6 seconds at 3
 
 Navigation reads all saved clip edges including audio. Pause before seeking. For very long edits, a slider pixel may span many frames. The server limits fine corrections to 48 steps and reports a mismatch instead of accepting an approximate result. Start, end and cut commands use the native player slider. The adjacent transport icons were separately observed to jump to the beginning and end on this fixture.
 
+### Native 360° player wheel
+
+The connector sends a single wheel event at the center of the Studio player overlay after verifying the selected OSV, visible canvas, frame and overlay ownership. On the tested Windows build one positive notch subtracts 130/24 degrees of field of view and 1/24 of distortion. The wheel clamps the two values independently to 20–150° and 0–1. A direct wheel check reached 145° before the end of the range. The inspector's numeric field has its own bounds.
+
+| Native target | Test | Saved result |
+|---|---|---|
+| Static Free View | One notch at frame zero | 60° to 54.58°, distortion 1 to 0.958 |
+| Static Direction Lock | Two negative notches | 60° to 70.83°, distortion remained 1 |
+| Manual key | Nine positive notches | 58° to 20°, distortion 0.35 to 0 |
+| Manual key at frame 90 | One negative notch before a movement at frame 91 | 58° to 63.42°, adjacent movement unchanged |
+| Linked movement | First and last keys in separate runs | 80° to 150° and 67.08° to 61.67° |
+| Camera View on a 9:16 canvas | Middle of three diamonds, frame 315 | 73.71° to 79.13°, both neighboring keys intact |
+| Two Smart Tracking paths | Two positive notches at frame 30, then one negative at the shared boundary at frame 120 after Undo | The first run changed all 120 samples on the first path. The second changed all 120 samples on the second path. |
+
+The client trimmed the first tracking interval to 90 active samples. A wheel step at frame 60 changed all 120 stored samples, including the 30 outside the handles. The read operation exposes both counts as `active_samples` and `hidden_samples`. A separate test added a manual diamond at frame 100 in that gap. One negative notch changed that diamond to 65.42° without shifting either path.
+
+A test with the globe set to translate still changed the lens. Horizontal and vertical image scales remained at 100%. Studio can persist the visible globe choice with the edit and record it separately in history. Changing FOV can also add a clip-owned `clip.fovChanged` entry. The connector checks the identity of existing metadata, all other entries, raw angles, time, easing, image transforms, other clips and audio. The tests compared saved nodes after Undo.
+
+The first check for a negative wheel event missed a delayed save. A repeat with polling observed a delay of about nine seconds. The MCP waits up to 25 seconds without replaying the input. Wrong frames and group IDs were refused before sending a wheel event.
+
+To repeat a single check at 100% Windows scaling, open a disposable EffectBench, EditBench, MotionBench or NativeCreateBench project. Select one paused OSV, with the playhead on a key, in a tracking interval or on a static view. Use `python tests/live_player_zoom.py --scratch-project ID --notches 1` from the installed connector environment. The test applies a relative change and uses Undo only after verifying the save.
+
 ### Return from source preview
 
 Importing another OSV opened the source player. Clicking the inactive playhead on the ruler returned to the 765-frame timeline at the end. With the playhead at the start, the MCP command `dji_player(command="timeline")` returned frame zero after clicking a source tile. A second call returned the same state. The connector checks which Studio render window is visible before allowing timeline navigation.
@@ -1975,7 +1997,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft, inspect the USB guide and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and connected-camera controls |
 | Preferences | Project settings, global pages, both cache menus, system size changes, the environment check and five persistent switches, three shortcut tabs, four profiles, confirmed custom bindings and native profile reset | Resource limits, numeric age changes, confirmed mode changes through MCP, path changes and assigning modifier combinations |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movement previews and application, native favorites for movements, effects and transitions, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import, preview, application, rename and removal, General dashboard, indicator placement, unit switch, close button, FIT sources, shared activity list and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, additional effect parameters, longer activity lists, other dashboard layouts and unit options |
-| Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
+| Player | Commands above, [native 360° wheel zoom](#native-360-player-wheel) on static views, manual and grouped keys and tracking paths, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, removal of separated video groups, clearing, scoped video, timeline and music markers | Other track headers and simultaneous nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |

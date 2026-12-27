@@ -15,12 +15,12 @@ from dji360 import framing, gui, player_zoom, view_input as entry
     ("yaw", -.0, "0"), ("distortion", 1., "1"),
 ])
 def test_six_character_popup(field, value, text):
-    assert entry.number(field, value) == text
+    assert entry.plan(field, value) == (text, 0)
 
 
 @pytest.mark.parametrize("field,value", [
     ("yaw", True), ("yaw", None), ("pitch", 91), ("roll", -181), ("distortion", .123),
-    ("yaw", -.5), ("fov", 110.2), ("yaw", 1.01), ("yaw", float("nan")), ("roll", float("inf")),
+    ("yaw", -.51), ("fov", 110.21), ("yaw", 1.01), ("yaw", float("nan")), ("roll", float("inf")),
     ("fov", 19), ("distortion", "0.5"), ("zoom_plus", None), ("rocksteady", True),
     ("asteroid", None), ("reset_static", None),
 ])
@@ -169,3 +169,66 @@ def test_failed_popup_checks_never_submit(popup, case):
     if case == "uncleared":
         assert all(c.args[1] != 258 for c in send.call_args_list)
     st.press_enter.assert_not_called()
+
+
+@pytest.mark.parametrize("field,value,text,pixels", [
+    ("yaw", -127.3, "10.700", -138), ("pitch", -.1, "10.900", -11),
+    ("roll", 179.9, "90.900", 89), ("pitch", -89.9, "10.100", -100),
+    ("fov", 100.1, "90.100", 10), ("fov", 149.9, "90.900", 59),
+])
+def test_long_decimal_plan_stays_inside_limits(field, value, text, pixels):
+    assert entry.plan(field, value) == (text, pixels)
+    assert float(text)+pixels == pytest.approx(value)
+    assert len(text) == 6 and abs(pixels) >= 10
+
+
+@pytest.mark.parametrize("case", ["verified", "stale", "mismatch", "timeout", "wrong_editor",
+                                  "anchor", "offscreen", "guard", "single"])
+def test_verify_intermediate_before_any_field_drag(monkeypatch, case):
+    st, player, guard = Mock(), Mock(pid=1), Mock()
+    st.shot.return_value.size = (1920, 1080) if case != "offscreen" else (1600, 1080)
+    original, saved = {"data": "before"}, {"data": "after"}
+    before = (dict(fov=90.4 if case == "anchor" else 60), {}, None, None)
+    middle = (dict(fov=90.4), {"unexpected": True} if case == "mismatch" else {}, None, None)
+    monkeypatch.setattr(entry, "enter", Mock())
+    monkeypatch.setattr(entry, "capture", Mock(return_value=middle))
+    monkeypatch.setattr(entry.ui, "_drag", Mock())
+    monkeypatch.setattr(entry.ui, "editor", Mock(return_value=None if case == "wrong_editor" else player.state))
+    monkeypatch.setattr(entry, "time", Mock())
+    entry.time.monotonic.side_effect = range(100)
+    monkeypatch.setattr(entry.draft, "load", Mock(return_value=(None, original)))
+    if case != "timeout":
+        entry.draft.load.side_effect = [OSError(), (None, original), (None, saved)]
+    if case == "guard":
+        guard.side_effect = gui.StudioError("stale")
+    if case == "stale":
+        player.check.side_effect = gui.StudioError("stale")
+    args = (st, player, (1580, 333), "90.400", 0 if case == "single" else 49, guard,
+            original, before, "shot", None, "fov")
+    if case in ("verified", "anchor"):
+        assert entry.apply(*args) == (1 if case == "anchor" else 2)
+        guard.assert_called_once_with(original if case == "anchor" else saved)
+        entry.ui._drag.assert_called_once_with(st, st.hwnd, (1580, 333), (1629, 333))
+    elif case == "single":
+        assert entry.apply(*args) == 1
+        entry.ui._drag.assert_not_called()
+        entry.draft.load.assert_not_called()
+    else:
+        with pytest.raises((gui.StudioError, ValueError)):
+            entry.apply(*args)
+        entry.ui._drag.assert_not_called()
+    assert entry.enter.call_count == (0 if case in ("offscreen", "anchor") else 1)
+
+
+@pytest.mark.parametrize("setting", list(framing.FIELDS))
+def test_every_display_value_has_an_exact_in_range_plan(setting):
+    low, high = framing.FIELDS[setting][2:4]
+    precision = 100 if setting == "distortion" else 10
+    for units in range(low*precision, high*precision+1):
+        value = units/precision
+        text, pixels = entry.plan(setting, value)
+        assert len(text) <= 6 and low <= float(text) <= high
+        assert abs(float(text)+pixels-value) < 1e-10
+        assert not pixels or 10 <= abs(pixels) <= 190
+        if "." in text:
+            assert text[2] == "." and len(text) == 6 and text[:2].isdigit() and text[3:].isdigit()

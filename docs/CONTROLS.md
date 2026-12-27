@@ -578,6 +578,18 @@ On this Spanish installation the FOV popup displayed `75.5` but Studio saved 20�
 | Manual Free View key | Yaw 17.2° at frame zero with pitch −21.76° preserved |
 | Linked movement | FOV 71.3° on its first diamond at frame 91. The manual key one frame earlier stayed intact |
 
+Fractional angles below zero and those at or above 100° can exceed the popup's reliable format. Studio saved −1° when the field displayed −127.3°. For those requests the connector uses a temporary value with the requested fractional part, checks that only this axis changed and then drags the field by whole degrees. It checks the selection, player, window and saved draft again before the drag. The result reports `edits` as 0 for an unchanged pose, 1 for a single operation or 2 for both.
+
+| Requested setting | First save | Second save |
+|---|---:|---:|
+| Yaw | 10.7° | −127.3° |
+| FOV | 90.4° | 139.4° |
+| Roll | 90.8° | 174.8° |
+| Linked movement pitch | 10.3° | −19.7° |
+| Direction Lock yaw | 10.8° | −32.2° |
+
+Each first Undo recovered the intermediate pose. A second Undo recovered the original nodes. If a check fails after the first save, inspect the current shot before continuing. The intermediate value may still be active.
+
 For lens presets the server checks the red selection icon between attempts and requires the saved framing values.
 
 ### Inspector Zoom field

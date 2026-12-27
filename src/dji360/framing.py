@@ -625,7 +625,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
     if typed:
         from . import player_zoom, view_input
 
-        text = view_input.number(setting, value)
+        text, steps = view_input.plan(setting, value)
     if setting == "reset_static":
         if group_id is not None or value is not None:
             raise ValueError("Omit group_id and value for a static reset")
@@ -639,7 +639,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
     if typed:
         if player.scale != 1:
             raise gui.StudioError("Use 100% Windows scaling for direct framing entry")
-        details["via"] = "input"
+        details.update(via="input", edits=0)
     if group_id is not None and clip["view_mode"] == "free view":
         from . import move_key, movement
 
@@ -716,13 +716,18 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
     if static or locked:
         channels = manual_channels(current_doc, clip["clip_id"], keys=not static, offset=static)
     if typed:
-        def guard():
+        def guard(expected=original):
             if (player.running() or player.frame() != expected_frame or switches(st) != controls
-                    or video_selection(st, old, scale)[1] != [idx] or draft.load(pid)[1] != original):
+                    or video_selection(st, old, scale)[1] != [idx] or draft.load(pid)[1] != expected):
                 raise gui.StudioError(ui.STALE)
 
         guard()
-        view_input.enter(st, player, point, text, guard)
+        try:
+            details["edits"] = view_input.apply(st, player, point, text, steps, guard, original, before_input,
+                                                clip["clip_id"], target, setting)
+        except (gui.StudioError, COMError, ValueError, KeyError, IndexError, OSError) as exc:
+            raise gui.StudioError(f"Unconfirmed {setting} input. Inspect the popup and saved shot before "
+                                  f"retrying. {exc}. Backup: {backup}") from exc
     elif setting in FIELDS:
         # Studio's popup can silently parse fractional text as a different number.
         # Scrub the actual field instead and verify the saved keyframe.

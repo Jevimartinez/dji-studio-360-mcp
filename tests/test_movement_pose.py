@@ -153,7 +153,7 @@ def test_repeated_numeric_input_retains_method_and_movement_identity(monkeypatch
     monkeypatch.setattr(framing.draft, "backup", Mock())
     monkeypatch.setattr(player_zoom, "resolve", lambda *_: (0, player_zoom.Target("movement_key", "g", 0)))
     result = framing.change(st, 1, 270, "fov", 60, "g", via="input")
-    assert result["status"] == "unchanged" and result["via"] == "input"
+    assert result["status"] == "unchanged" and result["via"] == "input" and result["edits"] == 0
     assert result["movement_id"] == "g" and result["frame"] == 270
     framing.draft.backup.assert_not_called()
     st.click.assert_not_called()

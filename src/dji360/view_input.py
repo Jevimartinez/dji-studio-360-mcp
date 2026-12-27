@@ -4,25 +4,28 @@ from __future__ import annotations
 import math
 import time
 
-from . import framing, gui, player_zoom, studio_ui as ui, tracking_view
+from . import draft, framing, gui, player_zoom, studio_ui as ui, tracking_view
 
 
-def number(setting, value):
+def plan(setting, value):
+    """Fit the requested value into Studio's six-character field and return any remaining drag."""
     if setting not in framing.FIELDS:
         raise ValueError("Numeric input requires a framing field")
     low, high = framing.FIELDS[setting][2:4]
     if type(value) not in (int, float) or not low <= value <= high:
         raise ValueError(f"{setting} must be between {low} and {high}")
     if value == int(value):
-        return str(int(value))
+        return str(int(value)), 0
     places = 2 if setting == "distortion" else 1
     if round(value, places) != value:
         raise ValueError(f"{setting} accepts at most {places} decimal places")
     # On a Spanish installation, 75.5 silently became 20 and 75,5 became 75.
-    # The six-character field accepted 75.500, 06.700 and 00.630 exactly.
-    if not 0 <= value < 100:
-        raise ValueError("Studio requires a whole number or a decimal between 0 and 99.9")
-    return f"{value:06.3f}"
+    # Studio accepted 75.500, 06.700 and 00.630 exactly. Keep the fractional
+    # part and leave enough travel for a whole-degree drag near 0 and 100.
+    steps = 0
+    if value < 0 or value >= 100:
+        steps = math.floor(value) - (10 if value < 0 else 90)
+    return f"{value-steps:06.3f}", steps
 
 
 def text_present(image):
@@ -109,3 +112,37 @@ def matches(before, after, setting, value):
     elif (mid, flag) != (saved_mid, saved_flag):
         return False
     return math.isclose(saved[setting], value, rel_tol=0, abs_tol=.00004)
+
+
+def apply(st, player, point, text, steps, guard, original, before, clip_id, target, setting):
+    """Finish long decimal entries with the same fractional part and a native field drag."""
+    if not steps:
+        enter(st, player, point, text, guard)
+        return 1
+    end = ui.check_point((point[0]+steps, point[1]), st.shot().size)
+    anchor = float(text)
+    count = 1
+    saved = original
+    if not math.isclose(before[0][setting], anchor, rel_tol=0, abs_tol=.00004):
+        enter(st, player, point, text, guard)
+        count = 2
+        deadline = time.monotonic()+18
+        while time.monotonic() < deadline:
+            time.sleep(.35)
+            try:
+                current = draft.load(player.pid)[1]
+            except (OSError, ValueError):
+                continue
+            if current == original:
+                continue
+            if matches(before, capture(current, clip_id, target, setting), setting, anchor):
+                saved = current
+            break
+        if saved is original:
+            raise gui.StudioError(f"Unconfirmed intermediate {setting}")
+    player.check()
+    guard(saved)
+    if ui.editor(st, player.pid) != player.state:
+        raise gui.StudioError(ui.STALE)
+    ui._drag(st, st.hwnd, point, end)
+    return count

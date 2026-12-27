@@ -866,7 +866,8 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     groups, a pose edit changes the entire normal-speed shot without adding keys.
     Use the displayed angle rounded to one decimal on grouped keys and static shots.
     Use via="input" at 100% scaling to enter an absolute number directly in the numeric popup.
-    Enter a whole number, angles or FOV in tenths from 0 to 99.9 within range, or distortion in hundredths.
+    Use tenths of a degree or hundredths of distortion within range. A fractional angle below zero or
+    at least 100 degrees may require two edits (popup and field drag). Check edits before Undo.
     This also works when a drag would leave the window or the current angle has a fractional part.
     Use reset_static without value or group_id to reset only an unkeyed shot in these two modes.
     Omit value for a preset or the native zoom_plus and zoom_minus magnifiers. Check the returned values as some controls interact.

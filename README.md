@@ -221,7 +221,7 @@ To enter an absolute number, call `dji_view` with `via="input"` at 100% Windows 
 {"project_id": 7, "expected_frame": 90, "setting": "fov", "value": 75.5, "via": "input"}
 ```
 
-[Numeric entry](docs/CONTROLS.md#manual-framing-numeric-entry) accepts whole numbers throughout the inspector ranges, decimal angles and FOV from 0 to 99.9° within those ranges, and distortion in hundredths. The connector checks the unrounded saved value, timing, other axes and neighboring keys. If Studio reports a mismatch, inspect the saved shot before continuing.
+[Numeric entry](docs/CONTROLS.md#manual-framing-numeric-entry) accepts angles and FOV in tenths of a degree and distortion in hundredths. For a fractional angle below 0° or at least 100°, Studio may need two native edits. The connector enters the fractional part with a temporary angle, verifies the save and drags the field by whole degrees to reach the target. Check `edits` before using Undo. The connector checks the unrounded saved value, timing, other axes and neighboring keys. If Studio reports a mismatch, inspect the saved shot before continuing.
 
 Use `dji_player_zoom` for the wheel over the 360° player. Select one normal-speed OSV in single view and pause on the target frame. Omit `notches` and `inspector_pixels` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
 

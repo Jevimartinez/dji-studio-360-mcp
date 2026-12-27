@@ -30,7 +30,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
 | Global settings | `dji_global_settings` | Open six sections, inspect both cache menus, check system compatibility and change media and hardware codec preferences |
-| Keyboard shortcuts | `dji_shortcuts`, `dji_shortcut_binding` | Inspect 45 slots, switch between four profiles and preview or confirm individual custom bindings |
+| Keyboard shortcuts | `dji_shortcuts`, `dji_shortcut_binding`, `dji_reset_shortcuts` | Inspect 45 slots, switch between four profiles, assign single keys or restore a custom profile |
 | Cache policies | `dji_cache_policy` | Preview a global cleanup mode or active limit and verify the saved policy after confirmation |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
@@ -433,11 +433,17 @@ Use Spanish Studio at 100% Windows scaling with one saved project paused and an 
 {"project_id": 1, "expected_profile": "custom_2", "page": "player", "slot": "left_1", "key": "J"}
 ```
 
-Call `dji_shortcut_binding` with these arguments. Studio temporarily applies the key in the dialog. The connector returns the original and proposed images, discards the preview and reopens the dialog to compare all 45 fields. Check the images before saving. For a `preview`, repeat the same request with `confirm=true` and the returned `expected_revision` to save. **A saved shortcut affects all projects using this profile.** To restore the original, preview and confirm a separate assignment.
+Call `dji_shortcut_binding` with these arguments. Studio temporarily applies the key in the dialog. The connector returns the original and proposed images, discards the preview and reopens the dialog to compare all 45 fields. Check the images and `previous_key`, `requested_key` and `saved_key` before saving. The connector checks all four stored profiles, including commands outside the grid. For a `preview`, repeat the same request with `confirm=true` and the returned `expected_revision` to save. **A saved shortcut affects all projects using this profile.** To restore the original, preview and confirm a separate assignment.
 
 Use a single uppercase letter A–Z, a digit, `space`, `home`, `end`, `left`, `right`, `up`, `down`, `delete` or `backspace`. Use `clear` to remove a binding. Review the current combination first. This tool cannot recreate combinations with modifiers. It never resets a profile or overwrites a conflicting command.
 
 `locked` means Studio refused to edit the field. `conflict` includes the warning image. `unchanged` means the visible key stayed the same. None of these results authorizes a save. If verification fails, inspect the dialog and active map before retrying. Leave Studio alone while the tool is running.
+
+### Reset a custom shortcut profile
+
+Call `dji_reset_shortcuts` with `project_id` and the active `expected_profile` (`custom_1` or `custom_2`). Preview reads the saved profiles without pressing Reset. Custom 1 uses the Premiere Pro defaults and Custom 2 uses the Final Cut Pro defaults on the tested build. Review every entry in `changes`. A null key means unassigned. A null slot means that the command has no separate field on the three tabs.
+
+**Reset immediately replaces all custom bindings in the active profile across projects.** Only with explicit permission for the complete reset, repeat the request with `confirm=true` and the returned `expected_revision`. Changes to any of the four maps invalidate the preview. If there are no differences, the tool returns `unchanged` without a confirmation token. Project Undo cannot restore keyboard settings. Keep a copy of the previous combinations, particularly those with modifiers.
 
 ### Manage library favorites
 

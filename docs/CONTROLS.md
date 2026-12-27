@@ -1525,6 +1525,8 @@ The numeric age edit, writes on the resource row and confirmed mode changes thro
 
 The player, edit and basic tabs use different dialog heights. The tool checks the highlighted tab, profile selector and saved preference, then returns the visible key map. It closes the dialog with Cancel. Studio applied each of the four profile choices immediately, including when Cancel was pressed. The test switched back to the original Premiere Pro profile. Switching profiles leaves the individual bindings intact.
 
+A live stdio client read all three pages of each of the four profiles. Presence and absence matched the saved configuration on all 180 fields. Premiere Pro and Custom 1 had no speech recognition or audio separation binding. Final Cut Pro and Custom 2 had no Copy Properties binding. The test switched back to Premiere Pro and compared all four stored maps with their starting values.
+
 The 1.2.46 build stores version 19 keyboard profiles in `media_db/shortcut.ini`. The reader recognizes 52 command names. The UI shows 45 rows and the other seven commands have no separate row. For example, `SelectAll` and `addPanoramaRegionKeyframe` are stored as Ctrl+A and Ctrl+Alt+G on the tested profiles. A key can be absent, and a visible symbol can differ from the stored name. Premiere Pro shows a plus sign where the file specifies the equals key.
 
 The three shortcut pages expose 12 player, 20 edit and 13 basic fields. The connector checks the number and positions of the labels in both columns. The returned screenshot is the reference for the actual key symbols. Some command names are truncated by Studio.
@@ -1548,6 +1550,14 @@ Tests using directed Ctrl, Shift and Alt messages with J produced only a bare J 
 A display change left the overlay displaced 177 pixels right and 124 down on a 1920 × 1032 editor. The client verified the translated shortcut card and closed it without changing the map. The screenshot now aligns the two native windows using their actual screen positions.
 
 The checks compare the luminance bands of each key image, excluding the focus border and adjacent clear control. Studio can round individual antialiased subpixels differently after reopening the window.
+
+### Reset a keyboard profile
+
+On the Spanish build the left button in the shortcut footer read `Restablec…`. Clicking it immediately restored the active custom profile without an extra confirmation or a press of Save. The tool previews the differences from the corresponding built-in profile without pressing that button. It includes a command even if no editable slot exists for it.
+
+Starting from unmodified Custom 2, the client saved J on Play/Pause and verified that it was the only change among the four profiles. Reset preview listed J → Space. An incorrect revision failed before opening the dialog. After confirmation the client checked the saved profiles, compared all three tabs and reopened the window to verify the result. The original profiles matched. Reset on a profile already at its defaults returned `unchanged`.
+
+On Custom 1 the client previewed clearing Space, saved the empty field and read back a null Play/Pause key. The reset preview showed just the missing key. A stale revision was rejected and a confirmed reset restored Space. Both custom maps matched their original defaults and Premiere Pro was active again.
 
 ### Native titles
 
@@ -1963,7 +1973,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft, inspect the USB guide and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and connected-camera controls |
-| Preferences | Project settings, global pages, both cache menus, system size changes, the environment check and five persistent switches, three shortcut tabs, four profiles and a confirmed custom binding | Resource limits, numeric age changes, confirmed mode changes through MCP, path changes, modifier combinations and resetting a custom profile |
+| Preferences | Project settings, global pages, both cache menus, system size changes, the environment check and five persistent switches, three shortcut tabs, four profiles, confirmed custom bindings and native profile reset | Resource limits, numeric age changes, confirmed mode changes through MCP, path changes and assigning modifier combinations |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movement previews and application, native favorites for movements, effects and transitions, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import, preview, application, rename and removal, General dashboard, indicator placement, unit switch, close button, FIT sources, shared activity list and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, additional effect parameters, longer activity lists, other dashboard layouts and unit options |
 | Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, removal of separated video groups, clearing, scoped video, timeline and music markers | Other track headers and simultaneous nonconsecutive selection |

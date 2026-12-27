@@ -78,8 +78,11 @@ def vectors(node, target):
     return [s["v"] for s in samples]
 
 
-def snapshot(doc, clip_id, target):
-    """Keep all nodes except the exact lens components and the shot's FOV edit flag."""
+def snapshot(doc, clip_id, target, *, axes=(3, 4)):
+    """Keep all nodes except the requested pose components and the shot's FOV edit flag."""
+    def protected(vector):
+        return [v for i, v in enumerate(vector) if i not in axes]
+
     nodes = doc["data"]["nodes"]
     keep = {n["id"]: n for n in nodes}
     if not clip_id or len(keep) != len(nodes) or keep.get(clip_id, {}).get("__type__") != "PanoramaVideo":
@@ -89,11 +92,11 @@ def snapshot(doc, clip_id, target):
     if any(not (19.9999 <= v[3] <= 150.0001 and -.0001 <= v[4] <= 1.0001) for v in values):
         raise gui.StudioError("Unsupported native lens values")
     if target.scope == "static":
-        keep[node["id"]] = dict(node, view_offset=node.get("view_offset", [0.]*5)[:3])
+        keep[node["id"]] = dict(node, view_offset=protected(node.get("view_offset", [0.]*5)))
     else:
         keys = list(node["keyframes"])
         for i in range(len(keys)) if target.scope == "tracking_group" else (target.index,):
-            keys[i] = dict(keys[i], v=keys[i]["v"][:3])
+            keys[i] = dict(keys[i], v=protected(keys[i]["v"]))
         keep[node["id"]] = dict(node, keyframes=keys)
 
     shot = keep[clip_id].copy()

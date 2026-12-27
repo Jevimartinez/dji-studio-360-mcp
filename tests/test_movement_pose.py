@@ -137,3 +137,23 @@ def test_refuse_a_change_in_another_key_before_drag(monkeypatch):
     with pytest.raises(gui.StudioError):
         framing.change(st, 1, 270, "yaw", 12, "g")
     framing.ui._drag.assert_not_called()
+
+
+def test_repeated_numeric_input_retains_method_and_movement_identity(monkeypatch):
+    from dji360 import player_zoom
+
+    summary, shot, doc = fixture()
+    doc["data"]["nodes"][1]["parent_id"] = "clip"
+    st, player = Mock(), Mock(scale=1, fps=30)
+    st.ocr.return_value = [("Zoom", (1, 2, 3, 4))]
+    controls = {"rocksteady": {"box": (20, 20, 40, 40)}}
+    monkeypatch.setattr(framing, "active", Mock(return_value=(player, summary, [shot], 0, 30, controls)))
+    monkeypatch.setattr(framing.draft, "load", lambda _: (None, doc))
+    monkeypatch.setattr(framing.draft, "summarize", lambda _: summary)
+    monkeypatch.setattr(framing.draft, "backup", Mock())
+    monkeypatch.setattr(player_zoom, "resolve", lambda *_: (0, player_zoom.Target("movement_key", "g", 0)))
+    result = framing.change(st, 1, 270, "fov", 60, "g", via="input")
+    assert result["status"] == "unchanged" and result["via"] == "input"
+    assert result["movement_id"] == "g" and result["frame"] == 270
+    framing.draft.backup.assert_not_called()
+    st.click.assert_not_called()

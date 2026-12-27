@@ -618,7 +618,14 @@ def lens_changed(old, new, sign):
             and sign*(new["fov"] - old["fov"]) > 0)
 
 
-def change(st, pid, expected_frame, setting, value, group_id=None):
+def change(st, pid, expected_frame, setting, value, group_id=None, *, via="control"):
+    if via not in ("control", "input"):
+        raise ValueError("Choose control or input")
+    typed = via == "input"
+    if typed:
+        from . import player_zoom, view_input
+
+        text = view_input.number(setting, value)
     if setting == "reset_static":
         if group_id is not None or value is not None:
             raise ValueError("Omit group_id and value for a static reset")
@@ -629,6 +636,10 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
     clip = pose_view(clips[idx], group_id, offset, player.fps)
     snapshot = None
     details = {}
+    if typed:
+        if player.scale != 1:
+            raise gui.StudioError("Use 100% Windows scaling for direct framing entry")
+        details["via"] = "input"
     if group_id is not None and clip["view_mode"] == "free view":
         from . import move_key, movement
 
@@ -636,7 +647,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         if draft.summarize(doc) != old:
             raise gui.StudioError(ui.STALE)
         snapshot = movement_snapshot(doc, clips[idx], group_id, offset, player.fps)
-        details = {"movement_id": group_id, "frame": expected_frame}
+        details.update(movement_id=group_id, frame=expected_frame)
     x, y, _, _ = controls["rocksteady"]["box"]
     scale = player.scale
     magnifier = setting in ("zoom_plus", "zoom_minus")
@@ -662,6 +673,8 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
             dx, dy = (244 if setting == "zoom_plus" else 178), 201
         elif setting in PRESETS and value is None:
             dx, dy = PRESETS[setting][0], 135
+        elif typed:
+            dx, dy = FIELDS[setting][:2]
         elif setting in FIELDS:
             dx, dy = FIELDS[setting][:2]
             current = key[setting]
@@ -682,7 +695,16 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
                 raise gui.StudioError("Cannot confirm the manual framing layout")
         point = x+round(dx*scale), y+round(dy*scale)
 
-    if not magnifier and verified(clip, offset, player.fps, setting, value):
+    if typed:
+        original = draft.load(pid)[1]
+        if draft.summarize(original) != old:
+            raise gui.StudioError(ui.STALE)
+        _, target = player_zoom.resolve(original, old, clip["clip_id"], expected_frame, group_id, player.fps)
+        before_input = view_input.capture(original, clip["clip_id"], target, setting)
+        unchanged = abs(before_input[0][setting]-value) < .00004
+    else:
+        unchanged = not magnifier and verified(clip, offset, player.fps, setting, value)
+    if unchanged:
         return {"status": "unchanged", "clip_id": clip["clip_id"], "setting": setting, **details}
     backup = str(draft.backup(pid))
     player.check()
@@ -693,7 +715,15 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         raise gui.StudioError(ui.STALE)
     if static or locked:
         channels = manual_channels(current_doc, clip["clip_id"], keys=not static, offset=static)
-    if setting in FIELDS:
+    if typed:
+        def guard():
+            if (player.running() or player.frame() != expected_frame or switches(st) != controls
+                    or video_selection(st, old, scale)[1] != [idx] or draft.load(pid)[1] != original):
+                raise gui.StudioError(ui.STALE)
+
+        guard()
+        view_input.enter(st, player, point, text, guard)
+    elif setting in FIELDS:
         # Studio's popup can silently parse fractional text as a different number.
         # Scrub the actual field instead and verify the saved keyframe.
         end = point[0] + round(steps*scale), point[1]
@@ -728,6 +758,8 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         time.sleep(.35)
         try:
             saved_doc = draft.load(pid)[1]
+            if typed and saved_doc == original:
+                continue
             saved = draft.summarize(saved_doc)
             rows = timeline.tracks(saved)
         except (ValueError, OSError):
@@ -746,6 +778,10 @@ def change(st, pid, expected_frame, setting, value, group_id=None):
         else:
             changed = verified(updated, offset, player.fps, setting, value)
         if changed:
+            if typed:
+                actual = view_input.capture(saved_doc, clip["clip_id"], target, setting)
+                if not view_input.matches(before_input, actual, setting, value):
+                    break
             if group_id is not None and not region_change(old, saved, idx, group_id, offset, player.fps,
                                                          key_at(updated, offset, player.fps)):
                 break

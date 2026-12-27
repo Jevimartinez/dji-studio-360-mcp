@@ -215,6 +215,14 @@ For a separate manual key outside the linked movement, omit `group_id` and pause
 
 **A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
+To enter an absolute number, call `dji_view` with `via="input"` at 100% Windows scaling. Select the paused shot and name an existing diamond with its exact frame and, for a movement or Camera View region, its `group_id`. An unkeyed shot changes throughout. The default `via="control"` still uses the inspector's switches, presets and field drags.
+
+```json
+{"project_id": 7, "expected_frame": 90, "setting": "fov", "value": 75.5, "via": "input"}
+```
+
+[Numeric entry](docs/CONTROLS.md#manual-framing-numeric-entry) accepts whole numbers throughout the inspector ranges, decimal angles and FOV from 0 to 99.9° within those ranges, and distortion in hundredths. The connector checks the unrounded saved value, timing, other axes and neighboring keys. If Studio reports a mismatch, inspect the saved shot before continuing.
+
 Use `dji_player_zoom` for the wheel over the 360° player. Select one normal-speed OSV in single view and pause on the target frame. Omit `notches` and `inspector_pixels` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
 
 ```json

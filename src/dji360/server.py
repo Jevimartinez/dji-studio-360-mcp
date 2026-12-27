@@ -856,7 +856,8 @@ def dji_animation(project_id: int, expected_frame: int, command: framing.Animati
 
 @tool
 def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
-             value: bool | float | None = None, group_id: str | None = None) -> str:
+             value: bool | float | None = None, group_id: str | None = None,
+             via: Literal["control", "input"] = "control") -> str:
     """Operate Free View or Direction Lock on a selected paused shot. For a linked camera movement or Camera View
     region, pass its group_id and pause exactly on one of its visible keys. A movement edit
     returns movement_id and pose changes across adjacent movements in joins.
@@ -864,11 +865,14 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     pitch, roll or fov (20 to 150 degrees) in whole-degree increments, or distortion in 0.01 increments. With no keys or
     groups, a pose edit changes the entire normal-speed shot without adding keys.
     Use the displayed angle rounded to one decimal on grouped keys and static shots.
+    Use via="input" at 100% scaling to enter an absolute number directly in the numeric popup.
+    Enter a whole number, angles or FOV in tenths from 0 to 99.9 within range, or distortion in hundredths.
+    This also works when a drag would leave the window or the current angle has a fractional part.
     Use reset_static without value or group_id to reset only an unkeyed shot in these two modes.
     Omit value for a preset or the native zoom_plus and zoom_minus magnifiers. Check the returned values as some controls interact.
     """
     with gui.studio(launch=False) as st:
-        return _json(framing.change(st, project_id, expected_frame, setting, value, group_id))
+        return _json(framing.change(st, project_id, expected_frame, setting, value, group_id, via=via))
 
 
 @tool

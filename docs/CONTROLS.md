@@ -564,7 +564,21 @@ The circular arrow on an unkeyed Free View shot is `dji_view` with `setting="res
 
 For a keyed Free View shot the circular arrow in Manual Framing is `dji_clear_view_keys`. It removed both keys of the selected shot, preserved the second shot and left a static view. Undo restored the keys. The tool requires the saved clip ID and expected count, and rejects tracking groups.
 
-The text popup accepted decimal strings that Studio later saved as different values. The connector drags numeric fields and checks the resulting stored key. Positions outside the window or unsupported step sizes require a different target. For lens presets the server checks the red selection icon between attempts and requires the saved framing values.
+### Manual Framing numeric entry
+
+The native popup opens with the caret after the current value. The connector checks the popup owner and position, clears the text, confirms the field is empty and enters a bounded number directly in Studio's window. It checks the project, player, selection and field again before pressing Enter.
+
+On this Spanish installation the FOV popup displayed `75.5` but Studio saved 20°. Entering `75,5` saved 75°. The six-character form `75.500` saved 75.5°. The same format saved `06.700` as 6.7° of roll and `00.630` as 0.63 distortion. The connector formats the input and verifies the raw saved axis. The other angles, lens settings, timing, transforms, channels and other clips must stay intact. Studio can mark a shot's FOV as edited.
+
+| Target | Verified result through `dji_view` with `via="input"` |
+|---|---|
+| Unkeyed Free View | Changed yaw from zero to −157°, then to +165° across a span wider than the space beside the control |
+| Separate static tests | FOV 75.5°, pitch 16.5°, roll 6.7° and distortion 0.63. Repeating FOV returned `unchanged` |
+| Camera View | Yaw 36.5° at frame 315. Both neighboring keys stayed intact |
+| Manual Free View key | Yaw 17.2° at frame zero with pitch −21.76° preserved |
+| Linked movement | FOV 71.3° on its first diamond at frame 91. The manual key one frame earlier stayed intact |
+
+For lens presets the server checks the red selection icon between attempts and requires the saved framing values.
 
 ### Inspector Zoom field
 

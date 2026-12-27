@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import sys
+from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
@@ -21,8 +22,9 @@ async def run(pid, key):
     require(draft.open_project_ids() == [pid] and gui.project_name(pid) == "EffectBench",
             "Open just the disposable EffectBench project")
     before = draft.load(pid)[1]
-    server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"],
-                                   env={"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")})
+    launcher = Path(sys.executable).with_name("dji-avata360-mcp.exe")
+    require(launcher.is_file(), "Run with the installed Windows connector environment")
+    server = StdioServerParameters(command=str(launcher), env={"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")})
     async with Client(server, read_timeout_seconds=240) as client:
         async def call(tool, **params):
             response = await client.call_tool(tool, dict(project_id=pid, **params))
@@ -46,9 +48,10 @@ async def run(pid, key):
                                 expected_profile=profile, key=key)
             require(not result["changed"] and result["status"] in ("unchanged", "preview", "conflict", "locked"),
                     "Inspect the keyboard dialog")
-            print("Play/Pause", result["status"])
+            print("Play/Pause", result["status"], flush=True)
         after = await call("dji_player")
         require(not after["playing"] and after["frame"] == player["frame"], "Check the playhead")
+        print("Verified project, keyboard profile and playhead", flush=True)
 
 
 if __name__ == "__main__":

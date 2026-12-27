@@ -297,6 +297,55 @@ async def check_separate_removal(client, call, pid, original):
     print("Verified two separate removals and both Undo steps, magnet", magnet, flush=True)
 
 
+async def check_moves(client, call, pid, original):
+    """Check all six single-shot moves, restoring the three-shot fixture after each."""
+    baseline = normalized(pid)
+    clips = original["tracks"][0]["clips"]
+    ids = [c["clip_id"] for c in clips]
+    files = [Path(c["file"]) for c in clips]
+
+    def sources():
+        return [(p.stat().st_size, p.stat().st_mtime_ns) for p in files]
+
+    before = sources()
+    initial = await call("select_clip")
+    check(not initial["clip_ids"] and not (await call("player"))["playing"], "Pause and clear selection")
+    await call("player", command="start")
+    for index, target in [(0, 2), (0, 3), (2, 1), (2, 0), (1, 0), (1, 3)]:
+        check(normalized(pid) == baseline and before == sources(), "The fixture changed")
+        await call("select_clip", clip_id=ids[index])
+        args = dict(clip_id=ids[index], before_clip_id=ids[target] if target < 3 else None)
+        order = list(range(3))
+        order.insert(target-int(target > index), order.pop(index))
+        expected = deepcopy(original)
+        shots = []
+        cursor = 0
+        for i in order:
+            end = cursor+[4000000, 31733333, 3000000][i]
+            shots.append(dict(clips[i], timeline=[round(cursor/1e6, 3), round(end/1e6, 3)]))
+            cursor = end
+        expected["tracks"][0]["clips"] = shots
+        preview = await call("move_clip", **args)
+        check(preview["status"] == "preview" and preview["clip_ids"] == [ids[i] for i in order]
+              and normalized(pid) == baseline, "Check the move preview")
+        if index == 0 and target == 2:
+            for revision in (None, "invalid"):
+                result = await client.call_tool("dji_move_clip", dict(project_id=pid, **args, confirm=True,
+                                                                       expected_revision=revision))
+                check(result.is_error and "expected_revision" in result.content[0].text
+                      and normalized(pid) == baseline, "Check stale confirmation")
+        result = await call("move_clip", **args, confirm=True, expected_revision=preview["expected_revision"])
+        check(result["status"] == "verified" and result["backup"] and result["frame"] == 0
+              and draft.summarize(normalized(pid)) == expected, "Check moved shots before Undo")
+        check((await call("move_clip", **args))["status"] == "unchanged", "Check duplicate move")
+        await call("timeline", command="undo", expected_frame=0)
+        check(normalized(pid) == baseline and before == sources(), "Check restored nodes and media")
+        print("Verified order and Undo", order, flush=True)
+    await call("select_clip", clip_ids=[])
+    await call("player", command="seek", frame=initial["frame"])
+    check(await call("select_clip") == initial and normalized(pid) == baseline, "Check restored player")
+
+
 async def run(pid, options):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
@@ -320,6 +369,9 @@ async def run(pid, options):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.move:
+            await check_moves(client, call, pid, original)
+            return
         if options.separate_removal:
             await check_separate_removal(client, call, pid, original)
             return
@@ -569,6 +621,7 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
+    group.add_argument("--move", action="store_true", help="Move each shot to both new positions and undo")
     group.add_argument("--separate-removal", action="store_true", help="Remove only the first and last shots, then undo")
     group.add_argument("--region-drag", action="store_true", help="Create three Camera View keys, drag and undo")
     group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move an indicator and undo")

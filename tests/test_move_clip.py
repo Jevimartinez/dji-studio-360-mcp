@@ -1,0 +1,196 @@
+from unittest.mock import Mock
+
+import pytest
+from PIL import Image, ImageDraw
+
+from dji360 import gui, move_clip as move
+
+
+def fixture():
+    clips, links = [], []
+    nodes = {"v": {"__type__": "Track", "id": "v", "type": 1, "clips": links},
+             "grade": {"id": "grade", "parent_id": "b", "contrast": -4}}
+    start = 0
+    for key, end in zip("abc", (4000000, 35733333, 38733333)):
+        kind = "PanoramaVideo" if key == "b" else "VideoClip"
+        nodes[key] = {"id": key, "parent_id": "v", "__type__": kind, "time_range": [start, end]}
+        clips.append({"clip_id": key, "type": kind})
+        links.append({"id": key, "e": end, **({"s": start} if start else {})})
+        start = end
+    return {"tracks": [{"id": "v", "type": 1, "clips": clips}], "markers": []}, nodes
+
+
+@pytest.mark.parametrize("source,target,order", [
+    ("a", "c", "bac"), ("a", None, "bca"), ("c", "a", "cab"), ("c", "b", "acb"),
+    ("b", "a", "bac"), ("b", None, "acb"), ("a", "b", "abc"), ("c", None, "abc")
+])
+def test_exact_reorder(source, target, order):
+    summary, nodes = fixture()
+    expected, details = move.plan(summary, nodes, source, target)
+    assert (summary, nodes) == fixture()
+    assert details["previous_order"] == list("abc")
+    assert details["clip_ids"] == list(order)
+    assert expected["grade"] == nodes["grade"]
+    links = expected["v"]["clips"]
+    assert "s" not in links[0] and links[-1]["e"] == 38733333
+    start = 0
+    for link, key, times in zip(links, order, details["ranges_us"], strict=True):
+        end = start+dict(a=4000000, b=31733333, c=3000000)[key]
+        assert link["id"] == key and link.get("s", 0) == start and link["e"] == end
+        assert times == [start, end] == expected[key]["time_range"]
+        start = end
+
+
+@pytest.mark.parametrize("source,target", [("a", "a"), ("a", "missing"), ("x", None), ("a", "")])
+def test_invalid_destination(source, target):
+    with pytest.raises(ValueError):
+        move.plan(*fixture(), source, target)
+
+
+@pytest.mark.parametrize("modify", [
+    lambda s, n: s["markers"].append({}),
+    lambda s, n: s["tracks"].append({"type": 2}),
+    lambda s, n: s["tracks"][0]["clips"][0].update(transition_out={"id": 1}),
+    lambda s, n: s["tracks"][0]["clips"][1].update(clip_id="a"),
+    lambda s, n: n["v"]["clips"].reverse(),
+    lambda s, n: n["v"]["clips"][1].update(s=4000001),
+    lambda s, n: n["v"]["clips"][2].update(extra=True),
+    lambda s, n: n["c"].update(parent_id="other"),
+    lambda s, n: n["a"].update(time_range=[0, 3999999]),
+    lambda s, n: n["b"].update(__type__="AudioClip"),
+])
+def test_ambiguous_source(modify):
+    summary, nodes = fixture()
+    modify(summary, nodes)
+    with pytest.raises((gui.StudioError, ValueError)):
+        move.plan(summary, nodes, "a", "c")
+
+
+def row():
+    image = Image.new("RGB", (850, 150), (28, 28, 28))
+    draw = ImageDraw.Draw(image)
+    for left, end in ((84, 135), (135, 543), (543, 581)):
+        draw.rectangle((left+1, 40, end-1, 108), fill=(20, 54, 104))
+    boxes = [(x, 40, x+12, 54) for x in (92, 143, 551)]
+    summary, nodes = fixture()
+    return image, boxes, summary["tracks"][0]["clips"], [nodes[key]["time_range"] for key in "abc"]
+
+
+def test_drag_offsets_for_different_widths():
+    image, boxes, clips, ranges = row()
+    assert move.geometry(image, boxes, clips, 0, 2, ranges) == ((102, 75), (510, 75))
+    assert move.geometry(image, boxes, clips, 1, 3, ranges) == ((153, 75), (191, 75))
+    ImageDraw.Draw(image).rectangle((579, 40, 580, 108), fill="white")
+    assert move.geometry(image, boxes, clips, 2, 1, ranges) == ((561, 75), (153, 75))
+
+
+@pytest.mark.parametrize("fault", ["truncated", "playhead", "wrong_edge", "offset", "row", "color"])
+def test_refuse_uncertain_geometry(fault):
+    image, boxes, clips, ranges = row()
+    if fault == "truncated":
+        image = image.crop((0, 0, 552, 150))
+    elif fault == "playhead":
+        image.putpixel((102, 99), (240, 240, 240))
+    elif fault == "wrong_edge":
+        boxes[1] = (151, 40, 163, 54)
+    elif fault == "offset":
+        boxes[0] = (101, 40, 113, 54)
+    elif fault == "row":
+        boxes[0] = (92, 46, 104, 60)
+    else:
+        ImageDraw.Draw(image).rectangle((140, 90, 160, 105), fill="black")
+    with pytest.raises(gui.StudioError):
+        move.geometry(image, boxes, clips, 0, 2, ranges)
+
+
+@pytest.fixture
+def editor(monkeypatch):
+    image, boxes, _, _ = row()
+    summary, nodes = fixture()
+    player = Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 90
+    monkeypatch.setattr(move, "Player", lambda *_: player)
+    st = Mock(hwnd=91)
+    st.shot.return_value = image
+    st.nodes = nodes
+    st.switches = dict(magnet=True, hover_preview=False)
+    st.active = [0]
+    monkeypatch.setattr(move.timeline, "switches", lambda *_: (None, st.switches))
+    monkeypatch.setattr(move.framing, "selection", lambda *a, **k: (boxes, st.active))
+    monkeypatch.setattr(move.draft, "load", lambda _: (None, {"data": {"nodes": list(st.nodes.values())}}))
+    monkeypatch.setattr(move.draft, "summarize", lambda _: summary)
+    monkeypatch.setattr(move.draft, "backup", st.backup)
+    st.backup.return_value = "safe"
+    monkeypatch.setattr(move.timeline, "saved_editor", lambda *_: True)
+    monkeypatch.setattr(move.ui, "_drag", st.drag)
+    monkeypatch.setattr(move.time, "sleep", lambda _: None)
+    return st, player
+
+
+@pytest.mark.parametrize("fault", ["wrong_clip", "group", "magnet", "hover", "playing", "scale",
+                                   "frame", "unrelated", "destination", "missing"])
+def test_stale_preview_never_drags(editor, fault):
+    st, player = editor
+    preview = move.change(st, 7, "a", "c", False, None)
+    assert preview["status"] == "preview"
+    if fault == "wrong_clip":
+        st.active = [1]
+    if fault == "group":
+        st.active = [0, 1]
+    if fault == "magnet":
+        st.switches["magnet"] = False
+    if fault == "hover":
+        st.switches["hover_preview"] = True
+    if fault == "playing":
+        player.running.return_value = True
+    if fault == "scale":
+        player.scale = 1.25
+    if fault == "frame":
+        player.frame.return_value = 91
+    if fault == "unrelated":
+        st.nodes["grade"]["contrast"] = -7
+    with pytest.raises(gui.StudioError):
+        move.change(st, 7, "a", None if fault == "destination" else "c", True,
+                    None if fault == "missing" else preview["expected_revision"])
+    st.backup.assert_not_called()
+    st.drag.assert_not_called()
+
+
+def test_selection_change_during_backup(editor):
+    st, _ = editor
+    preview = move.change(st, 7, "a", "c", False, None)
+    st.backup.side_effect = lambda _: st.active.append(1)
+    with pytest.raises(gui.StudioError):
+        move.change(st, 7, "a", "c", True, preview["expected_revision"])
+    st.drag.assert_not_called()
+
+
+@pytest.mark.parametrize("fault", ["ok", "other_edit", "wrong_drop", "moved_playhead"])
+def test_single_drag_and_exact_saved_state(editor, fault):
+    st, player = editor
+    token = move.change(st, 7, "a", "c", False, None)["expected_revision"]
+
+    def drag(*_):
+        st.nodes = move.plan(*fixture(), "a", None if fault == "wrong_drop" else "c")[0]
+        if fault == "other_edit":
+            st.nodes["grade"]["contrast"] = 0
+        if fault == "moved_playhead":
+            player.frame.return_value = 91
+
+    st.drag.side_effect = drag
+    if fault == "ok":
+        result = move.change(st, 7, "a", "c", True, token)
+        assert result["status"] == "verified" and result["clip_ids"] == list("bac")
+    else:
+        with pytest.raises(gui.StudioError, match="Backup: safe"):
+            move.change(st, 7, "a", "c", True, token)
+    st.backup.assert_called_once_with(7)
+    st.drag.assert_called_once_with(st, 91, (102, 75), (510, 75))
+
+
+@pytest.mark.parametrize("field", ["keyframes", "keyframe_groups"])
+def test_grab_below_animation_handles(field):
+    image, boxes, clips, ranges = row()
+    clips[1][field] = [{"t": 0}]
+    assert move.geometry(image, boxes, clips, 1, 0, ranges) == ((153, 99), (102, 99))

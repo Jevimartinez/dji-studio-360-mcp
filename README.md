@@ -35,7 +35,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
 | Player layout | `dji_multiview` | Switch between single view and four additional views. Inspect all angles with `dji_screenshot`. |
-| Side view | `dji_multiview_angle` | Preview a pane in Free View, Direction Lock or Camera View. Apply its angle to a static Free View shot, one key or a tracked path. |
+| Side view | `dji_multiview_angle` | Preview a pane in Free View, Direction Lock or Camera View. Apply its angle to a static Free View shot, a manual or linked movement key, or a tracked path. |
 | Composition guides | `dji_guides` | Read or set the master switch, grid, center, cross and diagonals |
 | Drag mode | `dji_player_drag` | Choose the OSV globe state, rotate a static view or an existing key, or move an OSV, MP4 or MOV image |
 | Player settings | `dji_display` | Read preview quality and project aspect, or change one setting at a time |
@@ -320,6 +320,8 @@ To retrack a short section, trim the end of one range, then pause at the first u
 Read `coverage` after tracking. It counts distinct timeline frames with saved samples inside the requested interval. A `partial` result means Studio saved a group but the edges or frame coverage differ. Inspect it before retrying. When a contiguous pass stops early and leaves at least two open frames, `coverage.remaining_range` can identify the remaining interval. Seek to its `start_frame`, preview the target again, then confirm the current group IDs and end frame before starting a separate pass. Review both sides of the join. Complete coverage does not guarantee smooth framing.
 
 To choose a native side view, select the normal-speed Free View OSV in single view and pause inside the shot at 100% Windows scaling. If it has keys or tracking, pause on the exact key or sample to edit. Enable `dji_multiview`. Call `dji_multiview_angle` with `project_id`, `clip_id`, `expected_frame` and `pane` (1 through 4 from top to bottom). Include `group_id` for Smart Tracking. At an editable frame, the preview returns the side image, previous pose, target pose and scope.
+
+On a Free View shot with movement templates, include the movement's `group_id` at a linked diamond. The preview reports `scope="movement_key"`. Omit the ID at a separate manual key (`scope="manual_key"`). Both edits affect just one key. Between diamonds, omit the ID to get a read-only preview. Pair `previous_key_frame` with `previous_group_id` or `next_key_frame` with `next_group_id`. A null ID at a listed frame means a manual key. Use complete, non-overlapping movements without Smart Tracking on that shot.
 
 Between manual keys, the same request returns a read-only preview with `previous_key_frame` and `next_key_frame`. These are absolute timeline frames. A missing neighbor is reported as null. The connector excludes trimmed keys and keys across a tracked interval. Return to single view and seek to a listed frame, or insert a key with `dji_timeline` (use `dji_tracking_keyframe` inside a tracking gap). Preview the angle again after selecting the new key.
 

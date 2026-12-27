@@ -1137,7 +1137,9 @@ def dji_multiview_angle(project_id: int, clip_id: str, expected_frame: int, pane
     Return to single view for dji_view, dji_region_keyframe or dji_tracking_view.
     Select the normal-speed OSV in single view, pause at 100% scaling, then enable dji_multiview.
     Panes 1 to 4 from top to bottom set yaw to 0, 180, -90 or 90 degrees with a Wide lens.
-    Provide group_id for tracking, including at a cut. For manual keys, pause on an existing key.
+    Provide group_id for tracking, including at a cut. For a Free View movement, provide its
+    group_id only at a linked diamond (scope=movement_key). A separate manual key takes no group_id.
+    Between movement keys, use previous_group_id or next_group_id with the corresponding key frame.
     Without keys or groups, scope=whole_shot changes the entire clip without adding a key.
     Between manual keys the preview reports previous_key_frame and next_key_frame without an edit token.
     Preview returns the native thumbnail and edit scope. Confirm with its expected_revision.

@@ -353,3 +353,100 @@ def test_discard_thumbnail_if_the_frame_changes_during_capture(monkeypatch):
     with pytest.raises(gui.StudioError, match="preview again"):
         angle.choose(st, 7, "osv", None, 0, 1)
     st._capture.assert_called_once_with(101)
+
+
+def motion_fixture(monkeypatch):
+    def sample(position):
+        return dict(p=position, v=[0, .8, 0, 80., .35], e=3)
+
+    def summary(doc):
+        _, keys, group = doc["data"]["nodes"][:3]
+        manual = [angle.draft._kf_out(k, 16000000) for k in keys["keyframes"]]
+        linked = [angle.draft._kf_out(k, 16000000) for k in group["keyframes"]]
+        path = dict(id="move", type=1, samples=2, movement=dict(preset="Camera_360_05"),
+                    keyframes=linked, first=linked[0], last=linked[-1], source_in=16.033333, source_out=20.033333)
+        clip = dict(type="PanoramaVideo", view_mode="free view", clip_id="osv", timeline=[3, 9],
+                    speed=1, source_in=16., keyframes=manual, keyframe_groups=[path])
+        return {"tracks": [{"type": 1, "clips": [clip]}]}
+
+    monkeypatch.setattr(angle.draft, "summarize", summary)
+    return {"data": {"nodes": [
+        dict(id="osv", __type__="PanoramaVideo", freedom_kfs_id="keys", metadata_id="meta"),
+        dict(id="keys", __type__="PanoramaViewKeyframes", parent_id="osv", keyframes=[sample(16000000)],
+             group_refs=[dict(g="move", kt=1, ss=16033333, se=20033333)]),
+        dict(id="move", __type__="PanoramaKeyframeGroup", parent_id="keys", type=1,
+             source_start=16033333, source_end=20033333, keyframes=[sample(16033333), sample(20033332)]),
+        dict(id="meta", __type__="Metadata", parent_id="osv", entries={"clip.fovChanged": "1"}),
+        dict(id="music", __type__="AudioClip", volume=1.)]}}
+
+
+@pytest.mark.parametrize("frame,group,owner,index", [(90, None, 1, 0), (91, "move", 2, 0), (211, "move", 2, 1)])
+def test_movement_angle_is_an_individual_pose(monkeypatch, frame, group, owner, index):
+    doc = motion_fixture(monkeypatch)
+    before = angle.saved(doc, "osv")
+    idx, result = angle.plan(7, before, "osv", group, frame, 30, 3, PANES)
+    assert result["scope"] == ("movement_key" if group else "manual_key")
+    assert result["can_apply"] and not result["already_set"]
+    updated = deepcopy(doc)
+    nodes = updated["data"]["nodes"]
+    nodes[owner]["keyframes"][index]["v"] = [0, -math.pi/2, 0, 60., .6]
+
+    def verified():
+        return angle.verified(before, angle.saved(updated, "osv"), idx, result, 30)
+
+    assert not verified()
+    nodes[3]["entries"]["clip.multiAngleIndex"] = "2"
+    assert verified()
+    again = angle.plan(7, angle.saved(updated, "osv"), "osv", group, frame, 30, 3, PANES)[1]
+    assert again["already_set"] and again["expected_revision"] != result["expected_revision"]
+    other = nodes[3-owner]["keyframes"][0]
+    target = nodes[owner]["keyframes"][index]
+    for obj, field, wrong in [(nodes[4], "volume", .99), (nodes[3]["entries"], "clip.fovChanged", "0"),
+                              (target, "p", target["p"]+1), (target, "e", 4), (other, "p", other["p"]+1),
+                              (target, "v", [0, -math.pi/2, 0, 60., .61])]:
+        previous = obj[field]
+        obj[field] = wrong
+        assert not verified()
+        obj[field] = previous
+    nodes[2]["keyframes"][1-index]["v"][1] += .000001
+    assert not verified()
+
+
+@pytest.mark.parametrize("frame,group", [(90, "move"), (91, None), (211, "other"), (135, "move")])
+def test_movement_pane_requires_the_exact_owner(monkeypatch, frame, group):
+    before = angle.saved(motion_fixture(monkeypatch), "osv")
+    with pytest.raises(gui.StudioError, match="group_id"):
+        angle.plan(7, before, "osv", group, frame, 30, 1, PANES)
+
+
+@pytest.mark.parametrize("frame,prev,next_frame", [(135, 91, 211), (212, 211, None)])
+def test_movement_pane_between_keys_is_read_only(monkeypatch, frame, prev, next_frame):
+    before = angle.saved(motion_fixture(monkeypatch), "osv")
+    _, result = angle.plan(7, before, "osv", None, frame, 30, 1, PANES)
+    assert not result["can_apply"] and "expected_revision" not in result
+    assert (result["previous_key_frame"], result["previous_group_id"]) == (prev, "move")
+    assert (result["next_key_frame"], result["next_group_id"]) == (next_frame, "move" if next_frame else None)
+
+
+@pytest.mark.parametrize("issue", ["overlap", "shared", "duration", "owner", "duplicate", "missing", "alias", "metadata"])
+def test_movement_pane_rejects_ambiguous_keys(monkeypatch, issue):
+    doc = motion_fixture(monkeypatch)
+    nodes = doc["data"]["nodes"]
+    if issue == "overlap":
+        nodes[1]["keyframes"][0]["p"] += 33333
+    elif issue == "shared":
+        nodes.append(dict(nodes[1], id="inactive"))
+    elif issue == "duration":
+        nodes[1]["group_refs"][0]["se"] -= 1
+    elif issue == "owner":
+        nodes[2]["parent_id"] = "other"
+    elif issue == "alias":
+        nodes[0]["dir_lock_kfs_id"] = "keys"
+    elif issue == "metadata":
+        nodes[4]["metadata_id"] = "meta"
+    elif issue == "duplicate":
+        nodes[1]["keyframes"] *= 2
+    else:
+        nodes[1]["group_refs"].clear()
+    with pytest.raises(gui.StudioError):
+        angle.plan(7, angle.saved(doc, "osv"), "osv", "move", 91, 30, 1, PANES)

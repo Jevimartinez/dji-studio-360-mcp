@@ -7,7 +7,7 @@ import re
 import time
 from typing import Literal
 
-from . import draft, gui, preferences, shortcuts as sk, studio_ui as ui
+from . import draft, gui, preferences, shortcut_map as sm, shortcuts as sk, studio_ui as ui
 
 Custom = Literal["custom_1", "custom_2"]
 RED = (242, 36, 67)
@@ -104,11 +104,12 @@ def prompt(st, state, origin, card, kind):
     return im.crop((x-75, y-130, x+180, y+20))
 
 
-def sheet(st, state, page, profile):
+def sheet(st, state, page, profile, stored=None):
     result = {}
     for tab in [p for p in sk.PAGES if p != page]+[page]:
         origin, card = sk.visit(st, state, tab, profile)
-        if not sk.rows(st, tab, card):
+        rows = sk.rows(st, tab, card)
+        if not rows or (stored is not None and not sm.matches(rows, tab, stored)):
             raise gui.StudioError("Cannot identify all keyboard rows")
         result[tab] = cells(card, tab)
     return result, origin, card
@@ -152,52 +153,78 @@ def select(st, state, page, profile, slot, origin, original):
     return None if locked else card
 
 
-def change(st, pid, page, slot, profile, key, confirm=False, expected_revision=None):
-    validate(page, slot, profile, key, confirm, expected_revision)
-    player = sk.Player(st, pid)
-    if player.scale != 1 or player.running():
-        raise gui.StudioError("Pause at 100% Windows scaling")
-    owner, frame = player.state[1], player.frame()
-    doc = draft.load(pid)[1]
-    summary = draft.summarize(doc)
+class Session:
+    """Recheck the editor, paused project and complete maps at write boundaries."""
 
-    def guard():
-        preferences.check_idle(pid, owner, summary)
-        if sk.saved() != profile or draft.load(pid)[1] != doc:
-            raise gui.StudioError("Check the open project and active custom profile with dji_shortcuts")
+    def __init__(self, st, pid, profile):
+        self.st, self.pid, self.profile = st, pid, profile
+        self.player = sk.Player(st, pid)
+        if self.player.scale != 1 or self.player.running():
+            raise gui.StudioError("Pause at 100% Windows scaling")
+        self.owner, self.frame = self.player.state[1], self.player.frame()
+        self.doc = draft.load(pid)[1]
+        self.summary = draft.summarize(self.doc)
+        self.expected = sm.read()
+        self.guard()
 
-    def start():
-        guard()
-        ui.open_settings(st, "shortcuts")
-        s = ui.identity(st)
-        if s[1] != owner or s[3] != (pid,) or not s[2] or len(s[-1]) != 1:
+    def guard(self):
+        preferences.check_idle(self.pid, self.owner, self.summary)
+        if (sk.saved() != self.profile or draft.load(self.pid)[1] != self.doc
+                or sm.read() != self.expected):
+            raise gui.StudioError("Check the open project and saved keyboard profiles with dji_shortcuts")
+
+    def start(self, page):
+        self.guard()
+        ui.open_settings(self.st, "shortcuts")
+        state = ui.identity(self.st)
+        if state[1] != self.owner or state[3] != (self.pid,) or not state[2] or len(state[-1]) != 1:
             raise gui.StudioError("Expected the Studio shortcuts overlay")
-        return s
+        keys, origin, card = sheet(self.st, state, page, self.profile, self.expected[self.profile])
+        if footer(self.st, card) or focused(card, page):
+            raise gui.StudioError("Expected a clean keyboard dialog")
+        return state, keys, origin, card
 
-    def close(save, expected):
-        card = current_card(st, state, page, profile, origin)
+    def close(self, state, page, origin, expected_cells, *, save_as=None):
+        st = self.st
+        card = current_card(st, state, page, self.profile, origin)
         dirty = footer(st, card)
-        if cells(card, page) != expected or (save and not dirty):
+        save = save_as is not None
+        if cells(card, page) != expected_cells or (save and not dirty):
             raise gui.StudioError(ui.STALE)
-        guard()
+        self.guard()
         if ui.identity(st) != state:
             raise gui.StudioError(ui.STALE)
         st._send(state[2], origin[0]+(424 if save else 528), origin[1]+card.height-38, hover=.15)
         time.sleep(.85)
         if dirty and not save:
             prompt(st, state, origin, card, "discard")
-        ui.editor(st, pid)
-        player.check()
-        guard()
-        if player.running() or player.frame() != frame:
+        if save:
+            self.expected = save_as
+        ui.editor(st, self.pid)
+        self.player.check()
+        self.guard()
+        if self.player.running() or self.player.frame() != self.frame:
             raise gui.StudioError("Check playback and the keyboard profile before retrying")
 
-    state = start()
-    before, origin, card = sheet(st, state, page, profile)
-    if footer(st, card) or focused(card, page):
-        raise gui.StudioError("Expected a clean keyboard dialog")
+
+def proposed(key):
+    if key == "clear":
+        return None
+    if key == "delete":
+        return "Del"
+    return key.capitalize()
+
+
+def change(st, pid, page, slot, profile, key, confirm=False, expected_revision=None):
+    validate(page, slot, profile, key, confirm, expected_revision)
+    session = Session(st, pid, profile)
+    maps = session.expected
+    name = sm.SLOTS[page][slot]
+    target = {**maps, profile: {**maps[profile], name: proposed(key)}}
+    state, before, origin, card = session.start(page)
     row = next(item for item in sk.rows(st, page, card) if item["slot"] == slot)
-    result = dict(page=page, profile=profile, key=key, **row)
+    result = dict(page=page, profile=profile, key=key, command=name.replace("%20", " "),
+                  previous_key=maps[profile][name], requested_key=target[profile][name], **row)
     images = [card]
     box = dict(sk.slots(page))[slot]
     status = "unchanged"
@@ -207,7 +234,7 @@ def change(st, pid, page, slot, profile, key, confirm=False, expected_revision=N
         if field is None:
             status = "locked"
         else:
-            guard()
+            session.guard()
             field = current_card(st, state, page, profile, origin)
             if (focused(field, page) != [slot] or cells(field, page) != before[page]
                     or ui.identity(st) != state):
@@ -230,27 +257,26 @@ def change(st, pid, page, slot, profile, key, confirm=False, expected_revision=N
                 images.append(new)
                 staged, origin, new = sheet(st, state, page, profile)
                 expected = {**before, page: {**before[page], slot: after[slot]}}
-                if (staged != expected or after != staged[page] or not footer(st, new)
+                if (target == maps or staged != expected or after != staged[page] or not footer(st, new)
                         or sk.assigned(sk.key_image(new, box)) != (key != "clear")):
                     status = "unexpected"
                 if status == "preview":
-                    result["expected_revision"] = digest([pid, owner, profile, page, slot, key, before, staged])
+                    result["expected_revision"] = digest(
+                        [pid, session.owner, profile, page, slot, key, maps, before, staged])
 
     save = confirm and status == "preview" and result["expected_revision"] == expected_revision
-    close(save, staged[page])
+    session.close(state, page, origin, staged[page], save_as=target if save else None)
     if staged != before:
-        state = start()
-        observed, origin, final = sheet(st, state, page, profile)
-        if footer(st, final):
-            raise gui.StudioError("Unexpected pending edits after reopening Studio shortcuts")
-        close(False, observed[page])
+        state, observed, origin, final = session.start(page)
+        session.close(state, page, origin, observed[page])
         if observed != (staged if save else before):
             raise gui.StudioError("Cannot verify all 45 bindings. Inspect the active custom profile")
         if save:
             images[-1] = final
     if status == "unexpected" or (confirm and not save):
         raise gui.StudioError("Shortcut preview changed or was rejected. Check the map and preview again")
-    return dict(result, status="verified" if save else status, changed=save), images
+    return dict(result, status="verified" if save else status, changed=save,
+                saved_key=session.expected[profile][name]), images
 
 
 def check_fields(st, state, page, profile, origin, card):

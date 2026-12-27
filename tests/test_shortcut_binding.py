@@ -94,7 +94,12 @@ def dialog(monkeypatch):
     monkeypatch.setattr(binding.ui, "identity", lambda st: state)
     monkeypatch.setattr(binding.ui, "editor", Mock())
     monkeypatch.setattr(binding.ui, "open_settings", Mock())
-    monkeypatch.setattr(sk, "rows", lambda *args: [dict(slot="left_1", label_ocr="Play", assigned=True)])
+    st.maps = {p: dict.fromkeys(binding.sm.ALL) for p in binding.sm.PROFILES}
+    st.maps["custom_2"]["Pause"] = "Space"
+    monkeypatch.setattr(binding.sm, "read", lambda: {p: dict(m) for p, m in st.maps.items()})
+    monkeypatch.setattr(sk, "rows", lambda st, page, card: [
+        dict(slot=slot, label_ocr="Play", assigned=sk.assigned(sk.key_image(card, box)))
+        for slot, box in sk.slots(page)])
     monkeypatch.setattr(binding, "footer", lambda st, card: card.getpixel((391, 342)) == binding.RED)
     monkeypatch.setattr(binding, "current_card", lambda *args: st.card)
     monkeypatch.setattr(sk, "visit", lambda st, s, tab, profile: ((0, 0), st.card.copy() if tab == "player"
@@ -114,6 +119,7 @@ def dialog(monkeypatch):
         elif (x, y) == (424, 342):
             st.saves += 1
             if not st.reject:
+                st.maps["custom_2"]["Pause"] = binding.proposed(st.staged)
                 st.original = blank()
                 st.original.paste(st.card.crop((176, 106, 268, 126)), (176, 106))
             st.card = st.original.copy()
@@ -126,6 +132,7 @@ def dialog(monkeypatch):
 
     def stage(hwnd, key):
         assert binding.focused(st.card, "player") == ["left_1"]
+        st.staged = key
         st.card = blank()
         if key != "clear":
             st.card.putpixel((258, 116), (255,)*3)
@@ -283,3 +290,27 @@ def test_only_locked_toast_may_retain_previous_field(monkeypatch, message, activ
         with pytest.raises(gui.StudioError, match="exclusive focus"):
             binding.select(*args)
     st._send.assert_called_once_with(14, 242, 148, hover=.15)
+
+
+@pytest.mark.parametrize("profile", ["custom_2", "custom_1", "final_cut_pro", "premiere_pro"])
+def test_changes_outside_visible_rows_invalidate_preview(profile, dialog):
+    token = attempt(dialog)[0]["expected_revision"]
+    dialog.maps[profile]["Cut"] = "Ctrl+X"
+    with pytest.raises(gui.StudioError, match="preview changed"):
+        attempt(dialog, token=token)
+    assert dialog.saves == 0
+
+
+def test_reject_saved_value_when_pixels_match_but_key_does_not(dialog):
+    token = attempt(dialog)[0]["expected_revision"]
+    original = dialog._send.side_effect
+
+    def wrong_value(hwnd, x, y, hover):
+        original(hwnd, x, y, hover)
+        if x == 424:
+            dialog.maps["custom_2"]["Pause"] = "Ctrl+J"
+
+    dialog._send.side_effect = wrong_value
+    with pytest.raises(gui.StudioError, match="saved keyboard profiles"):
+        attempt(dialog, token=token)
+    assert dialog.saves == 1

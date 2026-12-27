@@ -454,6 +454,8 @@ Studio replaced the selection on the three-shot fixture when the connector sent 
 
 At frame 165 on the mixed track the preview listed the MP4 first and the MOV second. Missing and invalid revisions were rejected. With the magnet on, the surviving OSV moved to [0, 31.733333) seconds. With the magnet off, it stayed at [4, 35.733333). The first Undo restored the MOV. The second restored the MP4 and the original nodes. On the magnet-off run, Studio temporarily stopped responding after saving the first Undo. The saved nodes matched the intermediate state. After the editor recovered, a fresh client performed only the remaining Undo.
 
+In a later magnet-on test the MCP verified both removals. The player then stopped responding before the first Undo. After checking that only the disposable project was open and backing it up, the test operator closed the frozen editor and restored the pre-test draft with Studio stopped. All 30 saved nodes matched the original. Restarting Studio loses the session's Undo history.
+
 Run `python tests/live_mixed.py --edit-scratch-project ID --separate-removal` on a disposable InsertBench fixture. Use a single 30 fps video track with the MOV, OSV and MP4 above. Pause with no selection and the full track visible. The test uses the current magnet setting, checks both Undo steps and verifies source sizes and modification times.
 
 ### Consecutive selections

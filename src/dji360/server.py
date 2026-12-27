@@ -1208,6 +1208,7 @@ def dji_player(project_id: int, command: playback.Command = "status", frame: int
 def dji_shortcuts(project_id: int, page: shortcuts.Page = "player", profile: shortcuts.Profile | None = None,
                   expected_profile: shortcuts.Profile | None = None) -> list:
     """Read the active keyboard profile and show the actual shortcut table for player, edit or basic.
+    Bindings include slot (left_1, right_1 etc.), assigned and untrusted label_ocr. Check the image for keys.
     Omit both profiles to inspect. Changing the global profile takes effect immediately across projects.
     Supply both the exact expected_profile and the new profile with user permission. No individual rebinding.
     """

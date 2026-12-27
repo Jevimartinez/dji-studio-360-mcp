@@ -95,6 +95,59 @@ def switch(st, state, old, target):
         raise gui.StudioError("Check the global keyboard profile before retrying")
 
 
+COUNTS = {"player": (6, 6), "edit": (10, 10), "basic": (7, 6)}
+
+
+def slots(page):
+    """Key fields in the 600 px wide shortcut card, in column order."""
+    for column, left, count in zip(("left", "right"), (174, 472), COUNTS[page]):
+        for row in range(count):
+            top = 104+32*row
+            yield f"{column}_{row+1}", (left, top, left+96, top+24)
+
+
+def key_image(card, box):
+    left, top, right, bottom = box
+    # Ignore the red focus outline and the separate clear button.
+    return card.crop((left+2, top+2, right-2, bottom-2)).convert("RGB")
+
+
+def assigned(cell):
+    return cell.convert("L").getextrema()[1] > 95
+
+
+def rows(st, page, card):
+    if card.size != (600, HEIGHTS[PAGES.index(page)]):
+        raise gui.StudioError("Unexpected keyboard reference size")
+    labels = []
+    for x, count in zip((28, 327), COUNTS[page]):
+        area = (x-2, 100, x+138, card.height-88)
+        lines = sorted(st.ocr(area, 3, image=card), key=lambda item: item[1][1])
+        if len(lines) != count:
+            return []
+        for i, (text, box) in enumerate(lines):
+            if (not text or abs(ui.center(box)[1]-116-i*32) > 5
+                    or not x-4 <= box[0] < box[2] <= x+140):
+                return []
+            labels.append(text)
+    return [dict(slot=slot, label_ocr=text, assigned=assigned(key_image(card, box)))
+            for text, (slot, box) in zip(labels, slots(page), strict=True)]
+
+
+def visit(st, state, page, profile):
+    x, y, current, active, im = read(st, state)
+    if active != profile:
+        raise gui.StudioError(ui.STALE)
+    if current != page:
+        st._send(state[2], x+36+72*PAGES.index(page), y+12, hover=.15)
+        time.sleep(.75)
+        x, y, current, active, im = read(st, state)
+        if current != page or active != profile:
+            raise gui.StudioError("Cannot verify the selected shortcut tab")
+    top = y-64
+    return (x-28, top), im.crop((x-28, top, x+572, top+HEIGHTS[PAGES.index(page)]))
+
+
 def show(st, pid, page, profile=None, expected=None):
     if (page not in PAGES or (profile is None) != (expected is None)
             or profile is not None and (profile not in PROFILES or expected not in PROFILES)):
@@ -113,11 +166,7 @@ def show(st, pid, page, profile=None, expected=None):
     if expected and old != expected:
         raise gui.StudioError(ui.STALE)
     if current != page:
-        st._send(state[2], x+36+72*PAGES.index(page), y+12, hover=.15)
-        time.sleep(.75)
-        x, y, current, active, im = read(st, state)
-        if current != page or active != old:
-            raise gui.StudioError("Cannot verify the selected shortcut tab")
+        visit(st, state, page, old)
     if profile and profile != old:
         switch(st, state, old, profile)
     x, y, current, active, im = read(st, state)
@@ -135,4 +184,6 @@ def show(st, pid, page, profile=None, expected=None):
         raise gui.StudioError("Inspect the keyboard profile and open project before retrying")
     result = {"status": "verified", "page": current, "profile": active, "previous": old,
               "profiles": PROFILES, "changed": old != active}
-    return result, im.crop((x-28, y-64, x+572, bottom))
+    card = im.crop((x-28, y-64, x+572, bottom))
+    result["bindings"] = rows(st, current, card)
+    return result, card

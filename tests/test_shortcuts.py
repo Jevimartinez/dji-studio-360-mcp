@@ -46,3 +46,34 @@ def test_unknown_saved_profile_is_not_a_default(monkeypatch, tmp_path):
     file.write_text("[General]\nShortcutConfigTypeKey=-1\n", encoding="utf-8")
     with pytest.raises(gui.StudioError):
         keys.saved()
+
+
+@pytest.mark.parametrize("page,counts", [("player", (6, 6)), ("edit", (10, 10)), ("basic", (7, 6))])
+def test_rows_bind_captions_to_fields_in_both_columns(page, counts):
+    from unittest.mock import Mock
+
+    card = Image.new("RGB", (600, keys.HEIGHTS[keys.PAGES.index(page)]), (47, 48, 50))
+    st = Mock()
+    columns = [[(f"label-{x}-{r}", (x, 110+r*32, x+110, 122+r*32)) for r in range(count)]
+               for x, count in zip((28, 327), counts)]
+    st.ocr.side_effect = [col[::-1] for col in columns]
+    card.putpixel((260, 116), (240,)*3)
+    card.putpixel((555, 116+32*(counts[1]-1)), (155,)*3)
+    rows = keys.rows(st, page, card)
+    assert len(rows) == sum(counts)
+    assert rows[0] == dict(slot="left_1", label_ocr="label-28-0", assigned=True)
+    assert rows[-1]["slot"] == f"right_{counts[1]}" and rows[-1]["assigned"]
+    assert not any(row["assigned"] for row in rows[1:-1])
+    for bad in [columns[0][1:], columns[0][:-1]+columns[0][:1], [("", (28, 110, 138, 122))]+columns[0][1:]]:
+        st.ocr.side_effect = [bad, columns[1]]
+        assert keys.rows(st, page, card) == []
+
+
+def test_binding_cell_ignores_only_the_focus_border_and_clear_button():
+    card = Image.new("RGB", (600, 380), (47, 48, 50))
+    left = dict(keys.slots("player"))["left_1"]
+    for x in (174, 269, 280):
+        card.putpixel((x, 116), (250,)*3)
+    assert not keys.assigned(keys.key_image(card, left))
+    card.putpixel((256, 116), (250,)*3)
+    assert keys.assigned(keys.key_image(card, left))

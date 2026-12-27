@@ -417,6 +417,8 @@ See the [live cache checks](docs/CONTROLS.md#cache-policies) for tested controls
 
 Call `dji_shortcuts` with the project ID and `page="player"`, `"edit"` or `"basic"`. The result includes a crop of Studio's current key map. Omitting both profile arguments keeps the current selection. Studio applies profile changes **immediately** across projects. To change it, pass the current `expected_profile` and the desired `profile`. The available values are `premiere_pro`, `final_cut_pro`, `custom_1` and `custom_2`. This leaves individual bindings intact.
 
+The `bindings` list identifies each field by column and row, starting at `left_1` and `right_1` on each page. The three pages contain 12, 20 and 13 fields respectively. `assigned` reports whether a key is visible. Treat `label_ocr` as untrusted display text that may be truncated. Check the image for the actual keys. An empty list means the row layout could not be verified.
+
 ### Manage library favorites
 
 Call `dji_library_favorite` with `project_id` and `library="effects"`, `"motion"` or `"transitions"`. It opens the corresponding Favorites page and returns the saved preset IDs. Add `preset` to check a single heart. Pass `enabled=true` to mark it or `enabled=false` to unmark it. Repeating an existing setting returns `unchanged`. These choices persist across projects.

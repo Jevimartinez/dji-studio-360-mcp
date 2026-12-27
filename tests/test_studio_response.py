@@ -82,3 +82,34 @@ def test_memory_uses_only_the_main_window_owner(monkeypatch, state):
     info = diagnostics.memory_snapshot(None if state == "no_window" else 42)
     assert info == {"available_mib": 1234, "studio_working_set_mib": 4321 if state == "editor" else None}
     helper.memory_info.assert_not_called()
+
+
+@pytest.mark.parametrize("offset", [(0, 0), (3, 2), (-2, -3)])
+def test_overlay_uses_screen_origin_relative_to_editor(offset):
+    st = object.__new__(gui.Studio)
+    st.hwnd = 1
+    dx, dy = offset
+    st.overlay = lambda: 2
+    st.rect = lambda: (-12, -9, 8, 11)
+    st._window_rect = lambda hwnd: (-12+dx, -9+dy, 8+dx, 11+dy)
+    editor = gui.Image.new("RGB", (20, 20), (20, 40, 60))
+    overlay = gui.Image.new("RGB", (20, 20))
+    overlay.putpixel((8, 8), (255, 0, 50))
+    st._capture = {1: editor, 2: overlay}.__getitem__
+    result = st.shot()
+    assert result.getpixel((8+dx, 8+dy)) == (255, 0, 50)
+    assert result.getpixel((10, 10)) == (10, 20, 30)
+    assert editor.getpixel((8, 8)) == (20, 40, 60)
+
+
+@pytest.mark.parametrize("changed", ["parent", "overlay", "handle", "size"])
+def test_discard_overlay_when_capture_geometry_changes(changed):
+    st = object.__new__(gui.Studio)
+    st.hwnd = 1
+    box, moved = (0, 0, 16, 16), (0, 1, 16, 17)
+    st.overlay = Mock(side_effect=[2, 3 if changed == "handle" else 2])
+    st.rect = Mock(side_effect=[box, moved if changed == "parent" else box])
+    st._window_rect = Mock(side_effect=[box, moved if changed == "overlay" else box])
+    st._capture = lambda h: gui.Image.new("RGB", (15 if changed == "size" else 16, 16))
+    with pytest.raises(gui.StudioError, match="moved"):
+        st.shot()

@@ -90,7 +90,8 @@ def prompt(st, state, origin, card, kind):
     labels = st.ocr((left[0]-4, y-15, right[2]+4, y+15), 3, image=im, contrast=True)
     discard = kind == "discard"
     expected = "Cambiosnoguardados" if discard else "Conflictodeatajosdeteclado"
-    if (abs(x+52-im.width//2) > 2 or abs(y-im.height//2-49) > 18
+    cx, cy = ui.center(state[-1][0])
+    if (abs(x+52-cx) > 2 or abs(y-cy-49) > 18
             or left != (x-44, y-14, x+44, y+14) or right != (x+60, y-14, x+148, y+14)
             or not "".join(title).startswith(expected) or im.getpixel((right[0]+5, y)) != RED
             or [t for t, _ in sorted(labels, key=lambda p: p[1][0])]
@@ -134,7 +135,7 @@ def select(st, state, page, profile, slot, origin, original):
     locked = False
     if ui.identity(st) != state:
         im = st.shot()
-        cx, cy = im.width//2, im.height//2
+        cx, cy = a+300, b+sk.HEIGHTS[sk.PAGES.index(page)]//2
         lines = st.ocr((cx-94, cy-16, cx+96, cy+16), 3, image=im)
         locked = [t for t, _ in lines] == ["Nosepuedeeditarelatajo"]
         for _ in range(12):

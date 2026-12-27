@@ -23,7 +23,7 @@ def saved():
     return PROFILES[int(value)]
 
 
-def layout(items, image):
+def layout(items, image, overlay=None):
     tabs = sorted((i["box"] for i in items if i["role"] == "TabItem" and i["enabled"]))
     combos = [i for i in items if i["role"] == "ComboBox" and i["enabled"]]
     if len(tabs) != 3 or len(combos) != 1:
@@ -40,7 +40,9 @@ def layout(items, image):
     if len(active) != 1:
         raise gui.StudioError("Cannot identify the active keyboard tab")
     h = HEIGHTS[active[0]]
-    if abs(y-64+h/2-image.height/2) > 2 or abs(x+272-image.width/2) > 2:
+    cx, cy = ui.center(overlay or (0, 0, *image.size))
+    if (abs(y-64+h/2-cy) > 2 or abs(x+272-cx) > 2
+            or not (0 <= x-28 < x+572 <= image.width and 0 <= y-64 < y-64+h <= image.height)):
         raise gui.StudioError("Unexpected shortcut dialog size")
     return x, y, PAGES[active[0]], PROFILES[int(combo["name"])]
 
@@ -64,7 +66,7 @@ def read(st, state):
     if ui.identity(st) != state:
         raise gui.StudioError(ui.STALE)
     im = st.shot()
-    x, y, page, profile = layout([i for i, _ in ui.controls(st)], im)
+    x, y, page, profile = layout([i for i, _ in ui.controls(st)], im, state[-1][0])
     title = st.ocr((x+120, y-62, x+430, y-23), 3, image=im)
     row = st.ocr((x-2, y-2, x+550, y+30), 3, image=im)
     if (not any(gui.matches("shortcuts", t) for t, _ in title)
@@ -87,7 +89,7 @@ def switch(st, state, old, target):
     box = menu[-1][1]
     point = option(box, st.ocr(box, 3), target)
     if (ui.identity(st) != menu or saved() not in (None, old)
-            or layout([i for i, _ in ui.controls(st)], st.shot())[3] != old):
+            or layout([i for i, _ in ui.controls(st)], st.shot(), state[-1][0])[3] != old):
         raise gui.StudioError(ui.STALE)
     st._send(state[2], *point, hover=.15)
     time.sleep(.8)

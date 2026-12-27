@@ -77,3 +77,17 @@ def test_binding_cell_ignores_only_the_focus_border_and_clear_button():
     assert not keys.assigned(keys.key_image(card, left))
     card.putpixel((256, 116), (250,)*3)
     assert keys.assigned(keys.key_image(card, left))
+
+
+def test_shortcuts_center_on_displaced_overlay_and_reject_clipped_card():
+    image = Image.new("RGB", (1920, 1032))
+    x, y = 865, 514
+    items = [dict(role="TabItem", enabled=True, box=(x+i*72, y, x+i*72+72, y+24)) for i in range(3)]
+    items.append(dict(role="ComboBox", enabled=True, name="0", box=(x+416, y, x+544, y+24)))
+    image.putpixel((x+5, y+12), (69, 70, 73))
+    overlay = (177, 124, 2097, 1156)
+    assert keys.layout(items, image, overlay) == (x, y, "player", "premiere_pro")
+    with pytest.raises(gui.StudioError):
+        keys.layout(items, image)
+    with pytest.raises(gui.StudioError):
+        keys.layout(items, image.crop((0, 0, 1300, 1032)), overlay)

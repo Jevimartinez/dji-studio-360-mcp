@@ -151,8 +151,13 @@ class Studio:
 
     # -- looking
     def rect(self) -> tuple[int, int, int, int]:
+        return self._window_rect(self.hwnd)
+
+    @staticmethod
+    def _window_rect(hwnd):
         r = w.RECT()
-        _user32.GetWindowRect(self.hwnd, ctypes.byref(r))
+        if not _user32.GetWindowRect(hwnd, ctypes.byref(r)):
+            raise StudioError("Cannot locate Studio's window")
         return r.left, r.top, r.right, r.bottom
 
     def overlay(self) -> int | None:
@@ -193,11 +198,18 @@ class Studio:
                 if c.ProcessId == self.root().ProcessId and _user32.IsWindowVisible(c.NativeWindowHandle):
                     im.paste(self._capture(c.NativeWindowHandle), self.rel(c)[:2])
         if over:
+            parent, popup = self.rect(), self._window_rect(over)
             top = self._capture(over)  # black where it is see-through
-            if top.size == im.size:
-                r, g, b = top.split()
-                solid = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v else 0)
-                im = Image.composite(top, im.point(lambda v: v // 2), solid)
+            if (self.overlay() != over or self.rect() != parent or self._window_rect(over) != popup
+                    or top.size != (popup[2]-popup[0], popup[3]-popup[1])
+                    or im.size != (parent[2]-parent[0], parent[3]-parent[1])):
+                raise StudioError("Studio moved during the screenshot. Inspect the window again")
+            # Windows may reposition AppOverlay separately after a display change.
+            # Keep screenshots, UI Automation and directed clicks in editor coordinates.
+            r, g, b = top.split()
+            solid = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v else 0)
+            im = im.point(lambda v: v // 2)
+            im.paste(top, (popup[0]-parent[0], popup[1]-parent[1]), solid)
         return im
 
     @staticmethod

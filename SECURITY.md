@@ -53,6 +53,8 @@ A LUT import copies a trusted local 3D .cube into Studio's shared filter library
 
 Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.
 
+`dji_shortcut_binding` sends a single allowed key to the Studio overlay only after checking focus, or clicks the adjacent clear control. It declines conflicts and uses Cancel to discard previews. A confirmation binds the proposed images of the key fields to the project, running Studio process, profile, page, slot and requested key. This checks consistency only. Confirm with permission after reviewing the actual key in the images. A screenshot comparison cannot prove what command a key will execute or exclude simultaneous input. Avoid pressing keys during the operation. If interrupted, inspect the open dialog and all three pages before retrying. Record the original shortcut because some combinations can only be restored manually.
+
 ## Global cache cleanup policies
 
 `dji_cache_policy` uses Studio's own Global settings dialog. It reads the CacheCleaner section of the preferences file and checks the active values in both rows. It never writes the file directly. Confirm only a fresh preview for the intended project, Studio process and policy. A preview is a consistency check. It cannot grant consent.

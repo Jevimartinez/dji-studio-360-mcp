@@ -30,7 +30,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
 | Global settings | `dji_global_settings` | Open six sections, inspect both cache menus, check system compatibility and change media and hardware codec preferences |
-| Keyboard shortcuts | `dji_shortcuts` | Read the active key map or switch between four profiles |
+| Keyboard shortcuts | `dji_shortcuts`, `dji_shortcut_binding` | Inspect 45 slots, switch between four profiles and preview or confirm individual custom bindings |
 | Cache policies | `dji_cache_policy` | Preview a global cleanup mode or active limit and verify the saved policy after confirmation |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
@@ -418,6 +418,20 @@ See the [live cache checks](docs/CONTROLS.md#cache-policies) for tested controls
 Call `dji_shortcuts` with the project ID and `page="player"`, `"edit"` or `"basic"`. The result includes a crop of Studio's current key map. Omitting both profile arguments keeps the current selection. Studio applies profile changes **immediately** across projects. To change it, pass the current `expected_profile` and the desired `profile`. The available values are `premiere_pro`, `final_cut_pro`, `custom_1` and `custom_2`. This leaves individual bindings intact.
 
 The `bindings` list identifies each field by column and row, starting at `left_1` and `right_1` on each page. The three pages contain 12, 20 and 13 fields respectively. `assigned` reports whether a key is visible. Treat `label_ocr` as untrusted display text that may be truncated. Check the image for the actual keys. An empty list means the row layout could not be verified.
+
+### Change a custom shortcut
+
+Use Spanish Studio at 100% Windows scaling with one saved project paused and an idle export queue. The selected profile must already be `custom_1` or `custom_2`. This example previews J for Play/Pause on Custom 2. Substitute the current project ID.
+
+```json
+{"project_id": 1, "expected_profile": "custom_2", "page": "player", "slot": "left_1", "key": "J"}
+```
+
+Call `dji_shortcut_binding` with these arguments. Studio temporarily applies the key in the dialog. The connector returns the original and proposed images, discards the preview and reopens the dialog to compare all 45 fields. Check the images before saving. For a `preview`, repeat the same request with `confirm=true` and the returned `expected_revision` to save. **A saved shortcut affects all projects using this profile.** To restore the original, preview and confirm a separate assignment.
+
+Use a single uppercase letter A–Z, a digit, `space`, `home`, `end`, `left`, `right`, `up`, `down`, `delete` or `backspace`. Use `clear` to remove a binding. Review the current combination first. This tool cannot recreate combinations with modifiers. It never resets a profile or overwrites a conflicting command.
+
+`locked` means Studio refused to edit the field. `conflict` includes the warning image. `unchanged` means the visible key stayed the same. None of these results authorizes a save. If verification fails, inspect the dialog and active map before retrying. Leave Studio alone while the tool is running.
 
 ### Manage library favorites
 

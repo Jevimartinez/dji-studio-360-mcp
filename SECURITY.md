@@ -53,6 +53,12 @@ A LUT import copies a trusted local 3D .cube into Studio's shared filter library
 
 Global media and codec preferences and the keyboard profile affect other projects immediately. Cancel in the shortcuts window does not revert a profile switch. Record previous values before changing them. The dedicated tools read individual keys from Studio's settings file to check changes made in the UI. A draft backup does not restore global preferences or project names.
 
+## Global cache cleanup policies
+
+`dji_cache_policy` uses Studio's own Global settings dialog. It reads the CacheCleaner section of the preferences file and checks the active values in both rows. It never writes the file directly. Confirm only a fresh preview for the intended project, Studio process and policy. A preview is a consistency check. It cannot grant consent.
+
+Studio may automatically evict cached files when cleanup is enabled or a limit is reduced. Do not set `accept_cleanup=true` without explicit permission for that risk. A draft backup, changing the setting back or using Undo cannot recover evicted files. The tool does not invoke manual deletion. Keep other Studio windows closed and do not interact with the controls while an operation is running.
+
 ## Project folders and recovery
 
 The Home directory action can open Windows File Explorer. Verification reads the folder and selected paths in matching Explorer windows. Recently Deleted can expose private project names. Ask the owner before recycling a draft. The native confirmation and recovery menus were checked on Spanish Studio 1.2.46. Future versions may change the dialogs. Preview opens the native recycling confirmation and cancels. An unexpected dialog can require manual dismissal.

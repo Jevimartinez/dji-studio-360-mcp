@@ -31,6 +31,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
 | Global settings | `dji_global_settings` | Open six sections, inspect both cache menus, check system compatibility and change media and hardware codec preferences |
 | Keyboard shortcuts | `dji_shortcuts` | Read the active key map or switch between four profiles |
+| Cache policies | `dji_cache_policy` | Preview a global cleanup mode or active limit and verify the saved policy after confirmation |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
 | Export a frame | `dji_snapshot` | Read or save a Studio-rendered JPEG in the project aspect ratio or a 2:1 panorama |
 | Full screen | `dji_fullscreen` | Enter, read status, play, pause, seek and exit. Leave full screen before editing. |
@@ -394,6 +395,23 @@ Use `section="environment"` to read Studio's historical `last_result`. For the S
 Check `check_result`, `timeline_matches` and `recovery_pending`. A successful restart can still have an unverified test result. When recovery is pending, use `dji_recovery` to preview and restore the same project. Verify the timeline before continuing. If Studio reports `needs_reopen`, use the recovery tool's `reopen` action with the confirmed name.
 
 Changes affect **all projects**. With permission, supply a `setting` and an explicit `enabled` value. The media settings are `log_preview`, `log_add_to_track` and `hide_loop_merge_prompt`. The codec settings are `hardware_decode` and `hardware_encode`. Keep the returned `previous` value to restore it later. The tool checks the native checkbox and the saved preference.
+
+### Global cache policies
+
+In Spanish Studio, pause one project at 100% Windows scaling with an idle export queue. Use `dji_global_settings(section="cache")` to read usage and the two active limits. Call `dji_cache_policy` with that project ID and `cache="resource"` or `cache="system"` to preview one change.
+
+| Requested change | Parameter |
+|---|---|
+| Disable automatic cleanup | `mode="off"` |
+| Use the stored size or age limit | `mode="size"` or `mode="age"` |
+| Adjust the active size limit | `limit_gb` in whole GB as displayed by Studio |
+| Adjust the active age limit | `age_days` in whole days |
+
+Read `previous`, `requested` and both entries in `policies`. Studio retains the limits for inactive modes. **Switching modes applies the stored limit immediately.** Check it before confirming. To confirm, repeat the same request with `confirm=true` and the returned `expected_revision`. A changed policy or restarted editor invalidates the preview.
+
+**These settings affect every project.** Enabling a cleanup rule, switching to a different active rule or reducing a limit requires `accept_cleanup=true` and explicit permission for Studio to remove cached files. Project Undo cannot restore those files. The tool uses the native selectors and fields and never presses either trash button. If a change cannot be verified, inspect Global settings before retrying.
+
+See the [live cache checks](docs/CONTROLS.md#cache-policies) for tested controls and limitations.
 
 ### Read the keyboard shortcuts
 

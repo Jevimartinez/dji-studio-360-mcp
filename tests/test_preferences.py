@@ -185,3 +185,39 @@ def test_usage_includes_the_last_letter_of_three_digit_megabytes():
     view.ocr.return_value = [("123.9MB", ())]
     assert prefs.usage(view, None, 149) == "123.9MB"
     assert all(c.args[0] == (209, 136, 270, 162) for c in view.ocr.call_args_list)
+
+
+@pytest.mark.parametrize("index,y", [(0, 93), (1, 236)])
+@pytest.mark.parametrize("choice", [None, 0, 1, 2, "stale", "blocked"])
+def test_cache_menu_only_selects_a_validated_row(monkeypatch, index, y, choice):
+    from unittest.mock import Mock, call
+
+    dialog = Mock()
+    view = dialog.view
+    controls = [dict(role="ComboBox", name=mode, box=(215, top, 439, top+28), enabled=True)
+                for top, mode in [(93, "off"), (236, "size")]]
+    view.dialogs.return_value = [Mock()]
+    view.rel.return_value = (215, y+32, 439, y+132)
+    view.overlay.return_value = None
+    monkeypatch.setattr(prefs.ui, "controls", lambda *_: [(item, Mock()) for item in controls])
+    monkeypatch.setattr(prefs.ui, "identity", lambda *_: dialog.state)
+    monkeypatch.setattr(prefs.ui, "surface", lambda *_: view)
+    monkeypatch.setattr(prefs.time, "sleep", lambda *_: None)
+    labels = ["off", "size", "age"]
+    second = labels[::-1] if choice == "stale" else labels
+    monkeypatch.setattr(prefs, "cache_choices", Mock(side_effect=[labels, second]))
+    guard = Mock()
+    if choice == "blocked":
+        guard.side_effect = gui.StudioError("project changed")
+    arrow = call(view.hwnd, 423, y+14, hover=.15)
+    if choice in ("blocked", "stale"):
+        with pytest.raises(gui.StudioError):
+            prefs.cache_menu(dialog, controls, index, select=1, guard=guard)
+        assert view._send.call_args_list == [arrow, arrow]
+    elif choice is None:
+        assert prefs.cache_menu(dialog, controls, index) == labels
+        assert view._send.call_args_list == [arrow, arrow]
+    else:
+        assert prefs.cache_menu(dialog, controls, index, select=choice, guard=guard) == labels
+        guard.assert_called_once_with(labels)
+        assert view._send.call_args_list == [arrow, call(view.hwnd, 340, y+50+32*choice, hover=.14)]

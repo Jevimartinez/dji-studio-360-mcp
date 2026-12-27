@@ -12,7 +12,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
-from . import home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_presets, export_queue, export_runs, export_save, favorites, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, log_recovery, recovery_luts, luts, marker_menu, movement, movement_range, movement_remove, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, watermark, wheels
+from . import cache_policy, home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_presets, export_queue, export_runs, export_save, favorites, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, log_recovery, recovery_luts, luts, marker_menu, movement, movement_range, movement_remove, multiview, multiview_angle, music_library, playback, player_drag, native, preferences, project_settings, properties, quality, replace_clip, shortcuts, snapshot, speed_graph, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_view, transitions, watermark, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -67,7 +67,7 @@ STUDIO_TOOLS = frozenset({
     "dji_doctor", "dji_list_projects", "dji_read_project", "dji_home", "dji_recycle_project", "dji_restore_project", "dji_create_project", "dji_new_project", "dji_duplicate_project", "dji_recovery", "dji_update_prompt", "dji_open_project",
     "dji_close_project", "dji_screenshot", "dji_inspect", "dji_control", "dji_panel", "dji_speed",
     "dji_move_keyframe", "dji_region_keyframe", "dji_region_range", "dji_reset_regions", "dji_tracking_range", "dji_tracking_view", "dji_tracking_join", "dji_tracking_animation", "dji_tracking_keyframe", "dji_reset_tracking", "dji_remove_tracking", "dji_smart_track", "dji_export", "dji_export_preset", "dji_export_folder", "dji_export_settings", "dji_export_queue", "dji_export_status", "dji_insert_clip", "dji_import_media", "dji_media_library", "dji_music_library", "dji_import_audio", "dji_add_audio", "dji_media_favorite", "dji_library_favorite", "dji_transition", "dji_dashboard", "dji_dashboard_layout", "dji_dashboard_activities", "dji_dashboard_source", "dji_dashboard_alignment", "dji_filter_library", "dji_apply_filter", "dji_lut", "dji_filter", "dji_effect_library", "dji_effect", "dji_camera_movement", "dji_movement_range", "dji_remove_movement", "dji_reset_movements", "dji_title", "dji_title_format", "dji_inspector", "dji_speed_curve",
-    "dji_settings", "dji_project_settings", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_multiview_angle", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_audio_range", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_watermark", "dji_log_recovery", "dji_recovery_lut", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline", "dji_marker_menu", "dji_move_marker",
+    "dji_settings", "dji_project_settings", "dji_cache_policy", "dji_global_settings", "dji_shortcuts", "dji_replace_clip", "dji_reveal_media", "dji_delete_clip", "dji_delete_clips", "dji_paste_properties", "dji_fullscreen", "dji_snapshot", "dji_multiview", "dji_multiview_angle", "dji_guides", "dji_player_drag", "dji_timeline_options", "dji_track_audio", "dji_extract_audio", "dji_remove_audio", "dji_audio_range", "dji_clip_audio", "dji_display", "dji_beauty", "dji_speed_graph", "dji_wheels", "dji_apply_color", "dji_hsl", "dji_color_panel", "dji_curves", "dji_watermark", "dji_log_recovery", "dji_recovery_lut", "dji_adjust", "dji_transform", "dji_image", "dji_perspective", "dji_clear_view_keys", "dji_animation", "dji_zoom", "dji_select_clip", "dji_view", "dji_player", "dji_timeline", "dji_marker_menu", "dji_move_marker",
 })
 mcp = MCPServer("dji-avata360", instructions=STUDIO_INSTRUCTIONS + INSTRUCTIONS,
                 version=version("dji-avata360-mcp"))
@@ -1217,6 +1217,23 @@ def dji_shortcuts(project_id: int, page: shortcuts.Page = "player", profile: sho
 
 
 @tool
+def dji_cache_policy(project_id: int, cache: cache_policy.Cache, mode: cache_policy.Mode | None = None,
+                     limit_gb: int | None = None, age_days: int | None = None,
+                     confirm: bool = False, expected_revision: str | None = None,
+                     accept_cleanup: bool = False) -> str:
+    """Preview one global resource or system cache change in Spanish Studio at 100% scaling.
+    Choose mode=off, size or age, or set only the active limit_gb or age_days. Changing modes uses
+    the saved limit shown in requested. Inspect both policies and confirm with expected_revision.
+    Only with explicit permission for automatic removal, pass accept_cleanup=true when required.
+    Studio may delete cached files. The policy persists across projects and Undo cannot restore files.
+    The tool never clicks a trash button. Pause with one project open and no active exports.
+    """
+    with gui.studio(launch=False) as st:
+        return _json(cache_policy.change(st, project_id, cache, mode, limit_gb, age_days, confirm,
+                                         expected_revision, accept_cleanup))
+
+
+@tool
 def dji_global_settings(project_id: int, section: preferences.Section, setting: preferences.Setting | None = None,
                         enabled: bool | None = None, keep_open: bool = False,
                         environment_check: Literal["preview", "restart"] | None = None) -> str:
@@ -1224,7 +1241,7 @@ def dji_global_settings(project_id: int, section: preferences.Section, setting: 
     Changes persist across projects. Set only with permission. Media offers log_preview, log_add_to_track
     and hide_loop_merge_prompt. Codecs offers hardware_decode and hardware_encode.
     Cache reads both management modes, visible size limits in GB and OCR estimates of usage and menu options.
-    Use keep_open=true with dji_inspect for paths and environment. No cache deletion or path changes.
+    Use keep_open=true with dji_inspect for paths and environment. Use dji_cache_policy to preview a policy change.
     In the Spanish environment section, environment_check="preview" checks the restart warning and cancels.
     Only with permission use "restart" to save the project and restart Studio for its compatibility test.
     Verify check_result, timeline_matches and recovery_pending. Use dji_recovery for a pending tab.

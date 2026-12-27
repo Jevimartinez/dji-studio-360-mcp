@@ -455,3 +455,35 @@ def test_globe_history_rejects_ambiguous_or_unrelated_changes(change):
         rows[0]["panorama_gesture_mode"] = {"unknown": 2, "boolean": True, "same": 0}[change]
     assert tl.gesture_history(before, after) is None
     assert tl.gesture_history(after, before) is None
+
+
+@pytest.mark.parametrize("outcome", ["ready", "timeout", "new_save", "new_editor"])
+def test_delayed_undo_rechecks_editor_and_save_without_clicking_again(monkeypatch, outcome):
+    from unittest.mock import Mock
+    from PIL import Image
+
+    old, new = timeline((0, 3)), timeline((0, 3), (3, 5))
+    st = Mock()
+    st.shot.return_value = Image.new("RGB", (50, 50), "white")
+    player = Mock(state="original", fps=30, scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 30
+    monkeypatch.setattr(tl, "Player", lambda *_: player)
+    monkeypatch.setattr(tl.ui, "controls", lambda *_: [])
+    monkeypatch.setattr(tl, "button", lambda *_: (25, 25))
+    monkeypatch.setattr(tl.draft, "dashboard_controls", lambda *a, **kw: [])
+    monkeypatch.setattr(tl.draft, "summarize", lambda value: value)
+    monkeypatch.setattr(tl.draft, "backup", lambda pid: "before-undo")
+    docs = [old, old, new, old if outcome == "new_save" else new]
+    monkeypatch.setattr(tl.draft, "load", Mock(side_effect=[(None, d) for d in docs]))
+    monkeypatch.setattr(tl.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(tl.time, "monotonic", Mock(side_effect=[0, 1, 17 if outcome == "timeout" else 3]))
+    editor = Mock(side_effect=[gui.StudioNotResponding(), "other" if outcome == "new_editor" else "original"])
+    monkeypatch.setattr(tl.ui, "editor", editor)
+    if outcome == "ready":
+        assert tl.edit(st, 1, "undo", 30)["status"] == "verified"
+    else:
+        with pytest.raises(gui.StudioError, match="draft changed after undo.*before-undo"):
+            tl.edit(st, 1, "undo", 30)
+    assert editor.call_count == (1 if outcome == "timeout" else 2)
+    st.click.assert_called_once_with(25, 25)

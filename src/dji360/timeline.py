@@ -370,6 +370,19 @@ def asset_history(before, after, *, movement_only=False):
     return {**details, "asset_action": "restored" if small is a else "removed", "track_changed": False}
 
 
+def saved_editor(st, pid, state, saved, deadline):
+    """Wait for a busy editor after a save. Never resend the edit or accept another save."""
+    while True:
+        try:
+            if ui.editor(st, pid) != state:
+                return False
+            return draft.load(pid)[1] == saved
+        except gui.StudioNotResponding:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(.35)
+
+
 def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected_magnet=None,
          marker_scope=None):
     player = Player(st, pid)
@@ -500,8 +513,9 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             entry = asset_history(doc, saved) or gesture_history(doc, saved)
         if new == old and not layout_changed and not entry:
             continue
-        if ui.editor(st, pid) != player.state:
-            break
+        if not saved_editor(st, pid, player.state, saved, deadline):
+            raise gui.StudioError(f"The draft changed after {command}, but Studio could not confirm the edit. "
+                                  f"Inspect the saved project before any further input. Backup: {backup}")
         if marker_scope is not None:
             if not marker_verified(command, old, new, frame, fps, marker_scope, clip_id):
                 break

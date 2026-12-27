@@ -77,6 +77,23 @@ An invalid revision was rejected and reapplying pane 1 with a fresh preview retu
 
 Run `python tests/live_angles.py --edit-scratch-project ID --panes 4` on a disposable EffectBench project with a single unkeyed eight-second Free View OSV at 30 fps. This live test verified the fourth pane through the stdio client, flagged its black thumbnail and restored the original nodes and playhead. Omit `--panes` to run the four angles in sequence.
 
+### Side views on movement keys
+
+The second Free View shot had a manual diamond at timeline frame 90 and a Push In movement with keys at 91 and 211. The final key's source time preceded the stored end by one microsecond. Both mapped to frame 211.
+
+| Pane | Frame | Scope | Saved yaw |
+|---|---|---|---|
+| 1 | 91 | First movement key | 0° |
+| 2 | 211 | Last movement key | 180° |
+| 3 | 91 | First movement key | −90° |
+| 4 | 90 | Separate manual key | +90° |
+
+Each stdio request saved level pitch and roll, 60° FOV, 0.6 distortion and the corresponding zero-based pane index. No neighboring pose, timing, easing or movement reference changed. Repeating each selection after a fresh preview returned `unchanged`. Undo in single view restored the complete draft after each test.
+
+At frame 135, the preview identified frames 91 and 211 and the owning movement for both. It refused confirmation. The client also tested a missing movement ID and a revision from a different pane at 91. Both requests left the project intact.
+
+To repeat the gap and pane 3 checks, run `python tests/live_angles.py --edit-scratch-project ID --movement --panes 3`. Use a disposable EditBench project with two OSVs at 30 fps, a cut at three seconds and a six-second second shot matching the keys above. Start paused in single view with no selection. Omit `--panes` to test all four choices.
+
 ### Camera View side panes
 
 Native pane 3 drags on the same paused shot left Camera View unchanged both without a region and on a region key. In the MCP, the four side panes support inspection. The tool rechecks the frame, layout, selection and saved state after capture and rejects confirmation.
@@ -1900,7 +1917,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft, inspect the USB guide and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and connected-camera controls |
 | Preferences | Project settings, global pages, both cache menus, the environment check and five persistent switches, three shortcut tabs and four profiles | Cache policy changes, path changes and individual shortcut settings |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movement previews and application, native favorites for movements, effects and transitions, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import, preview, application, rename and removal, General dashboard, indicator placement, unit switch, close button, FIT sources, shared activity list and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, additional effect parameters, longer activity lists, other dashboard layouts and unit options |
-| Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
+| Player | Commands above, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, clearing, scoped video, timeline and music markers | Other track headers and nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |

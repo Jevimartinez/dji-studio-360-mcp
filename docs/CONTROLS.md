@@ -149,6 +149,8 @@ The same middle key accepted a drag 44 pixels left and 27 down over an independe
 
 On the second OSV of a two-shot test, the Free View movement started at timeline frame 91 and ended at 211. At 91 the first pose changed from yaw 59° and pitch 0° to 67.06° and −5.02°. At 211 the final pose changed to 50.43° and 6.26°. Each edit kept the other endpoint, the manual key at 90 and every movement reference intact. A request at frame 135 was rejected. Undo recovered all saved nodes after each gesture.
 
+On the same shot the manual diamond at 90 and the linked movement at 91 were only one frame apart. A 22 by −16 pixel drag at 90 set yaw to 64.02° and pitch to −41.38°. The exact movement node stayed unchanged. Supplying the movement ID at 90 and omitting it at 91 both failed without edits. Undo restored the complete draft.
+
 ### Positioning on all five canvases
 
 The live `tests/live_mixed.py --edit-scratch-project ID --canvases` check uses the disposable InsertBench timeline. It changes the canvas through Studio's player menu, moves the MOV 78 player pixels right and 115 up, compares the saved transform with the gesture, then undoes the move. Every Undo must restore all saved nodes, including a separate soundtrack if present. It also checks absolute X and Y entries on the vertical OSV and restores the original ratio, selection and frame.

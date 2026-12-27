@@ -1164,8 +1164,8 @@ def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expec
     """Drag from the player center in pixels, right and down positive. Select only the video clip
     and pause on expected_frame. One video track can mix OSV, MOV and MP4 above an independent soundtrack.
     Reframe changes yaw/pitch on an existing Free View or Direction Lock key. On an unkeyed, untracked
-    shot it changes the static framing of the entire shot. For a manual key in a tracking gap,
-    omit group_id and move at least four pixels on one axis. With group_id, use reframe and move
+    shot it changes the static framing of the entire shot. Omit group_id on a separate manual key outside
+    a linked movement or in a tracking gap. Move at least four pixels in a tracking gap. With group_id, use reframe and move
     at least four pixels. At an exact Camera View region key (type 3) or linked Free View movement
     key (type 1), only that key changes. On a Smart Tracking sample (type 2), the entire path moves.
     Translate moves the whole image on 16:9, 9:16, 1:1, 4:3 or 3:4 and can expose black borders.

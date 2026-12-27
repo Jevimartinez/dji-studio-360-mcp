@@ -205,6 +205,8 @@ To reframe one grouped key, pause exactly on the diamond and pass its `group_id`
 | 1 · Free View movement | One linked diamond (`movement_key`) |
 | 2 · Smart Tracking | The entire tracked path, including neighboring samples |
 
+For a separate manual key outside the linked movement, omit `group_id` and pause exactly on the manual diamond. The result reports `scope="manual_key"` on a shot containing movements. The connector checks both the saved key time and the adjacent movement references.
+
 **A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
 Use `zoom_plus` and `zoom_minus` for the two magnifiers in Manual Framing. These change the saved lens values. For a static Free View or Direction Lock shot with the standard base pose, `dji_view(setting="reset_static")` uses the circular arrow to restore zero angles, FOV 60° and distortion 1. Omit `value` and `group_id`. It stops if any keys or groups are present. On an animated shot the same arrow removes every framing key in the selected clip. To remove just one key, use `dji_timeline` with `remove_keyframe`.

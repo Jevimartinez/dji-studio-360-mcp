@@ -445,3 +445,41 @@ def test_smart_tracking_id_still_targets_the_entire_path(monkeypatch):
     player_drag.change(st, 1, "selected", "reframe", 150, 36, -18, "group")
     route.assert_called_once_with(st, 1, "selected", "group", 150, drag=(36, -18))
     sent.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["valid", "inside", "stale", "wrong_id", "missing", "shared", "changed"])
+def test_separate_manual_key_next_to_linked_movement(monkeypatch, case):
+    doc = grouped(1)
+    shot = doc["tracks"][0]["clips"][1]
+    nodes = doc["data"]["nodes"]
+    shot.update(timeline=[4., 8.], source_in=4., keyframes=[dict(t=0., yaw=25., pitch=3.)])
+    for key in shot["keyframe_groups"][0]["keyframes"]:
+        key["t"] += 1
+    player_drag.framing.sync_endpoints(shot, "group")
+    nodes[3]["keyframes"] = [dict(p=4000000, v=[.05236, .43633, 0., 60., 1.])]
+    if case == "inside":
+        shot["keyframes"][0]["t"] = 1.5
+    elif case == "stale":
+        nodes[3]["keyframes"][0]["p"] += 40000
+    elif case == "shared":
+        nodes[-1]["parent_id"] = "other"
+    after = deepcopy(doc)
+    after["tracks"][0]["clips"][1]["keyframes"][0].update(yaw=30.)
+    after["data"]["nodes"][3]["keyframes"][0]["v"][1] = .523599
+    if case == "changed":
+        after["data"]["nodes"][-1]["keyframes"][1]["v"][1] += .000001
+    st, sent = simulate(monkeypatch, doc, after)
+    frame = 150 if case == "missing" else 120
+    player_drag.Player(st, 1).frame.return_value = frame
+    args = st, 1, "selected", "reframe", frame, 20, 0, "group" if case == "wrong_id" else None
+    if case == "valid":
+        result = player_drag.change(*args)
+        assert result["scope"] == "manual_key" and result["saved"]["yaw"] == 30
+        assert result["previous"]["yaw"] == 25
+        sent.assert_called_once()
+    else:
+        with pytest.raises(gui.StudioError):
+            player_drag.change(*args)
+        if case != "changed":
+            sent.assert_not_called()
+            player_drag.mode.assert_not_called()

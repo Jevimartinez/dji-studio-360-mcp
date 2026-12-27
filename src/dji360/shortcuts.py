@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Literal, get_args
 
-from . import draft, gui, preferences, studio_ui as ui
+from . import draft, gui, preferences, shortcut_map, studio_ui as ui
 from .playback import Player
 
 Page = Literal["player", "edit", "basic"]
@@ -197,4 +197,5 @@ def show(st, pid, page, profile=None, expected=None, check_fields=None):
               "profiles": PROFILES, "changed": old != active}
     card = im.crop((x-28, y-64, x+572, bottom))
     result["bindings"] = inspected if inspected is not None else rows(st, current, card)
+    shortcut_map.describe(result)
     return result, card

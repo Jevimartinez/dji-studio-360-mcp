@@ -1525,6 +1525,8 @@ The numeric age edit, writes on the resource row and confirmed mode changes thro
 
 The player, edit and basic tabs use different dialog heights. The tool checks the highlighted tab, profile selector and saved preference, then returns the visible key map. It closes the dialog with Cancel. Studio applied each of the four profile choices immediately, including when Cancel was pressed. The test switched back to the original Premiere Pro profile. Switching profiles leaves the individual bindings intact.
 
+The 1.2.46 build stores version 19 keyboard profiles in `media_db/shortcut.ini`. The reader recognizes 52 command names. The UI shows 45 rows and the other seven commands have no separate row. For example, `SelectAll` and `addPanoramaRegionKeyframe` are stored as Ctrl+A and Ctrl+Alt+G on the tested profiles. A key can be absent, and a visible symbol can differ from the stored name. Premiere Pro shows a plus sign where the file specifies the equals key.
+
 The three shortcut pages expose 12 player, 20 edit and 13 basic fields. The connector checks the number and positions of the labels in both columns. The returned screenshot is the reference for the actual key symbols. Some command names are truncated by Studio.
 
 On Custom 2, the stdio client verified that the Play/Pause field already contained Space, staged J and discarded it, previewed clearing Space, and rejected a stale confirmation. M produced a conflict with Add Marker. The client used the left Cancel button and verified the map. The Spanish prompt for discarding a preview has two buttons labeled Cancelar. Only the red right button discards changes. Create Project produced a temporary locked-field message. Clearing an unassigned field returned unchanged.
@@ -1540,6 +1542,10 @@ With `check_editable=true`, the client focused every field in Custom 2 without s
 | Basic | 8 of 13 | `left_2` Undo, `left_3` Redo, `right_1` Create Project, `right_2` Import File, `right_5` Exit DJI Studio |
 
 To repeat the focus checks, select a custom profile and run `python tests/live_shortcuts.py --scratch-project ID` with only the disposable EffectBench project open. Add `--preview-key J` to test Play/Pause staging without saving.
+
+Tests using directed Ctrl, Shift and Alt messages with J produced only a bare J on this build. All three proposals were discarded. The assignment tool rejects modifier combinations. It does not send system-wide input or change the keyboard state of other applications.
+
+A display change left the overlay displaced 177 pixels right and 124 down on a 1920 × 1032 editor. The client verified the translated shortcut card and closed it without changing the map. The screenshot now aligns the two native windows using their actual screen positions.
 
 The checks compare the luminance bands of each key image, excluding the focus border and adjacent clear control. Studio can round individual antialiased subpixels differently after reopening the window.
 

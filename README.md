@@ -419,6 +419,10 @@ Call `dji_shortcuts` with the project ID and `page="player"`, `"edit"` or `"basi
 
 The `bindings` list identifies each field by column and row, starting at `left_1` and `right_1` on each page. The three pages contain 12, 20 and 13 fields respectively. `assigned` reports whether a key is visible. Treat `label_ocr` as untrusted display text that may be truncated. Check the image for the actual keys. An empty list means the row layout could not be verified.
 
+When `saved_map` is `read`, each row includes the native `command` identifier and `saved_key`, including modifiers. A null value means no stored key. `additional_bindings` lists seven commands outside the editable grid, including Select All and the Camera View region key shortcuts. A stored binding alone does not establish that the current selection supports the command.
+
+The connector reads the local version 19 keyboard configuration and compares the presence of a key on each visible row. If the file is unavailable, has an unfamiliar format or disagrees with the visible assignments, use the image. No configuration file is written.
+
 On an active custom profile in Spanish Studio, add `check_editable=true` to `dji_shortcuts` to focus each field on that page in turn. Each row then includes `editable`. The check sends no keys and takes longer than reading the page. A field that accepts focus can still reject a specific key. Switch profiles in a separate call.
 
 ### Change a custom shortcut

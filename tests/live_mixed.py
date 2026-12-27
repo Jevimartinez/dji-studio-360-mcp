@@ -253,6 +253,50 @@ async def check_recovery(call, pid, original, index):
     print("Verified Color Recovery, the linked profile and Undo", index, flush=True)
 
 
+async def check_separate_removal(client, call, pid, original):
+    """Remove only the outside shots, then inspect each native Undo."""
+    start = normalized(pid)
+    clips = original["tracks"][0]["clips"]
+    ids = [c["clip_id"] for c in clips]
+    files = [Path(c["file"]) for c in clips]
+
+    def sources():
+        return [(p.stat().st_size, p.stat().st_mtime_ns) for p in files]
+
+    files_before = sources()
+    initial = await call("select_clip")
+    check(not initial["clip_ids"] and not (await call("player"))["playing"], "Pause and clear selection")
+    magnet = (await call("timeline_options"))["switches"]["magnet"]
+    args = dict(remove_ids=ids[::2], clip_ids=ids, close_gap=magnet)
+    plan = await call("delete_clips", **args)
+    bounds = [0, 31.733] if magnet else [4, 35.733]
+    check(plan["status"] == "preview" and plan["remaining"] == [ids[1]] and plan["ranges"] == [bounds]
+          and plan["selections"] == [[ids[2]], [ids[0]]] and plan["undo_steps"] == 2,
+          "Check the removal plan before confirming")
+    for revision in (None, "invalid"):
+        rejected = await client.call_tool("dji_delete_clips", dict(project_id=pid, **args, confirm=True,
+                                                                  expected_revision=revision))
+        check(rejected.is_error and "expected_revision" in rejected.content[0].text
+              and normalized(pid) == start and await call("select_clip") == initial, "Check stale confirmation")
+    result = await call("delete_clips", **args, confirm=True, expected_revision=plan["expected_revision"])
+    expected = deepcopy(original)
+    expected["tracks"][0]["clips"] = [dict(clips[1], timeline=bounds)]
+    check(result["status"] == "verified" and result["removed_clips"] == ids[::2] and result["backup"]
+          and result["undo_steps"] == 2 and draft.summarize(normalized(pid)) == expected,
+          "Inspect the remaining OSV and backup before Undo")
+    for count in (2, 3):
+        frame = await call("player")
+        check(not frame["playing"] and draft.summarize(normalized(pid)) == expected, "Check draft before Undo")
+        await call("timeline", command="undo", expected_frame=frame["frame"])
+        expected["tracks"][0]["clips"] = clips[:count]
+        check(draft.summarize(normalized(pid)) == expected, "Check the restored clips after Undo")
+    await call("select_clip", clip_ids=[])
+    await call("player", command="seek", frame=initial["frame"])
+    check(normalized(pid) == start and await call("select_clip") == initial and sources() == files_before,
+          "Check all original nodes, selection, frame and source files")
+    print("Verified two separate removals and both Undo steps, magnet", magnet, flush=True)
+
+
 async def run(pid, options):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
@@ -276,6 +320,9 @@ async def run(pid, options):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.separate_removal:
+            await check_separate_removal(client, call, pid, original)
+            return
         if options.region_drag:
             await check_region_drag(call, pid, original)
             return
@@ -522,6 +569,7 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
+    group.add_argument("--separate-removal", action="store_true", help="Remove only the first and last shots, then undo")
     group.add_argument("--region-drag", action="store_true", help="Create three Camera View keys, drag and undo")
     group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move an indicator and undo")
     parser.add_argument("--indicator", choices=("timer", "altimeter", "power", "torque"),

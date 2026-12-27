@@ -1,6 +1,8 @@
 """Verified context-menu actions for a selected clip on a visible video track."""
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 from copy import deepcopy
 
@@ -32,7 +34,7 @@ def index_of(summary, clip_id, *, allow_flat=False):
     return hits[0]
 
 
-def invoke(st, pid, old, clip_id, command, *, expected_magnet=None, clip_ids=None):
+def invoke(st, pid, old, clip_id, command, *, expected_magnet=None, clip_ids=None, expected_nodes=None):
     if command == "delete clip" and expected_magnet is None:
         raise ValueError("Confirm the magnet before deleting a shot")
     allow_flat = command in ("show in media", "delete clip", "export selected clips",
@@ -71,7 +73,9 @@ def invoke(st, pid, old, clip_id, command, *, expected_magnet=None, clip_ids=Non
     box = menu_item(st.ocr(area, 3, image=image), command)
     if image.crop(box).convert("L").getextrema()[1] < 155:
         raise gui.StudioError("Studio disabled this clip command")
-    if (ui.identity(st) != state or draft.summarize(draft.load(pid)[1]) != old
+    current = draft.load(pid)[1]
+    if (ui.identity(st) != state or draft.summarize(current) != old
+            or expected_nodes is not None and timeline.history_nodes(current) != expected_nodes
             or player.frame() != frame or framing.selection(st, clips, player.scale, allow_flat=allow_flat) != (boxes, selected)):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, *ui.center(box), hover=.06)
@@ -112,9 +116,152 @@ def delete_clip(st, pid, clip_id, clip_ids, close_gap):
     return _remove(st, pid, [clip_id], clip_ids, close_gap, True)
 
 
-def delete_group(st, pid, remove_ids, clip_ids, close_gap, confirm=False):
+def removal_runs(clip_ids, remove_ids):
+    """Group a strictly ordered subset into separate native selections."""
+    positions = {key: i for i, key in enumerate(clip_ids)}
+    if not all(clip_ids) or len(positions) != len(clip_ids):
+        raise ValueError("Confirm unique video IDs")
+    previous, runs = -2, []
+    for key in remove_ids:
+        index = positions.get(key)
+        if index is None or index <= previous:
+            raise ValueError("Provide distinct video IDs to remove in timeline order")
+        if index != previous+1:
+            runs.append([])
+        runs[-1].append(key)
+        previous = index
+    return runs
+
+
+def remaining_nodes(nodes, track_id, ids, close_gap):
+    """Predict a single native removal at microsecond precision, including asset references."""
+    track = nodes.get(track_id, {})
+    if not nodes or track.get("__type__") != "Track" or track.get("type") != 1:
+        raise gui.StudioError("Cannot verify the original video track")
+    links = track.get("clips", [])
+    order = [link["id"] for link in links]
+    if not ids or len(ids) >= len(order) or removal_runs(order, ids) != [ids]:
+        raise ValueError("Keep at least one shot and remove one consecutive selection per step")
+    removed = set(ids)
+    kept, shift, previous = [], 0, None
+    expected = nodes.copy()
+    for link in links:
+        key = link["id"]
+        clip = nodes.get(key, {})
+        start, end = link.get("s", 0), link["e"]
+        if (clip.get("parent_id") != track_id or clip.get("__type__") not in ("VideoClip", "PanoramaVideo")
+                or type(start) is not int or type(end) is not int or not 0 <= start < end
+                or clip.get("time_range") != [start, end]
+                or previous is not None and (start < previous or close_gap and start != previous)):
+            raise gui.StudioError("Cannot verify the saved video ranges and magnet")
+        previous = end
+        if key in removed:
+            if close_gap:
+                shift += end-start
+            continue
+        moved = dict(link)
+        if shift:
+            moved.update(s=start-shift, e=end-shift)
+            if moved["s"] == 0:
+                del moved["s"]
+            expected[key] = dict(clip, time_range=[start-shift, end-shift])
+        kept.append(moved)
+    expected[track_id] = dict(track, clips=kept)
+    # Studio removes the shot's filters and nested framing data, retaining library assets.
+    children = {}
+    for key, node in nodes.items():
+        children.setdefault(node.get("parent_id"), []).append(key)
+    queue = list(ids)
+    while queue:
+        for key in children.get(queue.pop(), []):
+            if key not in removed:
+                removed.add(key)
+                queue.append(key)
+    for key in removed:
+        del expected[key]
+    for key, node in list(expected.items()):
+        if node["__type__"] == "Asset" and removed.intersection(node.get("ref_nodes", [])):
+            refs = [ref for ref in node["ref_nodes"] if ref not in removed]
+            asset = node.copy()
+            if refs:
+                asset["ref_nodes"] = refs
+            else:
+                del asset["ref_nodes"]
+            expected[key] = asset
+    return expected
+
+
+def separate_steps(doc, runs, clip_ids, close_gap):
+    """Preflight every native menu action before making the first selection."""
+    old = draft.summarize(doc)
+    populated = [track for track in old["tracks"] if track["clips"]]
+    if len(populated) != 1 or populated[0].get("type") != 1:
+        raise gui.StudioError("Use one populated video track")
+    track_id = populated[0]["id"]
+    nodes = timeline.history_nodes(doc)
+    for ids in reversed(runs):
+        # Validate markers, transitions, clip types and the current full ID list.
+        planned = removal_plan(old, ids, clip_ids, close_gap)
+        new = remaining_nodes(nodes, track_id, ids, close_gap)
+        doc = dict(doc, data=dict(doc["data"], nodes=list(new.values())))
+        after = draft.summarize(doc)
+        for shot, link in zip(timeline.tracks(planned)[0], new[track_id]["clips"], strict=True):
+            shot["timeline"] = [round(link.get("s", 0)/1e6, 3), round(link["e"]/1e6, 3)]
+        if after != planned:
+            raise gui.StudioError("Cannot verify the surviving video clips")
+        yield ids, old, nodes, after, new
+        old, nodes = after, new
+        clip_ids = [c["clip_id"] for c in timeline.tracks(after)[0]]
+
+
+def remove_separate(st, pid, runs, clip_ids, close_gap, confirm, expected_revision):
+    doc = draft.load(pid)[1]
+    final = None
+    for _, _, _, after, _ in separate_steps(doc, runs, clip_ids, close_gap):
+        final = after
+    if final is None:
+        raise ValueError("Choose shots to remove")
+    player = Player(st, pid)
+    if player.scale != 1 or player.running() or timeline.switches(st, player.scale)[1]["magnet"] != close_gap:
+        raise gui.StudioError("Pause at 100% scaling and match close_gap to the main track magnet")
+    original = timeline.history_nodes(doc)
+    payload = json.dumps([pid, original, runs, close_gap], sort_keys=True, allow_nan=False)
+    revision = hashlib.sha256(payload.encode()).hexdigest()
+    kept = timeline.tracks(final)[0]
+    common = dict(remaining=[c["clip_id"] for c in kept], ranges=[c["timeline"] for c in kept],
+                  selections=list(reversed(runs)), undo_steps=len(runs))
+    requested = [key for run in runs for key in run]
+    if not confirm:
+        return dict(common, status="preview", remove_ids=requested, close_gap=close_gap,
+                    expected_revision=revision)
+    if revision != expected_revision or timeline.history_nodes(draft.load(pid)[1]) != original:
+        raise gui.StudioError("Preview the separate selections again and confirm their expected_revision")
+    backup = str(draft.backup(pid))
+    done = 0
+    try:
+        for ids, old, nodes, after, new in separate_steps(doc, runs, clip_ids, close_gap):
+            player.check()
+            if (player.running() or timeline.history_nodes(draft.load(pid)[1]) != nodes
+                    or timeline.switches(st, player.scale)[1]["magnet"] != close_gap):
+                raise gui.StudioError(ui.STALE)
+            invoke(st, pid, old, ids[-1], "delete clip", expected_magnet=close_gap,
+                   clip_ids=ids if len(ids) > 1 else None, expected_nodes=nodes)
+            check_removed(st, pid, player, old, after, new)
+            done += 1
+    except Exception as exc:
+        raise gui.StudioError(f"Stopped after {done} of {len(runs)} verified selections. "
+                              f"Inspect the timeline before retrying. {exc} Backup: {backup}") from exc
+    return dict(common, status="verified", removed_clips=requested, closed_gap=close_gap, backup=backup)
+
+
+def delete_group(st, pid, remove_ids, clip_ids, close_gap, confirm=False, expected_revision=None):
     if len(remove_ids) < 2:
         raise ValueError("Use dji_delete_clip to remove one shot")
+    runs = removal_runs(clip_ids, remove_ids)
+    if len(runs) > 1:
+        return remove_separate(st, pid, runs, clip_ids, close_gap, confirm, expected_revision)
+    if expected_revision is not None:
+        raise ValueError("A separate selection preview cannot confirm a consecutive group")
     return _remove(st, pid, remove_ids, clip_ids, close_gap, confirm)
 
 
@@ -132,15 +279,25 @@ def _remove(st, pid, remove_ids, clip_ids, close_gap, confirm):
     backup = str(draft.backup(pid))
     invoke(st, pid, old, remove_ids[-1], "delete clip", expected_magnet=close_gap,
            clip_ids=remove_ids if group else None)
+    try:
+        check_removed(st, pid, player, old, expected)
+    except gui.StudioError as exc:
+        raise gui.StudioError(f"{exc} Backup: {backup}") from exc
+    removed = {"removed_clips": remove_ids} if group else {"removed_clip": remove_ids[0]}
+    return {"status": "verified", **removed, "closed_gap": close_gap,
+            "remaining": [c["clip_id"] for c in kept], "backup": backup}
+
+
+def check_removed(st, pid, player, old, expected, nodes=None):
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.4)
-        new = draft.summarize(draft.load(pid)[1])
+        doc = draft.load(pid)[1]
+        new = draft.summarize(doc)
         if new == old or st.overlay() or st.dialogs():
             continue
-        if new == expected and ui.editor(st, pid) == player.state:
-            removed = {"removed_clips": remove_ids} if group else {"removed_clip": remove_ids[0]}
-            return {"status": "verified", **removed, "closed_gap": close_gap,
-                    "remaining": [c["clip_id"] for c in kept], "backup": backup}
+        if (new == expected and timeline.saved_editor(st, pid, player.state, doc, deadline)
+                and (nodes is None or timeline.history_nodes(doc) == nodes)):
+            return
         break
-    raise gui.StudioError(f"Unconfirmed clip deletion. Inspect the remaining timeline. Backup: {backup}")
+    raise gui.StudioError("Unconfirmed clip deletion. Inspect the remaining timeline.")

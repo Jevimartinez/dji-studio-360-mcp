@@ -43,7 +43,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
-| Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove a consecutive group while keeping at least one shot |
+| Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove consecutive or separated shots while keeping at least one shot |
 | Timeline edits | `dji_timeline`, `dji_marker_menu`, `dji_move_marker` | Preview and cut video over a soundtrack, undo, redo, add or remove markers and Free View keyframes. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
 | Replace source | `dji_replace_clip` | Preview a different OSV, confirm lost framing keys and tracking groups, keep or reset effects |
@@ -179,7 +179,11 @@ To remove a flag away from the playhead, preview `dji_marker_menu` with its `mar
 
 To reposition a marker, call `dji_move_marker` with its `marker_id`, current `expected_frame` and destination `frame` in timeline frames. Use `preview=true` to validate the saved positions without seeking. Keep the destination inside the original normal-speed clip for clip markers. Show the ruler from zero at 100% scaling with at least one pixel per frame, 12 pixels of travel and 14 pixels of clearance from neighboring flags. Applying seeks to the destination and restores the previous snapping setting after the drag. Check the saved markers before retrying an unconfirmed move.
 
-For a group removal, call `dji_delete_clips` with all `clip_ids` in order, the consecutive subset `remove_ids` and `close_gap` matching the current magnet. The default preview returns the surviving IDs and their time ranges in seconds without changing the selection. Pass `confirm=true` to back up the project and apply the native command. Keep at least one video clip and avoid markers and transitions touching the group. Source media remains on disk.
+For a group removal, call `dji_delete_clips` with all `clip_ids` in order, the ordered subset `remove_ids` and `close_gap` matching the current magnet. The default preview returns the surviving IDs and their time ranges in seconds without changing the selection. Pass `confirm=true` to back up the project and apply the native command. Keep at least one video clip and avoid markers and transitions touching the group. Source media remains on disk.
+
+For **separated shots**, the preview also returns `selections`, `undo_steps` and `expected_revision`. Include that revision when confirming. Studio removes the rightmost group first, with one native Delete command per group. For example, on a three-shot track, removing shots 1 and 3 uses two commands and keeps shot 2. With the magnet on, shot 2 moves to the start. With it off, shot 2 keeps its position.
+
+Each command is verified against the saved nodes before the next selection. A failure can leave a partial edit. Inspect the remaining timeline before retrying. Undo once per completed command to reverse the batch or use the backup taken before the first command.
 
 ### Framing a shot in Studio
 

@@ -1035,15 +1035,18 @@ def dji_delete_clip(project_id: int, clip_id: str, clip_ids: list[str], close_ga
 
 @tool
 def dji_delete_clips(project_id: int, remove_ids: list[str], clip_ids: list[str], close_gap: bool,
-                     confirm: bool = False) -> str:
-    """Preview removal of consecutive shots from one paused visible video track. Keep at least one shot.
-    Provide all clip_ids in order, and remove_ids for the exact group of two or more clips in order.
+                     confirm: bool = False, expected_revision: str | None = None) -> str:
+    """Preview removal of ordered shots from one paused visible video track. Keep at least one shot.
+    Provide all clip_ids in order and remove_ids for two or more clips in the same order.
+    For separate selections, confirm with the preview's expected_revision. Each selection is removed
+    right to left as a separate Undo step. A failure can leave earlier removals in place.
     Match close_gap to the current magnet. No markers or transitions touching the group.
     Only confirm=true uses Studio's Delete clip command. It backs up the project and checks every
     survivor. Original media stays in the library. Use 100% Windows scaling.
     """
     with gui.studio(launch=False) as st:
-        return _json(clip_menu.delete_group(st, project_id, remove_ids, clip_ids, close_gap, confirm))
+        return _json(clip_menu.delete_group(st, project_id, remove_ids, clip_ids, close_gap, confirm,
+                                            expected_revision))
 
 
 @tool

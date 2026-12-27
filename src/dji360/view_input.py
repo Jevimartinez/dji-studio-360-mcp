@@ -18,7 +18,8 @@ def plan(setting, value):
         return str(int(value)), 0
     places = 2 if setting == "distortion" else 1
     if round(value, places) != value:
-        raise ValueError(f"{setting} accepts at most {places} decimal places")
+        limit = "two decimal places" if places == 2 else "one decimal place"
+        raise ValueError(f"{setting} accepts at most {limit}")
     # On a Spanish installation, 75.5 silently became 20 and 75,5 became 75.
     # Studio accepted 75.500, 06.700 and 00.630 exactly. Keep the fractional
     # part and leave enough travel for a whole-degree drag near 0 and 100.
@@ -93,12 +94,21 @@ def enter(st, player, point, text, guard):
     st.press_enter()
 
 
-def capture(doc, clip_id, target, setting):
+def capture(doc, clip_id, target, setting, *, path=None):
     axis = tracking_view.CHANNELS.index(setting)
     values, keep, mid, flag = player_zoom.snapshot(doc, clip_id, target, axes=(axis,))
-    if len(values) != 1 or target.scope == "tracking_group":
-        raise gui.StudioError("Use dji_tracking_view for a tracked path")
-    return tracking_view.pose({"v": values[0]}), keep, mid, flag
+    if target.scope == "tracking_group":
+        if path is None or path.get("id") != target.node_id:
+            raise gui.StudioError("Use dji_tracking_view for a tracked path")
+        node = next(n for n in doc["data"]["nodes"] if n["id"] == target.node_id)
+        if node != path and not tracking_view.uniform(path, node, (setting,)):
+            raise gui.StudioError("Studio did not shift the full tracking path uniformly")
+        vector = values[target.index]
+    else:
+        if path is not None or len(values) != 1:
+            raise gui.StudioError("Expected one framing pose")
+        vector = values[0]
+    return tracking_view.pose({"v": vector}), keep, mid, flag
 
 
 def matches(before, after, setting, value):
@@ -114,7 +124,7 @@ def matches(before, after, setting, value):
     return math.isclose(saved[setting], value, rel_tol=0, abs_tol=.00004)
 
 
-def apply(st, player, point, text, steps, guard, original, before, clip_id, target, setting):
+def apply(st, player, point, text, steps, guard, original, before, clip_id, target, setting, *, path=None):
     """Finish long decimal entries with the same fractional part and a native field drag."""
     if not steps:
         enter(st, player, point, text, guard)
@@ -123,7 +133,8 @@ def apply(st, player, point, text, steps, guard, original, before, clip_id, targ
     anchor = float(text)
     count = 1
     saved = original
-    if not math.isclose(before[0][setting], anchor, rel_tol=0, abs_tol=.00004):
+    tolerance = .0002 if path is not None else .00004
+    if not math.isclose(before[0][setting], anchor, rel_tol=0, abs_tol=tolerance):
         enter(st, player, point, text, guard)
         count = 2
         deadline = time.monotonic()+18
@@ -135,7 +146,7 @@ def apply(st, player, point, text, steps, guard, original, before, clip_id, targ
                 continue
             if current == original:
                 continue
-            if matches(before, capture(current, clip_id, target, setting), setting, anchor):
+            if matches(before, capture(current, clip_id, target, setting, path=path), setting, anchor):
                 saved = current
             break
         if saved is original:

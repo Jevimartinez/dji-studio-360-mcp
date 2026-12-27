@@ -1212,6 +1212,22 @@ A real pass with the option enabled reported a previous value of false. After Un
 
 To repeat the two preview checks, split TrackCutBench at frame 60 and remove only the first copied group on the right, leaving [60, 120) open. Pause on that shot and run `python tests/live_tracking.py --edit-scratch-project ID --preview-box` at 100% scaling in Spanish Studio.
 
+### Numeric entry on a tracking path
+
+On a normal-speed OSV, `dji_tracking_view` with `via="input"` sets the requested field at the playhead. The difference from the original **unrounded** pose applies to all samples of the selected group. Preview returns the original `previous_value`, the ordered `targets` and the number of native `edits`. Every intermediate and final angle must stay within the inspector limits on all recorded samples. The tool checks the timing, interpolation, other coordinates, neighboring paths and manual keys against the saved nodes.
+
+On a shot with two adjacent 120-frame tracking paths, the stdio client ran these tests separately and undid each change.
+
+| Frame | Field | Previous value | Saved value | Affected samples |
+|---|---|---:|---:|---|
+| 60 | Yaw | −0.178746° | 3.7° | First 120 |
+| 60 | Distortion | 1 | 0.63 | First 120 |
+| 120 | Pitch | −0.227995° | −1.7° | Second 120 |
+
+The pitch edit used 10.3° before the final field drag. The first Undo restored precisely that intermediate pose. A second Undo restored both original paths. Repeating each request returned `unchanged` with zero edits. A pitch request of 89.9° at frame 60 would have pushed another sample beyond 90°. The connector rejected it before editing, as it did with a stale frame, an unsupported precision and a magnifier request in numeric mode.
+
+Trimming the first interval to 90 active frames left 30 hidden samples. With a separate manual key at frame 100, a 2.5° roll at frame 60 changed all 120 stored samples of the first path, including the 30 hidden ones. The manual key and all 120 samples on the second path stayed identical. In separate checks, `dji_tracking_keyframe` with `action="adjust"` and `via="input"` set yaw to −13.6° and FOV to 73.9° on that manual key without changing either path. Studio's Undo recovered the original nodes after each test.
+
 ### Reduce a jump between tracking paths
 
 With a 1234 × 694 player on the eight-second two-range fixture, the default `dji_tracking_join` preview reported −1.95552° yaw and +1.43619° pitch at frame 120. An outdated confirmation was refused. Confirming the current revision dragged the viewer ten pixels right and six up. Studio saved a uniform offset across the second 120 samples. The residual was +0.04533° yaw and −0.12646° pitch. One Undo restored all 240 samples.

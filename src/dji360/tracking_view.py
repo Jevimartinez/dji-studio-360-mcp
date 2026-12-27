@@ -207,7 +207,9 @@ def scrub(st, point, end, setting, current):
 
 
 def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None, preview=False, drag=None,
-           *, expected_state=None):
+           *, expected_state=None, via="control"):
+    if via not in ("control", "input") or via == "input" and (drag is not None or setting not in CHANNELS):
+        raise ValueError("Use input only for a numeric tracking field")
     player = Player(st, pid)
     fps = player.fps
     if player.running() or player.frame() != expected_frame or player.scale != 1:
@@ -229,17 +231,28 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     retained = native.locked_channels(doc, clip, group_id)
     manual = tracking_range.manual_keys(doc, clip)
     sample = old[group_id]["keyframes"][index]
-    steps, channels = field_plan(sample, setting, value)
+    entry = None
+    if via == "input":
+        from .tracking_input import Entry
+
+        entry = Entry(doc, before, clip_id, group_id, expected_frame, fps, setting, value)
+        steps, channels = entry.steps, (setting,)
+    else:
+        steps, channels = field_plan(sample, setting, value)
     result = {"clip_id": clip_id, "group_id": group_id, "frame": expected_frame,
               "range": tracking_range.bounds(clip, group, fps), "setting": setting,
               "view": displayed(sample), "joins": native.tracking_joins(clip, fps),
               "visible_range": span, "visible_samples": span[1]-span[0],
               "cut_joins": tracking_cut.joins(before, idx, old, fps),
               "recorded_samples": group["samples"], "active_samples": group["active_samples"]}
+    if entry:
+        result.update(entry.details())
+        if not preview and not entry.goals:
+            return {**result, "status": "unchanged"}
     if drag is None:
         if setting is None or preview:
             return {**result, "status": "preview" if preview else "verified", "value": value}
-        if steps == 0 or (setting in framing.PRESETS and preset_matches(sample, setting)):
+        if not entry and (steps == 0 or setting in framing.PRESETS and preset_matches(sample, setting)):
             return {**result, "status": "unchanged"}
     else:
         dx, dy = drag
@@ -273,7 +286,9 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         guard()
         if panel_point(st, setting, steps) != (point, end):
             raise gui.StudioError(ui.STALE)
-        if setting in framing.PRESETS:
+        if entry:
+            entry.apply(st, player, point, backup, expected_box=expected_state[2] if expected_state else None)
+        elif setting in framing.PRESETS:
             select_preset(st, point, guard, lambda: native.originals(draft.load(pid)[1], protected) != old)
         elif end is None:
             st._send(st.hwnd, *point, hover=.03)
@@ -300,6 +315,11 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
             break
         key = new[group_id]["keyframes"][index]
         view = displayed(key)
+        if entry:
+            if len(entry.goals) == 2 and abs(pose(key)[setting]-entry.goals[0]) < .00004:
+                continue
+            if not entry.check_saved(saved):
+                break
         if setting in framing.PRESETS and not preset_matches(key, setting):
             break
         if setting in CHANNELS and not math.isclose(view[setting], value, abs_tol=.0001):

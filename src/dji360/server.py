@@ -1696,17 +1696,20 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
 @tool
 def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_frame: int,
                       setting: tracking_view.Setting | None = None, value: float | None = None,
-                      preview: bool = False) -> str:
+                      preview: bool = False, via: Literal["control", "input"] = "control") -> str:
     """Read or adjust the entire native Smart Tracking path containing expected_frame.
     Omit setting to read the pose, visible_range, visible_samples, joins inside the shot and
     cut_joins with tracked neighbors. A split can hide part of a path. Edits affect even the
     hidden samples of the selected group. Select a normal-speed
     Free View or Direction Lock OSV and pause at 100% scaling. Use a whole-degree change from the displayed yaw,
     pitch, roll or fov, or a 0.01 increment for distortion. Omit value for a lens preset or a zoom button.
+    Use via="input" to target an absolute angle in tenths or distortion in hundredths. Preview returns
+    targets and edits, including a possible intermediate angle. All saved samples must stay in range.
     Preview checks the saved target without selecting or editing. Applying offsets the full group.
     """
     with gui.studio(launch=False) as st:
-        return _json(tracking_view.change(st, project_id, clip_id, group_id, expected_frame, setting, value, preview))
+        return _json(tracking_view.change(st, project_id, clip_id, group_id, expected_frame, setting, value,
+                                          preview, via=via))
 
 
 @tool
@@ -1739,14 +1742,17 @@ def dji_tracking_animation(project_id: int, clip_id: str, expected_frame: int, c
 @tool
 def dji_tracking_keyframe(project_id: int, clip_id: str, expected_frame: int,
                           action: tracking_key.Action = "read", setting: tracking_view.Setting | None = None,
-                          value: float | None = None, preview: bool = False) -> str:
+                          value: float | None = None, preview: bool = False,
+                          via: Literal["control", "input"] = "control") -> str:
     """Read, add, adjust or remove one manual key outside the active Smart Tracking intervals.
     Select a normal-speed Free View or Direction Lock OSV shot and pause in a gap at 100% Windows scaling.
     Read returns the gap bounds and current key, if any. Use preview=true to check before editing.
-    For adjust, use the same settings and displayed increments as dji_tracking_view.
+    For adjust, use the same settings and displayed increments as dji_tracking_view. With via="input"
+    target an absolute angle in tenths or distortion in hundredths. Check edits before Undo.
     """
     with gui.studio(launch=False) as st:
-        return _json(tracking_key.change(st, project_id, clip_id, expected_frame, action, setting, value, preview))
+        return _json(tracking_key.change(st, project_id, clip_id, expected_frame, action, setting, value,
+                                         preview, via=via))
 
 
 @tool

@@ -113,7 +113,10 @@ def verified(before, after, idx, old, new, action, frame, fps, setting=None, val
     return view.displayed(b)[setting] == value
 
 
-def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=None, preview=False, drag=None):
+def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=None, preview=False, drag=None,
+           *, via="control"):
+    if via not in ("control", "input") or via == "input" and (action != "adjust" or setting not in view.CHANNELS):
+        raise ValueError("Use input only to adjust a numeric field on a manual tracking gap key")
     if (action == "adjust") != (setting is not None) or (action != "adjust" and value is not None):
         raise ValueError("Provide a setting only for adjust")
     player = Player(st, pid)
@@ -131,7 +134,14 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     if action not in ("read", "add", "remove", "adjust", "drag") or (action == "add" and key) or (
             action in ("remove", "adjust", "drag") and not key):
         raise ValueError("Check the manual key at this frame before editing")
-    steps = view.field_plan(key, setting, value)[0] if setting else None
+    entry = None
+    if via == "input":
+        from .tracking_input import Entry
+
+        entry = Entry(doc, before, clip_id, None, frame, fps, setting, value)
+        steps = entry.steps
+    else:
+        steps = view.field_plan(key, setting, value)[0] if setting else None
     info = {"clip_id": clip_id, "frame": frame, "gap": [start, stop], "action": action,
             "setting": setting, "view": view.displayed(key) if key else None}
 
@@ -153,9 +163,13 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
             raise gui.StudioError(ui.STALE)
 
     guard()
+    if entry:
+        info.update(entry.details())
+        if not preview and not entry.goals:
+            return {**info, "status": "unchanged"}
     if preview or action == "read":
         return {**info, "status": "preview" if preview else "verified"}
-    if steps == 0 or (setting in framing.PRESETS and view.preset_matches(key, setting)):
+    if not entry and (steps == 0 or setting in framing.PRESETS and view.preset_matches(key, setting)):
         return {**info, "status": "unchanged"}
     # Undo can leave the inspector showing a red minus after the saved key is gone.
     framing.select_ids(st, pid, [], soundtrack=True)
@@ -173,7 +187,9 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
         guard()
         if key_button(st, mode) != point or view.panel_point(st, setting, steps, tracked=False) != (field, end):
             raise gui.StudioError(ui.STALE)
-        if setting in framing.PRESETS:
+        if entry:
+            entry.apply(st, player, field, backup)
+        elif setting in framing.PRESETS:
             view.select_preset(st, field, guard, lambda: native.tracking_channel(draft.load(pid)[1], clip) != old)
         elif end is None:
             st._send(st.hwnd, *field, hover=.03)
@@ -198,10 +214,17 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
         new = native.tracking_channel(saved, clip)
         if after == before and new == old:
             continue
+        check_action, goal = action, value
+        if entry:
+            if len(entry.goals) == 2 and abs(entry.capture(saved)[0][setting]-entry.goals[0]) < .00004:
+                continue
+            if not entry.check_saved(saved):
+                break
+            check_action, goal = "angle", {**view.pose(key), setting: value}
         player.check()
         if (player.running() or player.frame() != frame or native.originals(saved, groups) != paths
                 or native.locked_channels(saved, clip, keys=True) != protected
-                or not verified(before, after, idx, old, new, action, frame, fps, setting, value, drag)):
+                or not verified(before, after, idx, old, new, check_action, frame, fps, setting, goal, drag)):
             break
         updated = at_frame(new, timeline.tracks(after)[0][idx], frame, fps)
         return {**info, "status": "verified", "previous_view": info["view"],

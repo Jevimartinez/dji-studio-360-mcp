@@ -7,7 +7,7 @@ from typing import Literal
 from . import draft, gui, native, timeline, tracking_cut, tracking_range, tracking_reset, tracking_view as view
 from .playback import Player
 
-Method = Literal["auto", "inspector", "player"]
+Method = Literal["auto", "inspector", "player", "input"]
 AXES = ("yaw", "pitch")
 
 
@@ -135,19 +135,58 @@ def gesture(sample, jump, box, method):
     return None
 
 
+def numeric_action(sample, path, error):
+    """Choose one absolute field target only when the rounded pose improves the join."""
+    from .tracking_input import targets
+
+    current = view.pose(sample)
+    best = None
+    blocked = None
+    for axis in AXES:
+        target = current[axis]-error[axis]
+        if axis == "yaw":
+            target = view.delta(0., target, axis)
+        value = round(target, 1)
+        change = view.delta(current[axis], value, axis)
+        remaining = abs(view.delta(0., error[axis]+change, axis))
+        if remaining+.0002 >= abs(error[axis]):
+            continue
+        try:
+            _, _, goals = targets(sample, axis, value, path)
+        except (ValueError, gui.StudioError) as exc:
+            blocked = exc
+            continue
+        if not goals:
+            continue
+        gain = error[axis]**2-remaining**2
+        if best is None or gain > best[0]:
+            best = gain, dict(setting=axis, value=value, via="input"), goals
+    if best is None:
+        if blocked:
+            raise gui.StudioError("Numeric correction would exceed a recorded path limit") from blocked
+        return None, []
+    return best[1], best[2]
+
+
 def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method):
     info, sample, jump = boundary(summary, paths, clip_id, group_id, frame, fps)
     step = info.get("original_step", {})
     error = {k: view.delta(step.get(k, 0), jump[k], k) for k in AXES}
     if any(abs(v) > 10 for v in error.values()):
         raise gui.StudioError("Keep the relative path offset within 10 degrees per axis")
-    action = gesture(sample, error, box, method)
-    if action and ("drag" in action or action.get("setting") == "pitch"):
+    if method == "input":
+        action, goals = numeric_action(sample, paths[group_id], error)
+        info.update(targets=goals, edits=len(goals))
+    else:
+        action = gesture(sample, error, box, method)
+    if method != "input" and action and ("drag" in action or action.get("setting") == "pitch"):
         margin = abs(error["pitch"])+1
         if any(abs(view.pose(k)["pitch"])+margin >= 90 for k in paths[group_id]["keyframes"]):
             raise gui.StudioError("This adjustment could reach the pitch limit on the recorded path")
-    revision = tracking_reset.revision(pid, clip_id, frame, summary,
-                                       [paths, group_id, fps, box, method, action, step])
+    revision_data = [paths, group_id, fps, box, method, action, step]
+    if method == "input":
+        revision_data.append(info["targets"])
+    revision = tracking_reset.revision(pid, clip_id, frame, summary, revision_data)
     return {**info, "expected_revision": revision, "action": action, "before": jump, "alignment_error": error}
 
 

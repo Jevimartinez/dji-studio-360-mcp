@@ -1678,11 +1678,12 @@ def dji_region_range(project_id: int, clip_id: str, group_id: str, edge: trackin
 def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_frame: int,
                       method: tracking_join.Method = "auto", expected_revision: str | None = None,
                       confirm: bool = False) -> str:
-    """Preview one native gesture to reduce a small yaw/pitch jump between tracked ranges.
+    """Preview a native adjustment to reduce a small yaw/pitch jump between tracked ranges.
     Select the incoming shot and pause on its first visible group frame at 100% scaling.
     Use adjoining normal-speed Free View or Direction Lock ranges in one perspective on continuous footage.
     Auto chooses a measured player drag (1234 x 694 or 868 x 488 at 60 degrees) or one inspector field.
-    Confirm the same arguments and expected_revision.
+    Use method="input" to correct one axis in tenths with the Video inspector. Check targets and edits
+    for an intermediate value. Confirm the same arguments and expected_revision.
     Manual keys must be outside all active paths. Hidden keys are preserved.
     For matching split paths, original_step is the camera motion to preserve. Check alignment_error before
     confirming and remaining_error afterward. The whole incoming path moves, including hidden samples.

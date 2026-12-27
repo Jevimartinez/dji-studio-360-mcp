@@ -275,3 +275,95 @@ def test_compact_split_keeps_the_original_step(mode):
     assert preview["original_step"]["yaw"] == pytest.approx(1.58)
     assert preview["action"] == {"drag": (6, 0)}
     assert plan(*copied_paths(mode, turn=1.58), box=COMPACT)["action"] is None
+
+
+@pytest.mark.parametrize("split", [True, False])
+def test_numeric_join_previews_absolute_pose_and_one_or_two_edits(split):
+    summary, paths = fixture(split)
+    result = plan(summary, paths, method="input")
+    assert result["action"] == dict(setting="yaw", value=2.6, via="input")
+    assert result["targets"] == [2.6] and result["edits"] == 1
+    assert result["expected_revision"] != plan(summary, paths)["expected_revision"]
+    for key in paths["b"]["keyframes"]:
+        key["v"][1] = math.radians(2.6)
+    result = plan(summary, paths, method="input")
+    assert result["action"] == dict(setting="pitch", value=-1.7, via="input")
+    assert result["targets"] == [10.3, -1.7] and result["edits"] == 2
+    for key in paths["b"]["keyframes"]:
+        key["v"][0] = math.radians(-1.7)
+    result = plan(summary, paths, method="input")
+    assert result["action"] is None and result["edits"] == 0 and result["targets"] == []
+
+
+def test_numeric_join_preserves_original_fractional_motion_of_split_paths():
+    summary, paths = copied_paths(offset=.29, turn=.4)
+    result = plan(summary, paths, method="input")
+    assert result["original_step"]["yaw"] == pytest.approx(.4)
+    assert result["action"] == dict(setting="yaw", value=1.2, via="input")
+    assert plan(summary, paths, method="inspector")["action"] is None
+
+
+def test_numeric_join_skips_unsafe_axis_and_refuses_unsafe_intermediate():
+    summary, paths = fixture()
+    paths["b"]["keyframes"][2]["v"][1] = math.radians(179.)
+    result = plan(summary, paths, method="input")
+    assert result["action"]["setting"] == "pitch"
+    paths["b"]["keyframes"][2]["v"][0] = math.radians(82.)
+    with pytest.raises(gui.StudioError, match="path limit"):
+        plan(summary, paths, method="input")
+
+
+def test_numeric_join_ignores_rounding_that_would_make_the_step_larger():
+    summary, paths = fixture()
+    for name, yaw in (("a", 1.046), ("b", 1.043)):
+        for key in paths[name]["keyframes"]:
+            key["v"][:2] = [0., math.radians(yaw)]
+    result = plan(summary, paths, method="input")
+    assert result["action"] is None
+
+
+def test_numeric_join_confirms_only_the_current_preview(monkeypatch):
+    summary, paths = fixture()
+    st = Mock()
+    st.player.return_value = (BOX, None)
+    player = Mock(scale=1, fps=10)
+    player.running.return_value = False
+    player.frame.return_value = 3
+    monkeypatch.setattr(join, "Player", lambda *_: player)
+    monkeypatch.setattr(join.draft, "load", lambda _: (None, summary))
+    monkeypatch.setattr(join.draft, "summarize", lambda doc: doc)
+    monkeypatch.setattr(join.native, "originals", lambda *_: paths)
+    edit = Mock(return_value=dict(status="verified", delta={"yaw": 1.91}, sample_delta={"yaw": 1.91},
+                                  backup="backup", joins=[], cut_joins=[]))
+    monkeypatch.setattr(join.view, "change", edit)
+    args = st, 1, "shot", "b", 3
+    other = join.change(*args, method="inspector")
+    with pytest.raises(gui.StudioError, match="expected_revision"):
+        join.change(*args, method="input", expected_revision=other["expected_revision"], confirm=True)
+    preview = join.change(*args, method="input")
+    edit.assert_not_called()
+    result = join.change(*args, method="input", expected_revision=preview["expected_revision"], confirm=True)
+    assert result["status"] == "verified" and result["remaining_error"]["yaw"] == pytest.approx(-.04)
+    edit.assert_called_once_with(*args, setting="yaw", value=2.6, via="input", expected_state=(summary, paths, BOX))
+
+
+def test_numeric_join_uses_shortest_difference_across_yaw_wrap():
+    summary, paths = fixture()
+    for name, yaw in (("a", 179.85), ("b", -179.7)):
+        for key in paths[name]["keyframes"]:
+            key["v"][:2] = [0., math.radians(yaw)]
+    result = plan(summary, paths, method="input")
+    assert result["before"]["yaw"] == pytest.approx(.45)
+    assert result["action"]["setting"] == "yaw"
+    value = result["action"]["value"]
+    assert abs(join.view.delta(179.85, value, "yaw")) <= .050001
+
+
+def test_numeric_join_plans_below_player_drag_resolution():
+    summary, paths = fixture()
+    for name, yaw in (("a", 3.28), ("b", 3.12)):
+        for key in paths[name]["keyframes"]:
+            key["v"][:2] = [0., math.radians(yaw)]
+    assert plan(summary, paths, method="inspector")["action"] is None
+    assert plan(summary, paths, method="player")["action"] is None
+    assert plan(summary, paths, method="input")["action"] == dict(setting="yaw", value=3.3, via="input")

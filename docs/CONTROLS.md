@@ -1230,6 +1230,20 @@ Trimming the first interval to 90 active frames left 30 hidden samples. With a s
 
 ### Reduce a jump between tracking paths
 
+The optional `method="input"` compares the predicted yaw and pitch errors after rounding to tenths of a degree. It proposes the single field with the largest reduction in squared error that keeps the whole path in range. This works independently of the calibrated player drag sizes. Check `targets`, `edits` and `expected_revision` before confirming. Preview again after each correction. A request using the inspector's revision or a revision from before the previous edit was refused.
+
+| Numeric correction at frame 120 | Yaw step | Pitch step | Combined angular error |
+|---|---:|---:|---:|
+| Initial boundary | −1.95552° | +1.43619° | 2.42626° |
+| Yaw set to 2.6° | −0.04272° | +1.43619° | 1.43683° |
+| Pitch set to −1.7° | −0.04272° | −0.03581° | 0.05574° |
+
+The next preview returned no action. The steps at 118–119 and 120–121 stayed at 0.03796° and 0.26915° respectively. Both image scales remained at 100%. The pitch adjustment used a temporary 10.3° angle. Three Undo commands recovered the original nodes.
+
+The 949 × 534 player capture returned black during a repeat run. Studio's native 1920 × 1080 JPEG snapshots worked. Frame 119 decoded identically in both runs. At 119–120, the median displacement of the same 979 image features fell from 19.319 to 0.462 pixels. At 120–121, the medians on independently detected features were 3.410 and 3.423 pixels. The check used up to 1,000 Shi–Tomasi corners per frame, a quality level of 0.01, minimum spacing of eight pixels and pyramidal Lucas–Kanade flow with a forward and backward consistency error under one pixel. These measurements describe this shot only.
+
+Repeat the numeric checks on the two-range MotionBench fixture with `python tests/live_tracking.py --edit-scratch-project ID --numeric-join`. It requires an adjustable join at frame 120, confirms up to two corrections, compares the saved angles and checks Undo against the original nodes.
+
 With a 1234 × 694 player on the eight-second two-range fixture, the default `dji_tracking_join` preview reported −1.95552° yaw and +1.43619° pitch at frame 120. An outdated confirmation was refused. Confirming the current revision dragged the viewer ten pixels right and six up. Studio saved a uniform offset across the second 120 samples. The residual was +0.04533° yaw and −0.12646° pitch. One Undo restored all 240 samples.
 
 | Median feature displacement in the native viewer (px) | 117–118 | 118–119 | 119–120 | 120–121 | 121–122 |

@@ -183,6 +183,51 @@ async def split_cycle(call, pid, clip, groups, nodes):
     await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
 
 
+async def numeric_join_cycle(call, pid, clip, groups, nodes):
+    """Correct up to two axes at a shared boundary and compare saved samples independently."""
+    def state():
+        return {n["id"]: n for n in draft.load(pid)[1]["data"]["nodes"]}
+
+    player = await call("dji_player", project_id=pid)
+    initial = state()
+    check(not player["playing"] and all(initial[k] == v for k, v in nodes.items()), "Pause on the original paths")
+    await call("dji_player", project_id=pid, command="seek", frame=120)
+    await call("dji_select_clip", project_id=pid, clip_id=clip["clip_id"])
+    left, right = (g["id"] for g in groups)
+    args = dict(project_id=pid, clip_id=clip["clip_id"], group_id=right, expected_frame=120, method="input")
+    history = []
+    for _ in range(2):
+        before = state()
+        plan = await call("dji_tracking_join", **args)
+        check(plan["status"] == "preview" and state() == before, "Preview changed the test shot")
+        if not plan["action"]:
+            break
+        check(plan["edits"] == len(plan["targets"]) in (1, 2), "Unexpected numeric plan")
+        result = await call("dji_tracking_join", **args, confirm=True, expected_revision=plan["expected_revision"])
+        after = state()
+        check(result["status"] == "verified" and result["targets"] == plan["targets"]
+              and after.keys() == before.keys() and [k for k in after if after[k] != before[k]] == [right],
+              "Inspect the saved tracking edit")
+        for i, axis in enumerate(("pitch", "yaw")):
+            out = before[left]["keyframes"][-1]["v"][i]
+            incoming = after[right]["keyframes"][0]["v"][i]
+            actual = (math.degrees(incoming-out)+180) % 360-180
+            check(abs(actual-result["residual"][axis]) < .0002, "Inspect the saved " + axis + " residual")
+        history.append((before, result["edits"]))
+        print("Verified", result["action"], result["residual"], flush=True)
+    check(history, "Use a correctable join for this check")
+    last = await call("dji_tracking_join", **args)
+    check(last["action"] is None and last["edits"] == 0, "Inspect the remaining adjustment")
+    for before, edits in reversed(history):
+        for _ in range(edits):
+            undo = await call("dji_timeline", project_id=pid, expected_frame=120, command="undo")
+            check(undo["status"] == "verified", "Check Undo in Studio")
+        check(state() == before, "Undo did not recover all original nodes")
+    check(state() == initial, "Check the original project")
+    await call("dji_player", project_id=pid, command="seek", frame=player["frame"])
+    print("Verified numeric tracking join and Undo", flush=True)
+
+
 async def join_cycle(call, pid, clip, groups, nodes):
     """Check a same-shot inspector edit and the automatic gesture across a real split."""
     def state():
@@ -312,7 +357,7 @@ async def snapshot_target(client, call, pid, clip, output):
 
 
 async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False,
-              preview_box=False, join=False, angles=False, snapshot_output=None):
+              preview_box=False, join=False, angles=False, snapshot_output=None, numeric_join=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -356,6 +401,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         nodes = native.originals(draft.load(pid)[1], groups)
         if angles:
             await angle_cycle(call, pid, clip, groups, nodes)
+            return
+        if numeric_join:
+            await numeric_join_cycle(call, pid, clip, groups, nodes)
             return
         if join:
             await join_cycle(call, pid, clip, groups, nodes)
@@ -433,6 +481,7 @@ if __name__ == "__main__":
     mode.add_argument("--snapshot-output", help="Save a new local JPEG, preview a target and cancel on EffectBench")
     mode.add_argument("--preview-box", action="store_true", help="Test the tracking checkbox and Cancel")
     mode.add_argument("--angles", action="store_true", help="Apply all four side views and verify Undo")
+    mode.add_argument("--numeric-join", action="store_true", help="Verify absolute tracking corrections on MotionBench")
     mode.add_argument("--join", action="store_true", help="Reduce a tracking jump within a shot and across a cut")
     mode.add_argument("--split", action="store_true", help="Split through both paths and Undo after each cut")
     mode.add_argument("--animation", action="store_true", help="Test curves on a prepared gap with two keys")
@@ -441,4 +490,4 @@ if __name__ == "__main__":
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
     asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split,
-                    args.preview_box, args.join, args.angles, args.snapshot_output))
+                    args.preview_box, args.join, args.angles, args.snapshot_output, args.numeric_join))

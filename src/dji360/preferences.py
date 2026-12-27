@@ -1,4 +1,4 @@
-"""Studio's global preferences. Mutations use only the native checkboxes."""
+"""Studio's global preferences. Use the native dialog for all changes."""
 from __future__ import annotations
 
 import re
@@ -75,7 +75,7 @@ def usage(view, image, y):
     """Treat the OCR estimate as unavailable when repeated reads disagree."""
     votes = Counter()
     for zoom in (3, 4, 5):
-        labels = view.ocr((209, y-13, 263, y+13), zoom, image=image)
+        labels = view.ocr((209, y-13, 270, y+13), zoom, image=image)
         if len(labels) != 1:
             continue
         label = labels[0][0].upper().replace(",", ".")
@@ -113,49 +113,85 @@ def cache_choices(items, lines, image, y, current):
     return choices
 
 
+def cache_menu(dialog, controls, index, *, select=None, guard=None):
+    """Read the three choices. Only a guarded edit may click a checked menu layout."""
+    view = dialog.view
+    control = controls[index]
+    y = control["box"][1]
+    area = (215, y+32, 439, y+132)
+
+    def menu_open():
+        windows = view.dialogs()
+        return (ui.identity(dialog.st) == dialog.state and not view.overlay() and len(windows) == 1
+                and view.rel(windows[0]) == area and ui.surface(dialog.st).hwnd == view.hwnd)
+
+    def read():
+        if not menu_open():
+            raise gui.StudioError("Cannot verify the open cache menu")
+        menu = view.shot()
+        lines = view.ocr((243, area[1], 439, area[3]), 3, image=menu)
+        return cache_choices([i for i, _ in ui.controls(view)], lines, menu, y, control["name"])
+
+    dialog.check()
+    if not dialog.active("cache") or cache_controls([i for i, _ in ui.controls(view)]) != controls:
+        raise gui.StudioError(ui.STALE)
+    view._send(view.hwnd, 423, y+14, hover=.15)
+    time.sleep(.6)
+    sent = False
+    try:
+        choices = read()
+        if select is not None:
+            if type(select) is not int or not 0 <= select <= 2 or not guard or choices != read():
+                raise gui.StudioError(ui.STALE)
+            guard(choices)
+            if not menu_open():
+                raise gui.StudioError(ui.STALE)
+            sent = True
+            view._send(view.hwnd, 340, y+50+32*select, hover=.14)
+            time.sleep(.8)
+    finally:
+        if not sent and menu_open():
+            view._send(view.hwnd, 423, y+14, hover=.15)
+            time.sleep(.6)
+    dialog.check()
+    if not sent and cache_controls([i for i, _ in ui.controls(view)]) != controls:
+        raise gui.StudioError("Cache management changed while inspecting the menu")
+    return choices
+
+
+def cache_limit(view, items, image, y):
+    """Recognize the number only with the matching field position and unit."""
+    matches = []
+    for key, x, unit in (("limit_gb", 366, "gb"), ("age_days", 359, "días")):
+        box = (x, y+36, x+48, y+60)
+        for item in items:
+            if item["role"] == "Edit" and item["box"] == box:
+                matches.append((key, box, unit, item.get("value", "")))
+    if not matches:
+        return None, {}
+    if len(matches) != 1:
+        raise gui.StudioError("Ambiguous cache limit fields")
+    key, box, unit, text = matches[0]
+    labels = view.ocr((box[2]+1, y+35, 449, y+61), 2, image=image)
+    if (re.fullmatch(r"[0-9]{1,5}", text) and len(labels) == 1 and labels[0][0].casefold() == unit):
+        return box, {key: int(text)}
+    return box, {}
+
+
 def cache_report(dialog):
-    """Read both native dropdowns. Never select a cleanup policy or a trash icon."""
+    """Inspect both native menus, leaving the active choices unchanged."""
     view = dialog.view
     dialog.check()
     items = [i for i, _ in ui.controls(view)]
     controls = cache_controls(items)
     image = view.shot()
     result = {}
-    for key, control in zip(("resource", "system"), controls):
-        y = control["box"][1]
-        fields = [i for i in items if i["role"] == "Edit" and i["box"] == (366, y+36, 414, y+60)]
-        threshold = fields[0].get("value", "") if len(fields) == 1 else ""
-        entry = {"mode": control["name"], "usage_ocr": usage(view, image, y+(56 if not fields else 88))}
-        if re.fullmatch(r"[0-9]{1,5}", threshold):
-            units = view.ocr((415, y+35, 448, y+61), 2, image=image)
-            if len(units) == 1 and units[0][0].upper() == "GB":
-                entry["limit_gb"] = int(threshold)
-        dialog.check()
-        if not dialog.active("cache") or cache_controls([i for i, _ in ui.controls(view)]) != controls:
-            raise gui.StudioError(ui.STALE)
-        view._send(view.hwnd, 423, y+14, hover=.15)
-        time.sleep(.6)
-        area = (215, y+32, 439, y+132)
-
-        def menu_open():
-            windows = view.dialogs()
-            return (ui.identity(dialog.st) == dialog.state and not view.overlay() and len(windows) == 1
-                    and view.rel(windows[0]) == area and ui.surface(dialog.st).hwnd == view.hwnd)
-
-        if not menu_open():
-            raise gui.StudioError("Cannot verify the open cache menu")
-        try:
-            menu = view.shot()
-            lines = view.ocr((243, area[1], 439, area[3]), 3, image=menu)
-            entry["options_ocr"] = cache_choices([i for i, _ in ui.controls(view)], lines, menu, y, control["name"])
-        finally:
-            if menu_open():
-                view._send(view.hwnd, 423, y+14, hover=.15)
-                time.sleep(.6)
-        dialog.check()
-        if cache_controls([i for i, _ in ui.controls(view)]) != controls:
-            raise gui.StudioError("Cache management changed while inspecting the menu")
-        result[key] = entry
+    for index, key in enumerate(("resource", "system")):
+        y = controls[index]["box"][1]
+        box, limit = cache_limit(view, items, image, y)
+        result[key] = {"mode": controls[index]["name"], **limit,
+                       "usage_ocr": usage(view, image, y+(88 if box else 56)),
+                       "options_ocr": cache_menu(dialog, controls, index)}
     return result
 
 

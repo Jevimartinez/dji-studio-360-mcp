@@ -157,3 +157,31 @@ def test_environment_action_validation_precedes_ui_access():
                  {"section": "environment", "enabled": False}):
         with pytest.raises(server.ToolError, match="Use environment_check alone"):
             server.dji_global_settings(1, environment_check="restart", **args)
+
+
+@pytest.mark.parametrize("top", [93, 236])
+@pytest.mark.parametrize("field,x,unit,n", [("age_days", 359, "días", 30), ("limit_gb", 366, "GB", 5)])
+def test_cache_limits_require_the_native_unit_and_unique_field(top, field, x, unit, n):
+    from unittest.mock import Mock
+
+    view = Mock()
+    box = (x, top+36, x+48, top+60)
+    item = dict(role="Edit", box=box, value=str(n))
+    view.ocr.return_value = [(unit, ())]
+    assert prefs.cache_limit(view, [item], None, top) == (box, {field: n})
+    for text in ("", "0.5", "-1", "3e2", "30 GB"):
+        assert prefs.cache_limit(view, [dict(item, value=text)], None, top) == (box, {})
+    with pytest.raises(gui.StudioError, match="Ambiguous"):
+        prefs.cache_limit(view, [item, item], None, top)
+    view.ocr.return_value = [("MB", ())]
+    assert prefs.cache_limit(view, [item], None, top) == (box, {})
+    assert prefs.cache_limit(view, [], None, top) == (None, {})
+
+
+def test_usage_includes_the_last_letter_of_three_digit_megabytes():
+    from unittest.mock import Mock
+
+    view = Mock()
+    view.ocr.return_value = [("123.9MB", ())]
+    assert prefs.usage(view, None, 149) == "123.9MB"
+    assert all(c.args[0] == (209, 136, 270, 162) for c in view.ocr.call_args_list)

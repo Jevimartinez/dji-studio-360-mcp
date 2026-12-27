@@ -148,7 +148,9 @@ def visit(st, state, page, profile):
     return (x-28, top), im.crop((x-28, top, x+572, top+HEIGHTS[PAGES.index(page)]))
 
 
-def show(st, pid, page, profile=None, expected=None):
+def show(st, pid, page, profile=None, expected=None, check_fields=None):
+    if check_fields and (profile is not None or saved() not in ("custom_1", "custom_2")):
+        raise ValueError("Check editable fields separately with an active custom profile")
     if (page not in PAGES or (profile is None) != (expected is None)
             or profile is not None and (profile not in PROFILES or expected not in PROFILES)):
         raise ValueError("To change profiles, provide both profile and expected_profile")
@@ -158,6 +160,8 @@ def show(st, pid, page, profile=None, expected=None):
     if expected and saved() not in (None, expected):
         raise ValueError("Read the current keyboard profile first")
     before = draft.summarize(draft.load(pid)[1])
+    if check_fields:
+        preferences.check_idle(pid, player.state[1], before)
     ui.open_settings(st, "shortcuts")
     state = ui.identity(st)
     if state[3] != (pid,) or not state[2] or len(state[-1]) != 1:
@@ -170,6 +174,11 @@ def show(st, pid, page, profile=None, expected=None):
     if profile and profile != old:
         switch(st, state, old, profile)
     x, y, current, active, im = read(st, state)
+    inspected = None
+    if check_fields:
+        origin, card = visit(st, state, page, old)
+        inspected = check_fields(st, state, page, old, origin, card)
+        x, y, current, active, im = read(st, state)
     height = HEIGHTS[PAGES.index(page)]
     bottom = y-64+height
     region = (x+453, bottom-57, x+550, bottom-20)
@@ -185,5 +194,5 @@ def show(st, pid, page, profile=None, expected=None):
     result = {"status": "verified", "page": current, "profile": active, "previous": old,
               "profiles": PROFILES, "changed": old != active}
     card = im.crop((x-28, y-64, x+572, bottom))
-    result["bindings"] = rows(st, current, card)
+    result["bindings"] = inspected if inspected is not None else rows(st, current, card)
     return result, card

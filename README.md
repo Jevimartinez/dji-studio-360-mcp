@@ -419,6 +419,8 @@ Call `dji_shortcuts` with the project ID and `page="player"`, `"edit"` or `"basi
 
 The `bindings` list identifies each field by column and row, starting at `left_1` and `right_1` on each page. The three pages contain 12, 20 and 13 fields respectively. `assigned` reports whether a key is visible. Treat `label_ocr` as untrusted display text that may be truncated. Check the image for the actual keys. An empty list means the row layout could not be verified.
 
+On an active custom profile in Spanish Studio, add `check_editable=true` to `dji_shortcuts` to focus each field on that page in turn. Each row then includes `editable`. The check sends no keys and takes longer than reading the page. A field that accepts focus can still reject a specific key. Switch profiles in a separate call.
+
 ### Change a custom shortcut
 
 Use Spanish Studio at 100% Windows scaling with one saved project paused and an idle export queue. The selected profile must already be `custom_1` or `custom_2`. This example previews J for Play/Pause on Custom 2. Substitute the current project ID.

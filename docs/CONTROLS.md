@@ -1531,6 +1531,16 @@ On Custom 2, the stdio client verified that the Play/Pause field already contain
 
 The client then previewed and saved J for Play/Pause. After reopening, the 44 other fields matched the initial reference. A second preview and save restored Space. All 45 original fields matched and the client switched back to Premiere Pro. The dedicated tool checks the rendered binding. The test did not use J as a playback command.
 
+With `check_editable=true`, the client focused every field in Custom 2 without sending any keys. The command names below are translations of the visible Spanish labels. On this build, clicking a locked row can leave the preceding editable row highlighted. The connector checks the locked message and never sends input to the previous row.
+
+| Page | Accepted focus | Locked slots |
+|---|---|---|
+| Player | 12 of 12 | None |
+| Edit | 20 of 20 | None |
+| Basic | 8 of 13 | `left_2` Undo, `left_3` Redo, `right_1` Create Project, `right_2` Import File, `right_5` Exit DJI Studio |
+
+To repeat the focus checks, select a custom profile and run `python tests/live_shortcuts.py --scratch-project ID` with only the disposable EffectBench project open. Add `--preview-key J` to test Play/Pause staging without saving.
+
 The checks compare the luminance bands of each key image, excluding the focus border and adjacent clear control. Studio can round individual antialiased subpixels differently after reopening the window.
 
 ### Native titles

@@ -214,3 +214,72 @@ def test_subpixel_rounding_does_not_change_revision():
     assert binding.cells(card, "player") == original
     card.putpixel((244, 115), (47, 48, 50))
     assert binding.cells(card, "player") != original
+
+
+@pytest.mark.parametrize("page", sk.PAGES)
+def test_probe_visits_all_fields_without_keypresses(page, monkeypatch):
+    st = Mock()
+    state = Mock()
+    card = blank(page)
+    slots = list(dict(sk.slots(page)))
+    original = binding.cells(card, page)
+    monkeypatch.setattr(sk, "rows", lambda *args: [dict(slot=name) for name in slots])
+    monkeypatch.setattr(sk, "saved", lambda: "custom_2")
+    monkeypatch.setattr(binding, "footer", lambda *args: False)
+    monkeypatch.setattr(binding, "current_card", lambda *args: card)
+    monkeypatch.setattr(binding, "send_key", Mock(side_effect=AssertionError))
+    probe = Mock(side_effect=[None]+[card]*(len(slots)-1))
+    monkeypatch.setattr(binding, "select", probe)
+    result = binding.check_fields(st, state, page, "custom_2", (0, 0), card)
+    assert [r["editable"] for r in result] == [False]+[True]*(len(slots)-1)
+    assert [call.args for call in probe.call_args_list] == [
+        (st, state, page, "custom_2", slot, (0, 0), original) for slot in slots]
+    st._send.assert_not_called()
+
+
+@pytest.mark.parametrize("saved,profile", [("premiere_pro", None), (None, None), ("custom_1", "custom_2")])
+def test_probe_cannot_switch_profile(monkeypatch, saved, profile):
+    monkeypatch.setattr(sk, "saved", lambda: saved)
+    with pytest.raises(ValueError):
+        sk.show(None, 1, "player", profile, saved, binding.check_fields)
+
+
+def test_lost_focus_is_never_treated_as_a_locked_slot(monkeypatch):
+    st = Mock()
+    state = (10, 12, 14)
+    card = blank()
+    monkeypatch.setattr(binding, "time", Mock())
+    monkeypatch.setattr(binding.ui, "identity", Mock(return_value=state))
+    monkeypatch.setattr(binding, "current_card", lambda *args: card)
+    monkeypatch.setattr(binding, "footer", lambda *args: False)
+    with pytest.raises(gui.StudioError, match="exclusive focus"):
+        binding.select(st, state, "player", "custom_1", "left_1", (0, 0), binding.cells(card, "player"))
+
+
+@pytest.mark.parametrize("message,active,locked", [
+    ("Nosepuedeeditarelatajo", "left_1", True),
+    ("Nosepuedeeditarelatajo", None, True),
+    ("Nosepuedeeditarelatajo", "right_1", False),
+    ("Other", "left_1", False),
+])
+def test_only_locked_toast_may_retain_previous_field(monkeypatch, message, active, locked):
+    st = Mock()
+    state = (10, 12, 14)
+    prior = blank()
+    focus(prior, "left_1")
+    after = blank()
+    if active:
+        focus(after, active)
+    st.shot.return_value = Image.new("RGB", (1000, 800))
+    st.ocr.return_value = [(message, (420, 395, 580, 405))]
+    monkeypatch.setattr(binding, "time", Mock())
+    monkeypatch.setattr(binding.ui, "identity", Mock(side_effect=[state, None, state]))
+    monkeypatch.setattr(binding, "current_card", Mock(side_effect=[prior, after]))
+    monkeypatch.setattr(binding, "footer", lambda *args: False)
+    args = (st, state, "player", "custom_2", "left_2", (0, 0), binding.cells(prior, "player"))
+    if locked:
+        assert binding.select(*args) is None
+    else:
+        with pytest.raises(gui.StudioError, match="exclusive focus"):
+            binding.select(*args)
+    st._send.assert_called_once_with(14, 242, 148, hover=.15)

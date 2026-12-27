@@ -124,6 +124,11 @@ def current_card(st, state, page, profile, origin):
 def select(st, state, page, profile, slot, origin, original):
     x, y, _, _ = dict(sk.slots(page))[slot]
     a, b = origin
+    previous = current_card(st, state, page, profile, origin)
+    prior = focused(previous, page)
+    if (len(prior) > 1 or slot in prior or cells(previous, page) != original
+            or ui.identity(st) != state):
+        raise gui.StudioError(ui.STALE)
     st._send(state[2], a+x+68, b+y+12, hover=.15)
     time.sleep(.45)
     locked = False
@@ -137,8 +142,11 @@ def select(st, state, page, profile, slot, origin, original):
                 break
             time.sleep(.3)
     card = current_card(st, state, page, profile, origin)
-    if (cells(card, page) != original or footer(st, card)
-            or focused(card, page) != ([] if locked else [slot])):
+    # A locked row can leave the preceding editable field selected.
+    # Only the verified toast permits this, and no key is sent in that case.
+    active = focused(card, page)
+    valid = active in ([], prior) if locked else active == [slot]
+    if cells(card, page) != original or footer(st, card) or not valid:
         raise gui.StudioError("Cannot verify exclusive focus in the requested field")
     return None if locked else card
 
@@ -242,3 +250,22 @@ def change(st, pid, page, slot, profile, key, confirm=False, expected_revision=N
     if status == "unexpected" or (confirm and not save):
         raise gui.StudioError("Shortcut preview changed or was rejected. Check the map and preview again")
     return dict(result, status="verified" if save else status, changed=save), images
+
+
+def check_fields(st, state, page, profile, origin, card):
+    """Focus each slot once, with no keyboard input and no profile changes."""
+    if profile not in ("custom_1", "custom_2") or sk.saved() != profile:
+        raise gui.StudioError("Select a custom profile before checking editable fields")
+    if footer(st, card) or focused(card, page):
+        raise gui.StudioError("Expected a clean keyboard dialog")
+    original = cells(card, page)
+    rows = sk.rows(st, page, card)
+    if not rows:
+        raise gui.StudioError("Cannot identify the keyboard rows")
+    for row in rows:
+        field = select(st, state, page, profile, row["slot"], origin, original)
+        row["editable"] = field is not None
+    final = current_card(st, state, page, profile, origin)
+    if footer(st, final) or cells(final, page) != original:
+        raise gui.StudioError("Shortcut page changed during the focus check")
+    return rows

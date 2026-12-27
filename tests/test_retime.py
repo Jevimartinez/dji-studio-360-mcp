@@ -206,3 +206,33 @@ def test_log_recovery_badge_can_exceed_the_visible_width_of_a_flat_clip():
     for other in (flat, dict(flat, log_recovery={"linked": False})):
         assert video_headers(buttons, [other, osv, active], 1) == []
     assert video_headers(buttons[1:], [flat, osv, flat], 1) == []
+
+
+@pytest.mark.parametrize("kind", ["PanoramaKeyframeGroup", "PanoramaViewKeyframes", "PanoramaViewData"])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_speed_detects_hidden_camera_changes_even_when_summary_matches(monkeypatch, kind, explicit):
+    from copy import deepcopy
+    from unittest.mock import Mock
+    from dji360 import playback, framing
+
+    clip = dict(shot("a", 0, 4), speed=1, type="PanoramaVideo")
+    summary = {"tracks": [{"clips": [clip]}]}
+    art = {"id": "p", "__type__": kind, "keyframes": [{"p": i, "v": [0.0]*5} for i in range(3)]}
+    audio = {"id": "s", "__type__": "AudioBasicFilter", "parent_id": "a"}
+    original = {"data": {"nodes": [art, audio]}}
+    doc = deepcopy(original)
+    monkeypatch.setattr(ui.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(ui.draft, "summarize", lambda _: deepcopy(summary))
+    player = Mock()
+    player.running.return_value = False
+    monkeypatch.setattr(playback, "Player", lambda *_: player)
+    monkeypatch.setattr(framing, "selection", lambda *a, **k: ([], [0]))
+    target = ui.SpeedTarget(None, 1, "a" if explicit else None)
+    target.check()
+    assert target.initial_audio is False
+    doc["data"]["nodes"][1]["disable"] = True
+    assert target.read() == clip and target.saved_audio is True
+    doc["data"]["nodes"][0]["keyframes"][1]["v"][0] = .01
+    for operation in (target.check, target.read):
+        with pytest.raises(gui.StudioError, match="tracking"):
+            operation()

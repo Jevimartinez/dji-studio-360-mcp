@@ -368,8 +368,8 @@ def panel(st, pid, name):
     return {"panel": name, "status": "verified"}
 
 
-def _video(pid):
-    tracks = draft.summarize(draft.load(pid)[1])["tracks"]
+def _video(pid, summary=None):
+    tracks = (draft.summarize(draft.load(pid)[1]) if summary is None else summary)["tracks"]
     videos = [c for t in tracks for c in t["clips"] if c["type"] in ("VideoClip", "PanoramaVideo")]
     if len(videos) != 1:
         raise gui.StudioError("Use a single video clip for verified speed changes")
@@ -381,13 +381,18 @@ class SpeedTarget:
 
     def __init__(self, st, pid, clip_id):
         self.st, self.pid, self.clip_id = st, pid, clip_id
-        if clip_id is None:
-            self.before = _video(pid)
-            return
         from .playback import Player
         from .timeline import tracks
+        from .tracking_cut import framing_nodes
+
+        doc = draft.load(pid)[1]
+        self.original = draft.summarize(doc)
+        self.protected = framing_nodes(doc)
+        if clip_id is None:
+            self.before = _video(pid, self.original)
+            self.initial_audio = self.audio_state(doc)
+            return
         self.player = Player(st, pid)
-        self.original = draft.summarize(draft.load(pid)[1])
         rows = tracks(self.original)
         if len(rows) != 1 or any(c["type"] not in ("PanoramaVideo", "VideoClip") for c in rows[0]):
             raise gui.StudioError("Use a single visible video track")
@@ -396,25 +401,43 @@ class SpeedTarget:
         if self.idx is None:
             raise ValueError("The clip ID is missing from this project")
         self.before = self.clips[self.idx]
+        self.initial_audio = self.audio_state(doc)
         self.check()
+
+    def audio_state(self, doc):
+        filters = [n for n in doc["data"]["nodes"] if n.get("__type__") == "AudioBasicFilter"
+                   and n.get("parent_id") == self.before["clip_id"]]
+        if len(filters) > 1:
+            raise gui.StudioError("Ambiguous audio filters for the selected shot")
+        return bool(filters[0].get("disable")) if filters else None
+
+    def snapshot(self):
+        from .tracking_cut import framing_nodes
+
+        doc = draft.load(self.pid)[1]
+        if framing_nodes(doc) != self.protected:
+            raise gui.StudioError("Framing or tracking data changed. Inspect the shot before continuing.")
+        self.saved_audio = self.audio_state(doc)
+        return draft.summarize(doc)
 
     def check(self):
         if self.clip_id is None:
-            if _video(self.pid)["clip_id"] != self.before["clip_id"]:
+            if _video(self.pid, self.snapshot()) != self.before:
                 raise gui.StudioError(STALE)
             return
         from .framing import selection
         self.player.check()
         if self.player.running() or selection(self.st, self.clips, self.player.scale, allow_flat=True)[1] != [self.idx]:
             raise gui.StudioError("Pause and select the target shot with dji_select_clip")
-        if draft.summarize(draft.load(self.pid)[1]) != self.original:
+        if self.snapshot() != self.original:
             raise gui.StudioError("Studio changed the speed mode. Read the saved clip before continuing.")
 
     def read(self):
+        summary = self.snapshot()
         if self.clip_id is None:
-            return _video(self.pid)
+            return check_retime([self.before], [_video(self.pid, summary)], 0)
         from .timeline import tracks
-        rows = tracks(draft.summarize(draft.load(self.pid)[1]))
+        rows = tracks(summary)
         if len(rows) != 1:
             raise gui.StudioError(STALE)
         return check_retime(self.clips, rows[0], self.idx)
@@ -513,7 +536,8 @@ def speed_slider(st, pid, clip_id, percent):
             target.player.check()
             if constant_controls(controls(st), area) == updated:
                 return {"status": "verified", "clip_id": clip_id, "rate": multiplier, "seconds": round(duration, 3),
-                        "slider_percent": actual, "requested_percent": percent, "backup": backup}
+                        "slider_percent": actual, "requested_percent": percent, "backup": backup,
+                        "audio_filter_disabled": {"before": target.initial_audio, "after": target.saved_audio}}
         break
     raise gui.StudioError(f"Unconfirmed slider speed. Check Studio before retrying. Backup: {backup}")
 
@@ -555,7 +579,8 @@ def speed(st, pid, rate, clip_id=None):
                 and clip["source_out"] == old["source_out"] and (clip.get("speed_type") == 1 or rate == 1)
                 and abs(clip.get("speed", 1) - rate) < 0.0001
                 and abs(duration - (clip["source_out"]-clip["source_in"])/rate) < 0.05):
-            return {"status": "verified", "clip_id": old["clip_id"], "rate": rate, "seconds": duration, "backup": backup}
+            return {"status": "verified", "clip_id": old["clip_id"], "rate": rate, "seconds": duration, "backup": backup,
+                    "audio_filter_disabled": {"before": target.initial_audio, "after": target.saved_audio}}
     return {"status": "unconfirmed", "backup": backup, "next": "Check Studio and read the draft before retrying."}
 
 
@@ -942,7 +967,8 @@ def curve(st, pid, preset, clip_id=None):
                 or (item.get("speed_type") == 3 and item.get("curve_type") == PRESETS.index(preset)
                     and len(item.get("curve_speeds", [])) >= 2)):
             return {"status": "verified", "clip_id": before["clip_id"], "preset": preset, "timeline": item["timeline"],
-                    "points": item.get("curve_speeds", []), "backup": backup}
+                    "points": item.get("curve_speeds", []), "backup": backup,
+                    "audio_filter_disabled": {"before": target.initial_audio, "after": target.saved_audio}}
     return {"status": "unconfirmed", "backup": backup, "next": "Inspect the saved clip before retrying."}
 
 

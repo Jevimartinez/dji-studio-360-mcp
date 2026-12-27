@@ -1393,6 +1393,7 @@ def dji_speed(project_id: int, rate: float | None = None, clip_id: str | None = 
     Use rate (0.1 to 64) for the numeric field. Alternatively use slider_percent (0..100)
     for the nonlinear slider. Omit both to read the slider and rate. Slider operations require clip_id,
     a constant-speed clip and 100% Windows scaling. Studio may snap the position. Read the actual rate.
+    Verified changes check all saved camera paths. Inspect audio_filter_disabled for filter changes.
     """
     if rate is not None and slider_percent is not None:
         raise ValueError("Choose rate or slider_percent")

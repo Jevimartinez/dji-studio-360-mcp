@@ -5,13 +5,15 @@ from dji360 import gui, framing as f
 def test_native_field_steps():
     assert f.delta("distortion", .35, .50) == -15
     assert f.delta("pitch", -37, 0) == -37
+    assert f.delta("fov", 150, 60) == 90
+    assert f.delta("fov", 20, 150) == -130
     assert f.delta("roll", 1, 0) == 1
     assert f.delta("yaw", 29.5, 23.5) == 6
 
 
 @pytest.mark.parametrize("setting,value", [
     ("distortion", 1.15), ("distortion", .004), ("yaw", float("inf")), ("pitch", -100),
-    ("roll", 1.2), ("fov", 16), ("fov", None), ("pitch", True)])
+    ("roll", 1.2), ("fov", 16), ("fov", 151), ("fov", None), ("pitch", True)])
 def test_bad_values(setting, value):
     with pytest.raises(ValueError):
         f.delta(setting, value, 0)

@@ -549,7 +549,7 @@ With one visible OSV track, `dji_select_clip` selected the second and then the f
 | yaw | 7° to 59° |
 | pitch | 0° to −37° |
 | roll | 0° to 15° and back |
-| fov | 78° to 58° |
+| fov | 78° to 58°. On a separate static shot, 60° to 150° and 60° to 20° with distortion fixed at 1. |
 | distortion | 0.50 to 0.35 |
 | zoom_plus | FOV 58° to 64.5°, distortion 0.35 to 0.40 |
 | zoom_minus | FOV 64.5° to 58°, distortion 0.40 to 0.35 |

@@ -861,7 +861,7 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     region, pass its group_id and pause exactly on one of its visible keys. A movement edit
     returns movement_id and pose changes across adjacent movements in joins.
     In Free View, set rocksteady or horizon with a boolean. At a normal-speed keyframe, set yaw,
-    pitch, roll or fov in whole-degree increments, or distortion in 0.01 increments. With no keys or
+    pitch, roll or fov (20 to 150 degrees) in whole-degree increments, or distortion in 0.01 increments. With no keys or
     groups, a pose edit changes the entire normal-speed shot without adding keys.
     Use the displayed angle rounded to one decimal on grouped keys and static shots.
     Use reset_static without value or group_id to reset only an unkeyed shot in these two modes.

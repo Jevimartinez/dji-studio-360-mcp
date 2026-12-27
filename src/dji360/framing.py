@@ -14,7 +14,7 @@ Setting = Literal["reset_static", "zoom_plus", "zoom_minus", "yaw", "pitch", "ro
 SWITCHES = {"rocksteady": "stabilize", "horizon": "horizon_correct"}
 # Left, top relative to the RockSteady checkbox, minimum, maximum, units per pixel.
 FIELDS = {"yaw": (41, 292, -180, 180, 1), "pitch": (171, 292, -90, 90, 1),
-          "roll": (41, 347, -180, 180, 1), "fov": (41, 237, 20, 138, 1),
+          "roll": (41, 347, -180, 180, 1), "fov": (41, 237, 20, 150, 1),
           "distortion": (171, 237, 0, 1, .01)}
 PRESETS = {"asteroid": (28, -90, 138, 1), "ultra_wide": (95, 0, 78, .5),
            "wide": (162, 0, 60, .6), "spherical_correction": (229, 0, 80, .2)}

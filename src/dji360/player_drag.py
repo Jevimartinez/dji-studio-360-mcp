@@ -60,7 +60,57 @@ def translation(width, height, dx, dy, ratio=(16, 9), *, viewport=None):
     return 2*dx/logical_w, 2*dy/logical_h
 
 
-def protected(doc, clip, action, offset, fps, *, predict=False):
+def grouped_key(doc, clip, group_id, offset, fps):
+    """Match one visible diamond to its full-precision sample and active source channel."""
+    from . import native, regions
+
+    view = framing.pose_view(clip, group_id, offset, fps)
+    try:
+        key = framing.key_at(view, offset, fps)
+    except gui.StudioError as exc:
+        raise gui.StudioError("Pause exactly on one key in the selected normal-speed region or movement") from exc
+    index = view["keyframes"].index(key)
+    if clip["view_mode"] == "camera view":
+        channel = regions.channel(doc, clip)
+    else:
+        channel = native.free_channel(doc, clip["clip_id"])
+        _, saved_index = framing.movement_snapshot(doc, clip, group_id, offset, fps)
+        shot = next(n for n in doc["data"]["nodes"] if n["id"] == clip["clip_id"])
+        if (saved_index != index or channel.get("parent_id") != clip["clip_id"]
+                or channel.get("view_type", 0) != 0 or shot.get("view_type", 0) != 0):
+            raise gui.StudioError("Cannot verify the active Free View movement channel")
+    if any(n.get("__type__") == "PanoramaViewKeyframes" and n.get("id") != channel["id"]
+           and any(r.get("g") == group_id for r in n.get("group_refs", [])) for n in doc["data"]["nodes"]):
+        raise gui.StudioError("Cannot reframe a group shared with another view")
+    node = next(n for n in doc["data"]["nodes"] if n["id"] == group_id)
+    keys = node.get("keyframes", [])
+    times = [round((k.get("p", 0)/1e6-clip["source_in"])*fps) for k in keys]
+    if (node.get("parent_id") != channel["id"]
+            or node.get("type") != (3 if clip["view_mode"] == "camera view" else 1)
+            or times != [round(k["t"]*fps) for k in view["keyframes"]]
+            or times != sorted(set(times)) or times[index] != offset):
+        raise gui.StudioError("Cannot verify the saved group and its key times")
+    return node, index
+
+
+def changed_key(before, after, idx, group_id, offset, fps, dx, dy):
+    """Only yaw and pitch of the requested diamond may change, including endpoint copies."""
+    from . import tracking_view
+
+    def pose(summary):
+        clip = timeline.tracks(summary)[0][idx]
+        return framing.key_at(framing.pose_view(clip, group_id, offset, fps), offset, fps)
+
+    old, new = pose(before), pose(after)
+    changes = {k: tracking_view.delta(old[k], new[k], k) for k in ("yaw", "pitch")}
+    if (dict(old, yaw=new["yaw"], pitch=new["pitch"]) != new
+            or not tracking_view.direction(changes, dx, dy)
+            or not framing.region_change(before, after, idx, group_id, offset, fps, new)):
+        return None
+    return new
+
+
+def protected(doc, clip, action, offset, fps, *, predict=False, group_id=None):
     """Compare every saved node outside the drag axes and the requested globe setting."""
     nodes = doc["data"]["nodes"]
     keep = {n["id"]: n for n in nodes}
@@ -88,21 +138,25 @@ def protected(doc, clip, action, offset, fps, *, predict=False):
         keep[transform["id"]] = {k: v for k, v in transform.items() if k not in ("translate_x", "translate_y")}
         return keep
 
-    pose = framing.pose_at(clip, offset, fps)
-    static = bool(clip.get("static_view"))
-    prefix = {"free view": "freedom", "direction lock": "dir_lock"}[clip["view_mode"]]
-    channel = keep.get(shot.get(prefix + ("_view_id" if static else "_kfs_id")), {})
-    kind = "PanoramaViewData" if static else "PanoramaViewKeyframes"
-    if (channel.get("parent_id") != cid or channel.get("__type__") != kind
-            or channel.get("view_type", 0) != shot.get("view_type", 0)):
-        raise gui.StudioError("Cannot identify the active view channel")
+    static = group_id is None and bool(clip.get("static_view"))
+    if group_id is not None:
+        channel, index = grouped_key(doc, clip, group_id, offset, fps)
+    else:
+        pose = framing.pose_at(clip, offset, fps)
+        prefix = {"free view": "freedom", "direction lock": "dir_lock"}[clip["view_mode"]]
+        channel = keep.get(shot.get(prefix + ("_view_id" if static else "_kfs_id")), {})
+        kind = "PanoramaViewData" if static else "PanoramaViewKeyframes"
+        if (channel.get("parent_id") != cid or channel.get("__type__") != kind
+                or channel.get("view_type", 0) != shot.get("view_type", 0)):
+            raise gui.StudioError("Cannot identify the active view channel")
+        if not static:
+            if len(channel.get("keyframes", [])) != len(clip["keyframes"]):
+                raise gui.StudioError("Cannot match the saved framing keys")
+            index = clip["keyframes"].index(pose)
     if static:
         vector = channel.get("view_offset", [0] * 5)
     else:
-        keys = list(channel.get("keyframes", []))
-        if len(keys) != len(clip["keyframes"]):
-            raise gui.StudioError("Cannot match the saved framing keys")
-        index = clip["keyframes"].index(pose)
+        keys = list(channel["keyframes"])
         vector = keys[index].get("v")
     if (not isinstance(vector, list) or len(vector) != 5
             or not all(type(v) in (float, int) and math.isfinite(v) for v in vector)):
@@ -161,18 +215,25 @@ def reframe(st, player, guard, dx, dy):
 
 
 def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
-    if group_id is not None:
-        from . import tracking_view
-
-        if action != "reframe":
-            raise ValueError("Use reframe to adjust a Smart Tracking group")
-        return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
+    if group_id is not None and (not group_id or action != "reframe" or max(abs(dx), abs(dy)) < 4):
+        raise ValueError("Reframe a group with its ID and at least four pixels on one axis")
     player = Player(st, pid)
     original = draft.load(pid)[1]
     old = draft.summarize(original)
     clips = framing.video_layer(old)
     idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, player.fps)
-    if action == "reframe" and clip.get("keyframe_groups"):
+    groups = clip.get("keyframe_groups", [])
+    if group_id is not None:
+        matches = [g for g in groups if g.get("id") == group_id]
+        if len(matches) != 1 or matches[0].get("type") not in (1, 2, 3):
+            raise gui.StudioError("Confirm the group_id on the shot under the playhead")
+        if matches[0]["type"] == 2:
+            from . import tracking_view
+
+            return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
+    elif action == "reframe" and groups:
+        if any(g.get("type") != 2 for g in groups):
+            raise ValueError("Supply the Camera View region or movement group_id at its exact key")
         from . import tracking_key
 
         return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
@@ -197,13 +258,16 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
                 raise gui.StudioError(ui.STALE)
 
     guard()
-    static = action == "reframe" and bool(clip.get("static_view"))
-    if action == "reframe":
+    static = action == "reframe" and group_id is None and bool(clip.get("static_view"))
+    if group_id is not None:
+        if clip.get("view_mode") not in ("free view", "camera view"):
+            raise ValueError("Choose a Camera View region or a Free View movement")
+    elif action == "reframe":
         if clip.get("view_mode") not in ("free view", "direction lock"):
             raise ValueError("Reframe requires Free View or Direction Lock")
     elif action != "translate" or "transform" not in clip:
         raise ValueError("Translate requires an existing image transform")
-    keep = protected(original, clip, action, frame-left, player.fps, predict=True)
+    keep = protected(original, clip, action, frame-left, player.fps, predict=True, group_id=group_id)
     render, _ = st.player()
     start, end = points(box, render, dx, dy)
     width, height = render[2]-render[0], render[3]-render[1]
@@ -218,7 +282,11 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
               "globe": not flat}
     if delta is not None:
         result.update(ratio=old["ratio"], translation_delta={"x": delta[0], "y": delta[1]})
-    if static:
+    if group_id is not None:
+        view = framing.pose_view(clip, group_id, frame-left, player.fps)
+        scope = "region_key" if clip["view_mode"] == "camera view" else "movement_key"
+        result.update(scope=scope, group_id=group_id, previous=framing.key_at(view, frame-left, player.fps))
+    elif static:
         result.update(scope="static", previous=clip["static_view"])
     guard(switched)
     if st.player()[0] != render:
@@ -245,19 +313,24 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         if static and not actual.get("static_view"):
             break
         try:
-            if protected(saved, clip, action, frame-left, player.fps) != keep:
+            if protected(saved, clip, action, frame-left, player.fps, group_id=group_id) != keep:
                 break
-            if not confirm(clip, actual, action, frame-left, player.fps, delta):
-                break
-        except (gui.StudioError, KeyError, ValueError, TypeError):
+            if group_id is not None:
+                value = changed_key(old, new, idx, group_id, frame-left, player.fps, dx, dy)
+                if value is None:
+                    break
+            else:
+                if not confirm(clip, actual, action, frame-left, player.fps, delta):
+                    break
+                clips[idx] = actual
+                if new != old:
+                    break
+                value = (actual["transform"] if action == "translate"
+                         else framing.pose_at(actual, frame-left, player.fps))
+        except (gui.StudioError, IndexError, KeyError, ValueError, TypeError):
             break
-        clips[idx] = actual
-        if new == old:
-            player.check()
-            if player.running() or player.frame() != frame:
-                break
-            value = (actual["transform"] if action == "translate"
-                     else framing.pose_at(actual, frame-left, player.fps))
-            return {**result, "status": "verified", "saved": value, "backup": backup}
-        break
+        player.check()
+        if player.running() or player.frame() != frame:
+            break
+        return {**result, "status": "verified", "saved": value, "backup": backup}
     raise gui.StudioError(f"Unconfirmed player drag. Check the saved clip before retrying. Backup: {backup}")

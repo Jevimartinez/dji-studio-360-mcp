@@ -137,6 +137,44 @@ async def check_image(call, pid, original):
           and normalized(pid) == baseline, "Check the final playhead and project")
 
 
+async def check_region_drag(call, pid, original):
+    """Edit a middle Camera View diamond and verify the full saved draft after every Undo."""
+    shot = original["tracks"][0]["clips"][1]
+    check(shot.get("view_mode") == "camera view" and not shot.get("keyframes")
+          and not shot.get("keyframe_groups"), "Use a clean Camera View OSV")
+    player = await call("player")
+    selected = (await call("select_clip"))["clip_ids"]
+    check(not player["playing"], "Pause before testing")
+    states = [normalized(pid)]
+    params = dict(clip_id=shot["clip_id"])
+
+    async def seek(frame):
+        check((await call("player", command="seek", frame=frame))["frame"] == frame, "Check the paused frame")
+        check(normalized(pid) == states[-1], "The draft changed during navigation")
+
+    await seek(165)
+    await call("select_clip", **params)
+    for frame in (165, 195, 225):
+        await seek(frame)
+        result = await call("region_keyframe", **params, expected_frame=frame, action="add")
+        check(result["status"] == "verified" and len(result["regions"]) == 1, "Check the Camera View region")
+        params["group_id"] = result["regions"][0]["id"]
+        states.append(normalized(pid))
+    await seek(195)
+    moved = await call("player_drag", **params, mode="reframe", expected_frame=195, dx=36, dy=-18)
+    check(moved["status"] == "verified" and moved["scope"] == "region_key"
+          and moved["group_id"] == params["group_id"] and moved["saved"]["t"] == 2.5,
+          "Check the selected region and middle key")
+    for prior in reversed(states):
+        current = await call("player")
+        await call("timeline", command="undo", expected_frame=current["frame"])
+        check(normalized(pid) == prior, "Inspect the region keys, globe switch and soundtrack before continuing")
+    await call("select_clip", clip_ids=selected)
+    check((await call("player", command="seek", frame=player["frame"]))["frame"] == player["frame"]
+          and normalized(pid) == states[0], "Inspect the restored draft")
+    print("Verified Camera View player drag and Undo", flush=True)
+
+
 async def check_dashboard(call, pid, original, index, metric):
     """Add General, show and reposition one indicator, then check every native Undo."""
     baseline = normalized(pid)
@@ -229,7 +267,7 @@ async def run(pid, options):
               "Open only the scratch project named InsertBench")
         original = draft.summarize(draft.load(pid)[1])
         tracks = original["tracks"]
-        paired = options.image or options.recovery or options.dashboard or options.canvases
+        paired = options.image or options.recovery or options.dashboard or options.canvases or options.region_drag
         counts = (1, 2) if paired else (2,) if options.markers else (1,)
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) in counts
               and len(tracks[0]["clips"]) == 3, "Use three test videos on one track at 30 fps")
@@ -238,6 +276,9 @@ async def run(pid, options):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.region_drag:
+            await check_region_drag(call, pid, original)
+            return
         if options.canvases:
             await check_canvases(call, pid, original)
             return
@@ -481,6 +522,7 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
+    group.add_argument("--region-drag", action="store_true", help="Create three Camera View keys, drag and undo")
     group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move an indicator and undo")
     parser.add_argument("--indicator", choices=("timer", "altimeter", "power", "torque"),
                         help="Indicator to place with --dashboard (default: timer)")

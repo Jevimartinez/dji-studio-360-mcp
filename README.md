@@ -197,6 +197,14 @@ For an absolute position, set `dji_transform` with `action="x"` or `"y"` and a w
 
 Studio can record the globe switch separately from a player drag. If `dji_timeline` returns `history_change="player_drag_mode"` after Undo or Redo, check `previous_mode` and `mode`. The tracks are unchanged. Read the project before another history step.
 
+To reframe one grouped key, pause exactly on the diamond and pass its `group_id` from `dji_read_project` to `dji_player_drag` with `mode="reframe"`. Move at least four pixels on one axis. Check `previous` and `saved` before editing the next key.
+
+| Group type | Scope of a player drag |
+|---|---|
+| 3 · Camera View region | One diamond (`region_key`) |
+| 1 · Free View movement | One linked diamond (`movement_key`) |
+| 2 · Smart Tracking | The entire tracked path, including neighboring samples |
+
 **A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
 Use `zoom_plus` and `zoom_minus` for the two magnifiers in Manual Framing. These change the saved lens values. For a static Free View or Direction Lock shot with the standard base pose, `dji_view(setting="reset_static")` uses the circular arrow to restore zero angles, FOV 60° and distortion 1. Omit `value` and `group_id`. It stops if any keys or groups are present. On an animated shot the same arrow removes every framing key in the selected clip. To remove just one key, use `dji_timeline` with `remove_keyframe`.

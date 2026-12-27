@@ -488,7 +488,7 @@ def region_view(clip, group_id, offset, fps):
 
 
 def pose_view(clip, group_id, offset, fps):
-    """Only dji_view may use a movement ID to edit an individual linked diamond."""
+    """Resolve a linked movement diamond for inspector and player edits."""
     if group_id is None or clip.get("view_mode") != "free view":
         return region_view(clip, group_id, offset, fps)
     _, owners = motion_navigation(clip, fps)

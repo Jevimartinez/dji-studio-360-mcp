@@ -141,6 +141,14 @@ Flat clips have no globe switch. They accept translation directly and reject a r
 
 Studio can save a globe switch before the drag or together with it. On a vertical Camera View shot it saved the switch before the gesture. The connector backs up the OSV project before switching and accepts an early save only when it clicked the toggle, the requested mode matches and every other saved node is unchanged. The switch can have its own history entry. On a mixed timeline with a WAV soundtrack, Undo restored the image translation while retaining the Translate switch. A later Undo changed only the globe. Redo restored Reframe, then separate Undo steps restored Translate and Reframe. In each mode-only step, `dji_timeline` reported `history_change="player_drag_mode"`, `previous_mode`, `mode` and `track_changed=false`. The connector compares all saved nodes by ID and requires the only difference to be `DraftSettings.panorama_gesture_mode`.
 
+### Player drags on grouped keys
+
+The stdio client tested a Camera View OSV between a MOV and an MP4. It added three region keys at timeline frames 165, 195 and 225, then tested the first, middle and last separately. At frame 195 a drag 36 pixels right and 18 up changed yaw from 70.31° to 83.04° and pitch from −33.08° to −40.20°. The check compared the other keys, exact times, interpolation, lens, roll, inactive views and neighboring clips. Missing and incorrect group IDs and frame 196 were rejected before the gesture. Undo restored all saved nodes after each edit.
+
+The same middle key accepted a drag 44 pixels left and 27 down over an independent WAV. The full audio track remained unchanged. To repeat the middle-key test, use `python tests/live_mixed.py --edit-scratch-project ID --region-drag` on a clean Camera View InsertBench fixture. Start with the globe set to Reframe.
+
+On the second OSV of a two-shot test, the Free View movement started at timeline frame 91 and ended at 211. At 91 the first pose changed from yaw 59° and pitch 0° to 67.06° and −5.02°. At 211 the final pose changed to 50.43° and 6.26°. Each edit kept the other endpoint, the manual key at 90 and every movement reference intact. A request at frame 135 was rejected. Undo recovered all saved nodes after each gesture.
+
 ### Positioning on all five canvases
 
 The live `tests/live_mixed.py --edit-scratch-project ID --canvases` check uses the disposable InsertBench timeline. It changes the canvas through Studio's player menu, moves the MOV 78 player pixels right and 115 up, compares the saved transform with the gesture, then undoes the move. Every Undo must restore all saved nodes, including a separate soundtrack if present. It also checks absolute X and Y entries on the vertical OSV and restores the original ratio, selection and frame.

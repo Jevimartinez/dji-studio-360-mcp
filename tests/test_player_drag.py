@@ -318,3 +318,130 @@ def test_globe_only_change_backs_up_before_click(monkeypatch):
     result = player_drag.change(st, 1, "selected", "translate", 150, 0, 0)
     assert order == ["backup", "switch"] and result["backup"] == "prior"
     sent.assert_not_called()
+
+
+def grouped(kind=3):
+    """Three native diamonds in a trimmed OSV with a soundtrack."""
+    doc = mixed()
+    shot = doc["tracks"][0]["clips"][1]
+    poses = [dict(t=i, yaw=10., pitch=5., roll=0., fov=60., distortion=1., ease=3) for i in range(3)]
+    group = dict(id="group", type=kind, source_in=5., source_out=8. if kind == 3 else 7.,
+                 samples=3, keyframes=poses, first=poses[0].copy(), last=poses[-1].copy())
+    camera = kind == 3
+    if not camera:
+        group["movement"] = {"preset": "Camera_360_05"}
+    shot.update(view_mode="camera view" if camera else "free view", source_in=5., source_out=8.,
+                keyframes=[], keyframe_groups=[group])
+    nodes = doc["data"]["nodes"]
+    if camera:
+        nodes[0].update(view_type=2, viewing_kfs_id="keys", freedom_kfs_id="other")
+    end = int(group["source_out"]*1e6)
+    nodes[3].update(view_type=2 if camera else 0, keyframes=[],
+                    group_refs=[dict(g="group", ss=5000000, se=end)])
+    keys = [dict(p=(5+i)*1000000, v=[.087266, .174533, 0., 60., 1.], e=3) for i in range(3)]
+    nodes.append(dict(__type__="PanoramaKeyframeGroup", id="group", type=kind, parent_id="keys",
+                      keyframes=keys, source_start=5000000, source_end=end))
+    return doc
+
+
+def shifted(doc, index=1):
+    after = deepcopy(doc)
+    shot = after["tracks"][0]["clips"][1]
+    shot["keyframe_groups"][0]["keyframes"][index].update(yaw=20., pitch=2.)
+    player_drag.framing.sync_endpoints(shot, "group")
+    after["data"]["nodes"][-1]["keyframes"][index]["v"][:2] = [.034907, .349066]
+    return after
+
+
+@pytest.mark.parametrize("kind,scope", [(3, "region_key"), (1, "movement_key")])
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_drag_grouped_diamond_never_changes_its_neighbors(monkeypatch, kind, scope, index):
+    doc = grouped(kind)
+    after = shifted(doc, index)
+    st, sent = simulate(monkeypatch, doc, after)
+    frame = 120+index*30
+    player_drag.Player(st, 1).frame.return_value = frame
+    result = player_drag.change(st, 1, "selected", "reframe", frame, 36, -18, "group")
+    assert result["status"] == "verified" and result["scope"] == scope
+    assert result["group_id"] == "group" and result["frame"] == frame
+    assert result["previous"]["yaw"] == 10 and result["saved"]["pitch"] == 2
+    sent.assert_called_once()
+
+
+@pytest.mark.parametrize("kind", [1, 3])
+@pytest.mark.parametrize("case", ["missing_id", "wrong_id", "wrong_owner", "wrong_time", "absent", "retimed",
+                                  "duplicate", "tiny", "lens_missing", "wrong_mode", "outside", "shared"])
+def test_grouped_drag_checks_identity_before_switching_globe(monkeypatch, kind, case):
+    doc = grouped(kind)
+    shot = doc["tracks"][0]["clips"][1]
+    node = doc["data"]["nodes"][-1]
+    gid, dx = "group", 31
+    if case == "missing_id":
+        gid = None
+    elif case == "wrong_id":
+        gid = "other"
+    elif case == "wrong_owner":
+        node["parent_id"] = "other"
+    elif case == "wrong_time":
+        node["keyframes"][1]["p"] += 50000
+    elif case == "absent":
+        node["keyframes"].pop()
+    elif case == "retimed":
+        shot["speed"] = 2
+    elif case == "duplicate":
+        shot["keyframe_groups"].append(deepcopy(shot["keyframe_groups"][0]))
+    elif case == "tiny":
+        dx = 3
+    elif case == "lens_missing":
+        node["keyframes"][1]["v"].pop()
+    elif case == "wrong_mode":
+        shot["view_mode"] = "direction lock"
+    elif case == "outside":
+        shot["keyframe_groups"][0]["source_in"] = 7
+    elif case == "shared":
+        doc["data"]["nodes"].append(dict(id="hidden", __type__="PanoramaViewKeyframes",
+                                         group_refs=[dict(g="group")]))
+    st, sent = simulate(monkeypatch, doc, None)
+    with pytest.raises((gui.StudioError, ValueError)):
+        player_drag.change(st, 1, "selected", "reframe", 150, dx, -2, gid)
+    sent.assert_not_called()
+    player_drag.mode.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", [1, 3])
+@pytest.mark.parametrize("issue", ["neighbor", "timing", "roll", "curve", "sound", "hidden", "endpoint", "wrong_way"])
+def test_grouped_drag_rejects_collateral_changes_at_full_precision(monkeypatch, kind, issue):
+    doc = grouped(kind)
+    after = shifted(doc)
+    nodes = after["data"]["nodes"]
+    keys = nodes[-1]["keyframes"]
+    if issue == "neighbor":
+        keys[0]["v"][0] += .000001
+    elif issue == "timing":
+        keys[1]["p"] += 1
+    elif issue == "roll":
+        keys[1]["v"][2] += .000001
+    elif issue == "curve":
+        keys[1]["e"] = 2
+    elif issue == "sound":
+        nodes[4]["gain"] += .000001
+    elif issue == "hidden":
+        nodes[2]["view_offset"][0] += .000001
+    elif issue == "endpoint":
+        after["tracks"][0]["clips"][1]["keyframe_groups"][0]["last"]["pitch"] = 8
+    st, _ = simulate(monkeypatch, doc, after)
+    with pytest.raises(gui.StudioError, match="Backup"):
+        player_drag.change(st, 1, "selected", "reframe", 150, -20 if issue == "wrong_way" else 20, -8, "group")
+
+
+def test_smart_tracking_id_still_targets_the_entire_path(monkeypatch):
+    from dji360 import tracking_view
+
+    doc = grouped()
+    doc["tracks"][0]["clips"][1]["keyframe_groups"][0]["type"] = 2
+    st, sent = simulate(monkeypatch, doc, None)
+    route = Mock()
+    monkeypatch.setattr(tracking_view, "change", route)
+    player_drag.change(st, 1, "selected", "reframe", 150, 36, -18, "group")
+    route.assert_called_once_with(st, 1, "selected", "group", 150, drag=(36, -18))
+    sent.assert_not_called()

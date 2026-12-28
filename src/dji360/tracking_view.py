@@ -236,33 +236,52 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     if expected_state is not None and (before, old, st.player()[0]) != expected_state:
         raise gui.StudioError(ui.STALE)
     local = native.originals(doc, groups)
-    clock = TrackingTime(doc, shot, fps)
-    idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps, clock=clock, interpolate=True)
-    start, stop = clock.bounds(group)
-    span = max(clock.left, start), min(clock.end, stop)
+    window = None
+    if shot.get("speed_type") == 3:
+        from . import tracking_curve
+
+        if expected_state is not None:
+            raise gui.StudioError("Join corrections need two exact source samples")
+        window = tracking_curve.locate(st, player, doc, shot, group_id, expected_frame)
+        idx, clip, group = framing.video_index(before, clip_id), shot, window.group
+        sample = tracking_curve.read_pose(st, window, old[group_id]["keyframes"])
+        if draft.load(pid)[1] != doc or player.frame() != expected_frame or player.running():
+            raise gui.StudioError(ui.STALE)
+    else:
+        clock = TrackingTime(doc, shot, fps)
+        idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps, clock=clock, interpolate=True)
+        start, stop = clock.bounds(group)
+        span = max(clock.left, start), min(clock.end, stop)
+        sample = sample_at(old[group_id]["keyframes"], index)
 
     def joins(current, paths):
+        if window:
+            return []
         return native.tracking_joins(current, fps) if clock.rate == 1 else clock.joins(paths)
 
     locked = native.locked_channels(doc, clip)
     retained = native.locked_channels(doc, clip, group_id)
     manual = tracking_range.manual_keys(doc, clip)
-    sample = sample_at(old[group_id]["keyframes"], index)
     entry = None
     if via == "input":
-        from .tracking_input import Entry
+        from .tracking_input import CurveEntry, Entry
 
-        entry = Entry(doc, before, clip_id, group_id, expected_frame, fps, setting, value)
+        if window:
+            entry = CurveEntry(doc, before, clip_id, expected_frame, window, sample, setting, value)
+        else:
+            entry = Entry(doc, before, clip_id, group_id, expected_frame, fps, setting, value)
         steps, channels = entry.steps, (setting,)
     else:
         steps, channels = field_plan(sample, setting, value)
     result = {"clip_id": clip_id, "group_id": group_id, "frame": expected_frame,
-              "range": (start, stop), "setting": setting,
-              "view": displayed(sample), "joins": joins(clip, old),
-              "visible_range": span, "visible_samples": span[1]-span[0],
+              "setting": setting, "view": displayed(sample), "joins": joins(clip, old),
               "cut_joins": tracking_cut.joins(before, idx, old, fps),
               "recorded_samples": group["samples"], "active_samples": group["active_samples"]}
-    if clock.rate != 1:
+    if window:
+        result.update(window.details())
+    else:
+        result.update(range=(start, stop), visible_range=span, visible_samples=span[1]-span[0])
+    if not window and clock.rate != 1:
         if isinstance(index, Between):
             result.update(sample_index=None, sample_indices=[index.left, index.left+1],
                           fraction=index.fraction, interpolation="smooth" if index.ease == 3 else "linear")
@@ -290,10 +309,14 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
             raise ValueError("Move at least four pixels to engage the Studio player drag")
         player_drag.points(st.rel(st.by_id("playerOverlay")), st.player()[0], dx, dy)
 
+    if window:
+        keep = window.protected(doc, clip_id, channels)
+
     def guard(selected=True):
         player.check()
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
+                or (window and saved != doc)
                 or native.originals(saved, protected) != old or tracking_range.manual_keys(saved, clip) != manual
                 or native.locked_channels(saved, clip) != locked
                 or selected and expected_state is not None and st.player()[0] != expected_state[2]
@@ -308,6 +331,9 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     framing.select_ids(st, pid, [clip_id], soundtrack=True)
     ui.inspector(st, pid, "video")
     guard()
+    if window:
+        tracking_curve.check_pose(st, window, old[group_id], sample)
+        guard()
     backup = str(draft.backup(pid))
     if drag is None:
         point, end = panel_point(st, setting, steps)
@@ -334,6 +360,10 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
             new = native.originals(saved, protected)
         except (OSError, ValueError):
             continue
+        # The final field drag can reach the inspector while the draft still
+        # contains the verified intermediate entry. Wait for the second save.
+        if window and entry and saved == entry.intermediate:
+            continue
         if before == after and new == old:
             continue
         changes = verified(before, after, idx, group_id, old, new, channels)
@@ -341,12 +371,23 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
                 or native.locked_channels(saved, clip, group_id) != retained
                 or (drag is not None and not direction(changes, *drag))):
             break
-        key = sample_at(new[group_id]["keyframes"], index)
+        if window:
+            try:
+                if not window.unchanged(keep, saved, clip_id, channels):
+                    break
+                key = tracking_curve.read_pose(st, window, new[group_id]["keyframes"])
+            except gui.StudioError:
+                break
+            if (not tracking_curve.consistent(sample, key, changes)
+                    or draft.load(pid)[1] != saved):
+                break
+        else:
+            key = sample_at(new[group_id]["keyframes"], index)
         view = displayed(key)
         if entry:
             if len(entry.goals) == 2 and abs(pose(key)[setting]-entry.goals[0]) < .00004:
                 continue
-            if not entry.check_saved(saved):
+            if not entry.check_saved(saved, sample=key):
                 break
         if setting in framing.PRESETS and not preset_matches(key, setting):
             break

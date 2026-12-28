@@ -125,7 +125,8 @@ def matches(before, after, setting, value):
     return math.isclose(saved[setting], value, rel_tol=0, abs_tol=.00004)
 
 
-def apply(st, player, point, text, steps, guard, original, before, clip_id, target, setting, *, path=None):
+def apply(st, player, point, text, steps, guard, original, before, clip_id, target, setting, *, path=None,
+          verify_anchor=None):
     """Finish long decimal entries with the same fractional part and a native field drag."""
     if not steps:
         enter(st, player, point, text, guard)
@@ -147,7 +148,12 @@ def apply(st, player, point, text, steps, guard, original, before, clip_id, targ
                 continue
             if current == original:
                 continue
-            if matches(before, capture(current, clip_id, target, setting, path=path), setting, anchor):
+            if verify_anchor:
+                guard(current)
+                confirmed = verify_anchor(st, current, anchor)
+            else:
+                confirmed = matches(before, capture(current, clip_id, target, setting, path=path), setting, anchor)
+            if confirmed:
                 saved = current
             break
         if saved is original:

@@ -1190,7 +1190,8 @@ def dji_player_zoom(project_id: int, clip_id: str, expected_frame: int, notches:
     This changes FOV and distortion, independent of the globe. Without keys it affects the entire shot.
     Pause on a manual key or pass group_id at a Camera View or movement diamond. On Smart Tracking,
     supply the active group_id. Both controls change the entire recorded path including hidden samples.
-    Use normal speed or a supported Smart Tracking pose at a constant rate, including interpolation.
+    Smart Tracking supports constant rates including interpolation. On a speed curve, choose a frame
+    clearly inside a fixed-lens path at 100% scaling. Reading refreshes selection and opens Speed and Video.
     """
     with gui.studio(launch=False) as st:
         return _json(player_zoom.change(st, project_id, clip_id, expected_frame, notches, group_id,
@@ -1207,7 +1208,8 @@ def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expec
     a linked movement or in a tracking gap. Move at least four pixels in a tracking gap. With group_id, use reframe and move
     at least four pixels. At an exact Camera View region key (type 3) or linked Free View movement
     key (type 1), only that key changes. On a Smart Tracking sample (type 2), the entire path moves.
-    Retimed Smart Tracking accepts exact samples and smooth or linear interpolation inside a path.
+    Constant rates accept exact tracking samples or smooth or linear interpolation inside a path.
+    Speed curves require a clear graph cursor inside a fixed-lens path at 100% scaling. See dji_tracking_view.
     Translate moves the whole image on 16:9, 9:16, 1:1, 4:3 or 3:4 and can expose black borders.
     It returns the project ratio and translation_delta in normalized coordinates. Flat video supports only
     translate and has no globe button. Omit both distances to check the mode and size or switch the OSV globe.
@@ -1743,13 +1745,17 @@ def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_fra
     Omit setting to read the pose, visible_range, visible_samples, joins inside the shot and
     cut_joins with tracked neighbors. A split can hide part of a path. Edits affect even the
     hidden samples of the selected group. Select a Free View or Direction Lock OSV and pause at 100% scaling.
-    For retimed shots read source_time_us, visible_frames and sample_index. Between samples, smooth
+    For constant rates other than 1x read source_time_us, visible_frames and sample_index. Between samples, smooth
     and linear fixed-lens poses return sample_indices and fraction. Keep both samples inside one path.
+    On speed curves even a read or preview refreshes the selected shot and opens Speed and Video.
+    Choose a frame clearly inside one continuous fixed-lens path. Check source_cursor.seconds from the
+    start of the trimmed source, margin_seconds and the absolute source_range. Angles use the displayed
+    precision. No exact sample index, timeline range or automatic join correction is available on curves.
     Use a whole-degree change from the displayed yaw,
     pitch, roll or fov, or a 0.01 increment for distortion. Omit value for a lens preset or a zoom button.
     Use via="input" to target an absolute angle in tenths or distortion in hundredths. Preview returns
     targets and edits, including a possible intermediate angle. All saved samples must stay in range.
-    Preview checks the saved target without selecting or editing. Applying offsets the full group.
+    Preview checks the target without editing the draft. Applying offsets the full group.
     """
     with gui.studio(launch=False) as st:
         return _json(tracking_view.change(st, project_id, clip_id, group_id, expected_frame, setting, value,

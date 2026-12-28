@@ -207,7 +207,16 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
     units = -inspector_pixels*24/200 if inspector_pixels else steps
     original = draft.load(pid)[1]
     summary = draft.summarize(original)
-    idx, target = resolve(original, summary, clip_id, frame, group_id, player.fps)
+    clip = framing.video_layer(summary)[framing.video_index(summary, clip_id)]
+    window = None
+    if group_id and clip.get("speed_type") == 3:
+        from . import tracking_curve
+
+        idx, clip = native.tracking_target(summary, frame, player.fps, clip_id, frame, False, direction_lock=True)
+        window = tracking_curve.locate(st, player, original, clip, group_id, frame)
+        target = Target("tracking_group", group_id, None, window.group["active_samples"])
+    else:
+        idx, target = resolve(original, summary, clip_id, frame, group_id, player.fps)
     before = snapshot(original, clip_id, target)
     settings(before[1])
     overlay = st.by_id("playerOverlay")
@@ -229,7 +238,8 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
             raise gui.StudioError("Pause at the expected frame and keep only the target shot selected")
 
     guard()
-    index = target.index if target.scope == "tracking_group" else 0
+    # Every sample of a variable-speed path must have the same lens.
+    index = target.index if target.scope == "tracking_group" and not window else 0
     values = before[0]
     previous = vector_at(values, index)
     fov, distortion = lens(previous, units)
@@ -238,6 +248,8 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
                   hidden_samples=len(values)-target.active_samples,
                   previous=dict(fov=previous[3], distortion=previous[4]),
                   requested=dict(fov=fov, distortion=distortion))
+    if window:
+        result.update(window.details())
     if inspector_pixels:
         result["inspector_pixels"] = inspector_pixels
     if not units:

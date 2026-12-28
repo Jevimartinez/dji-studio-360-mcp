@@ -35,6 +35,8 @@ def targets(sample, setting, value, path=None):
 
 
 class Entry:
+    verify_anchor = None
+
     def __init__(self, doc, summary, clip_id, group_id, frame, fps, setting, value):
         self.doc, self.summary = doc, summary
         self.clip_id, self.frame = clip_id, frame
@@ -61,7 +63,7 @@ class Entry:
         return dict(via="input", edits=len(self.goals), targets=self.goals,
                     previous_value=self.before[0][self.setting], value=self.value)
 
-    def check_saved(self, saved):
+    def check_saved(self, saved, *, sample=None):
         return view_input.matches(self.before, self.capture(saved), self.setting, self.value)
 
     def apply(self, st, player, point, backup, *, expected_box=None):
@@ -79,8 +81,58 @@ class Entry:
             player.check()
             guard()
             count = view_input.apply(st, player, point, self.text, self.steps, guard, self.doc,
-                                     self.before, self.clip_id, self.target, self.setting, path=self.path)
+                                     self.before, self.clip_id, self.target, self.setting, path=self.path,
+                                     verify_anchor=self.verify_anchor)
             if count != len(self.goals):
                 raise gui.StudioError("Unexpected number of tracking adjustments")
         except (gui.StudioError, COMError, ValueError, KeyError, IndexError, OSError) as exc:
             raise gui.StudioError(f"Unconfirmed tracking input. Check Studio before retrying. {exc}. Backup: {backup}") from exc
+
+
+class CurveEntry(Entry):
+    """Use the inspector's displayed angle and independently verify the saved path shift."""
+
+    def __init__(self, doc, summary, clip_id, frame, window, sample, setting, value):
+        self.doc, self.summary = doc, summary
+        self.clip_id, self.frame = clip_id, frame
+        self.setting, self.value, self.window = setting, value, window
+        self.intermediate = None
+        self.idx = framing.video_index(summary, clip_id)
+        group_id = window.group["id"]
+        self.target = player_zoom.Target("tracking_group", group_id, None, window.group["active_samples"])
+        self.path = native.originals(doc, [{"id": group_id}])[group_id]
+        self.text, self.steps, self.goals = targets(sample, setting, value, self.path)
+        axis = view.CHANNELS.index(setting)
+        self.moving = any(k["v"][axis] != self.path["keyframes"][0]["v"][axis] for k in self.path["keyframes"])
+        if self.moving:
+            # One displayed angle represents a bin of width 0.1 degrees.
+            for error in (-.05, .05):
+                path_limits(self.path, sample, setting, [g+error for g in self.goals])
+        self.before = self.snapshot(doc, sample)
+
+    def snapshot(self, doc, sample):
+        return (view.pose(sample), *self.window.protected(doc, self.clip_id, (self.setting,)))
+
+    def confirmed(self, doc, sample, goal):
+        node = native.originals(doc, [self.window.group])[self.target.node_id]
+        shifts = view.uniform(self.path, node, (self.setting,))
+        if not shifts:
+            return False
+        expected = goal-self.before[0][self.setting]
+        tolerance = .0502 if self.moving else .00004
+        if abs(shifts[self.setting]-expected) > tolerance:
+            return False
+        return view_input.matches(self.before, self.snapshot(doc, sample), self.setting, goal)
+
+    def verify_anchor(self, st, saved, anchor):
+        from . import tracking_curve
+
+        node = native.originals(saved, [self.window.group])[self.target.node_id]
+        sample = tracking_curve.read_pose(st, self.window, node["keyframes"])
+        if not self.confirmed(saved, sample, anchor):
+            return False
+        self.intermediate = saved
+        return True
+
+    def check_saved(self, saved, *, sample=None):
+        return sample is not None and self.confirmed(saved, sample, self.value)

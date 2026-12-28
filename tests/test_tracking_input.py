@@ -148,3 +148,59 @@ def test_fractional_numeric_entry_verifies_the_interpolated_value_and_full_path(
     samples[2]["v"][1] += .2
     with pytest.raises(gui.StudioError, match="uniformly"):
         entry.check_saved(saved)
+
+
+@pytest.mark.parametrize("shift,accepted", [(3.46, True), (3.54, True), (3.56, False), (3.35, False)])
+def test_curve_entry_checks_the_live_angle_and_uniform_raw_shift(shift, accepted):
+    from dji360.tracking_curve import Window
+
+    doc, summary = scene()
+    group = summary["tracks"][0]["clips"][0]["keyframe_groups"][0]
+    window = Window(group, "jump", .04, .02, 0, 1)
+    sample = dict(v=[0., math.radians(.8), 0., 60., .8])
+    entry = inp.CurveEntry(doc, summary, "c", 1, window, sample, "yaw", 4.3)
+    saved = deepcopy(doc)
+    for k in saved["data"]["nodes"][3]["keyframes"]:
+        k["v"][1] += math.radians(shift)
+    result = dict(v=[0., math.radians(4.3), 0., 60., .8])
+    assert entry.check_saved(saved, sample=result) is accepted
+    assert not entry.check_saved(saved, sample=sample)
+    assert not entry.check_saved(saved)
+    saved["data"]["nodes"][4]["gain"] += .001
+    assert not entry.check_saved(saved, sample=result)
+    saved["data"]["nodes"][4]["gain"] -= .001
+    saved["data"]["nodes"][3]["keyframes"][-1]["v"][1] += .2
+    assert not entry.check_saved(saved, sample=result)
+
+
+def test_curve_entry_reserves_half_a_display_step_before_dragging():
+    from dji360.tracking_curve import Window
+
+    doc, summary = scene()
+    group = summary["tracks"][0]["clips"][0]["keyframe_groups"][0]
+    window = Window(group, "jump", .04, .02, 0, 1)
+    sample = dict(v=[0., math.radians(.8), 0., 60., .8])
+    with pytest.raises(gui.StudioError, match="cross a limit"):
+        inp.CurveEntry(doc, summary, "c", 1, window, sample, "yaw", 178.6)
+
+
+@pytest.mark.parametrize("bad", [None, "display", "path", "other"])
+def test_verify_intermediate_curve_entry_before_the_final_drag(monkeypatch, bad):
+    from dji360 import tracking_curve
+
+    doc, summary = scene()
+    group = summary["tracks"][0]["clips"][0]["keyframe_groups"][0]
+    window = tracking_curve.Window(group, "jump", .04, .02, 0, 1)
+    sample = dict(v=[0., math.radians(.8), 0., 60., .8])
+    entry = inp.CurveEntry(doc, summary, "c", 1, window, sample, "yaw", -4.2)
+    assert entry.goals == [10.8, -4.2]
+    saved = deepcopy(doc)
+    for k in saved["data"]["nodes"][3]["keyframes"]:
+        k["v"][1] += math.radians(9.9 if bad == "path" else 10)
+    if bad == "other":
+        saved["data"]["nodes"][5]["scale_y"] += .001
+    shown = dict(v=[0., math.radians(10.7 if bad == "display" else 10.8), 0., 60., .8])
+    monkeypatch.setattr(tracking_curve, "read_pose", lambda *args: shown)
+    assert entry.verify_anchor(Mock(), saved, 10.8) == (bad is None)
+    assert entry.intermediate == (saved if bad is None else None)
+    assert not entry.check_saved(saved, sample=shown)

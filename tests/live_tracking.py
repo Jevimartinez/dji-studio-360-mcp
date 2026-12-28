@@ -357,7 +357,7 @@ async def snapshot_target(client, call, pid, clip, output):
 
 
 async def retimed_cycle(client, call, pid, clip, groups, paths):
-    """Edit a specific saved sample on a sped-up and slowed-down tracking path."""
+    """Edit a recorded pose at double speed and an interpolated pose at half speed."""
     from dji360.timeline import history_nodes
 
     def saved():
@@ -377,15 +377,23 @@ async def retimed_cycle(client, call, pid, clip, groups, paths):
               and all(retimed[k] == v for k, v in paths.items()), "Check speed and recorded paths")
         point = dict(**args, expected_frame=frame, group_id=groups[1]["id"])
         if rate == .5:
-            await call("dji_player", project_id=pid, command="seek", frame=frame+1)
-            bad = await client.call_tool("dji_tracking_view", dict(point, expected_frame=frame+1))
+            await call("dji_player", project_id=pid, command="seek", frame=239)
+            bad = await client.call_tool("dji_tracking_view", dict(point, group_id=groups[0]["id"], expected_frame=239))
             check(bad.is_error and "interpolates" in bad.content[0].text and saved() == retimed,
-                  "An interpolated pose should not resolve to a saved sample")
+                  "Interpolation must not cross a path boundary")
         await call("dji_player", project_id=pid, command="seek", frame=frame)
         view = await call("dji_tracking_view", **point)
         check(view["sample_index"] == index and view["visible_frames"] == 120/rate
               and view["source_time_us"] == paths[groups[1]["id"]]["keyframes"][index]["p"]
               and view["visible_samples"] == 120, "Check the underlying source sample")
+        if rate == .5:
+            frame += 1
+            point["expected_frame"] = frame
+            await call("dji_player", project_id=pid, command="seek", frame=frame)
+            view = await call("dji_tracking_view", **point)
+            check(view["sample_index"] is None and view["sample_indices"] == [index, index+1]
+                  and view["fraction"] == .5 and view["interpolation"] == "smooth" and saved() == retimed,
+                  "Use a smooth path with a fixed lens and check the interpolated position")
         value = round(view["view"]["yaw"] + (1 if view["view"]["yaw"] < 179 else -1), 1)
         edit = dict(**point, setting="yaw", value=value, via="input")
         preview = await call("dji_tracking_view", **edit, preview=True)

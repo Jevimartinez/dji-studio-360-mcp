@@ -232,7 +232,7 @@ To enter an absolute number, call `dji_view` with `via="input"` at 100% Windows 
 
 [Numeric entry](docs/CONTROLS.md#manual-framing-numeric-entry) accepts angles and FOV in tenths of a degree and distortion in hundredths. For a fractional angle below 0° or at least 100°, Studio may need two native edits. The connector enters the fractional part with a temporary angle, verifies the save and drags the field by whole degrees to reach the target. Check `edits` before using Undo. The connector checks the unrounded saved value, timing, other axes and neighboring keys. If Studio reports a mismatch, inspect the saved shot before continuing.
 
-Use `dji_player_zoom` for the wheel over the 360° player. Select one OSV in single view and pause on the target frame. Use normal speed unless you are editing an exact [retimed tracking sample](#tracking-after-a-speed-change). Omit `notches` and `inspector_pixels` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
+Use `dji_player_zoom` for the wheel over the 360° player. Select one OSV in single view and pause on the target frame. Use normal speed unless you are editing a [retimed tracking path](#tracking-after-a-speed-change). Omit `notches` and `inspector_pixels` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
 
 ```json
 {"project_id": 7, "clip_id": "<selected OSV ID>", "expected_frame": 90, "notches": 1}
@@ -402,7 +402,9 @@ Track at 1× first, then change the shot's constant rate with `dji_speed`. Selec
 
 At 2×, an eight-second shot becomes four seconds. At 30 fps, a path starting four seconds into the original shot now starts at frame 60. At frame 90, `dji_tracking_view` reports `sample_index=60` within that path. The response distinguishes `visible_frames` on the timeline from `visible_samples` in the active source interval. Check `source_time_us` for the precise recorded timestamp. All indices start at zero.
 
-At 0.5× some timeline frames fall between recorded samples. The connector stops before editing and suggests nearby aligned frames within the same path. Use `dji_player` to seek to one and preview again. A join is reported only when both adjacent displayed frames map to recorded samples.
+At 0.5×, frame 301 lies halfway between samples 30 and 31 of that same path. For a supported interpolated position, `dji_tracking_view` returns `sample_index=null`, `sample_indices=[30, 31]`, `fraction=0.5` and the interpolation method. The connector adjusts the existing path without inserting a key. The fraction measures elapsed time between the samples. Smooth motion can put the camera away from the arithmetic midpoint.
+
+Use Smooth or Linear with a fixed lens and continuous angles. The samples needed to evaluate the pose must be active in the same path and visible in the shot. At a gap, unsupported curve or ambiguous boundary, seek to a suggested exact frame with `dji_player` and preview again. A join is reported only when both adjacent displayed frames map to recorded samples.
 
 Within a single retimed shot, preview `dji_tracking_join` at the first displayed frame of the incoming path. Check `previous_sample_index` and `sample_index` before confirming. For example, at 2× with 120 samples in each path, the relevant pair is 118 and 0. If either side is interpolated, the connector skips that comparison and refuses an automatic correction.
 

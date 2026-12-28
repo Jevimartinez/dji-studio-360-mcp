@@ -1237,13 +1237,19 @@ On an eight-second Free View OSV at 30 fps, two Smart Tracking groups held 120 s
 | 2× | [60, 120) | 90 | 60 | 22 | 9.3° |
 | 0.5× | [240, 480) | 300 | 30 | 21 | 5.6° |
 
-At half speed the inspector displayed 4.0°, 4.1° and 4.2° at frames 300, 301 and 302. A numeric request at 301 stopped before editing and suggested 300 or 302. At both rates each successful adjustment changed only the incoming group's keys. Undo restored the exact recorded paths.
+At half speed the inspector displayed 4.0°, 4.1° and 4.2° at frames 300, 301 and 302. At frame 301 Studio uses a Smooth pose halfway in time between samples 30 and 31 of the second group. At frame 239, interpolation would need data beyond the first group. The connector refuses that adjustment. At both rates each successful adjustment changed only the selected group's keys. Undo restored the exact recorded paths.
+
+At 0.25×, numeric yaw edits reached 17.3° at frame 873 and 21.4° at frame 955. A horizontal drag at frame 481, a wheel notch at 875 and a six-pixel inspector Zoom adjustment at 482 also passed the saved-path checks. The wheel produced 54.58333° FOV and 0.95833 distortion. Zoom produced 56.1° and 0.97. Each edit was undone before testing the next.
+
+For Smooth paths, measured yaw shifts matched cubic interpolation with centered tangents and zero slope at the recorded endpoints. For a separate Linear test, the first path was shortened to 90 active samples and its outgoing animation set to Linear. At 0.5×, entering 2° at frame 5 produced a uniform shift consistent with the arithmetic mean of samples 2 and 3. Undo restored the yaw, rate, animation and range in four steps.
+
+The connector requires a fixed lens and continuous angles across the interpolation interval and its required neighbors. It never extrapolates beyond the path or creates a new key. Join corrections still require two exact samples.
 
 At 2× a wheel notch at frame 90 produced a 54.58333° FOV and 0.95833 distortion. A five-pixel horizontal player drag at frame 60 changed only the second path. After Undo and a seek to frame 30, the Zoom scrubber also wrote stale angles into the first path. The verifier rejected that edit. After undoing it, clearing the selection and reselecting the shot refreshed the inspector. The connector now refreshes the selected tracking path before scrubbing Zoom. Repeating the drag, Undo and six-pixel Zoom adjustment produced 56.1° and 0.97 without changing any angles. Each Undo restored the saved project.
 
 At the 2× boundary, timeline frames 59 and 60 displayed sample 118 of the outgoing path and sample 0 of the incoming path. Sample 119 was skipped. At frame 60, `dji_tracking_join` with `method="input"` reduced the absolute yaw discontinuity from 1.92174° to 0.00893° and the absolute pitch discontinuity from 1.41890° to 0.04690°. These are differences between stored poses. The outgoing path stayed unchanged. Invalid preview revisions were rejected for both operations. The two corrections used three Undo steps because the pitch field required an intermediate value.
 
-Use `python tests/live_tracking.py --edit-scratch-project ID --retimed` with the disposable MotionBench fixture to check both rates, one numeric edit per rate, rejection of an interpolated frame and restoration. Studio's Undo history is local to the current session.
+Use `python tests/live_tracking.py --edit-scratch-project ID --retimed` with the disposable MotionBench fixture to check both rates, one numeric edit per rate including the interpolated pose at frame 301, rejection at the path boundary and restoration. Studio's Undo history is local to the current session.
 
 ### Numeric entry on a tracking path
 

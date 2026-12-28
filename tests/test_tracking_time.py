@@ -114,3 +114,71 @@ def test_join_plan_checks_both_displayed_samples(rate):
     clip["keyframe_groups"][0]["source_out"] -= 1/30
     with pytest.raises(gui.StudioError):
         join.plan(*args, doc=doc)
+
+
+def fractional(rate, offset, *, ease=3, mutate=None):
+    doc, clip, summary, paths = fixture(rate)
+    keys = paths["b"]["keyframes"]
+    for i, key in enumerate(keys):
+        key["e"] = ease
+        key["v"][1] = math.radians([2., 4., 7., 8.][i % 4])
+    if mutate:
+        mutate(keys)
+    clock = TrackingTime(doc, clip, 30)
+    frame = 90+int(120/rate)+offset
+    _, _, _, index = view.target(summary, paths, "osv", "b", frame, 30, clock=clock, interpolate=True)
+    return keys, index
+
+
+@pytest.mark.parametrize("rate,offset,left,t", [
+    (.5, 3, 1, .5), (.25, 5, 1, .25), (.25, 7, 1, .75), (1.5, 1, 1, .5), (1.25, 1, 1, .25)
+])
+def test_smooth_uses_neighbor_slopes_and_does_not_insert_keys(rate, offset, left, t):
+    keys, index = fractional(rate, offset)
+    assert index.left == left and index.fraction == t
+    # Cubic Hermite form with 2.5 and 2 degree tangents.
+    expected = (4*(2*t**3-3*t**2+1)+7*(3*t**2-2*t**3)
+                +2.5*(t**3-2*t**2+t)+2*(t**3-t**2))
+    sample = view.sample_at(keys, index)
+    assert view.pose(sample)["yaw"] == pytest.approx(expected)
+    assert sample["p"] == 20000000+round((left+t)*1e6/30)
+    assert len(keys) == 120
+    assert view.pose(keys[left])["yaw"] == pytest.approx(4.)
+
+
+@pytest.mark.parametrize("offset,want", [(1, 3-.3125), (237, 7.5+.25)])
+def test_zero_slope_at_recorded_endpoints(offset, want):
+    keys, index = fractional(.5, offset)
+    assert view.pose(view.sample_at(keys, index))["yaw"] == pytest.approx(want)
+
+
+def test_linear_path_and_exact_samples():
+    keys, index = fractional(.25, 5, ease=1)
+    assert view.pose(view.sample_at(keys, index))["yaw"] == pytest.approx(4.75)
+    keys, index = fractional(.25, 4)
+    assert index == 1 and view.sample_at(keys, index) is keys[1]
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda ks: ks[1].update(e=9),
+    lambda ks: ks[2].update(p=ks[2]["p"]+500),
+    lambda ks: ks[3]["v"].__setitem__(4, .45),
+    lambda ks: ks[0]["v"].__setitem__(1, -math.pi)
+])
+def test_ambiguous_interpolation_stops_before_it_can_be_edited(mutate):
+    with pytest.raises(gui.StudioError, match="interpolates"):
+        fractional(.5, 3, mutate=mutate)
+
+
+def test_never_extrapolate_or_cross_a_path_boundary():
+    with pytest.raises(gui.StudioError, match="interpolates"):
+        fractional(.5, 239)
+
+
+def test_full_path_offset_recomputes_fractional_pose():
+    keys, index = fractional(.5, 3)
+    before = view.pose(view.sample_at(keys, index))
+    for k in keys:
+        k["v"][1] += math.radians(1.7)
+    after = view.pose(view.sample_at(keys, index))
+    assert after == pytest.approx(dict(before, yaw=before["yaw"]+1.7))

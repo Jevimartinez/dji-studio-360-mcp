@@ -7,13 +7,14 @@ import time
 from . import draft, framing, gui, native, player_drag, studio_ui as ui, timeline
 from . import tracking_key, tracking_view
 from .playback import Player
+from .tracking_time import Between, vector_at
 
 
 @dataclass(frozen=True)
 class Target:
     scope: str
     node_id: str
-    index: int | None
+    index: int | Between | None
     active_samples: int = 1
 
 
@@ -34,7 +35,7 @@ def resolve(doc, summary, clip_id, frame, group_id, fps):
             paths = native.originals(doc, groups)
             native.tracking_channels(doc, clip, [group_id])
             clock = tracking_view.TrackingTime(doc, clip, fps)
-            _, _, group, index = tracking_view.target(summary, paths, clip_id, group_id, frame, fps, clock=clock)
+            _, _, group, index = tracking_view.target(summary, paths, clip_id, group_id, frame, fps, clock=clock, interpolate=True)
             return idx, Target("tracking_group", group_id, index, group["active_samples"])
         if view not in ("free view", "camera view"):
             raise gui.StudioError("Choose Free View for movements or Camera View for a region")
@@ -230,7 +231,7 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
     guard()
     index = target.index if target.scope == "tracking_group" else 0
     values = before[0]
-    previous = values[index]
+    previous = vector_at(values, index)
     fov, distortion = lens(previous, units)
     result = dict(clip_id=clip_id, frame=frame, notches=steps, scope=target.scope,
                   group_id=group_id, samples=len(values), active_samples=target.active_samples,
@@ -271,7 +272,7 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
             guard(False)
             if draft.load(pid)[1] != saved:
                 break
-            value = after[0][index]
+            value = vector_at(after[0], index)
             return dict(result, status="verified", saved=dict(fov=value[3], distortion=value[4]), backup=backup)
         except (KeyError, IndexError, TypeError, ValueError, gui.StudioError):
             break

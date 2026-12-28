@@ -4,6 +4,7 @@ from __future__ import annotations
 from _ctypes import COMError
 
 from . import draft, framing, gui, native, player_zoom, studio_ui as ui, tracking_view as view, view_input
+from .tracking_time import sample_at
 
 
 def path_limits(path, sample, setting, goals):
@@ -49,7 +50,7 @@ class Entry:
             if self.target.scope != "manual_key":
                 raise gui.StudioError("Expected a manual tracking gap key")
             node = next(n for n in doc["data"]["nodes"] if n["id"] == self.target.node_id)
-        sample = node["keyframes"][self.target.index]
+        sample = sample_at(node["keyframes"], self.target.index)
         self.text, self.steps, self.goals = targets(sample, setting, value, self.path)
         self.before = self.capture(doc)
 

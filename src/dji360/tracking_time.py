@@ -1,10 +1,43 @@
-"""Translate constant-speed timeline frames to exact recorded Smart Tracking samples."""
+"""Translate constant-speed timeline frames to recorded and interpolated Smart Tracking poses."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from fractions import Fraction
-from math import ceil
+from math import ceil, pi
 
 from . import gui, property_speed, timeline, tracking_range
+
+
+@dataclass(frozen=True)
+class Between:
+    """A presentation time between existing keys. No key is inserted into the path."""
+
+    left: int
+    fraction: float
+    time_us: int
+    ease: int
+
+    def vector(self, values):
+        i, t = self.left, self.fraction
+        b, c = values[i], values[i+1]
+        if self.ease == 1:
+            return [x+t*(y-x) for x, y in zip(b, c, strict=True)]
+        # Smooth uses the two neighboring slopes on the recorded path.
+        # At a recorded endpoint Studio uses zero slope.
+        a = values[i-1] if i else c
+        d = values[i+2] if i+2 < len(values) else b
+        return [v+.5*t*((w-u)+t*((2*u-5*v+4*w-z)+t*(3*(v-w)+z-u)))
+                for u, v, w, z in zip(a, b, c, d, strict=True)]
+
+
+def sample_at(keys, index):
+    if isinstance(index, Between):
+        return {"p": index.time_us, "v": index.vector([key["v"] for key in keys])}
+    return keys[index]
+
+
+def vector_at(values, index):
+    return index.vector(values) if isinstance(index, Between) else values[index]
 
 
 class TrackingTime:
@@ -38,6 +71,38 @@ class TrackingTime:
     def bounds(self, group):
         a, b = tracking_range.bounds(self.clip, group, self.fps)
         return tuple(self.left+ceil((x-self.left)/self.rate) for x in (a, b))
+
+    def between(self, frame, group, samples):
+        """Resolve only a continuous, frame-aligned interval inside one tracked group."""
+        offset = (frame-self.left)*self.rate
+        if offset.denominator == 1:
+            return None
+        first = int(offset)
+        lo = max(self.origin, round(group["source_in"]*1e6))
+        hi = min(self.stop, round(group["source_out"]*1e6))
+        indices = [i for i, key in enumerate(samples) if lo <= key["p"] < hi
+                   and abs((key["p"]-self.origin)*self.fps/1e6-first) <= .0005]
+        if len(indices) != 1:
+            return None
+        i, = indices
+        ease = samples[i].get("e", 0)
+        if ease not in (1, 3):
+            return None
+        start, stop = (max(0, i-1), min(len(samples), i+3)) if ease == 3 else (i, i+2)
+        if i+1 >= len(samples):
+            return None
+        keys = samples[start:stop]
+        for j, key in enumerate(keys, start):
+            t = key["p"]
+            if not lo <= t < hi or abs((t-self.origin)*self.fps/1e6-(first+j-i)) > .0005:
+                return None
+        # A discontinuous angle or changing lens can require native wrapping or
+        # clipping. Only interpolate continuous poses with a fixed lens.
+        if any(a["v"][3:] != b["v"][3:] or any(abs(x-y) >= pi for x, y in zip(a["v"][:3], b["v"][:3]))
+               for a, b in zip(keys, keys[1:])):
+            return None
+        position = self.origin+round(float(offset)*1e6/self.fps)
+        return Between(i, float(offset-first), position, ease)
 
     def source_frame(self, frame, group):
         """Use the 1x frame coordinate expected by the path and sample checks."""

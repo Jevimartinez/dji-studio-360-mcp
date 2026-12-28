@@ -5,6 +5,7 @@ import math
 import time
 
 from . import draft, framing, gui, player_zoom, studio_ui as ui, tracking_view
+from .tracking_time import vector_at
 
 
 def plan(setting, value):
@@ -103,7 +104,7 @@ def capture(doc, clip_id, target, setting, *, path=None):
         node = next(n for n in doc["data"]["nodes"] if n["id"] == target.node_id)
         if node != path and not tracking_view.uniform(path, node, (setting,)):
             raise gui.StudioError("Studio did not shift the full tracking path uniformly")
-        vector = values[target.index]
+        vector = vector_at(values, target.index)
     else:
         if path is not None or len(values) != 1:
             raise gui.StudioError("Expected one framing pose")

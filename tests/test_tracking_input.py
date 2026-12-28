@@ -121,3 +121,30 @@ def test_recheck_before_entering_popup(monkeypatch, case):
         with pytest.raises(gui.StudioError, match="Backup"):
             entry.apply(st, player, (50, 50), "backup", expected_box=(0, 1, 10, 10))
         send.assert_not_called()
+
+
+@pytest.mark.parametrize("ease,expected", [(1, .7), (3, .575)])
+def test_fractional_numeric_entry_verifies_the_interpolated_value_and_full_path(ease, expected):
+    doc, summary = scene()
+    clip = summary["tracks"][0]["clips"][0]
+    clip.update(source_out=.3, timeline=[0., .6], speed_type=1, speed=.5)
+    clip["keyframe_groups"][0].update(source_out=.1, active_samples=3)
+    nodes = doc["data"]["nodes"]
+    nodes[0]["filters"] = [dict(k="SourceRangeFilter", v="rate")]
+    nodes.append(dict(id="rate", parent_id="c", __type__="SourceRangeFilter",
+                      source_range=[0, 300000], speed_type=1, speed=.5))
+    for k in nodes[3]["keyframes"]:
+        k["e"] = ease
+    entry = inp.Entry(doc, summary, "c", "g", 1, 30, "yaw", 2.)
+    assert entry.details()["previous_value"] == pytest.approx(expected)
+    saved = deepcopy(doc)
+    samples = saved["data"]["nodes"][3]["keyframes"]
+    for k in samples:
+        k["v"][1] += math.radians(2.-expected)
+    assert entry.check_saved(saved)
+    saved["data"]["nodes"][-1]["speed"] = .6
+    assert not entry.check_saved(saved)
+    saved["data"]["nodes"][-1]["speed"] = .5
+    samples[2]["v"][1] += .2
+    with pytest.raises(gui.StudioError, match="uniformly"):
+        entry.check_saved(saved)

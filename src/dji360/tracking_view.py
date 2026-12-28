@@ -8,7 +8,7 @@ from typing import Literal
 
 from . import draft, framing, gui, native, player_drag, studio_ui as ui, timeline, tracking_range
 from .playback import Player
-from .tracking_time import TrackingTime
+from .tracking_time import Between, TrackingTime, sample_at
 
 Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "zoom_plus", "zoom_minus",
                   "asteroid", "ultra_wide", "wide", "spherical_correction"]
@@ -28,7 +28,7 @@ def displayed(sample):
     return {name: round(v, 2 if name == "distortion" else 1) for name, v in pose(sample).items()}
 
 
-def target(before, nodes, clip_id, group_id, frame, fps, *, clock=None):
+def target(before, nodes, clip_id, group_id, frame, fps, *, clock=None, interpolate=False):
     idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
 
@@ -59,6 +59,10 @@ def target(before, nodes, clip_id, group_id, frame, fps, *, clock=None):
     if (len(positions) < 2 or len(positions) != stop-start or len(positions) != group["active_samples"]
             or any(t != start+i for i, t in enumerate(positions))):
         raise gui.StudioError("Expected one saved sample per active tracking frame")
+    if clock and interpolate:
+        between = clock.between(frame, group, samples)
+        if between is not None:
+            return idx, clip, group, between
     source_frame = clock.source_frame(frame, group) if clock else frame
     matches = [i for i, k in enumerate(samples)
                if low <= k["p"] < high and left+round((k["p"]/1e6-clip["source_in"])*fps) == source_frame]
@@ -233,7 +237,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         raise gui.StudioError(ui.STALE)
     local = native.originals(doc, groups)
     clock = TrackingTime(doc, shot, fps)
-    idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps, clock=clock)
+    idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps, clock=clock, interpolate=True)
     start, stop = clock.bounds(group)
     span = max(clock.left, start), min(clock.end, stop)
 
@@ -243,7 +247,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     locked = native.locked_channels(doc, clip)
     retained = native.locked_channels(doc, clip, group_id)
     manual = tracking_range.manual_keys(doc, clip)
-    sample = old[group_id]["keyframes"][index]
+    sample = sample_at(old[group_id]["keyframes"], index)
     entry = None
     if via == "input":
         from .tracking_input import Entry
@@ -259,7 +263,12 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
               "cut_joins": tracking_cut.joins(before, idx, old, fps),
               "recorded_samples": group["samples"], "active_samples": group["active_samples"]}
     if clock.rate != 1:
-        result.update(speed=float(clock.rate), source_time_us=sample["p"], sample_index=index,
+        if isinstance(index, Between):
+            result.update(sample_index=None, sample_indices=[index.left, index.left+1],
+                          fraction=index.fraction, interpolation="smooth" if index.ease == 3 else "linear")
+        else:
+            result["sample_index"] = index
+        result.update(speed=float(clock.rate), source_time_us=sample["p"],
                       visible_frames=span[1]-span[0],
                       visible_samples=sum(max(clock.origin, round(group["source_in"]*1e6)) <= k["p"]
                                           < min(clock.stop, round(group["source_out"]*1e6))
@@ -332,7 +341,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
                 or native.locked_channels(saved, clip, group_id) != retained
                 or (drag is not None and not direction(changes, *drag))):
             break
-        key = new[group_id]["keyframes"][index]
+        key = sample_at(new[group_id]["keyframes"], index)
         view = displayed(key)
         if entry:
             if len(entry.goals) == 2 and abs(pose(key)[setting]-entry.goals[0]) < .00004:

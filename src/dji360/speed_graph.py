@@ -155,6 +155,16 @@ def selected_point(image, at, edge, scale):
     return selected_edge(image, at) if edge else selected_handle(image, at, scale)
 
 
+def highlighted_preset(image, labels, preset, scale):
+    """Selecting a handle can temporarily highlight Custom on an unchanged built-in graph."""
+    point = ui._preset_point(labels, preset, scale)
+    active = ui.preset_active(image, point, scale)
+    custom = preset != "custom" and ui.preset_active(image, ui._preset_point(labels, "custom", scale), scale)
+    if active == custom:
+        raise gui.StudioError("Cannot verify a single active speed curve")
+    return preset if active else "custom"
+
+
 def preset_for(clip, action, expected):
     code = clip.get("curve_type")
     if clip.get("speed_type") != 3 or type(code) is not int or not 1 <= code < len(ui.PRESETS):

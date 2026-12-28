@@ -1908,6 +1908,8 @@ Run `python tests/live_effects.py --edit-scratch-project ID --tabs` on EffectBen
 
 On an eight-second Free View OSV at 0.5×, the selected shot showed the perspective, Videotape, General dashboard and speed labels. With the visible tab strip still showing Video, Image, Adjust and Beauty, the client opened Effects, Dashboard, Video and Speed in sequence with `dji_inspector` and `via="timeline"`. Both switches were enabled. The two speed mode captions identified the active panel when its tab was hidden. The saved project matched the starting state after each call and the playhead stayed at frame zero.
 
+Variable-speed labels use the full preset names. On an eight-second OSV, opening the Jump label from Video showed the graph with five saved points, even when Speed was outside the visible tab strip. Selecting its central handle highlighted Custom and changed the label to Custom. The saved project still contained Jump and the same points. Returning to Video and opening Speed via the label reported `preset="jump"` and `highlighted_preset="custom"`. A clipped Bullet Time label at timeline zoom 32 did not provide the full name. Zoom 45 exposed it. The client opened Custom, Montage, Hero Moment, Bullet Time, Jump, Fast In and Fast Out from the timeline. Every graph returned the same points as the saved project and each Undo restored the original nodes.
+
 Disabling Videotape hid its label and moved the dashboard label into its former position. The connector matches the full label to the saved clip and checks it again before clicking. Right-clicking the effect label opened the clip context menu, where Delete targets the entire shot.
 
 ### Effects inspector

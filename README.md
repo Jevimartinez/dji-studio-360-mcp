@@ -668,7 +668,7 @@ Pause with one visible video track (OSV, MP4 or MOV) and at most one independent
 
 Use `dji_inspector` with `section="status"` to read the current `section` and `visible_tabs` without clicking. A timeline badge can open a panel whose tab is outside the visible strip. For Effects and Dashboard, `enabled` reports the panel switch when Studio exposes it.
 
-To use the timeline shortcut, select one shot at 100% Windows scaling. Pass `via="timeline"` and its `clip_id` to `dji_inspector`. Start with `section="status"` for `visible_badges`, then use a reported section to click the corresponding label. Video uses the OSV perspective label. Effects, General Dashboard and constant Speed require the respective active setting. If a label is missing or clipped, zoom in or use the tab route without `clip_id`.
+To use the timeline shortcut, select one shot at 100% Windows scaling. Pass `via="timeline"` and its `clip_id` to `dji_inspector`. Start with `section="status"` for `visible_badges`, then use a reported section to click the corresponding label. Video uses the OSV perspective label. Effects, General Dashboard and Speed require the respective active setting. On a variable-speed shot, the Speed label opens the graph. The connector returns the saved `preset` and `points` separately from `highlighted_preset`. Selecting a handle can make both the label and the active tile say Custom while the saved curve is still Jump. If a label is missing or clipped, zoom in or use the tab route without `clip_id`.
 
 ```json
 {"project_id": 7, "via": "timeline", "clip_id": "<selected OSV ID>", "section": "effects"}

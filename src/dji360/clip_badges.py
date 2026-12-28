@@ -7,6 +7,37 @@ from . import draft, effects, framing, gui, labels, perspective_badge, studio_ui
 from .playback import Player
 
 
+# Timeline labels use the complete names. The preset tiles in the inspector can truncate them.
+CURVES = {
+    "custom": ("Custom", "Personalizado"),
+    "montage": ("Montage", "Montaje"),
+    "hero_moment": ("Hero moment", "Momento heroico"),
+    "bullet_time": ("Bullet time", "Tiempo bala"),
+    "jump": ("Jump", "Saltar"),
+    "fast_in": ("Fast in", "Entrada rápida"),
+    "fast_out": ("Fast out", "Salida rápida"),
+}
+
+
+def variable_preset(clip):
+    from .speed_graph import preset_for
+
+    if clip.get("speed_type") == 3:
+        return preset_for(clip, "status", None)
+    return None
+
+
+def check_graph(st, preset):
+    """Read the active tile independently of the preset stored in the draft."""
+    from .speed_graph import graph, highlighted_preset
+
+    image = st.shot()
+    left, _, right, top = ui._header(st)
+    area = (left, top, right, top+round(580*st.s))
+    graph(st, 1)
+    return highlighted_preset(image, st.ocr(area, 3, image=image), preset, st.s)
+
+
 def captions(clip):
     result = {}
     if clip["type"] == "PanoramaVideo":
@@ -21,7 +52,12 @@ def captions(clip):
     if panel.get("linked") and panel.get("enabled") and panel.get("template") == "general":
         result["dashboard"] = labels.LABELS["dashboard general"]
     rate = clip.get("speed", 1)
-    if rate != 1 and clip.get("speed_type") == 1:
+    preset = variable_preset(clip)
+    if preset:
+        # A selected handle also changes the timeline label before any edit.
+        names = CURVES[preset] if preset == "custom" else CURVES[preset]+CURVES["custom"]
+        result["speed"] = tuple(prefix+name for prefix in labels.LABELS["variable speed"] for name in names)
+    elif rate != 1 and clip.get("speed_type") == 1:
         result["speed"] = tuple(f"{prefix}{rate:g}x" for prefix in labels.LABELS["speed"])
     return result
 
@@ -98,6 +134,10 @@ class Badges:
                 self.st._send(self.st.hwnd, *ui.center(box), hover=.15)
                 time.sleep(.8)
         result = ui.inspector(self.st, self.player.pid, "status")
+        if result["section"] == "speed" and (preset := variable_preset(self.clip)):
+            result["highlighted_preset"] = check_graph(self.st, preset)
+            result["preset"] = preset
+            result["points"] = self.clip["curve_speeds"]
         after = self.read()
         if section != "status" and (section != result["section"] or section not in after):
             raise gui.StudioError("Cannot verify the inspector opened by the timeline label")

@@ -1356,7 +1356,8 @@ def dji_inspector(project_id: int,
     section may be outside the visible strip. Studio shows effects and dashboard for shots
     with those resources. Audio requires an audio stream.
     For via="timeline" give the selected clip_id at 100% Windows scaling. Status reports visible_badges.
-    Open video, effects, dashboard or constant speed by its label without scrolling the inspector strip.
+    Open video, effects, dashboard or speed by its label without scrolling the inspector strip.
+    On a variable-speed shot, Speed reports saved preset and points separately from highlighted_preset.
     """
     from .clip_badges import Badges
 

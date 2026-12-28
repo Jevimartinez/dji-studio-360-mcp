@@ -1241,6 +1241,8 @@ At half speed the inspector displayed 4.0°, 4.1° and 4.2° at frames 300, 301 
 
 At 2× a wheel notch at frame 90 produced a 54.58333° FOV and 0.95833 distortion. A five-pixel horizontal player drag at frame 60 changed only the second path. After Undo and a seek to frame 30, the Zoom scrubber also wrote stale angles into the first path. The verifier rejected that edit. After undoing it, clearing the selection and reselecting the shot refreshed the inspector. The connector now refreshes the selected tracking path before scrubbing Zoom. Repeating the drag, Undo and six-pixel Zoom adjustment produced 56.1° and 0.97 without changing any angles. Each Undo restored the saved project.
 
+At the 2× boundary, timeline frames 59 and 60 displayed sample 118 of the outgoing path and sample 0 of the incoming path. Sample 119 was skipped. At frame 60, `dji_tracking_join` with `method="input"` reduced the absolute yaw discontinuity from 1.92174° to 0.00893° and the absolute pitch discontinuity from 1.41890° to 0.04690°. These are differences between stored poses. The outgoing path stayed unchanged. Invalid preview revisions were rejected for both operations. The two corrections used three Undo steps because the pitch field required an intermediate value.
+
 Use `python tests/live_tracking.py --edit-scratch-project ID --retimed` with the disposable MotionBench fixture to check both rates, one numeric edit per rate, rejection of an interpolated frame and restoration. Studio's Undo history is local to the current session.
 
 ### Numeric entry on a tracking path

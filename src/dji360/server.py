@@ -1695,7 +1695,9 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
                       confirm: bool = False) -> str:
     """Preview a native adjustment to reduce a small yaw/pitch jump between tracked ranges.
     Select the incoming shot and pause on its first visible group frame at 100% scaling.
-    Use adjoining normal-speed Free View or Direction Lock ranges in one perspective on continuous footage.
+    Use adjoining Free View or Direction Lock ranges in one perspective on continuous footage.
+    Within one constant-speed shot, both adjacent frames must have exact recorded samples.
+    Across a cut, use normal speed.
     Auto chooses a measured player drag (1234 x 694 or 868 x 488 at 60 degrees) or one inspector field.
     Use method="input" to correct one axis in tenths with the Video inspector. Check targets and edits
     for an intermediate value. Confirm the same arguments and expected_revision.

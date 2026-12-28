@@ -87,3 +87,30 @@ def test_reject_unaligned_timestamp_that_still_rounds_to_the_same_frame():
     paths["b"]["keyframes"][60]["p"] += 500
     with pytest.raises(gui.StudioError, match="timestamp"):
         view.target(summary, paths, "osv", "b", 180, 30, clock=clock)
+
+
+@pytest.mark.parametrize("rate", [2, 4, .5, 1.5])
+def test_join_plan_checks_both_displayed_samples(rate):
+    from dji360 import tracking_join as join
+
+    doc, clip, summary, paths = fixture(rate)
+    frame = 90+int(120/rate)
+    # Large values on skipped samples must not influence the correction.
+    for i, sample in enumerate(paths["a"]["keyframes"]):
+        sample["v"][1] = math.radians(i-116)
+    args = (1, summary, paths, "osv", "b", frame, 30, (0, 0, 949, 534), "input")
+    if rate in (.5, 1.5):
+        with pytest.raises(gui.StudioError, match="interpolates"):
+            join.plan(*args, doc=doc)
+        return
+    result = join.plan(*args, doc=doc)
+    assert result["previous_sample_index"] == 120-rate
+    assert result["sample_index"] == 0
+    assert result["before"]["yaw"] == pytest.approx(rate-4)
+    if rate == 2:
+        assert result["targets"] == [2]
+    else:
+        assert result["action"] is None
+    clip["keyframe_groups"][0]["source_out"] -= 1/30
+    with pytest.raises(gui.StudioError):
+        join.plan(*args, doc=doc)

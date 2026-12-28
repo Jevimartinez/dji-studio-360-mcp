@@ -28,11 +28,18 @@ def copied_step(outgoing, incoming, index, fps):
     return {k: view.delta(first[k], last[k], k) for k in AXES}
 
 
-def boundary(summary, paths, clip_id, group_id, frame, fps):
+def boundary(summary, paths, clip_id, group_id, frame, fps, *, doc=None):
     idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True)
     local = {g["id"]: paths[g["id"]] for g in clip.get("keyframe_groups", []) if g["id"] in paths}
-    _, _, group, index = view.target(summary, local, clip_id, group_id, frame, fps)
-    span = tracking_cut.visible(clip, group, fps)
+    clock = None
+    if clip.get("speed", 1) != 1 and doc is not None:
+        clock = view.TrackingTime(doc, clip, fps)
+    _, _, group, index = view.target(summary, local, clip_id, group_id, frame, fps, clock=clock)
+    if clock:
+        start, stop = clock.bounds(group)
+        span = max(clock.left, start), min(clock.end, stop)
+    else:
+        span = tracking_cut.visible(clip, group, fps)
     if not span or span[0] != frame:
         raise gui.StudioError("Pause on the first visible frame of the incoming tracking group")
     previous = clip
@@ -42,8 +49,20 @@ def boundary(summary, paths, clip_id, group_id, frame, fps):
                               and c["next_group"] == group_id for c in cuts):
             raise gui.StudioError("Use a continuous cut on the same source without a transition")
         previous = timeline.tracks(summary)[0][idx-1]
-    left = tracking_cut.edge_sample(previous, paths, frame-1, fps)
-    right = tracking_cut.edge_sample(clip, paths, frame, fps)
+    if clock:
+        # Speed changes can skip the last saved sample of the outgoing path.
+        # Compare the two displayed frames, requiring an exact sample on each.
+        outgoing = [g for g in clip["keyframe_groups"] if clock.bounds(g)[1] == frame
+                    and abs(g["source_out"]-group["source_in"])*1e6 <= 1]
+        if len(outgoing) != 1 or previous is not clip:
+            raise gui.StudioError("Use adjacent paths on the same constant-speed shot")
+        gid = outgoing[0]["id"]
+        _, _, _, last = view.target(summary, local, clip_id, gid, frame-1, fps, clock=clock)
+        left = gid, view.pose(paths[gid]["keyframes"][last])
+        right = group_id, view.pose(paths[group_id]["keyframes"][index])
+    else:
+        left = tracking_cut.edge_sample(previous, paths, frame-1, fps)
+        right = tracking_cut.edge_sample(clip, paths, frame, fps)
     if not left or not right or left[0] == group_id or right[0] != group_id:
         raise gui.StudioError("Use adjoining tracked frames")
     if previous is not clip:
@@ -57,6 +76,8 @@ def boundary(summary, paths, clip_id, group_id, frame, fps):
             "recorded_samples": group["samples"], "scope": "whole_incoming_group",
             "review_next_boundary": span[1] if span[1] < round(timeline.tracks(summary)[0][-1]["timeline"][1]*fps)
             else None}
+    if clock:
+        info.update(speed=float(clock.rate), previous_sample_index=last, sample_index=index)
     if previous is not clip:
         step = copied_step(paths[left[0]], paths[group_id], index, fps)
         if step is not None:
@@ -168,8 +189,8 @@ def numeric_action(sample, path, error):
     return best[1], best[2]
 
 
-def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method):
-    info, sample, jump = boundary(summary, paths, clip_id, group_id, frame, fps)
+def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method, *, doc=None):
+    info, sample, jump = boundary(summary, paths, clip_id, group_id, frame, fps, doc=doc)
     step = info.get("original_step", {})
     error = {k: view.delta(step.get(k, 0), jump[k], k) for k in AXES}
     if any(abs(v) > 10 for v in error.values()):
@@ -198,7 +219,7 @@ def change(st, pid, clip_id, group_id, frame, method="auto", expected_revision=N
     summary = draft.summarize(doc)
     paths = native.originals(doc, native.paths_on_track(summary))
     box = st.player()[0]
-    result = plan(pid, summary, paths, clip_id, group_id, frame, player.fps, box, method)
+    result = plan(pid, summary, paths, clip_id, group_id, frame, player.fps, box, method, doc=doc)
     if not confirm:
         return {**result, "status": "preview"}
     if expected_revision != result["expected_revision"]:

@@ -86,7 +86,8 @@ def test_inspector_origin_follows_actual_switch(monkeypatch, offset):
 
 
 def editor(monkeypatch, steps):
-    st = Mock()
+    st = Mock(s=.4)
+    st.ocr.return_value = []
     st.shot.return_value = Image.new("L", (2300, 100), 0)
     monkeypatch.setattr(ui, "editor", Mock(return_value=("fixed",)))
     monkeypatch.setattr(ui, "_sections", Mock(side_effect=steps))
@@ -177,4 +178,24 @@ def test_video_badge_status_needs_both_stabilizer_and_current_mode(monkeypatch, 
     else:
         assert ui.inspector(st, 1, "status") == {
             "status": "verified", "section": "video", "visible_tabs": ["speed", "effects"]}
+    st.click.assert_not_called()
+
+
+@pytest.mark.parametrize("first,second,ok", [
+    ("Velocidad constante", "Velocidad variable", True),
+    ("Constant Speed", "Variable Speed", True),
+    ("Variable Speed", "Constant Speed", False),
+    ("Constant Speed", "Speed", False),
+])
+def test_hidden_speed_tab_requires_both_mode_labels(monkeypatch, first, second, ok):
+    layout = tabs("video", "image", "adjust")
+    st = editor(monkeypatch, [layout])
+    monkeypatch.setattr(ui, "controls", lambda _: [])
+    st.ocr.return_value = [(first, (2000, 101, 2120, 112)), (second, (2132, 101, 2260, 112))]
+    if ok:
+        assert ui.inspector(st, 1, "status") == {
+            "status": "verified", "section": "speed", "visible_tabs": list(layout)}
+    else:
+        with pytest.raises(gui.StudioError):
+            ui.inspector(st, 1, "status")
     st.click.assert_not_called()

@@ -1886,6 +1886,12 @@ After undoing Mosaic, the Spanish Dashboard tab followed Speed directly. The fad
 
 Run `python tests/live_effects.py --edit-scratch-project ID --tabs` on EffectBench with Mosaic and General applied to its only shot. Select the shot and pause at zero. The test reads the active inspector after each switch and compares the timeline after each call.
 
+### Timeline inspector shortcuts
+
+On an eight-second Free View OSV at 0.5×, the selected shot showed the perspective, Videotape, General dashboard and speed labels. With the visible tab strip still showing Video, Image, Adjust and Beauty, the client opened Effects, Dashboard, Video and Speed in sequence with `dji_inspector` and `via="timeline"`. Both switches were enabled. The two speed mode captions identified the active panel when its tab was hidden. The saved project matched the starting state after each call and the playhead stayed at frame zero.
+
+Disabling Videotape hid its label and moved the dashboard label into its former position. The connector matches the full label to the saved clip and checks it again before clicking. Right-clicking the effect label opened the clip context menu, where Delete targets the entire shot.
+
 ### Effects inspector
 
 #### Mixed video and separate audio

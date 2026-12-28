@@ -819,6 +819,15 @@ def _next_tab(tabs, section):
     return None
 
 
+def speed_visible(st, image, right, edge, top):
+    """A timeline shortcut can leave the Speed tab outside the visible strip."""
+    scale = st.s / .4
+    captions = st.ocr((right, top+round(9*scale), edge, top+round(46*scale)), 3, image=image)
+    return (len(captions) == 2 and captions[0][1][2] < captions[1][1][0]
+            and gui.matches("constant speed", captions[0][0])
+            and gui.matches("variable speed", captions[1][0]))
+
+
 def inspector_status(st, pid, state):
     """Read the selected panel and the visible portion of the strip without scrolling."""
     image = st.shot()
@@ -838,6 +847,8 @@ def inspector_status(st, pid, state):
             if sum(gui.matches(mode, word) for word, _ in lines
                    for mode in ("free view", "camera view", "direction lock")) == 1:
                 candidates.add("video")
+        elif speed_visible(st, image, right, edge, top):
+            candidates.add("speed")
     if len(candidates) != 1 or editor(st, pid) != state:
         raise gui.StudioError("Cannot verify a single active inspector on the selected shot")
     section, = candidates

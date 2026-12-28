@@ -43,6 +43,11 @@ def clip_headers(buttons, count, scale):
 
 def video_headers(buttons, clips, scale):
     """Match the first visible header of each flat or 360 shot in timeline order."""
+    return [group[0] for group in video_header_groups(buttons, clips, scale)]
+
+
+def video_header_groups(buttons, clips, scale):
+    """Keep each shot's badges and the disabled source name that terminates the group."""
     if scale != 1:
         return []
     headers, current = [], []
@@ -67,7 +72,7 @@ def video_headers(buttons, clips, scale):
         badges += sum(bool(clip.get(field, {}).get("linked")) for field in ("effect", "filter", "dashboard", "log_recovery"))
         if not expected <= len(group) <= expected+badges:
             return []
-    return [group[0] for group in headers]
+    return headers
 
 
 def video_bands(boxes, clips):

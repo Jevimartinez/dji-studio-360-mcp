@@ -1349,13 +1349,22 @@ def dji_settings(page: Literal["global", "project", "shortcuts"]) -> list:
 @tool
 def dji_inspector(project_id: int,
                   section: Literal["status", "video", "image", "audio", "adjust", "beauty",
-                                   "speed", "effects", "dashboard"]) -> str:
+                                   "speed", "effects", "dashboard"],
+                  via: Literal["tabs", "timeline"] = "tabs", clip_id: str | None = None) -> str:
     """Open and verify a right-hand Studio tab for the selected timeline clip.
     Use status to read the current section and visible_tabs without changing tabs. The active
     section may be outside the visible strip. Studio shows effects and dashboard for shots
     with those resources. Audio requires an audio stream.
+    For via="timeline" give the selected clip_id at 100% Windows scaling. Status reports visible_badges.
+    Open video, effects, dashboard or constant speed by its label without scrolling the inspector strip.
     """
+    from .clip_badges import Badges
+
+    if via == "tabs" and clip_id is not None:
+        raise ValueError("Supply clip_id only for timeline labels")
     with gui.studio(launch=False) as st:
+        if via == "timeline":
+            return _json(Badges(st, project_id, clip_id).open(section)[0])
         return _json(studio_ui.inspector(st, project_id, section))
 
 

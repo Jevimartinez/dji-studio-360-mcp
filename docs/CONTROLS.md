@@ -1228,6 +1228,21 @@ A real pass with the option enabled reported a previous value of false. After Un
 
 To repeat the two preview checks, split TrackCutBench at frame 60 and remove only the first copied group on the right, leaving [60, 120) open. Pause on that shot and run `python tests/live_tracking.py --edit-scratch-project ID --preview-box` at 100% scaling in Spanish Studio.
 
+### Tracking at constant playback rates
+
+On an eight-second Free View OSV at 30 fps, two Smart Tracking groups held 120 samples each. Changing speed to 2× and then 0.5× left all 240 recorded samples intact. The audio filter became disabled at 2× and stayed disabled at 0.5×. This checks the saved filter flag only.
+
+| Rate | Second group in timeline frames | Test frame | Index within the group | Source seconds | Yaw after numeric input |
+|---|---|---|---|---|---|
+| 2× | [60, 120) | 90 | 60 | 22 | 9.3° |
+| 0.5× | [240, 480) | 300 | 30 | 21 | 5.6° |
+
+At half speed the inspector displayed 4.0°, 4.1° and 4.2° at frames 300, 301 and 302. A numeric request at 301 stopped before editing and suggested 300 or 302. At both rates each successful adjustment changed only the incoming group's keys. Undo restored the exact recorded paths.
+
+At 2× a wheel notch at frame 90 produced a 54.58333° FOV and 0.95833 distortion. A five-pixel horizontal player drag at frame 60 changed only the second path. After Undo and a seek to frame 30, the Zoom scrubber also wrote stale angles into the first path. The verifier rejected that edit. After undoing it, clearing the selection and reselecting the shot refreshed the inspector. The connector now refreshes the selected tracking path before scrubbing Zoom. Repeating the drag, Undo and six-pixel Zoom adjustment produced 56.1° and 0.97 without changing any angles. Each Undo restored the saved project.
+
+Use `python tests/live_tracking.py --edit-scratch-project ID --retimed` with the disposable MotionBench fixture to check both rates, one numeric edit per rate, rejection of an interpolated frame and restoration. Studio's Undo history is local to the current session.
+
 ### Numeric entry on a tracking path
 
 On a normal-speed OSV, `dji_tracking_view` with `via="input"` sets the requested field at the playhead. The difference from the original **unrounded** pose applies to all samples of the selected group. Preview returns the original `previous_value`, the ordered `targets` and the number of native `edits`. Every intermediate and final angle must stay within the inspector limits on all recorded samples. The tool checks the timing, interpolation, other coordinates, neighboring paths and manual keys against the saved nodes.
@@ -2087,7 +2102,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Player | Commands above, [native 360° wheel zoom](#native-360-player-wheel) on static views, manual and grouped keys and tracking paths, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, [moving a shot](#move-a-shot-to-a-different-cut), removal of separated video groups, clearing, scoped video, timeline and music markers | Other track headers and simultaneous nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider | Long source intervals and combined speed and tracking edits |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider and [retimed tracking](#tracking-at-constant-playback-rates) | Long source intervals and tracking under variable speed curves |
 | Smart Tracking | Free View and Direction Lock on a single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, absolute input on recorded paths and gap keys, previewed numeric join correction at 949 × 534, inspector and viewer corrections, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more player sizes for calibrated drag corrections |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 

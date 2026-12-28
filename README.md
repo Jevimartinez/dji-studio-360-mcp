@@ -232,7 +232,7 @@ To enter an absolute number, call `dji_view` with `via="input"` at 100% Windows 
 
 [Numeric entry](docs/CONTROLS.md#manual-framing-numeric-entry) accepts angles and FOV in tenths of a degree and distortion in hundredths. For a fractional angle below 0° or at least 100°, Studio may need two native edits. The connector enters the fractional part with a temporary angle, verifies the save and drags the field by whole degrees to reach the target. Check `edits` before using Undo. The connector checks the unrounded saved value, timing, other axes and neighboring keys. If Studio reports a mismatch, inspect the saved shot before continuing.
 
-Use `dji_player_zoom` for the wheel over the 360° player. Select one normal-speed OSV in single view and pause on the target frame. Omit `notches` and `inspector_pixels` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
+Use `dji_player_zoom` for the wheel over the 360° player. Select one OSV in single view and pause on the target frame. Use normal speed unless you are editing an exact [retimed tracking sample](#tracking-after-a-speed-change). Omit `notches` and `inspector_pixels` to read `scope`, `samples` and the current lens. Positive notches zoom in, negative notches zoom out. A single call accepts up to 24 in either direction.
 
 ```json
 {"project_id": 7, "clip_id": "<selected OSV ID>", "expected_frame": 90, "notches": 1}
@@ -370,7 +370,7 @@ In Camera View, use the same pane numbers for a read-only preview. The response 
 
 In Direction Lock the same call returns the current pose and a thumbnail with `scope="preview_only"` and `can_apply=false`. Studio did not save pane changes in this mode. Return to single view and use `dji_view` for a manual key or `dji_tracking_view` for a tracked path. In either mode, check `preview_warning` for a black capture.
 
-To correct framing in Free View or Direction Lock without repeating the tracking pass, pause on an active sample with `dji_player`. Call `dji_tracking_view` with `project_id`, `clip_id`, `group_id` and `expected_frame` to read the saved pose and adjacent `joins`. The start frame belongs to the new group at a shared boundary. Use a normal-speed OSV in either mode. Separate manual keys must sit outside every active tracking interval. The saved path must have one sample per active frame.
+To correct framing in Free View or Direction Lock without repeating the tracking pass, pause on an active sample with `dji_player`. Call `dji_tracking_view` with `project_id`, `clip_id`, `group_id` and `expected_frame` to read the saved pose and adjacent `joins`. The start frame belongs to the new group at a shared boundary. Use a constant-speed OSV in either mode. Separate manual keys must sit outside every active tracking interval. The saved path must have one sample per active source frame.
 
 After a split, check `visible_range` and `visible_samples` for the part of the selected group that contributes to this shot. A path adjustment still changes the whole group on that shot. Both `dji_tracking_view` and `dji_smart_track` report `cut_joins` separately from joins inside a clip. Each cut compares the last visible sample before the cut and the first after it. `continuous_source` checks source file and time continuity. The pose deltas do not measure screen motion. The comparison skips gaps, transitions, retimed shots and missing or ambiguous samples.
 
@@ -395,6 +395,16 @@ For [absolute numeric entry](docs/CONTROLS.md#numeric-entry-on-a-tracking-path),
 ```
 
 For fine adjustments, pass the same IDs and frame to `dji_player_drag` with `mode="reframe"` and pixel offsets `dx` and `dy`. Move at least four pixels on one axis. Positive values move right and down. The connector checks the shift across all recorded samples and verifies that neighboring groups stayed intact. Inspect the returned deltas and play both ends of the group. A correction at one end can affect the other join. After an unconfirmed action, inspect the saved path before trying again.
+
+### Tracking after a speed change
+
+Track at 1× first, then change the shot's constant rate with `dji_speed`. Select the shot and pass the new timeline frame as `expected_frame` with its tracking `group_id` to `dji_tracking_view`, `dji_player_drag` in reframe mode or `dji_player_zoom`. The numeric fields, lens and player gestures apply to the entire recorded group. Variable speed curves are unsupported for these tracking edits.
+
+At 2×, an eight-second shot becomes four seconds. At 30 fps, a path starting four seconds into the original shot now starts at frame 60. At frame 90, `dji_tracking_view` reports `sample_index=60` within that path. The response distinguishes `visible_frames` on the timeline from `visible_samples` in the active source interval. Check `source_time_us` for the precise recorded timestamp. All indices start at zero.
+
+At 0.5× some timeline frames fall between recorded samples. The connector stops before editing and suggests nearby aligned frames within the same path. Use `dji_player` to seek to one and preview again. A join is reported only when both adjacent displayed frames map to recorded samples.
+
+### Trim a tracking path
 
 To trim an existing group in Free View or Direction Lock, use `dji_tracking_range` with `project_id`, `clip_id`, `group_id`, `edge="start"` or `"end"`, `expected_frame` and the desired `frame`. Both values refer to timeline frames at the handle. Start is inclusive and end is exclusive. Compute the current frame as `round((clip.timeline[0] + group.source_in - clip.source_in) * fps)` or use `group.source_out` for the end. Work at 100% Windows scaling on a fully visible, normal-speed OSV shot. The tool checks the expanded green selection before dragging a handle at the clip boundary. For handles just inside a boundary, zoom in until they are clearly separated from the shot trim controls. The connector uses the live frame indicator for small corrections before releasing a handle. If zooming hides the leading clip, seek to the beginning and zoom out and in there to show every header. Studio can snap to a nearby frame. Always check the saved range after an unconfirmed drag.
 

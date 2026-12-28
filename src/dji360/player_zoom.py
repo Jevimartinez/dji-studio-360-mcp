@@ -20,19 +20,21 @@ class Target:
 def resolve(doc, summary, clip_id, frame, group_id, fps):
     clips = framing.video_layer(summary)
     idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)
+    groups = clip.get("keyframe_groups", [])
+    tracked = group_id is not None and groups and all(g["type"] == 2 for g in groups)
     if (not clip_id or framing.video_index(summary, clip_id) != idx or clip["type"] != "PanoramaVideo"
-            or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
+            or clip.get("speed_type") == 3 or (not tracked and clip.get("speed", 1) != 1)):
         raise gui.StudioError("Pause on the requested normal-speed OSV shot")
     view = clip.get("view_mode")
-    groups = clip.get("keyframe_groups", [])
     offset = frame-start
     if group_id is not None:
         if not group_id or not any(g["id"] == group_id for g in groups):
             raise gui.StudioError("Check group_id on the selected OSV")
-        if all(g["type"] == 2 for g in groups):
+        if tracked:
             paths = native.originals(doc, groups)
             native.tracking_channels(doc, clip, [group_id])
-            _, _, group, index = tracking_view.target(summary, paths, clip_id, group_id, frame, fps)
+            clock = tracking_view.TrackingTime(doc, clip, fps)
+            _, _, group, index = tracking_view.target(summary, paths, clip_id, group_id, frame, fps, clock=clock)
             return idx, Target("tracking_group", group_id, index, group["active_samples"])
         if view not in ("free view", "camera view"):
             raise gui.StudioError("Choose Free View for movements or Camera View for a region")
@@ -215,11 +217,13 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
     point = box[2]-round(132*player.scale), box[3]+round(32*player.scale)
     globe = timeline.switch_state(st.shot(), point, player.scale)
 
-    def guard(before_input=True):
+    def guard(before_input=True, *, selected=True):
         player.check()
         if (player.running() or player.frame() != frame or st.rel(overlay) != box
-                or st.player()[0] != render or timeline.switch_state(st.shot(), point, player.scale) != globe
-                or framing.video_selection(st, summary, player.scale)[1] != [idx]
+                or st.player()[0] != render
+                # Studio hides the globe switch when the clip is deselected.
+                or (selected and timeline.switch_state(st.shot(), point, player.scale) != globe)
+                or framing.video_selection(st, summary, player.scale)[1] != ([idx] if selected else [])
                 or before_input and draft.load(pid)[1] != original):
             raise gui.StudioError("Pause at the expected frame and keep only the target shot selected")
 
@@ -239,6 +243,13 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
         return dict(result, status="read")
     if all(matches_lens(a, a, units) for a in values):
         return dict(result, status="unchanged", saved=result["previous"])
+    if inspector_pixels and target.scope == "tracking_group":
+        # After Undo the inspector can retain the previous path's pose. Scrubbing
+        # Zoom then writes stale yaw and pitch along with the intended lens.
+        framing.select_ids(st, pid, [], soundtrack=True)
+        guard(selected=False)
+        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        guard()
     backup = str(draft.backup(pid))
     if inspector_pixels:
         inspector_drag(st, pid, inspector_pixels, guard)

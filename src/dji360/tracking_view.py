@@ -8,6 +8,7 @@ from typing import Literal
 
 from . import draft, framing, gui, native, player_drag, studio_ui as ui, timeline, tracking_range
 from .playback import Player
+from .tracking_time import TrackingTime
 
 Setting = Literal["yaw", "pitch", "roll", "fov", "distortion", "zoom_plus", "zoom_minus",
                   "asteroid", "ultra_wide", "wide", "spherical_correction"]
@@ -27,16 +28,19 @@ def displayed(sample):
     return {name: round(v, 2 if name == "distortion" else 1) for name, v in pose(sample).items()}
 
 
-def target(before, nodes, clip_id, group_id, frame, fps):
+def target(before, nodes, clip_id, group_id, frame, fps, *, clock=None):
     idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
     groups = clip.get("keyframe_groups", [])
-    hits = [g for g in groups if tracking_range.bounds(clip, g, fps)[0] <= frame
-            < tracking_range.bounds(clip, g, fps)[1]]
+
+    def bounds(group):
+        return clock.bounds(group) if clock else tracking_range.bounds(clip, group, fps)
+
+    hits = [g for g in groups if bounds(g)[0] <= frame < bounds(g)[1]]
     if (not clip_id or not group_id or clip.get("speed_type") == 3
-            or clip.get("speed") != 1 or any(g["type"] != 2 for g in groups)
+            or (clock is None and clip.get("speed") != 1) or any(g["type"] != 2 for g in groups)
             or len(groups) != len(nodes) or {g["id"] for g in groups} != nodes.keys()
             or len(hits) != 1 or hits[0]["id"] != group_id):
-        raise gui.StudioError("Confirm the exact group at this frame on a normal-speed tracked shot")
+        raise gui.StudioError("Confirm the exact group at this frame on a supported tracked shot")
     # Split and Trim keep off-screen keys. The edit guard compares all of them at full precision.
     tracking_range.manual_frames(clip, fps, allow_hidden=True)
     group, = hits
@@ -55,10 +59,13 @@ def target(before, nodes, clip_id, group_id, frame, fps):
     if (len(positions) < 2 or len(positions) != stop-start or len(positions) != group["active_samples"]
             or any(t != start+i for i, t in enumerate(positions))):
         raise gui.StudioError("Expected one saved sample per active tracking frame")
+    source_frame = clock.source_frame(frame, group) if clock else frame
     matches = [i for i, k in enumerate(samples)
-               if left+round((k["p"]/1e6-clip["source_in"])*fps) == frame]
+               if low <= k["p"] < high and left+round((k["p"]/1e6-clip["source_in"])*fps) == source_frame]
     if len(matches) != 1:
         raise gui.StudioError("Cannot identify the exact sample under the playhead")
+    if clock:
+        clock.verify_sample(frame, samples[matches[0]])
     return idx, clip, group, matches[0]
 
 
@@ -225,8 +232,14 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     if expected_state is not None and (before, old, st.player()[0]) != expected_state:
         raise gui.StudioError(ui.STALE)
     local = native.originals(doc, groups)
-    idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps)
-    span = tracking_cut.visible(clip, group, fps)
+    clock = TrackingTime(doc, shot, fps)
+    idx, clip, group, index = target(before, local, clip_id, group_id, expected_frame, fps, clock=clock)
+    start, stop = clock.bounds(group)
+    span = max(clock.left, start), min(clock.end, stop)
+
+    def joins(current, paths):
+        return native.tracking_joins(current, fps) if clock.rate == 1 else clock.joins(paths)
+
     locked = native.locked_channels(doc, clip)
     retained = native.locked_channels(doc, clip, group_id)
     manual = tracking_range.manual_keys(doc, clip)
@@ -240,11 +253,17 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     else:
         steps, channels = field_plan(sample, setting, value)
     result = {"clip_id": clip_id, "group_id": group_id, "frame": expected_frame,
-              "range": tracking_range.bounds(clip, group, fps), "setting": setting,
-              "view": displayed(sample), "joins": native.tracking_joins(clip, fps),
+              "range": (start, stop), "setting": setting,
+              "view": displayed(sample), "joins": joins(clip, old),
               "visible_range": span, "visible_samples": span[1]-span[0],
               "cut_joins": tracking_cut.joins(before, idx, old, fps),
               "recorded_samples": group["samples"], "active_samples": group["active_samples"]}
+    if clock.rate != 1:
+        result.update(speed=float(clock.rate), source_time_us=sample["p"], sample_index=index,
+                      visible_frames=span[1]-span[0],
+                      visible_samples=sum(max(clock.origin, round(group["source_in"]*1e6)) <= k["p"]
+                                          < min(clock.stop, round(group["source_out"]*1e6))
+                                          for k in old[group_id]["keyframes"]))
     if entry:
         result.update(entry.details())
         if not preview and not entry.goals:
@@ -334,6 +353,6 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
             result["sample_delta"] = {k: delta(pose(sample)[k], pose(key)[k], k) for k in channels}
         return {**result, "status": "verified", "previous_view": result["view"], "view": view,
                 "delta": {k: round(changes[k], 5) for k in channels},
-                "joins": native.tracking_joins(updated, fps), "cut_joins": tracking_cut.joins(after, idx, new, fps),
+                "joins": joins(updated, new), "cut_joins": tracking_cut.joins(after, idx, new, fps),
                 "backup": backup}
     raise gui.StudioError(f"Unconfirmed tracking adjustment. Read the saved path before retrying. Backup: {backup}")

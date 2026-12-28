@@ -351,3 +351,36 @@ def test_wrong_inspector_step_is_not_replayed(inspector):
         zoom.change(st, 1, "shot", 10, inspector_pixels=-10)
     sent.assert_called_once()
     zoom.ui._drag.assert_called_once()
+
+
+@pytest.mark.parametrize("stale", [None, "clear", "reselect", "frame"])
+def test_tracked_inspector_refreshes_pose_before_scrubbing(inspector, monkeypatch, stale):
+    st, sent = inspector
+    doc, summary = tracked()
+    st.doc.update(doc)
+    st.clip.update(summary["tracks"][0]["clips"][0])
+    st.player_state.frame.return_value = 1
+    st.saved = updated(doc, zoom.Target("tracking_group", "group", 1, 2), 6*24/200)
+
+    def select(studio, pid, ids, *, soundtrack):
+        assert studio == st and pid == 1 and soundtrack
+        st.selection = [0] if ids else []
+        if stale == ("reselect" if ids else "clear"):
+            st.selection = [2]
+        if stale == "frame":
+            st.player_state.frame.return_value = 2
+
+    choose = Mock(side_effect=select)
+    monkeypatch.setattr(zoom.framing, "select_ids", choose)
+    assert zoom.change(st, 1, "shot", 1, group_id="group")["status"] == "read"
+    choose.assert_not_called()
+    if stale:
+        with pytest.raises(gui.StudioError):
+            zoom.change(st, 1, "shot", 1, group_id="group", inspector_pixels=-6)
+        sent.assert_not_called()
+        zoom.draft.backup.assert_not_called()
+        return
+    result = zoom.change(st, 1, "shot", 1, group_id="group", inspector_pixels=-6)
+    assert result["status"] == "verified"
+    assert choose.call_args_list == [call(st, 1, [], soundtrack=True), call(st, 1, ["shot"], soundtrack=True)]
+    sent.assert_called_once()

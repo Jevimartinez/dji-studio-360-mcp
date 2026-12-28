@@ -15,7 +15,43 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-async def run(pid):
+async def seek_pass(pid, call):
+    """Use a disposable eight-second Free View OSV at 0.5x/4x/0.5x on the stock Jump curve."""
+    from dji360 import timeline
+
+    initial = draft.load(pid)[1]
+    summary = draft.summarize(initial)
+    rows = timeline.tracks(summary)
+    check(summary["fps"] == [30, 1] and len(rows) == 1 and len(rows[0]) == 1, "Use a single shot at 30 fps")
+    clip = rows[0][0]
+    check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 9.233]
+          and clip.get("curve_type") == ui.PRESETS.index("jump") and clip["curve_speeds"] ==
+          [dict(t=t, rate=r) for t, r in [(0, .5), (1.6, .5), (4, 4), (6.4, .5), (8, .5)]],
+          "Select Jump on the eight-second EffectBench shot")
+    args = dict(project_id=pid, clip_id=clip["clip_id"], expected_preset="jump")
+    start = await call("dji_speed_graph", **args, action="status")
+    check(start["zoom"] == 0 and start["frame"] == 0, "Start at frame zero with the graph zoomed out")
+
+    async def verify(frame, expected_time, **kw):
+        result = await call("dji_speed_graph", **args, action="seek", **kw)
+        player = await call("dji_player", project_id=pid)
+        pos = result["cursor"]
+        check(result["frame"] == player["frame"] == frame and not player["playing"]
+              and result["at_clip_end"] == (frame == 277)
+              and abs(pos["source_seconds"]-expected_time) <= pos["pixel_tolerance_seconds"]+.000001
+              and draft.load(pid)[1] == initial, "Check saved curve, graph cursor and playhead")
+        print("Verified", kw, frame, result["highlighted_preset"], flush=True)
+
+    for seconds, frame in [(1, 60), (3, 131), (5, 150), (7, 218)]:
+        await verify(frame, seconds, seconds=seconds)
+    await verify(141, 4, index=2)
+    status = await call("dji_speed_graph", **args, action="status")
+    check(status["highlighted_preset"] == "custom" and status["preset"] == "jump", "Check the selected handle")
+    for index, seconds, frame in [(3, 6.4, 182), (1, 1.6, 96), (4, 8, 277), (0, 0, 0)]:
+        await verify(frame, seconds, index=index)
+
+
+async def run(pid, seek=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -26,6 +62,9 @@ async def run(pid):
 
         projects = (await call("dji_list_projects"))["projects"]
         opened = [(p["id"], p["name"]) for p in projects if p["open_in_studio"]]
+        if seek:
+            check(opened == [(pid, "EffectBench")], "Open only the scratch project named EffectBench")
+            return await seek_pass(pid, call)
         check(opened == [(pid, "NativeCreateBench")], "Open only the scratch project named NativeCreateBench")
         original = await call("dji_read_project", project_id=pid)
         tracks = original["tracks"]
@@ -65,4 +104,6 @@ async def run(pid):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edit-scratch-project", required=True, type=int)
-    asyncio.run(run(parser.parse_args().edit_scratch_project))
+    parser.add_argument("--seek", action="store_true", help="Navigate an eight-second EffectBench Jump curve")
+    args = parser.parse_args()
+    asyncio.run(run(args.edit_scratch_project, args.seek))

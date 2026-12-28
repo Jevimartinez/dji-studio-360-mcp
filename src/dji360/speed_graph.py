@@ -8,7 +8,7 @@ from typing import Literal
 from . import draft, gui, studio_ui as ui
 
 Preset = Literal["custom", "montage", "hero_moment", "bullet_time", "jump", "fast_in", "fast_out"]
-Command = Literal["status", "zoom_in", "zoom_out", "zoom", "pan", "add", "remove", "move", "reset"]
+Command = Literal["status", "seek", "zoom_in", "zoom_out", "zoom", "pan", "add", "remove", "move", "reset"]
 
 
 # Studio remembers which preset a Custom curve was derived from in the editor.
@@ -183,6 +183,16 @@ def preset_for(clip, action, expected):
 
 
 def validate(action, points, index, seconds, rate, scale, zoom_level=None, factor=1):
+    if action == "seek":
+        if scale != 1 or rate is not None or zoom_level is not None or (index is None) == (seconds is None):
+            raise ValueError("Seek at 100% scaling with either a point index or source seconds")
+        if index is not None:
+            if type(index) is not int or not 0 <= index < len(points):
+                raise ValueError("Use a zero-based point index")
+            return points[index]["t"]
+        if type(seconds) not in (int, float) or not 0 <= seconds <= points[-1]["t"]:
+            raise ValueError("Seek within the source interval")
+        return seconds
     if action not in ("add", "move", "remove", "reset", "zoom_in", "zoom_out", "zoom", "pan", "status"):
         raise ValueError("Unknown speed graph action")
     if action == "zoom":
@@ -286,7 +296,10 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
     preset = preset_for(before, action, expected_preset)
     points = before["curve_speeds"]
     labels = ui._speed_mode(st, pid, True)
-    icon = ui._preset_point(labels, preset, st.s)
+    # Navigation may follow a handle selection with Custom highlighted on a saved preset.
+    tile = (highlighted_preset(st.shot(), labels, preset, st.s)
+            if action in ("zoom", "zoom_in", "zoom_out", "pan") else preset)
+    icon = ui._preset_point(labels, tile, st.s)
     origin, zoom, buttons = graph(st, scale)
 
     factor = magnification(zoom)
@@ -309,9 +322,18 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
 
     result = {"clip_id": clip_id, "preset": preset, "points": points, "zoom": zoom,
               "timeline": before["timeline"], "magnification": factor}
-    if action == "status":
-        guard()
-        return {**result, "status": "verified"}
+    if action in ("status", "seek"):
+        from . import speed_cursor
+        if action == "seek":
+            return speed_cursor.navigate(target, labels, result, origin, zoom, index, seconds)
+        target.check()
+        if graph(st, scale)[:2] != (origin, zoom):
+            raise gui.StudioError(ui.STALE)
+        image = st.shot()
+        highlighted = highlighted_preset(image, labels, preset, st.s)
+        info = speed_cursor.position(image, origin, zoom, points[-1]["t"]) if scale == 1 else None
+        return dict(result, status="verified", frame=target.player.frame(),
+                    highlighted_preset=highlighted, cursor=info)
     duration = points[-1]["t"]
     if action == "pan":
         if not zoom:

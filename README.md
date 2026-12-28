@@ -96,7 +96,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Manual framing | `dji_view` | Static and keyed poses and lens presets in Free View and Direction Lock. RockSteady and horizon leveling in Free View |
 | Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
 | Clip inspector | `dji_inspector` | Read the active section and visible tabs or open Video, Image, Audio, Adjust, Beauty, Speed, Effects or Dashboard. |
-| Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, zoom, add, move, remove and reset |
+| Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, seek by source time or point, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
 | Tracking view | `dji_tracking_view`, `dji_player_drag`, `dji_tracking_join` | Inspect and adjust recorded paths and reduce small jumps between adjoining ranges |
 | Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
@@ -337,6 +337,12 @@ For the speed menu on a shot that already has a constant rate other than 1×, us
 ```
 
 For a selected video, call `dji_speed_graph` with `action="status"` to read the active preset, points, zoom and timeline. Point indices start at zero. Times are source seconds from the clip's in point.
+
+Use `action="seek"` with either `seconds` or `index` at 100% Windows scaling. Studio moves the playhead using its own curve. The connector checks the cursor, selected point when requested and saved draft. Read `frame` for the resulting timeline frame. Check `at_clip_end` before editing. A seek near the end can land on the exclusive boundary. The optional `cursor.source_seconds` estimates the graph position with a `pixel_tolerance_seconds` allowance. Status returns `cursor=null` if no unique line is visible. Selecting a handle can highlight Custom without changing the saved curve.
+
+```json
+{"project_id": 7, "clip_id": "<selected shot ID>", "action": "seek", "expected_preset": "jump", "seconds": 3}
+```
 
 Use `action="zoom"` with `zoom_level` from 0 to 100 for the native speed graph slider. Studio rounds to physical slider pixels. The result gives the actual `zoom` and horizontal `magnification` (1× to 10×). Use `action="pan", seconds=1.6` to bring a source time into view and read the estimated `visible_source` interval. Both operations require 100% Windows scaling. For a zoomed edit the connector scrolls to the point, checks the selected handle after Studio recenters, then verifies the saved time and speed. At 100% Windows scaling, zooming in lets you place points closer together. Reduce the zoom if a horizontal move would leave the visible graph.
 

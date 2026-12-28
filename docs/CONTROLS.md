@@ -1020,6 +1020,24 @@ On the four-second MOV with Montage selected, the client operated the zoom butto
 
 Each navigation operation preserved the saved project summary. The returned range is a pixel-based estimate. The two endpoints constrain centering near the beginning and end of the source.
 
+### Seek in a speed graph
+
+Use `dji_speed_graph` with `action="seek"` and either a source time in seconds or a zero-based point index. The connector checks Studio's vertical cursor, the selected handle for a point request, the paused frame and the unchanged draft. The graph cursor is a pixel estimate. At higher magnification it also depends on the scrollbar position. Use the actual returned `frame` for timeline operations.
+
+On an eight-second Free View OSV at 30 fps with Jump, the timeline ended at frame 277. Seeking to source seconds 1, 3, 5 and 7 produced frames 60, 131, 150 and 218. Selecting the five points produced the following results at both 1× and 10× graph magnification.
+
+| Point index | Source seconds | Rate | Timeline frame |
+|---|---:|---:|---:|
+| 0 | 0 | 0.5× | 0 |
+| 1 | 1.6 | 0.5× | 96 |
+| 2 | 4 | 4× | 141 |
+| 3 | 6.4 | 0.5× | 182 |
+| 4 | 8 | 0.5× | 277 |
+
+At 10×, requests for 0.01, 3.25, 4, 6.45 and 7.99 seconds produced frames 1, 134, 141, 185 and 277. The last of these landed at the exclusive end. When `at_clip_end` is true, step back before editing the current shot. Selecting a point can highlight Custom while the saved Jump preset stays intact. The status command reads these two states separately.
+
+To repeat the unzoomed checks, open only the disposable EffectBench project with the Jump preset on its single eight-second OSV. Select the shot, set the graph zoom to zero and pause on frame zero. Run `python tests/live_speed_graph.py --edit-scratch-project ID --seek`.
+
 ### Editing with graph zoom
 
 On the MOV, the client opened Montage at 10× horizontal magnification. Selecting a point can recenter the graph. The connector waits for the selected red handle, checks the scroll position and then drags. It compares the saved time against the effective source seconds per pixel.

@@ -63,3 +63,20 @@ def test_favorite_effects_are_for_inspection_only(monkeypatch):
         with pytest.raises(server.ToolError, match="To download"):
             server.dji_effect_library(1, "basic", download=True, **extra)
     studio.assert_not_called()
+
+
+def test_timeline_shortcuts_are_opt_in_and_keep_the_existing_defaults(monkeypatch):
+    import pytest
+    from unittest.mock import Mock
+
+    schema = tools()
+    for tool, previous in [("dji_speed", "inspector"), ("dji_inspector", "tabs")]:
+        via = schema[tool].input_schema["properties"]["via"]
+        assert via["default"] == previous and via["enum"] == [previous, "timeline"]
+    studio = Mock()
+    monkeypatch.setattr(server.gui, "studio", studio)
+    with pytest.raises(server.ToolError, match="slider_percent"):
+        server.dji_speed(1, clip_id="test", via="timeline", slider_percent=30)
+    with pytest.raises(server.ToolError, match="only for timeline"):
+        server.dji_inspector(1, section="video", clip_id="test")
+    studio.assert_not_called()

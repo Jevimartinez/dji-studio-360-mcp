@@ -953,6 +953,24 @@ The following presets were tested through stdio on the second shot, with six sec
 | custom | 1, 1, 1, 1, 1 | 9.000 |
 | none | No variable-speed points | 9.000 |
 
+### Timeline speed menu
+
+On the eight-second Free View OSV with Videotape and the General dashboard, the speed label opened the Speed panel without scrolling the inspector strip. A second press on its arrow opened a seven-row menu. `dji_speed` with `via="timeline"` checked the captions and current check mark twice. Reading the menu closed it without changing the saved project.
+
+| Label | Rate | Recorded duration in seconds | Audio filter disabled |
+|---|---:|---:|---|
+| Slow | 0.1× | 80 | Yes |
+| Slow | 0.2× | 40 | Yes |
+| Slow | 0.5× | 16 | Yes |
+| Normal | 1× | 8 | No |
+| Fast | 1.5× | 5.333 | Yes |
+| Fast | 2× | 4 | Yes |
+| Fast | 10× | 0.8 | Yes |
+
+The starting speed was 0.5× for six choices. For the 0.5× row, the client started at 0.2×. Selecting Normal removed the label. Each Undo restored the previous saved nodes. The effect, dashboard, source interval and framing remained unchanged. The audio column reports Studio's saved filter flag only.
+
+To repeat the menu checks, use an expendable EffectBench project with the single eight-second OSV at 30 fps. Apply Videotape and enable General. Set the rate to 0.5× through the inspector, select the shot and pause on frame zero, with the full labels visible. Run `python tests/live_effects.py --edit-scratch-project ID --badges`. Keep Studio open during the test so it retains Undo history.
+
 ### Constant speed slider
 
 Use `dji_speed` with the selected clip ID to read its rate and slider position. Use `slider_percent` to click the nonlinear slider. The connector checks the adjacent multiplier field, actual position, saved source interval, resulting duration and changes to other clips. At 100% Windows scaling the following tests ran on the same mixed track, with Undo after each change.
@@ -2116,7 +2134,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Player | Commands above, [native 360° wheel zoom](#native-360-player-wheel) on static views, manual and grouped keys and tracking paths, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, [moving a shot](#move-a-shot-to-a-different-cut), removal of separated video groups, clearing, scoped video, timeline and music markers | Other track headers and simultaneous nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider and [retimed tracking](#tracking-at-constant-playback-rates) | Long source intervals and tracking under variable speed curves |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider, [all seven timeline menu rates](#timeline-speed-menu) and [retimed tracking](#tracking-at-constant-playback-rates) | Long source intervals and tracking under variable speed curves |
 | Smart Tracking | Free View and Direction Lock on a single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, absolute input on recorded paths and gap keys, previewed numeric join correction at 949 × 534, inspector and viewer corrections, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more player sizes for calibrated drag corrections |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 

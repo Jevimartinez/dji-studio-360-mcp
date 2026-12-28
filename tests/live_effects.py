@@ -65,7 +65,50 @@ async def installed_pass(call, tracks, clip, preset):
     print("Verified", preset, list(defaults), flush=True)
 
 
-async def run(pid, film, preview=False, favorites=False, installed=None, tabs=False):
+async def badge_pass(pid, call, clip):
+    """Check all four timeline shortcuts and the seven native speed menu rows."""
+    from dji360 import draft, timeline
+
+    def nodes():
+        return timeline.history_nodes(draft.load(pid)[1])
+
+    original = nodes()
+    check(original and clip.get("view_mode") == "free view" and clip["timeline"] == [0, 16]
+          and clip.get("speed") == .5 and clip.get("dashboard", {}).get("enabled")
+          and clip.get("effect", {}).get("preset") == "FT_OldVhs" and clip["effect"]["enabled"],
+          "Use an eight-second OSV at 0.5x with Videotape and the General dashboard")
+    selected = await call("dji_select_clip")
+    check(selected["clip_ids"] == [clip["clip_id"]] and selected["frame"] == 0,
+          "Select the shot and pause on frame zero")
+    args = dict(clip_id=clip["clip_id"], via="timeline")
+    sections = ["video", "effects", "dashboard", "speed"]
+    for section in sections:
+        result = await call("dji_inspector", **args, section=section)
+        check(result["section"] == section and result["frame"] == 0 and result["visible_badges"] == sections
+              and nodes() == original, "Verify all timeline labels and unchanged draft")
+    rates = [.1, .2, .5, 1, 1.5, 2, 10]
+    info = await call("dji_speed", **args)
+    check(info["rates"] == rates and info["rate"] == .5 and nodes() == original, "Check the menu")
+    noop = await call("dji_speed", **args, rate=.5)
+    check(noop["status"] == "unchanged" and nodes() == original, "The current rate should need no edit")
+    for rate in rates:
+        if rate == .5:
+            continue
+        result = await call("dji_speed", **args, rate=rate)
+        check(result["status"] == "verified" and result["frame"] == 0 and result["rate"] == rate
+              and abs(result["seconds"]-8/rate) < .001, "Check menu rate and duration")
+        if rate == .2:
+            slow = nodes()
+            restored = await call("dji_speed", **args, rate=.5)
+            check(restored["status"] == "verified" and nodes() == original, "Check 0.5x menu row")
+            await call("dji_timeline", command="undo", expected_frame=0)
+            check(nodes() == slow, "Check Undo back to 0.2x")
+        await call("dji_timeline", command="undo", expected_frame=0)
+        check(nodes() == original, "Check Undo of the speed change")
+        print("Verified menu and Undo", rate, flush=True)
+
+
+async def run(pid, film, preview=False, favorites=False, installed=None, tabs=False, badges=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=180) as client:
@@ -84,6 +127,9 @@ async def run(pid, film, preview=False, favorites=False, installed=None, tabs=Fa
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        if badges:
+            await badge_pass(pid, call, clip)
+            return
         if tabs:
             check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
                   and clip.get("dashboard", {}).get("linked") and clip.get("effect", {}).get("preset") == "FT_Mosaic"
@@ -186,7 +232,8 @@ if __name__ == "__main__":
     mode.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
     mode.add_argument("--preview", action="store_true", help="Preview three installed effects without applying them")
     mode.add_argument("--favorites", action="store_true", help="Inspect Favorites and reopen two categories")
+    mode.add_argument("--badges", action="store_true", help="Exercise inspector labels and the native speed menu")
     mode.add_argument("--tabs", action="store_true", help="Navigate an OSV with Mosaic and General applied")
     mode.add_argument("--installed", choices=CASES, help="Check all rows of an applied effect at its defaults")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites, args.installed, args.tabs))
+    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites, args.installed, args.tabs, args.badges))

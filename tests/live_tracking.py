@@ -356,6 +356,62 @@ async def snapshot_target(client, call, pid, clip, output):
     print("Verified native JPEG, preview token, box and Cancel", flush=True)
 
 
+async def curve_cycle(client, call, pid, clip, groups, paths):
+    """Check Jump, a boundary refusal, wheel zoom and numeric yaw on two recorded paths."""
+    from dji360.timeline import history_nodes
+
+    def saved():
+        return history_nodes(draft.load(pid)[1])
+
+    original = saved()
+    args = dict(project_id=pid, clip_id=clip["clip_id"])
+    selection = await call("dji_select_clip", project_id=pid)
+    check(not (await call("dji_player", project_id=pid))["playing"], "Pause before the test")
+    await call("dji_player", project_id=pid, command="start")
+    await call("dji_select_clip", **args)
+    speed = await call("dji_speed_curve", **args, preset="jump")
+    retimed = saved()
+    check(speed["status"] == "verified" and speed["preset"] == "jump"
+          and all(retimed[k] == v for k, v in paths.items()), "Check Jump and recorded paths")
+
+    await call("dji_player", project_id=pid, command="seek", frame=141)
+    boundary = dict(**args, expected_frame=141, group_id=groups[1]["id"])
+    bad = await client.call_tool("dji_tracking_view", boundary)
+    check(bad.is_error and "clearly inside" in bad.content[0].text and saved() == retimed,
+          "The cursor must identify exactly one path")
+
+    for index, frame, seconds in [(0, 60, 1.), (1, 150, 5.)]:
+        await call("dji_player", project_id=pid, command="seek", frame=frame)
+        point = dict(**args, expected_frame=frame, group_id=groups[index]["id"])
+        view = await call("dji_tracking_view", **point)
+        cursor = view["source_cursor"]
+        check(view["sample_index"] is None and view["speed_preset"] == "jump"
+              and abs(cursor["seconds"]-seconds) <= cursor["margin_seconds"] and saved() == retimed,
+              "Check the paused frame and the native source cursor")
+        if index == 0:
+            result = await call("dji_player_zoom", **point, notches=1)
+            check(result["saved"]["fov"] < result["previous"]["fov"], "Check the wheel direction")
+        else:
+            value = round(view["view"]["yaw"]+1, 1)
+            edit = dict(**point, setting="yaw", value=value, via="input")
+            preview = await call("dji_tracking_view", **edit, preview=True)
+            check(preview["edits"] == 1 and saved() == retimed, "Use a one-step yaw correction")
+            result = await call("dji_tracking_view", **edit)
+            check(result["view"]["yaw"] == value, "Check the displayed yaw")
+        other = groups[1-index]["id"]
+        check(result["status"] == "verified" and saved()[other] == paths[other],
+              "Check the edit and the other tracking path")
+        await call("dji_timeline", project_id=pid, command="undo", expected_frame=frame)
+        check(saved() == retimed, "Check Undo of the path correction")
+        print("Verified Jump, source cursor, edit and Undo at frame", frame, flush=True)
+
+    await call("dji_player", project_id=pid, command="start")
+    await call("dji_timeline", project_id=pid, command="undo", expected_frame=0)
+    check(saved() == original, "Check Undo of the speed curve")
+    await call("dji_player", project_id=pid, command="seek", frame=selection["frame"])
+    await call("dji_select_clip", project_id=pid, clip_ids=selection["clip_ids"])
+
+
 async def retimed_cycle(client, call, pid, clip, groups, paths):
     """Edit a recorded pose at double speed and an interpolated pose at half speed."""
     from dji360.timeline import history_nodes
@@ -412,7 +468,8 @@ async def retimed_cycle(client, call, pid, clip, groups, paths):
 
 
 async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False,
-              preview_box=False, join=False, angles=False, snapshot_output=None, numeric_join=False, retimed=False):
+              preview_box=False, join=False, angles=False, snapshot_output=None, numeric_join=False,
+              retimed=False, curve=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=120) as client:
@@ -456,6 +513,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         nodes = native.originals(draft.load(pid)[1], groups)
         if angles:
             await angle_cycle(call, pid, clip, groups, nodes)
+            return
+        if curve:
+            await curve_cycle(client, call, pid, clip, groups, nodes)
             return
         if retimed:
             await retimed_cycle(client, call, pid, clip, groups, nodes)
@@ -539,6 +599,7 @@ if __name__ == "__main__":
     mode.add_argument("--snapshot-output", help="Save a new local JPEG, preview a target and cancel on EffectBench")
     mode.add_argument("--preview-box", action="store_true", help="Test the tracking checkbox and Cancel")
     mode.add_argument("--angles", action="store_true", help="Apply all four side views and verify Undo")
+    mode.add_argument("--curve", action="store_true", help="Adjust tracking on the Jump curve and undo")
     mode.add_argument("--retimed", action="store_true", help="Adjust tracking at 2x and 0.5x and undo")
     mode.add_argument("--numeric-join", action="store_true", help="Verify absolute tracking corrections on MotionBench")
     mode.add_argument("--join", action="store_true", help="Reduce a tracking jump within a shot and across a cut")
@@ -549,4 +610,5 @@ if __name__ == "__main__":
     mode.add_argument("--reframe", action="store_true", help="Exercise inspector and player offsets at frame 120")
     args = parser.parse_args()
     asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split,
-                    args.preview_box, args.join, args.angles, args.snapshot_output, args.numeric_join, args.retimed))
+                    args.preview_box, args.join, args.angles, args.snapshot_output, args.numeric_join,
+                    args.retimed, args.curve))

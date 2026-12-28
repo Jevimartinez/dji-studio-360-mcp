@@ -862,7 +862,7 @@ def inspector_status(st, pid, state):
 
 
 def inspector(st, pid, section):
-    """Follow identified neighboring tabs and stop on missing tabs or a repeated layout."""
+    """Follow stable neighboring tabs and stop on missing tabs or a repeated layout."""
     state = editor(st, pid)
     if section == "status":
         return inspector_status(st, pid, state)
@@ -888,11 +888,24 @@ def inspector(st, pid, section):
         key = (step, tuple(sorted(tabs)))
         if key in visited:
             break
-        visited.add(key)
         if editor(st, pid) != state:
             raise gui.StudioError(STALE)
+        # Reopening a tracked shot can start a delayed horizontal scroll.
+        # Never click a label that moved while we were checking the editor.
+        area = _header(st)
+        current = st.shot()
+        if (image.size != current.size or image.crop(area).tobytes() != current.crop(area).tobytes()):
+            time.sleep(.35)
+            continue
+        visited.add(key)
         st.click(*center(box))
         time.sleep(.65)
+        # Wait for the strip to settle before identifying another intermediate tab.
+        for _ in range(3):
+            previous = st.shot().crop(area)
+            time.sleep(.15)
+            if previous.tobytes() == st.shot().crop(area).tobytes():
+                break
     raise gui.StudioError("Could not verify the requested section. Select the clip and inspect its tabs.")
 
 

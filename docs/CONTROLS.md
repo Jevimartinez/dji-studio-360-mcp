@@ -1287,6 +1287,26 @@ At the 2× boundary, timeline frames 59 and 60 displayed sample 118 of the outgo
 
 Use `python tests/live_tracking.py --edit-scratch-project ID --retimed` with the disposable MotionBench fixture to check both rates, one numeric edit per rate including the interpolated pose at frame 301, rejection at the path boundary and restoration. Studio's Undo history is local to the current session.
 
+### Tracking on a speed curve
+
+The native Jump preset stretched an eight-second OSV to 277 frames at 30 fps. Studio kept both 120-sample paths. The MCP refreshed the shot selection and read the vertical cursor on the Speed graph, then checked the Video inspector. The cursor measures source seconds from the start of the trimmed clip. The safety margin includes graph pixel rounding, one timeline frame at the fastest saved rate and one millisecond for timestamp rounding.
+
+| Timeline frame | Source cursor in seconds | Live check |
+|---|---|---|
+| 60 | 1.00 | Dragging Zoom six pixels left on the first path gave 56.1° FOV and 0.97 distortion. |
+| 131 | 3.00 | Numeric input changed yaw from 1.2° to 3.4° on the first path. |
+| 141 | 4.05 | Refused the requested adjustment because the cursor margin crossed the join. |
+| 150 | 5.03 | Refused a wheel command for the first path. One notch on the second gave 54.58° FOV and 0.95833 distortion. Scrubbing yaw changed 4.1° to 6.1°. Direct input reached 6.7°. |
+| 218 | 7.00 | A five-pixel horizontal drag changed yaw by 0.9697° on the second path. Numeric pitch entry moved from −6.3° through 10.8° to −4.2°. Two Undo steps restored the intermediate and original paths. |
+
+After Undo, a seek from frame 218 to 150 left the inspector displaying the old angles. The MCP refused to edit. Clearing and reselecting the shot before opening the graph refreshed the values. The client now does this even on read and preview.
+
+One return from Speed stopped on Image before numeric entry. The draft stayed unchanged. The connector checks the tab strip again before clicking and waits for it to settle after a click. A repeat from the original shot verified the refusal at frame 141, zoom at 60, numeric yaw at 150 and restoration of all 240 samples.
+
+For a moving angle, the connector checks the visible value against nearby stored poses at 0.1° display precision. It separately verifies that every stored sample shifted uniformly, with times, other channels and unrelated nodes preserved. Numeric input also checks any intermediate value before the final field drag. A read returns no exact sample index or join comparison. An invisible cursor, uncertain boundary, changing lens or inconsistent inspector reading stops the operation.
+
+Use `python tests/live_tracking.py --edit-scratch-project ID --curve` on a disposable MotionBench with two consecutive four-second tracked paths and a fixed lens. This checks Jump, the join refusal, wheel zoom on one path, numeric yaw on the other and Undo of all changes.
+
 ### Numeric entry on a tracking path
 
 On a normal-speed OSV, `dji_tracking_view` with `via="input"` sets the requested field at the playhead. The difference from the original **unrounded** pose applies to all samples of the selected group. Preview returns the original `previous_value`, the ordered `targets` and the number of native `edits`. Every intermediate and final angle must stay within the inspector limits on all recorded samples. The tool checks the timing, interpolation, other coordinates, neighboring paths and manual keys against the saved nodes.
@@ -2154,7 +2174,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Player | Commands above, [native 360° wheel zoom](#native-360-player-wheel) on static views, manual and grouped keys and tracking paths, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | Playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, [moving a shot](#move-a-shot-to-a-different-cut), removal of separated video groups, clearing, scoped video, timeline and music markers | Other track headers and simultaneous nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider, [all seven timeline menu rates](#timeline-speed-menu) and [retimed tracking](#tracking-at-constant-playback-rates) | Long source intervals and tracking under variable speed curves |
+| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider, [all seven timeline menu rates](#timeline-speed-menu) and tracking at [constant rates](#tracking-at-constant-playback-rates) and [on Jump](#tracking-on-a-speed-curve) | Long source intervals, other tracking curves and exact sample mapping at variable rates |
 | Smart Tracking | Free View and Direction Lock on a single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, absolute input on recorded paths and gap keys, previewed numeric join correction at 949 × 534, inspector and viewer corrections, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more player sizes for calibrated drag corrections |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 

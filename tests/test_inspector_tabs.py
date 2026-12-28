@@ -199,3 +199,18 @@ def test_hidden_speed_tab_requires_both_mode_labels(monkeypatch, first, second, 
         with pytest.raises(gui.StudioError):
             ui.inspector(st, 1, "status")
     st.click.assert_not_called()
+
+
+def test_do_not_click_a_tab_that_moved_during_editor_check(monkeypatch):
+    moving = tabs("image", "adjust")
+    moving["image"] = (2030, 50, 2072, 63)
+    stable = tabs("video", "image", "adjust")
+    st = editor(monkeypatch, [moving, stable, stable])
+    first = st.shot.return_value
+    second = first.copy()
+    ImageDraw.Draw(second).rectangle(stable["image"], fill=225)
+    final = first.copy()
+    ImageDraw.Draw(final).rectangle(stable["video"], fill=230)
+    st.shot.side_effect = [first, second, second, second, final, final, final]
+    assert ui.inspector(st, 1, "video")["section"] == "video"
+    st.click.assert_called_once_with(*ui.center(stable["video"]))

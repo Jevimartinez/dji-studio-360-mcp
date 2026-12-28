@@ -410,7 +410,7 @@ For fine adjustments, pass the same IDs and frame to `dji_player_drag` with `mod
 
 ### Tracking after a speed change
 
-Track at 1× first, then change the shot's constant rate with `dji_speed`. Select the shot and pass the new timeline frame as `expected_frame` with its tracking `group_id` to `dji_tracking_view`, `dji_player_drag` in reframe mode or `dji_player_zoom`. The numeric fields, lens and player gestures apply to the entire recorded group. Variable speed curves are unsupported for these tracking edits.
+Track at 1× first, then change the shot's constant rate with `dji_speed`. Select the shot and pass the new timeline frame as `expected_frame` with its tracking `group_id` to `dji_tracking_view`, `dji_player_drag` in reframe mode or `dji_player_zoom`. The numeric fields, lens and player gestures apply to the entire recorded group.
 
 At 2×, an eight-second shot becomes four seconds. At 30 fps, a path starting four seconds into the original shot now starts at frame 60. At frame 90, `dji_tracking_view` reports `sample_index=60` within that path. The response distinguishes `visible_frames` on the timeline from `visible_samples` in the active source interval. Check `source_time_us` for the precise recorded timestamp. All indices start at zero.
 
@@ -419,6 +419,14 @@ At 0.5×, frame 301 lies halfway between samples 30 and 31 of that same path. Fo
 Use Smooth or Linear with a fixed lens and continuous angles. The samples needed to evaluate the pose must be active in the same path and visible in the shot. At a gap, unsupported curve or ambiguous boundary, seek to a suggested exact frame with `dji_player` and preview again. A join is reported only when both adjacent displayed frames map to recorded samples.
 
 Within a single retimed shot, preview `dji_tracking_join` at the first displayed frame of the incoming path. Check `previous_sample_index` and `sample_index` before confirming. For example, at 2× with 120 samples in each path, the relevant pair is 118 and 0. If either side is interpolated, the connector skips that comparison and refuses an automatic correction.
+
+#### Tracking on a speed curve
+
+After applying a curve with `dji_speed_curve`, pause well inside a tracked section at 100% Windows scaling. Select only that shot and call `dji_tracking_view` with its `clip_id`, `group_id` and `expected_frame`. Even a read or preview refreshes the selection and opens the Speed graph and Video inspector. The path must have continuous samples and a fixed lens.
+
+Check `source_cursor.seconds` relative to the trimmed start and `source_cursor.margin_seconds`. The absolute `source_range` uses the original recording's clock. For example, on an eight-second Jump curve starting 16 seconds into a recording, frame 150 at 30 fps placed the cursor about 5.03 seconds into the shot, within the path covering seconds 20 through 24. Moving angles use the inspector's displayed precision. The exact sample index is unknown.
+
+Use `preview=true` before an adjustment. A numeric entry, a player drag in reframe mode or a wheel or inspector zoom changes the whole selected path. If the cursor is missing, zoom out in the speed graph. Near a join, seek farther into the desired path. Automatic join correction requires a constant rate. See the [live curve tests](docs/CONTROLS.md#tracking-on-a-speed-curve).
 
 ### Trim a tracking path
 
@@ -866,7 +874,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.102.0 exposes 114 tools in the Studio profile and 128 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.103.0 exposes 114 tools in the Studio profile and 128 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.103.0 adds [Smart Tracking edits on speed curves](#tracking-on-a-speed-curve). The connector reads the native source cursor, checks the selected path and verifies the stored motion after numeric input, dragging and zooming.
 
 Version 0.102.0 opens variable-speed labels directly from the timeline. [Seek in the speed graph](docs/CONTROLS.md#seek-in-a-speed-graph) by source time or point index and read Studio's resulting frame. A selected handle may change the highlighted tile before the saved curve changes.
 

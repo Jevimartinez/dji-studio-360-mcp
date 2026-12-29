@@ -204,7 +204,9 @@ def verify(settings, preset):
         row = catalog.resolve(catalog.read(), preset, settings["panorama"])
         if (settings["preset_text"] != gui.norm_text(row["name"])
                 or settings["ten_bit"] != (row["colorDepth"] == 10)
-                or bool(settings["watermark"]) != row["waterMark"]["enabled"]):
+                or bool(settings["watermark"]) != row["waterMark"]["enabled"]
+                or settings.get("watermark_design") is not None
+                and row["waterMark"].get("waterMarkSlug") != settings["watermark_design"]):
             raise gui.StudioError("The saved preset, color depth or watermark changed during setup")
         return
     if identify(settings["preset_text"] or "") != preset:
@@ -218,6 +220,6 @@ def verify(settings, preset):
 def restored(before, after):
     fields = ("range", "method", "panorama", "configured_folder", "resolution", "frame rate", "bitrate",
               "bitrate_mbps", "ten_bit", "noise_reduction", "watermark", "preset_text",
-              "noise_priority", "watermark_position")
+              "noise_priority", "watermark_position", "watermark_design")
     if any(before.get(k) != after.get(k) for k in fields):
         raise gui.StudioError("Reopened export settings differ from the original values. Check Studio")

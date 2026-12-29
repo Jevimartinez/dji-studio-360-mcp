@@ -1141,15 +1141,18 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
                  noise_priority: str | None = None, watermark_position: str | None = None,
                  individual_clips: bool = False, bitrate_mbps: int | None = None,
                  clip_ids: list[str] | None = None, expected_project=None, expected_folder: str | None = None,
-                 output_folder: str | None = None, preset: str | None = None) -> dict:
-    from . import clip_menu, export_controls, export_destination, export_presets
+                 output_folder: str | None = None, preset: str | None = None,
+                 watermark_design: str | None = None) -> dict:
+    from . import clip_menu, export_controls, export_destination, export_mark, export_presets
 
     saved = export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
     export_presets.check_scope(saved, clip_id, clip_ids, individual_clips)
     export_controls.validate_format(resolution, fps)
     export_controls.validate_bitrate(bitrate, bitrate_mbps)
     export_controls.validate_method(individual_clips or None, clip_id, panorama, watermark, clip_ids)
-    export_controls.validate_options(noise_reduction, watermark, noise_priority, watermark_position)
+    export_controls.validate_options(noise_reduction, watermark, noise_priority, watermark_position, watermark_design)
+    if watermark_design is not None and saved is not None:
+        raise ValueError("Omit watermark_design when selecting a saved preset")
     if clip_id is not None and watermark:
         raise ValueError("Studio omits watermarks in selected-clip output. Export the full timeline for a watermark.")
     if panorama and watermark is not None:
@@ -1198,7 +1201,7 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         requested = {key: value for key, value in options.items() if value is not None}
         if requested:
             export_controls.configure(st, **options)
-        choices = export_controls.advanced(st, noise_priority, watermark_position)
+        choices = export_controls.advanced(st, noise_priority, watermark_position, watermark_design)
         folders = {*folders_before, destination, Path.home() / "Videos"}
         jobs = export_jobs(50)
         pending = [j.get("output_folder", j["output"]) for j in jobs if j["status"] != "done"]
@@ -1244,6 +1247,9 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
             configured = export_destination.pick(st, pid, panorama, destination, folders_before, old)
             time.sleep(.8)
             _activate_export(st)
+        protection = None
+        if not (from_menu or panorama or individual_clips):
+            protection = export_mark.protect(pid, settings)
         jobs = export_jobs(50)
         before = {j["job"] for j in jobs}
         pending = [j.get("output_folder", j["output"]) for j in jobs if j["status"] != "done"]
@@ -1270,6 +1276,8 @@ def start_export(st: Studio, pid: int, name: str | None, panorama: bool, resolut
         for job in new:
             if export_destination.job_matches(job, destination, final, selected):
                 result = {**job, **selected, "settings": settings}
+                if protection:
+                    result["project_watermark"] = export_mark.report(pid, settings, protection)
                 if pick_folder:
                     expected = (folders_before[0], destination) if panorama else (destination, folders_before[1])
                     result["folder_change"] = {"previous": str(previous), "requested": str(destination),

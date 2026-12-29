@@ -9,7 +9,7 @@ from . import draft, export_catalog as catalog, export_controls as controls, exp
 from . import gui, labels, studio_ui as ui
 
 FIELDS = ("panorama", "resolution", "frame rate", "bitrate", "bitrate_mbps", "ten_bit",
-          "noise_reduction", "noise_priority", "watermark", "watermark_position")
+          "noise_reduction", "noise_priority", "watermark", "watermark_position", "watermark_design")
 
 
 def validate(name, before, confirm, expected):
@@ -28,7 +28,9 @@ def saved(before, after, name, settings):
     if (len(new) != 1 or [row for row in after if row != new[0]] != before or new[0]["name"] != name
             or new[0]["mode"] != int(settings["panorama"])
             or new[0]["colorDepth"] != (10 if settings["ten_bit"] else 8)
-            or new[0]["waterMark"]["enabled"] != bool(settings["watermark"])):
+            or new[0]["waterMark"]["enabled"] != bool(settings["watermark"])
+            or settings.get("watermark_design") is not None
+            and new[0]["waterMark"].get("waterMarkSlug") != settings["watermark_design"]):
         raise gui.StudioError("Unconfirmed save. List Studio presets before retrying")
     return catalog.describe(new[0])
 

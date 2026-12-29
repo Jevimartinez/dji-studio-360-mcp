@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from typing import Literal, get_args
 
-from . import clip_menu, draft, export_presets, framing, gui, studio_ui as ui, timeline
+from . import clip_menu, draft, export_mark, export_presets, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
@@ -139,7 +139,9 @@ PRIORITIES = get_args(Priority)
 POSITIONS = get_args(Position)
 
 
-def validate_options(noise_reduction, watermark, noise_priority, watermark_position):
+def validate_options(noise_reduction, watermark, noise_priority, watermark_position, watermark_design=None):
+    if watermark_design is not None and (watermark is not True or watermark_design not in export_mark.icons.DESIGNS):
+        raise ValueError("Choose a built-in watermark design with watermark=true")
     if noise_priority is not None and (noise_priority not in PRIORITIES or not noise_reduction):
         raise ValueError("Choose speed or quality with noise_reduction=true")
     if watermark_position is not None and (watermark_position not in POSITIONS or not watermark):
@@ -154,6 +156,8 @@ def _identify(options, text):
 
 
 def _choice(st, options):
+    if options == export_mark.icons.DESIGNS:
+        return export_mark.read(st), None
     checks, states = switches(st)
     pane = gui._form(st)[0]
     a, b, c, d = st.rel(pane)
@@ -179,6 +183,8 @@ def _choice(st, options):
 
 
 def _select(st, options, value):
+    if options == export_mark.icons.DESIGNS:
+        return export_mark.select(st, value)
     over, _ = gui._export_surface(st)
     current, box = _choice(st, options)
     if current == value:
@@ -210,11 +216,12 @@ def _select(st, options, value):
 
 
 @contextmanager
-def option_scope(st, noise_priority, watermark_position, *, preview):
-    """Keep both choices active until the caller has inspected or saved the visible form."""
+def option_scope(st, noise_priority, watermark_position, watermark_design=None, *, preview):
+    """Keep the choices active until the caller has inspected or saved the visible form."""
     desired = (("noise_priority", PRIORITIES, noise_priority),
-               ("watermark_position", POSITIONS, watermark_position))
-    if noise_priority is None and watermark_position is None:
+               ("watermark_position", POSITIONS, watermark_position),
+               ("watermark_design", export_mark.icons.DESIGNS, watermark_design))
+    if all(value is None for _, _, value in desired):
         yield {}
         return
     undo, result = [], {}
@@ -224,7 +231,12 @@ def option_scope(st, noise_priority, watermark_position, *, preview):
     try:
         for key, options, value in desired:
             if value is not None:
-                undo.append((options, _choice(st, options)[0]))
+                if preview:
+                    previous = _choice(st, options)[0]
+                    if previous == value:
+                        result[key] = value
+                        continue
+                    undo.append((options, previous))
                 _select(st, options, value)
                 result[key] = value
         _scroll(st, 12)
@@ -247,8 +259,8 @@ def option_scope(st, noise_priority, watermark_position, *, preview):
             _scroll(st, 12)
 
 
-def advanced(st, noise_priority, watermark_position, *, preview=False):
-    with option_scope(st, noise_priority, watermark_position, preview=preview) as choices:
+def advanced(st, noise_priority, watermark_position, watermark_design=None, *, preview=False):
+    with option_scope(st, noise_priority, watermark_position, watermark_design, preview=preview) as choices:
         return choices
 
 
@@ -264,6 +276,8 @@ def read_choices(st, settings):
             values["noise_priority"] = _choice(st, PRIORITIES)[0]
         if settings["watermark"]:
             values["watermark_position"] = _choice(st, POSITIONS)[0]
+            if getattr(st, "s", None) == .4:
+                values["watermark_design"] = export_mark.read(st)
     finally:
         if gui._export_surface(st)[0] != over:
             raise gui.StudioError(ui.STALE)
@@ -466,7 +480,7 @@ def restore_options(st, initial, baseline):
     # the caller supplied no explicit switches. Restore it on the live form.
     configure(st, bool(initial[2]), bool(initial[4]) if len(initial) == 5 else None, bool(initial[3]))
     if baseline:
-        advanced(st, baseline.get("noise_priority"), baseline.get("watermark_position"))
+        advanced(st, baseline.get("noise_priority"), baseline.get("watermark_position"), baseline.get("watermark_design"))
     if switches(st)[1] != initial:
         raise gui.StudioError("Could not restore the initial export switches")
 
@@ -474,7 +488,7 @@ def restore_options(st, initial, baseline):
 def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None, panorama=None,
             noise_priority=None, watermark_position=None, individual_clips=None,
             bitrate=None, bitrate_mbps=None, resolution=None, fps=None, clip_ids=None, preset=None, capture=None,
-            include_advanced=False):
+            include_advanced=False, watermark_design=None):
     saved = export_presets.validate(preset, panorama, resolution, fps, bitrate, bitrate_mbps)
     individual_clips = export_presets.check_scope(saved, clip_id, clip_ids, individual_clips)
     if preset:
@@ -487,7 +501,13 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
     validate_method(individual_clips, clip_id, panorama, watermark, clip_ids)
     if individual_clips:
         panorama = False
-    validate_options(noise_reduction, watermark, noise_priority, watermark_position)
+    validate_options(noise_reduction, watermark, noise_priority, watermark_position, watermark_design)
+    if watermark_design is not None:
+        if clip_id is not None or saved is not None:
+            raise ValueError("Use a full timeline without a saved preset to choose a watermark design")
+        individual_clips = False
+        if panorama is None:
+            panorama = False
     if panorama and (clip_id is not None or watermark is not None):
         raise ValueError("Use a full timeline without watermark for panorama preview")
     player = Player(st, pid)
@@ -536,7 +556,7 @@ def inspect(st, pid, clip_id, noise_reduction=None, watermark=None, ten_bit=None
                     set_bitrate(st, bitrate, bitrate_mbps)
             if change_switches:
                 configure(st, noise_reduction, watermark, ten_bit)
-            with option_scope(st, noise_priority, watermark_position, preview=True) as choices:
+            with option_scope(st, noise_priority, watermark_position, watermark_design, preview=True) as choices:
                 settings = read(st, clip_id is not None or clip_ids is not None, preview=original is None,
                                 individual=bool(individual_clips))
                 settings.update(choices)

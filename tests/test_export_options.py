@@ -107,7 +107,7 @@ def test_restore_switches_and_visible_submenus_before_cancel(monkeypatch, initia
     monkeypatch.setattr(controls, "switches", lambda _: (None, current))
     controls.restore_options(None, initial, baseline)
     assert steps == [(True, active if len(initial) == 5 else None, bool(initial[3])),
-                     ("speed", "bottom_right" if active else None)]
+                     ("speed", "bottom_right" if active else None, None)]
     current[2] = 0
     with pytest.raises(gui.StudioError, match="restore"):
         controls.restore_options(None, initial, baseline)

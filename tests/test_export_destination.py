@@ -248,3 +248,43 @@ def test_changed_frame_reports_already_applied_destination(tmp_path, player):
     with pytest.raises(gui.StudioError, match="saved the folder"):
         dest.change(None, 1, False, str(tmp_path), str(player[0]), True)
     dest.choose.assert_called_once()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_export_watermark_backed_up_before_submission(form, monkeypatch, tmp_path, fail):
+    from dji360 import export_mark
+
+    st, folders, events = form
+    folders[0] = tmp_path
+    controls = dest.export_controls
+    monkeypatch.setattr(controls, "configure", Mock())
+    choices = {"watermark_design": "dji", "watermark_position": "top_right"}
+    monkeypatch.setattr(controls, "advanced", lambda *_: choices)
+    monkeypatch.setattr(controls, "read_choices", lambda *_: choices)
+    monkeypatch.setattr(controls, "read", lambda *args, **kw: {
+        "name": "test", "panorama": False, "ten_bit": False, "watermark": True,
+        "noise_reduction": True, "resolution": "value", "frame rate": "value", "bitrate": "value",
+    })
+
+    def protect(pid, settings):
+        assert pid == 1 and settings["watermark_design"] == "dji"
+        events.append("copy")
+        if fail:
+            raise OSError("Backup failed")
+        return {}, "copy"
+
+    def report(pid, settings, protection):
+        assert protection == ({}, "copy") and settings["watermark_position"] == "top_right"
+        events.append("report")
+        return {"status": "unconfirmed", "backup": "copy"}
+
+    monkeypatch.setattr(export_mark, "protect", protect)
+    monkeypatch.setattr(export_mark, "report", report)
+    if fail:
+        with pytest.raises(OSError, match="Backup failed"):
+            gui.start_export(st, 1, "test", False, None, None, None, watermark=True, **choices)
+        assert events == ["open", "copy", "cancel"]
+    else:
+        job = gui.start_export(st, 1, "test", False, None, None, None, watermark=True, **choices)
+        assert events == ["open", "copy", "send", "report"]
+        assert job["job"] == 6 and job["project_watermark"]["status"] == "unconfirmed"

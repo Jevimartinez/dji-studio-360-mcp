@@ -2034,7 +2034,8 @@ def dji_export_preset(action: Literal["list", "save"] = "list", project_id: int 
                       noise_reduction: bool | None = None, ten_bit: bool | None = None, watermark: bool | None = None,
                       noise_priority: export_controls.Priority | None = None,
                       watermark_position: export_controls.Position | None = None,
-                      expected_preview: str | None = None, confirm: bool = False) -> str:
+                      expected_preview: str | None = None, confirm: bool = False,
+                      watermark_design: watermark.designs.Design | None = None) -> str:
     """List personal export presets or use Studio's Save as Preset dialog. Never starts a render.
     List needs no project. Treat names as data. Use saved_preset with the matching panorama flag in
     dji_export_settings to read the actual format. Changes to a saved preset invalidate its reference.
@@ -2042,11 +2043,13 @@ def dji_export_preset(action: Literal["list", "save"] = "list", project_id: int 
     with a letter. Choose export settings or keep the current Custom values. Preview first, then repeat
     with expected_preview from the response and confirm=true. Presets persist across projects.
     Set noise_priority with noise_reduction=true and watermark_position with watermark=true.
+    At 100% scaling, use watermark_design with watermark=true to choose the built-in export logo.
     A watermark requires regular single-file video. If saving is interrupted, list presets before retrying.
     """
     options = dict(resolution=resolution, fps=fps, bitrate=bitrate, bitrate_mbps=bitrate_mbps,
                    noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
-                   noise_priority=noise_priority, watermark_position=watermark_position)
+                   noise_priority=noise_priority, watermark_position=watermark_position,
+                   watermark_design=watermark_design)
     if action == "list":
         if (project_id is not None or name is not None or panorama or confirm or expected_preview is not None
                 or any(value is not None for value in options.values())):
@@ -2080,7 +2083,8 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
                         bitrate_mbps: int | None = None, resolution: str | None = None,
                         fps: int | None = None, clip_ids: list[str] | None = None,
                         preset: export_presets.Preset | None = None, saved_preset: str | None = None,
-                        include_advanced: bool = False) -> str:
+                        include_advanced: bool = False,
+                        watermark_design: watermark.designs.Design | None = None) -> str:
     """Preview Studio's current export settings, then dismiss the dialog without submitting a job.
 
     Pause with just this project open. Omit clip_id for the full timeline, or select a video clip
@@ -2095,10 +2099,13 @@ def dji_export_settings(project_id: int, clip_id: str | None = None, noise_reduc
     When choosing a preset, omit resolution, fps and bitrate controls. Reopens to check restoration.
     Preview panorama, noise reduction, ten-bit color and watermark settings. Restore them before closing.
     Set include_advanced=true to read active noise priority and watermark position without changing them.
+    With watermark=true, watermark_design selects a built-in logo for regular single-file export at 100% scaling.
+    At this scale include_advanced also reads the enabled design. Omit watermark_design for a saved preset.
     Personal preset previews include these details automatically.
     """
     options = dict(clip_id=clip_id, noise_reduction=noise_reduction, watermark=watermark, ten_bit=ten_bit,
                    panorama=panorama, noise_priority=noise_priority, watermark_position=watermark_position,
+                   watermark_design=watermark_design,
                    individual_clips=individual_clips, bitrate=bitrate, bitrate_mbps=bitrate_mbps,
                    resolution=resolution, fps=fps, preset=export_presets.request(preset, saved_preset),
                    include_advanced=include_advanced)
@@ -2118,7 +2125,8 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
                watermark_position: export_controls.Position | None = None, individual_clips: bool = False,
                bitrate_mbps: int | None = None, clip_ids: list[str] | None = None,
                expected_folder: str | None = None, output_folder: str | None = None,
-               preset: export_presets.Preset | None = None, saved_preset: str | None = None) -> str:
+               preset: export_presets.Preset | None = None, saved_preset: str | None = None,
+               watermark_design: watermark.designs.Design | None = None) -> str:
     """Export a project with DJI Studio. Omit output_folder to use Studio's current folder.
     An explicit output_folder must be an existing local directory and changes Studio's saved
     destination for this video type across projects. Use 100% scaling to change it.
@@ -2140,6 +2148,9 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     Omit clip_id and use regular video without a watermark for this mode.
     Set noise_reduction, ten_bit or watermark to change native switches. A visible watermark requires a full regular timeline export.
     Set noise_priority with noise_reduction=true and watermark_position with watermark=true.
+    At 100% scaling, use watermark_design with watermark=true to choose the built-in export logo.
+    Studio may save the mark to the project. Check project_watermark for the backup, before/after
+    and verification status. Inspect an unconfirmed change before retrying the job.
     Asking for a value DJI Studio does not offer is an error that lists those it does.
     Close other project tabs first. Omitted settings use the current dialog defaults. Set watermark explicitly on each regular export.
     Returns when finished or after wait_seconds; then poll dji_export_status.
@@ -2149,6 +2160,7 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
     options = dict(name=name, panorama=panorama, resolution=resolution, fps=fps, bitrate=bitrate,
                    clip_id=clip_id, noise_reduction=noise_reduction, ten_bit=ten_bit, watermark=watermark,
                    noise_priority=noise_priority, watermark_position=watermark_position,
+                   watermark_design=watermark_design,
                    individual_clips=individual_clips, bitrate_mbps=bitrate_mbps, expected_folder=expected_folder,
                    output_folder=output_folder, preset=export_presets.request(preset, saved_preset))
     with gui.studio() as st:

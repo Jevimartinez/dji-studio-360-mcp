@@ -44,7 +44,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Timeline player | `dji_player` | Read position, play, pause, seek by frame or seconds, step and jump to adjacent cuts or endpoints |
 | Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
-| Timeline zoom | `dji_zoom` | Read or set timeline magnification from 0 to 100. Zoom out to see all shot headers or in to make them selectable. |
+| Timeline navigation | `dji_zoom`, `dji_timeline_scroll`, `dji_timeline_height` | Set zoom from 0 to 100, fit the whole sequence, pan across clips or tracks without seeking, and resize the timeline. |
 | Reorder shots | `dji_move_clip` | Preview a move before another clip or to the end. Confirm one native drag and verify the saved edit |
 | Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove consecutive or separated shots while keeping at least one shot |
 | Timeline edits | `dji_timeline`, `dji_marker_menu`, `dji_move_marker` | Preview and cut video over a soundtrack, undo, redo, add or remove markers and Free View keyframes. |
@@ -878,7 +878,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.104.0 exposes 114 tools in the Studio profile and 128 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.105.0 exposes 116 tools in the Studio profile and 130 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.105.0 adds [timeline navigation and resizing](docs/CONTROLS.md#scroll-and-resize-the-timeline). On a paused project at 100% Windows scaling, use `dji_zoom` with `command="fit"` to show the entire sequence. Read `dji_timeline_scroll` to check whether the playhead is visible before a clip edit.
 
 Version 0.104.0 adds [multi-row effect adjustments and reset previews](docs/CONTROLS.md#edit-several-effect-controls), recognizes checkmarks in both libraries and checks the filter caption against the saved resource for BW01, A01 and A02.
 

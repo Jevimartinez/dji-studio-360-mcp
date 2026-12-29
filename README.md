@@ -98,7 +98,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Clip inspector | `dji_inspector` | Read the active section and visible tabs or open Video, Image, Audio, Adjust, Beauty, Speed, Effects or Dashboard. |
 | Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, seek by source time or point, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
-| Tracking view | `dji_tracking_view`, `dji_player_drag`, `dji_tracking_join` | Inspect and adjust recorded paths and reduce small jumps between adjoining ranges |
+| Tracking view | `dji_tracking_seek`, `dji_tracking_view`, `dji_player_drag`, `dji_tracking_join` | Seek by recorded sample, inspect and adjust paths and reduce small jumps between adjoining ranges |
 | Tracking handles | `dji_tracking_range` | Trim or restore a tracking edge, including the start and end of the shot while preserving recorded samples |
 | Curves in tracking gaps | `dji_tracking_animation` | Navigate manual keys or preview and confirm a curve for a key, a recorded path or the entire Free View track |
 | Manual keys in tracking gaps | `dji_tracking_keyframe` | Read, add, adjust or remove an individual framing key outside active tracking ranges |
@@ -407,6 +407,12 @@ For [absolute numeric entry](docs/CONTROLS.md#numeric-entry-on-a-tracking-path),
 ```
 
 For fine adjustments, pass the same IDs and frame to `dji_player_drag` with `mode="reframe"` and pixel offsets `dx` and `dy`. Move at least four pixels on one axis. Positive values move right and down. The connector checks the shift across all recorded samples and verifies that neighboring groups stayed intact. Inspect the returned deltas and play both ends of the group. A correction at one end can affect the other join. After an unconfirmed action, inspect the saved path before trying again.
+
+### Seek to a recorded tracking sample
+
+Select a tracked OSV, pause at 100% Windows scaling and read the current frame with `dji_player`. Call `dji_tracking_seek` with that frame as `expected_frame`, the project, clip and group IDs, and a zero-based `sample_index`. Count from the first recorded sample, including any samples hidden by a trim. Use `dji_read_project` with `include_tracking_indices=true` to get `active_indices` between the handles and `visible_indices` inside the trimmed shot. Both ranges include their endpoints. A null range contains no samples. Choose a sample inside `visible_indices`.
+
+Check the returned `frame` and `view` before editing. At a constant speed, the tool checks the exact mapping in both directions. It refuses samples skipped during playback. On speed curves the tool navigates the native graph and reports `exact_sample=false` with a conservative `source_cursor.sample_window`. Use a sample well inside a path. If navigation fails, read the playhead again. See the [live seek checks](docs/CONTROLS.md#seek-by-tracking-sample).
 
 ### Tracking after a speed change
 
@@ -878,7 +884,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.105.0 exposes 116 tools in the Studio profile and 130 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.106.0 exposes 117 tools in the Studio profile and 131 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.106.0 adds [seeking by Smart Tracking sample](#seek-to-a-recorded-tracking-sample) through Studio's player and Speed graph. The connector also checks short negative angles with the caption visible when Windows OCR misses a field and rechecks the live frame before releasing a tracking handle.
 
 Version 0.105.0 adds [timeline navigation and resizing](docs/CONTROLS.md#scroll-and-resize-the-timeline). On a paused project at 100% Windows scaling, use `dji_zoom` with `command="fit"` to show the entire sequence. Read `dji_timeline_scroll` to check whether the playhead is visible before a clip edit.
 

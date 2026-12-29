@@ -638,11 +638,13 @@ def choose_folder(st, state, point, folder):
     # early edit. Check the same value again after the picker settles.
     pattern = edit.GetValuePattern()
     previous = pattern.Value
-    for _ in range(6):
-        time.sleep(.2)
+    stable = 0
+    for _ in range(10):
+        time.sleep(.4)
         check_picker()
         value = pattern.Value
-        if value == previous:
+        stable = stable+1 if value == previous else 0
+        if stable >= 3:
             break
         previous = value
     else:

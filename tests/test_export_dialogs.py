@@ -56,8 +56,8 @@ def picker(monkeypatch):
 
 def test_picker_verifies_value_after_initialization(picker):
     st, state, dlg, pattern, accept, cancel = picker
-    type(pattern).Value = PropertyMock(side_effect=["", "old", "old", "new\\", "new\\"])
-    ui.file_dialog.side_effect = [dlg]*5+[None]
+    type(pattern).Value = PropertyMock(side_effect=["", "", "old", "old", "old", "old", "new\\", "new\\"])
+    ui.file_dialog.side_effect = [dlg]*8+[None]
     ui.choose_folder(st, state, (100, 200), "new")
     accept.GetInvokePattern().Invoke.assert_called_once()
     cancel.GetInvokePattern().Invoke.assert_not_called()
@@ -66,7 +66,7 @@ def test_picker_verifies_value_after_initialization(picker):
 
 def test_picker_rejects_late_replacement(picker):
     st, state, _, pattern, accept, cancel = picker
-    type(pattern).Value = PropertyMock(side_effect=["old", "old", "new\\", "other"])
+    type(pattern).Value = PropertyMock(side_effect=["old"]*4+["new\\", "other"])
     with pytest.raises(gui.StudioError, match="field changed"):
         ui.choose_folder(st, state, (100, 200), "new")
     accept.GetInvokePattern().Invoke.assert_not_called()
@@ -79,5 +79,15 @@ def test_picker_never_confirms_or_cancels_another_window(picker):
     ui.file_dialog.side_effect = [dlg, dlg, Mock(NativeWindowHandle=100)]
     with pytest.raises(gui.StudioError):
         ui.choose_folder(st, state, (100, 200), "new")
+    accept.GetInvokePattern().Invoke.assert_not_called()
+    cancel.GetInvokePattern().Invoke.assert_not_called()
+
+
+def test_unstable_location_never_writes_or_submits_a_folder(picker):
+    st, state, _, pattern, accept, cancel = picker
+    type(pattern).Value = PropertyMock(side_effect=["a", "b"]*6)
+    with pytest.raises(gui.StudioError, match="still changing"):
+        ui.choose_folder(st, state, (100, 200), "new")
+    pattern.SetValue.assert_not_called()
     accept.GetInvokePattern().Invoke.assert_not_called()
     cancel.GetInvokePattern().Invoke.assert_not_called()

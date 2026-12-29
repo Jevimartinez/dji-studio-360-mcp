@@ -655,7 +655,7 @@ To try an installed filter on the current frame, pass `preview=true` with its ca
 
 Pause the timeline at 100% Windows scaling. Show one video track with OSV, MP4 or MOV shots and at most one independent soundtrack. To add a filter, pass the same category and preset to `dji_apply_filter` with the project and clip IDs. If a download is required, review the tile first and pass `download=true` to allow Studio to fetch that asset. A replacement requires the current enabled filter's `filter_id`. The connector takes a backup before dragging the tile, checks the saved filter link and reads the new caption and strength from the inspector. If verification fails, inspect the clip before retrying.
 
-Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name.
+Pass `project_id` and `clip_id` to `dji_filter` to read the current filter. Use its `filter.id` as `filter_id` to change it. Choose `action="strength"` and an integer `value` from 0 to 100. Use `enable`, `disable` or `reset` without a value. Reset uses Studio's own default. The name shown in the inspector may differ from the internal resource name. Read `library_preset` for the category and code. It is null for custom LUTs and uncertain captions. Each visible filter tile also reports its `checkmark`. The mark can remain after deselecting a clip, so verify the specific clip with `dji_filter`.
 
 ### Grade a shot in Primary or Log
 

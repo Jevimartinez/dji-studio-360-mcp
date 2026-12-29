@@ -41,6 +41,53 @@ def match(code, text):
     return prefix+suffix == code
 
 
+# Verified on the Spanish Windows build. The displayed number is not the asset suffix.
+KNOWN_RESOURCES = {"A01": "FT_StyleAir08", "A02": "FT_StyleAir06", "BW01": "FT_StyleStyle"}
+
+
+def inspector_caption(st, right, resource):
+    """Read the same image at several scales. Never identify a custom LUT by a preset name."""
+    area = (right+84, 175, right+275, 205)
+    image = st.shot()
+    readings = []
+    matches = {}
+    native = bool(re.fullmatch(r"FT_[A-Za-z0-9_]{1,90}", resource))
+    for scale in (3, 4, 2, 5, 6):
+        words = st.ocr(area, scale, image=image)
+        text = "".join(t for t, _ in words)
+        if not text:
+            continue
+        readings.append(text)
+        if not native:
+            break
+        for category, codes in ROWS.items():
+            for code in codes:
+                if match(code, text):
+                    matches.setdefault((category, code), []).append(text)
+    fallback = readings[0] if readings else ""
+    if len(matches) != 1:
+        return fallback, None
+    (category, code), = matches
+    hits = matches[category, code]
+    if (len(hits) < 2 or KNOWN_RESOURCES.get(code, resource) != resource
+            or resource in KNOWN_RESOURCES.values() and KNOWN_RESOURCES.get(code) != resource):
+        return fallback, None
+    return next((t for t in hits if t == code), hits[0]), dict(category=category, preset=code)
+
+
+def checked(image, x, y):
+    """Recognize the white tick in the top left of an 80-pixel library tile."""
+    # The caption baseline used to infer y can shift a few pixels after scrolling.
+    mark = image.crop((x+4, y+1, x+24, y+27)).convert("L")
+    stroke = [(i, i+5) for i in range(4, 9)] + [(i, 21-i) for i in range(9, 16)]
+    gaps = [(i, j) for i, j in stroke for j in (j-3, j+3)]
+    for offset in range(7):
+        if (all(mark.getpixel((u, v+offset)) >= 175 for u, v in stroke)
+                and all(mark.getpixel((u, v+offset)) < 155 for u, v in gaps)):
+            return True
+    return False
+
+
 def sidebar(st, category):
     target = 110 if category == "lut" else 190+36*CATEGORIES.index(category)
     for scale in (4, 3, 2):
@@ -71,7 +118,8 @@ def grid(st, image, category, start_y, bottom, only=None):
             words = st.ocr((x-3, y+top, x+84, y+top+26), scale, image=image)
             if any(match(code, t) for t, _ in words):
                 result.append({"preset": code, "center": [x+40, y+40],
-                               "badge": effects.icon_status(image, x+66, y+67)})
+                               "badge": effects.icon_status(image, x+66, y+67),
+                               "checkmark": checked(image, x, y)})
                 break
     return result
 
@@ -411,18 +459,22 @@ def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
         current = filters.change(st, pid, clip_id, filter_id=filter_id)
         if current["filter"] != active:
             raise gui.StudioError(ui.STALE)
-        if match(preset, current["name_ocr"]):
+        if current["library_preset"] == {"category": category, "preset": preset}:
             return dict(current, status="unchanged", preset=preset, category=category)
     else:
         framing.select_ids(st, pid, [clip_id], soundtrack=True)
     filters.guard(st, player, before, idx)
     point, resources = locate(st, player, before, category, preset, download)
+    if preset in KNOWN_RESOURCES:
+        resources = resources.intersection({KNOWN_RESOURCES[preset]})
+        if not resources or active and active["resource"] in resources:
+            raise gui.StudioError("Cannot confirm the filter resource and caption. Inspect the shot first.")
     backup = str(draft.backup(pid))
     check(st, player, before)
-    if tile(st, category, preset, point) == "download" or not resources.issubset(cache()):
+    if tile(st, category, preset, point) != "no_badge" or not resources.issubset(cache()):
         raise gui.StudioError(ui.STALE)
     current = drag(st, player, before, idx, point, resources, backup)
-    if not match(preset, current["name_ocr"]):
+    if current["library_preset"] != {"category": category, "preset": preset}:
         raise gui.StudioError(f"Check the saved filter caption before retrying. Backup: {backup}")
     return dict(current, preset=preset, category=category, backup=backup)
 

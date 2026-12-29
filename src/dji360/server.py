@@ -288,7 +288,8 @@ def dji_filter_library(project_id: int, category: filter_library.Category = "aer
                        lut_id: str | None = None) -> list:
     """Open one Studio filter category or the LUT page at 100% scaling. Pause playback first.
     Pass a preset code to locate its visible tile. Returns the expected codes for this Studio version,
-    the matched visible captions and a screenshot. With preview=true and an installed preset,
+    the matched visible captions, each tile's checkmark and a screenshot. Use dji_filter to identify a shot's
+    saved preset. A checkmark alone does not identify a clip. With preview=true and an installed preset,
     returns the filtered frame after verifying that Studio restored the original player image.
     For a custom LUT use category="lut", preview=true and the lut_id from dji_lut. Omit preset.
     To fetch one filter into Studio's shared cache without applying it, pass download=true only with
@@ -348,6 +349,7 @@ def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
     Show the entire video track and at most one independent soundtrack.
     Pause first. Use the returned filter.id as filter_id for enable, disable, reset or strength.
     Strength uses an integer value from 0 to 100. Reset uses Studio's own default.
+    library_preset contains the recognized category and preset or null for a LUT or an uncertain caption.
     """
     with gui.studio(launch=False) as st:
         return _json(filters.change(st, project_id, clip_id, action, filter_id, value))

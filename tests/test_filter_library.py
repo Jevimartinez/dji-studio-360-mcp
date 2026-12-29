@@ -350,3 +350,53 @@ def test_mixed_filter_target_and_readback_preserve_independent_soundtrack():
     assert not library.verified(before, after, 1, {"FT_A"})
     with pytest.raises(gui.StudioError):
         library.target(after, "flat", "style")
+
+
+@pytest.mark.parametrize("resource,readings,expected", [
+    ("FT_StyleStyle", ["", "BW01", "BWOI", "BWOI", ""], ("black_white", "BW01")),
+    ("FT_StyleAir08", ["AOI", "", "A01", "A01", ""], ("aerial", "A01")),
+    ("FT_StyleAir06", ["AO2", "", "A02", "", ""], ("aerial", "A02")),
+    ("FT_Test", ["Vista Pro", "", "", "VistaPro", ""], ("pro", "Vista Pro")),
+    ("FT_Test", ["N01", "N01", "N02", "N01", ""], None),
+    ("FT_StyleAir08", ["A02"]*5, None),
+    ("FT_Other", ["BW01"]*5, None),
+    ("FT_StyleStyle", ["BW01"]+[""]*4, None),
+    ("FT_StyleStyle", ["U02"]*5, None),
+    ("FT_Test", ["W03"]*5, None),
+    ("0c26a014-c88e-431e-9965-5f7276cfab55", ["A01"], None),
+])
+def test_identify_preset_only_for_consistent_native_captions(resource, readings, expected):
+    from unittest.mock import Mock
+
+    st = Mock()
+    st.ocr.side_effect = [[(value, ())] if value else [] for value in readings]
+    name, preset = library.inspector_caption(st, 100, resource)
+    assert st.shot.call_count == 1
+    assert all(c.kwargs["image"] is st.shot.return_value for c in st.ocr.call_args_list)
+    if expected:
+        assert preset == dict(category=expected[0], preset=expected[1])
+        assert library.match(preset["preset"], name)
+    else:
+        assert preset is None
+        assert name == next((s for s in readings if s), "")
+
+
+@pytest.mark.parametrize("offset", [-3, -1, 0, 1, 3])
+def test_library_checkmark_with_caption_rounding(offset):
+    from PIL import Image, ImageDraw
+
+    image = Image.new("L", (80, 80), 210)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((4, 4, 23, 23), 100)
+    assert not library.checked(image, 0, offset)
+    draw.line([(8, 13), (12, 17), (19, 10)], fill=230, width=1)
+    assert library.checked(image, 0, offset)
+    draw.rectangle((16, 8, 19, 14), 90)
+    assert not library.checked(image, 0, offset)
+
+
+@pytest.mark.parametrize("level", [0, 100, 175, 255])
+def test_blank_tile_has_no_checkmark(level):
+    from PIL import Image
+
+    assert not library.checked(Image.new("L", (80, 80), level), 0, 0)

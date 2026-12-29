@@ -78,8 +78,10 @@ def change(st, pid, clip_id, action="status", filter_id=None, value=None):
     right, enabled, strength = controls(st)
     if (enabled, strength) != (active["enabled"], active["strength"]):
         raise gui.StudioError("Filter inspector differs from the saved project")
-    words = st.ocr((right+84, 175, right+275, 205), 3)
-    result = {"clip_id": clip_id, "filter": active, "name_ocr": "".join(t for t, _ in words)}
+    from . import filter_library
+
+    name, preset = filter_library.inspector_caption(st, right, active["resource"])
+    result = {"clip_id": clip_id, "filter": active, "name_ocr": name, "library_preset": preset}
     switch = action in ("enable", "disable")
     if (action == "status" or (switch and enabled == (action == "enable"))
             or (action == "strength" and value == strength)):

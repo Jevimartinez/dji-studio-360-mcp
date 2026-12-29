@@ -86,7 +86,14 @@ async def run(pid, category, presets, download, preview=False, scan=False, downl
                 print("Verified preview", category, code, flush=True)
                 continue
             result = await call("dji_apply_filter", **params, clip_id=clip["clip_id"], download=download)
-            check(result["status"] == "verified" and match(code, result["name_ocr"]), "Check the inspector")
+            check(result["status"] == "verified" and match(code, result["name_ocr"])
+                  and result["library_preset"] == {"category": category, "preset": code}, "Check the inspector")
+            repeat = await call("dji_apply_filter", **params, clip_id=clip["clip_id"], filter_id=result["filter"]["id"])
+            check(repeat["status"] == "unchanged" and repeat["filter"] == result["filter"],
+                  "Check that requesting the same filter preserves its ID and strength")
+            library = await call("dji_filter_library", **params)
+            check([item["preset"] for item in library["visible"] if item["checkmark"]] == [code],
+                  "Check the mark on the applied filter tile")
             saved = await call("dji_read_project", project_id=pid)
             check(saved["tracks"][0]["clips"][0]["filter"] == result["filter"], "Check the saved filter")
             await call("dji_timeline", project_id=pid, command="undo", expected_frame=0)

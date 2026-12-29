@@ -577,7 +577,11 @@ def zoom_path(span, goal):
     raise gui.StudioError("Cannot reach the requested zoom on this slider")
 
 
-def zoom(st, pid, command, level):
+def zoom(st, pid, command, level, *, expected=None):
+    if command == "fit":
+        from . import timeline_scroll
+
+        return timeline_scroll.fit(st, pid, level)
     state = ui.editor(st, pid)
     items = ui.controls(st)
     _, row = button(items, "split")
@@ -595,6 +599,8 @@ def zoom(st, pid, command, level):
         return round(pattern.Value, 10)
 
     before = current()
+    if expected is not None and before != expected:
+        raise gui.StudioError(ui.STALE)
     if height <= 0 or r-a < 2*height or not 0 <= before <= 100:
         raise gui.StudioError("Unsupported zoom slider geometry")
     goal = zoom_target(command, level, before)

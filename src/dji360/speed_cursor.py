@@ -53,7 +53,7 @@ def location(origin, points, index, seconds, zoom, offset):
     raise gui.StudioError("Zoom in to seek between crowded speed handles")
 
 
-def navigate(target, labels, result, origin, zoom, index, seconds):
+def navigate(target, labels, result, origin, zoom, index, seconds, *, before_seek=None):
     st, pid = target.st, target.pid
     preset, points = result["preset"], result["points"]
     duration = points[-1]["t"]
@@ -79,6 +79,8 @@ def navigate(target, labels, result, origin, zoom, index, seconds):
         raise gui.StudioError(ui.STALE)
     if index is not None and not graph.visible_handle(image, at, edge):
         raise gui.StudioError("Cannot identify the requested speed handle")
+    if before_seek is not None:
+        before_seek()
     previous = target.player.frame()
     st.click(*point)
     time.sleep(.65)

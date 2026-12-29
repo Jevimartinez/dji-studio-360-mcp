@@ -1299,6 +1299,30 @@ At the 2× boundary, timeline frames 59 and 60 displayed sample 118 of the outgo
 
 Use `python tests/live_tracking.py --edit-scratch-project ID --retimed` with the disposable MotionBench fixture to check both rates, one numeric edit per rate including the interpolated pose at frame 301, rejection at the path boundary and restoration. Studio's Undo history is local to the current session.
 
+### Seek by tracking sample
+
+Use `dji_tracking_seek` on a selected Free View or Direction Lock OSV with playback paused at 100% Windows scaling. Supply the current timeline frame as `expected_frame`. The zero-based `sample_index` addresses the saved keys of `group_id` on `clip_id`. Moving a handle can hide samples while keeping their original indices. The connector checks that the requested sample lies between the active handles before navigating.
+
+On a constant rate, the connector calculates the destination from the recorded timestamp and playback rate. It checks which sample Studio would display there before moving the player. A sample skipped by the current speed has no exact timeline frame. On a curve, it uses Studio's Speed graph to navigate, then checks the cursor again after reselecting the shot and reads the Video inspector. The returned `source_cursor.sample_window` includes the end indices and neighboring samples used to check moving angles. The requested timestamp is in `requested_source_time_us`. On curves `sample_index` remains null and `exact_sample` is false.
+
+The following checks used two consecutive 120-sample paths on an eight-second OSV at 30 fps. Sample indices restart in each path.
+
+| Speed | Path | Sample index | Studio timeline frame |
+|---|---|---|---|
+| 1× | First | 119 | 119 |
+| 1× | Second | 0 | 120 |
+| 2× | Second | 61 | Refused before moving because playback skips this sample |
+| 2× | Second | 60 | 90 |
+| 0.5× | Second | 30 | 300 |
+| Montage | Second | 0 | Refused before moving because the cursor margin crosses the join |
+| Montage | First | 30 | 30 |
+| Montage | First | 45 | 43 |
+| Montage | Second | 60 | 150 |
+
+On Montage the last request put the cursor at 6.00 source seconds with a margin of 0.165583 seconds. The inspector displayed −4.1° pitch and 8.0° yaw. Windows OCR returned empty results on the isolated pitch field. The connector includes the caption for context, accepts only the field's numeric row and requires two agreeing readings consistent with the saved motion.
+
+To repeat the checks except sample 45, run `python tests/live_tracking.py --edit-scratch-project ID --seek` on the disposable MotionBench described under [Tracking handles](#tracking-handles). Use an unzoomed Speed graph. The script compares the saved nodes after each seek and undoes each speed change. A failure can leave the speed, selected shot, playhead or inspector changed.
+
 ### Tracking on a speed curve
 
 The native Jump preset stretched an eight-second OSV to 277 frames at 30 fps. Studio kept both 120-sample paths. The MCP refreshed the shot selection and read the vertical cursor on the Speed graph, then checked the Video inspector. The cursor measures source seconds from the start of the trimmed clip. The safety margin includes graph pixel rounding, one timeline frame at the fastest saved rate and one millisecond for timestamp rounding.
@@ -2196,7 +2220,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Player | Commands above, [native 360° wheel zoom](#native-360-player-wheel) on static views, manual and grouped keys and tracking paths, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | [Horizontal and vertical scrolling, zoom to fit and divider height](#scroll-and-resize-the-timeline), playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, [moving a shot](#move-a-shot-to-a-different-cut), removal of separated video groups, clearing, scoped video, timeline and music markers | Other track headers and simultaneous nonconsecutive selection |
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
-| Speed | Constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider, [all seven timeline menu rates](#timeline-speed-menu) and tracking at [constant rates](#tracking-at-constant-playback-rates) and [on Jump](#tracking-on-a-speed-curve) | Long source intervals, other tracking curves and exact sample mapping at variable rates |
+| Speed | [Seeking to recorded tracking samples](#seek-by-tracking-sample), constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider, [all seven timeline menu rates](#timeline-speed-menu) and tracking at [constant rates](#tracking-at-constant-playback-rates) and [on Jump](#tracking-on-a-speed-curve) | Long source intervals, other tracking curves and exact sample mapping at variable rates |
 | Smart Tracking | Free View and Direction Lock on a single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split, speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, absolute input on recorded paths and gap keys, previewed numeric join correction at 949 × 534, inspector and viewer corrections, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more player sizes for calibrated drag corrections |
 | Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
 

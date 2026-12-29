@@ -101,3 +101,14 @@ def test_seek_checks_cursor_and_stops_on_unrelated_edit(monkeypatch):
     with pytest.raises(gui.StudioError, match="Studio changed"):
         cursor.navigate(*args)
     args[0].st.click.assert_called_once()
+
+
+def test_tracking_seek_revalidates_saved_path_before_the_graph_click(monkeypatch):
+    args = fake_editor(monkeypatch)
+
+    def verify():
+        raise gui.StudioError("Selection changed while opening Speed")
+
+    with pytest.raises(gui.StudioError, match="Selection changed"):
+        cursor.navigate(*args, before_seek=verify)
+    args[0].st.click.assert_not_called()

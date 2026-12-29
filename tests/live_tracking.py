@@ -356,6 +356,59 @@ async def snapshot_target(client, call, pid, clip, output):
     print("Verified native JPEG, preview token, box and Cancel", flush=True)
 
 
+async def seek_cycle(client, call, pid, clip, groups, paths):
+    """Check exact and approximate seeks, skipped samples and rollback of each speed change."""
+    from dji360.timeline import history_nodes
+
+    def saved():
+        return history_nodes(draft.load(pid)[1])
+
+    original = saved()
+    args = dict(project_id=pid, clip_id=clip["clip_id"])
+    selection = await call("dji_select_clip", project_id=pid)
+    check(not (await call("dji_player", project_id=pid))["playing"], "Pause before the test")
+    for mode, targets in [(1, [(0, 119, 119), (1, 0, 120)]),
+                          (2, [(1, 61, None), (1, 60, 90)]),
+                          (.5, [(1, 30, 300)]),
+                          ("montage", [(1, 0, None), (0, 30, 30), (1, 60, 150)])]:
+        check(saved() == original, "The fixture changed")
+        await call("dji_player", project_id=pid, command="start")
+        await call("dji_select_clip", **args)
+        if mode == "montage":
+            await call("dji_speed_curve", **args, preset=mode)
+        elif mode != 1:
+            await call("dji_speed", **args, rate=mode)
+        retimed = saved()
+        check(all(retimed[k] == v for k, v in paths.items()), "Check the recorded paths")
+        frame = 0
+        for index, sample, expected in targets:
+            target = dict(**args, expected_frame=frame, group_id=groups[index]["id"], sample_index=sample)
+            if expected is None:
+                bad = await client.call_tool("dji_tracking_seek", target)
+                reason = "clearly inside" if mode == "montage" else "between timeline"
+                check(bad.is_error and reason in bad.content[0].text, "Expected a sample refusal")
+            else:
+                result = await call("dji_tracking_seek", **target)
+                frame = expected
+                check(result["frame"] == frame and result["requested_sample_index"] == sample
+                      and result["exact_sample"] == (mode != "montage"), "Check the sample position")
+                if mode == "montage":
+                    first, last = result["source_cursor"]["sample_window"]
+                    check(first <= sample <= last and result["sample_index"] is None, "Check the source cursor")
+                else:
+                    check(result["sample_index"] == sample, "The recorded index changed")
+            check(saved() == retimed and (await call("dji_player", project_id=pid))["frame"] == frame,
+                  "Unexpected draft or playhead change")
+            print("Verified", mode, "sample", sample, "at frame" if expected is not None else "refused at", frame,
+                  flush=True)
+        if mode != 1:
+            await call("dji_player", project_id=pid, command="start")
+            await call("dji_timeline", project_id=pid, command="undo", expected_frame=0)
+            check(saved() == original, "Check Undo of the speed change")
+    await call("dji_player", project_id=pid, command="seek", frame=selection["frame"])
+    await call("dji_select_clip", project_id=pid, clip_ids=selection["clip_ids"])
+
+
 async def curve_cycle(client, call, pid, clip, groups, paths):
     """Check Jump, a boundary refusal, wheel zoom and numeric yaw on two recorded paths."""
     from dji360.timeline import history_nodes
@@ -469,10 +522,10 @@ async def retimed_cycle(client, call, pid, clip, groups, paths):
 
 async def run(pid, reframe=False, reset=False, gap=False, animation=False, split=False,
               preview_box=False, join=False, angles=False, snapshot_output=None, numeric_join=False,
-              retimed=False, curve=False):
+              retimed=False, curve=False, seek=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
-    async with Client(server, read_timeout_seconds=120) as client:
+    async with Client(server, read_timeout_seconds=220 if seek else 120) as client:
         async def call(tool, **params):
             result = await client.call_tool(tool, params)
             check(not result.is_error, result.content[0].text)
@@ -513,6 +566,9 @@ async def run(pid, reframe=False, reset=False, gap=False, animation=False, split
         nodes = native.originals(draft.load(pid)[1], groups)
         if angles:
             await angle_cycle(call, pid, clip, groups, nodes)
+            return
+        if seek:
+            await seek_cycle(client, call, pid, clip, groups, nodes)
             return
         if curve:
             await curve_cycle(client, call, pid, clip, groups, nodes)
@@ -599,6 +655,7 @@ if __name__ == "__main__":
     mode.add_argument("--snapshot-output", help="Save a new local JPEG, preview a target and cancel on EffectBench")
     mode.add_argument("--preview-box", action="store_true", help="Test the tracking checkbox and Cancel")
     mode.add_argument("--angles", action="store_true", help="Apply all four side views and verify Undo")
+    mode.add_argument("--seek", action="store_true", help="Navigate Smart Tracking samples across four rates")
     mode.add_argument("--curve", action="store_true", help="Adjust tracking on the Jump curve and undo")
     mode.add_argument("--retimed", action="store_true", help="Adjust tracking at 2x and 0.5x and undo")
     mode.add_argument("--numeric-join", action="store_true", help="Verify absolute tracking corrections on MotionBench")
@@ -611,4 +668,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     asyncio.run(run(args.edit_scratch_project, args.reframe, args.reset, args.gap, args.animation, args.split,
                     args.preview_box, args.join, args.angles, args.snapshot_output, args.numeric_join,
-                    args.retimed, args.curve))
+                    args.retimed, args.curve, args.seek))

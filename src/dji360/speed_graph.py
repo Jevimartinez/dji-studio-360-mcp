@@ -289,7 +289,7 @@ def plus(st, item, scale):
     raise gui.StudioError("Cannot verify the add/remove icon")
 
 
-def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None, zoom_level=None):
+def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None, zoom_level=None, *, before_seek=None):
     target = ui.SpeedTarget(st, pid, clip_id)
     before = target.before
     scale = target.player.scale
@@ -325,7 +325,7 @@ def change(st, pid, clip_id, action, index, seconds, rate, expected_preset=None,
     if action in ("status", "seek"):
         from . import speed_cursor
         if action == "seek":
-            return speed_cursor.navigate(target, labels, result, origin, zoom, index, seconds)
+            return speed_cursor.navigate(target, labels, result, origin, zoom, index, seconds, before_seek=before_seek)
         target.check()
         if graph(st, scale)[:2] != (origin, zoom):
             raise gui.StudioError(ui.STALE)

@@ -310,20 +310,42 @@ def tile(st, player, before, preset, download):
     return item
 
 
-def preview(st, player, before, idx, preset):
+def favorite_tile(st, player, before, preset, *, open_page=False):
+    from . import favorites
+
+    if open_page:
+        favorites.list_page(st, player.pid, "transitions")
+    panel_state(st, player.pid)
+    key = RESOURCES[NAMES.index(preset)]
+    rows = favorites.items("transitions")
+    index = next((i for i, row in enumerate(rows) if row["preset"] == key), None)
+    if index is None:
+        raise ValueError("Choose a transition from Favorites")
+    image = st.shot()
+    center = favorites.tile(st, "transitions", rows[index], index, image)
+    check(player, before)
+    return {"center": center, "ready": True}, image
+
+
+def preview(st, player, before, idx, preset, *, via="basic"):
     """Play a native sample at a confirmed cut without dragging it onto the track."""
     pid = player.pid
     origin = player.frame()
     edge = round(timeline.tracks(before)[0][idx]["timeline"][1] * player.fps)
     if origin != edge or player.indicator is None:
         raise ValueError("Show the timeline playhead and seek to the confirmed cut before preview")
-    item = tile(st, player, before, preset, False)
+    if via == "favorites":
+        item, _ = favorite_tile(st, player, before, preset, open_page=True)
+        other, image = favorite_tile(st, player, before, preset)
+    else:
+        item = tile(st, player, before, preset, False)
+        items, _, image = read_library(st, pid)
+        other = items[preset]
     center = item["center"]
     handle = st.rel(player.indicator)
-    items, _, image = read_library(st, pid)
     playback.ruler_position(handle, image.size)
     check(player, before)
-    if (items[preset] != item or effects.selected_sample(image, *center) or not cached(preset)
+    if (other != item or effects.selected_sample(image, *center) or not cached(preset)
             or player.frame() != origin or st.rel(player.indicator) != handle):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, *center, hover=.15)
@@ -512,7 +534,9 @@ def apply_all(st, player, clips, idx, before, result):
 
 
 def change(st, pid, action="list", left=None, right=None, preset=None, transition_id=None,
-           seconds=None, download=False, clip_ids=None, transition_ids=None):
+           seconds=None, download=False, clip_ids=None, transition_ids=None, via="basic"):
+    if via != "basic" and (via != "favorites" or action not in ("add", "preview") or download):
+        raise ValueError("Use via=favorites only to preview or add an installed transition")
     validate(action, left, right, preset, transition_id, seconds, download)
     if action != "apply_all" and (clip_ids is not None or transition_ids is not None):
         raise ValueError("Only apply_all accepts clip_ids and transition_ids")
@@ -542,9 +566,12 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
     required = seconds if action == "duration" else current["seconds"] if current else None
     cut(st, clips, idx, player, required)
     if action == "preview":
-        return preview(st, player, before, idx, preset)
+        return preview(st, player, before, idx, preset, via=via)
     if action == "add":
-        item = tile(st, player, before, preset, download)
+        if via == "favorites":
+            item, _ = favorite_tile(st, player, before, preset, open_page=True)
+        else:
+            item = tile(st, player, before, preset, download)
         framing.select(st, pid, left)
     else:
         select(st, clips, idx, player, current, before)
@@ -554,7 +581,9 @@ def change(st, pid, action="list", left=None, right=None, preset=None, transitio
             return {**result, "status": "verified" if action == "select" else "unchanged"}
     backup = str(draft.backup(pid))
     if action == "add":
-        if library(st, pid)[preset] != item:
+        current_tile = (favorite_tile(st, player, before, preset)[0] if via == "favorites"
+                        else library(st, pid)[preset])
+        if current_tile != item:
             raise gui.StudioError(ui.STALE)
         x, top, active = cut(st, clips, idx, player)
         check(player, before)

@@ -539,6 +539,18 @@ Call `dji_library_favorite` with `project_id` and `library="effects"`, `"motion"
 
 Pause at 100% Windows scaling. To change a heart, use an installed resource. If Studio needs a download, use the relevant library's download command first with permission. The connector checks the original tile, the saved list and the Favorites page. It leaves the timeline unchanged. For imported media use `dji_media_favorite` instead.
 
+You can work directly from the top of the Favorites grid. Choose a fully visible, installed item. The connector checks the saved ID, slot, caption and red heart before acting.
+
+| Operation | Tool and options |
+|---|---|
+| Preview a favorite effect | `dji_effect_library` with `category="favorites"`, `preset` and `preview=true` |
+| Apply a favorite effect | `dji_effect` with `category="favorites"`, `preset`, `action="apply"` and the target clip ID |
+| Preview or apply a favorite camera movement | `dji_camera_movement` with `category="favorites"` and `preset`. Use `preview=true` for the sample or supply the target clip ID to apply. Include `expected_frame` to press Add at the playhead. |
+| Preview or add a favorite transition | `dji_transition` with `via="favorites"`, `action="preview"` or `"add"`, the preset and both clip IDs. Pause at the empty cut for a preview. |
+| Remove a heart in Favorites | `dji_library_favorite` with the library, preset, `via="favorites"` and `enabled=false` |
+
+If Studio clips the item or its caption cannot be verified, use its original library category. These Favorites operations never start a download.
+
 ### Preview or apply a camera movement
 
 Call `dji_camera_movement` with a project ID and a category. Choose `recommended`, `classic`, `creative`, `asteroid`, `forward`, `rotation` or `flight`. Studio can use the same name for different templates. Choose the exact `preset` from the category response and check its duration.

@@ -18,6 +18,9 @@ ORDER = ("50 03 17 19 54 22 18", "05 03 07 06 04 08", "20 25 02 09 57 01 19 22 2
 
 
 def catalog(category):
+    if category == "favorites":
+        from . import favorites
+        return favorites.items("motion")
     if category not in CATEGORIES:
         raise ValueError("Choose a Studio camera movement category")
     index = CATEGORIES.index(category)
@@ -79,6 +82,11 @@ def heading(st, category, image):
 
 
 def show(st, player, old, category):
+    if category == "favorites":
+        from . import favorites
+        favorites.list_page(st, player.pid, "motion")
+        guard(st, player, old)
+        return st.shot()
     ui.panel(st, player.pid, "motion")
     guard(st, player, old)
     y = 190+36*CATEGORIES.index(category)
@@ -110,6 +118,9 @@ def show(st, player, old, category):
 
 
 def tile(st, category, item, index, image):
+    if category == "favorites":
+        from . import favorites
+        return favorites.tile(st, "motion", item, index, image)
     y = heading(st, category, image) + 116 + 112*(index//3)
     x = 141+92*(index%3)
     if y+14 > st.rel(st.by_id("playerOverlay"))[3]+48:

@@ -44,13 +44,15 @@ def test_doctor_counts_loaded_tools_and_flags_a_stale_process(monkeypatch):
     assert "Reconnect" in json.loads(server.dji_doctor())["issues"][0]
 
 
-def test_favorite_effects_are_for_inspection_only(monkeypatch):
+def test_favorite_effects_allow_cached_preview_and_application(monkeypatch):
     import pytest
     from unittest.mock import Mock
 
     schema = tools()
     assert "favorites" in str(schema["dji_effect_library"].input_schema["properties"]["category"])
-    assert "favorites" not in str(schema["dji_effect"].input_schema["properties"]["category"])
+    assert "favorites" in str(schema["dji_effect"].input_schema["properties"]["category"])
+    assert "favorites" in str(schema["dji_camera_movement"].input_schema["properties"]["category"])
+    assert schema["dji_transition"].input_schema["properties"]["via"]["default"] == "basic"
     props = schema["dji_effect"].input_schema["properties"]
     assert props["preview"]["default"] is False
     assert "additionalProperties" in str(props["values"])

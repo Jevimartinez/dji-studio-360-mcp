@@ -328,7 +328,7 @@ def test_add_rejects_preview_browse_and_a_key_at_the_same_frame():
     from dji360 import server
 
     for extra in ({}, {"preset": ITEM["preset"], "preview": True},
-                  {"category": "favorites", "preset": ITEM["preset"], "clip_id": "id"}):
+                  {"category": "favorites", "preset": ITEM["preset"]}):
         with pytest.raises(server.ToolError, match="Use expected_frame"):
             server.dji_camera_movement(1, expected_frame=0, **extra)
     doc = before()

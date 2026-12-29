@@ -143,7 +143,9 @@ def locate(st, player, before, library, preset, category, entry):
     return point
 
 
-def change(st, pid, library, preset=None, enabled=None):
+def change(st, pid, library, preset=None, enabled=None, via="category"):
+    if via != "category" and (via != "favorites" or enabled is not False):
+        raise ValueError("Use via=favorites only to remove a visible favorite with enabled=false")
     if library not in KINDS or (enabled is not None and (type(enabled) is not bool or not preset)):
         raise ValueError("Set enabled only with a specific library and preset")
     if preset is None:
@@ -164,7 +166,24 @@ def change(st, pid, library, preset=None, enabled=None):
             raise gui.StudioError(ui.STALE)
         return dict(result, status="verified" if enabled is None else "unchanged")
 
-    point = locate(st, player, before, library, preset, category, entry)
+    if via == "favorites":
+        rows = items(library)
+        index = ids.index(key)
+        if [row["preset"] for row in rows] != ids:
+            raise gui.StudioError(ui.STALE)
+        list_page(st, pid, library)
+
+        def point():
+            if library == "effects":
+                effects.check(st, player, before)
+            elif library == "motion":
+                movement.guard(st, player, before)
+            else:
+                transitions.panel_state(st, pid)
+                transitions.check(player, before)
+            return tile(st, library, rows[index], index, st.shot())
+    else:
+        point = locate(st, player, before, library, preset, category, entry)
     x, y = point()
     at = x+26, y-26
 
@@ -187,10 +206,90 @@ def change(st, pid, library, preset=None, enabled=None):
             continue
         if set(saved) != expected:
             break
-        if heart(st.shot(), *at) == enabled:
+        if via == "favorites" and saved != [p for p in ids if p != key]:
+            break
+        # Removing a favorite shifts the next heart into the same slot.
+        if via == "favorites" or heart(st.shot(), *at) == enabled:
+            if via == "favorites":
+                time.sleep(.5)
             report, _ = list_page(st, pid, library)
             guard()
             if report["timeline_frame"] == origin and read(library) == saved:
                 return dict(result, status="verified", favorite=enabled)
             break
     raise gui.StudioError("Unconfirmed favorite change. Inspect Favorites before retrying")
+
+
+def items(library):
+    """Match saved IDs to the installed catalog in Studio's collection order."""
+    ids = read(library)
+    if library == "transitions":
+        names = ("Slide ←", "Slide ↑", "Zoom Out", "Stretch Right", "Stretch Left",
+                 "Twist Roll →", "Zoom In 01", "Slide → 01", "Slide ↓ 01", "Roll ← 01")
+        entries = {key: {"preset": key, "name": name} for key, name in zip(transitions.RESOURCES, names)}
+    else:
+        source = effects if library == "effects" else movement
+        entries = {}
+        for category in source.CATEGORIES:
+            for row in source.catalog(category):
+                if row["preset"] in ids and entries.setdefault(row["preset"], row) != row:
+                    raise gui.StudioError("Ambiguous favorite preset")
+    if any(key not in entries for key in ids):
+        raise gui.StudioError("Studio has a favorite outside the installed catalog")
+    return [entries[key] for key in ids]
+
+
+def tile(st, library, item, index, image):
+    """Require the saved slot, page heading, heart, caption and installed resource."""
+    ids = read(library)
+    key = item["preset"]
+    if not 0 <= index < len(ids) or ids[index] != key or not effects.favorites_selected(image):
+        raise gui.StudioError(ui.STALE)
+    heading = st.ocr((133, 87, 300, 123), 3, image=image)
+    x, y = 141+92*(index%3), 128+112*(index//3)
+    if (len(heading) != 1 or not gui.matches("effect favorites", heading[0][0])
+            or y+104 > min(image.height, st.rel(st.by_id("playerOverlay"))[3]+48)
+            or not heart(image, x+66, y+14)):
+        raise gui.StudioError("Show the full favorite at the top of Studio's Favorites grid")
+    if library == "effects" and not effects.cached(key):
+        raise ValueError("Install the effect before using Favorites")
+    if library == "transitions" and not transitions.cached(public_id(library, key)):
+        raise ValueError("Install the transition before using Favorites")
+    match = movement.caption if library == "motion" else effects.caption
+    for scale in (3, 4, 2):
+        lines = st.ocr((x-3, y+80, x+85, y+106), scale, image=image)
+        if len(lines) != 1:
+            continue
+        label = lines[0][0]
+        arrow = transition_caption(image, x, y, key, label) if library == "transitions" else None
+        if arrow is True or (arrow is None and match(item["name"], label)):
+            if read(library) != ids:
+                raise gui.StudioError(ui.STALE)
+            return x+40, y+40
+    raise gui.StudioError("Cannot verify the favorite's own caption")
+
+
+def transition_caption(image, x, y, key, label):
+    """Check arrow strokes separately because OCR can drop them or read a letter."""
+    index = transitions.RESOURCES.index(key)
+    directions = {0: ("left", 32), 1: ("up", 32), 5: ("right", 58), 7: ("right", 32),
+                  8: ("down", 32), 9: ("left", 25)}
+    if index not in directions:
+        return None
+    if not label.casefold().replace(" ", "").startswith(transitions.LABELS[index]):
+        return False
+    direction, dx = directions[index]
+    area = image.crop((x+dx, y+86, x+dx+13, y+99)).convert("L")
+
+    def lit(a, b):
+        return area.getpixel((a, b)) >= 90
+
+    if direction in ("left", "right"):
+        head, tail = (2, 9) if direction == "left" else (9, 2)
+        return (all(lit(a, 6) for a in range(1, 11))
+                and all(lit(head, b) and not lit(tail, b) for b in (4, 7))
+                and all(not lit(a, b) for a in range(4, 8) for b in (3, 8)))
+    head, tail = (3, 9) if direction == "up" else (9, 3)
+    return (all(lit(3, b) for b in range(2, 11))
+            and all(lit(a, head) and not lit(a, tail) for a in (1, 4))
+            and all(not lit(a, b) for a in (0, 5) for b in range(4, 9)))

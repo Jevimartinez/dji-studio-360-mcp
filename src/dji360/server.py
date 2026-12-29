@@ -360,7 +360,8 @@ def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
 def dji_effect_library(project_id: int, category: effects.LibraryCategory = "basic", preset: str | None = None,
                        preview: bool = False, download: bool = False) -> list:
     """Browse Studio's effects at 100% Windows scaling. Pause the player first.
-    Use favorites for saved preset IDs and a panel image. Edit hearts with dji_library_favorite.
+    Use favorites for saved preset IDs and a panel image, or preview a visible favorite by ID.
+    Edit hearts with dji_library_favorite.
     Select basic, split, light or retro. Optionally scroll to the exact preset ID returned in that category.
     Visible tiles report Studio's checkmark. Use dji_effect to verify the target shot.
     Returns the catalog, visible tiles and a panel image. The installed_parameters field describes local metadata.
@@ -372,10 +373,10 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
     """
     if download and (preview or not preset):
         raise ValueError("To download, specify one preset and omit preview")
-    if category == "favorites" and (preview or download or preset is not None):
-        raise ValueError("Favorites supports panel inspection only")
+    if category == "favorites" and (download or preview != bool(preset) or preset == ""):
+        raise ValueError("Use Favorites for panel inspection or preview one installed favorite")
     with gui.studio(launch=False) as st:
-        if category == "favorites":
+        if category == "favorites" and not preview:
             result, image = favorites.list_page(st, project_id, "effects")
         elif download:
             result, image = effects.download_effect(st, project_id, category, preset)
@@ -387,13 +388,14 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
 
 
 @tool
-def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: effects.Category | None = None,
+def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: effects.LibraryCategory | None = None,
                preset: str | None = None, effect_id: str | None = None, download: bool = False,
                value: float | None = None, parameter: effects.Parameter | None = None,
                values: dict[str, float] | None = None, preview: bool = False) -> str:
     """Inspect or edit a Studio effect on an OSV, MP4 or MOV shot. Pause at 100% Windows scaling.
     Show the entire video track and at most one independent soundtrack. Only the target shot is selected.
     For apply, specify category and preset from dji_effect_library. Use download=true only with permission.
+    Use category="favorites" for a visible installed favorite without downloading.
     For an existing effect include its effect_id from dji_read_project. Use status to read the
     inspector, enable or disable to toggle. Choose a parameter from status.controls and use set or slider
     within that control's min and max, or increase/decrease by 0.01. Rolling film 01 speed uses 1..10.
@@ -416,6 +418,7 @@ def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "r
                         replace_group_id: str | None = None) -> list:
     """Browse, preview or apply Studio's native 360 camera movements to a Free View shot.
     Pass category alone to list preset IDs and durations. Use favorites alone to see saved IDs.
+    Use category="favorites" with a visible saved ID to preview, drag or press Add in Favorites.
     To preview a sample pass preset and preview=true without a clip ID. Returns a sample image
     after checking the original timeline frame. To apply at the start, include preset and clip_id.
     To press Add at the playhead instead, also pass expected_frame from dji_player. Leave room
@@ -428,16 +431,14 @@ def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "r
     """
     if (expected_groups is not None or replace_group_id is not None) and expected_frame is None:
         raise ValueError("Confirm the timeline frame to edit a shot with existing movements")
-    if expected_frame is not None and (preview or category == "favorites" or not preset or not clip_id):
+    if expected_frame is not None and (preview or not preset or not clip_id):
         raise ValueError("Use expected_frame only when applying a movement to a shot")
-    if preview and (not preset or clip_id is not None or category == "favorites"):
+    if preview and (not preset or clip_id is not None):
         raise ValueError("Preview one named movement in its category without a clip ID")
     with gui.studio(launch=False) as st:
         if preview:
             result, image = movement.preview(st, project_id, category, preset)
-        elif category == "favorites":
-            if preset is not None or clip_id is not None:
-                raise ValueError("Browse Favorites without a preset or clip")
+        elif category == "favorites" and preset is None and clip_id is None:
             result, image = favorites.list_page(st, project_id, "motion")
         else:
             result, image = movement.movement(st, project_id, category, preset, clip_id, expected_frame,
@@ -535,15 +536,16 @@ def dji_media_library(project_id: int, media_filter: library_options.Filter | No
 
 @tool
 def dji_library_favorite(project_id: int, library: favorites.Library, preset: str | None = None,
-                         enabled: bool | None = None) -> str:
+                         enabled: bool | None = None, via: Literal["category", "favorites"] = "category") -> str:
     """Open Studio Favorites for effects, motion or transitions and list the saved preset IDs.
     Pass a preset to check its heart. To change it, also set enabled=true or false.
     Use the effect or camera movement ID, or the transition key such as zoom_out.
+    To remove a visible heart directly in Favorites, pass via="favorites" and enabled=false.
     Changes persist across projects. Pause at 100% scaling. Install the resource first.
     This tool never downloads a resource, starts a sample or edits the timeline.
     """
     with gui.studio(launch=False) as st:
-        return _json(favorites.change(st, project_id, library, preset, enabled))
+        return _json(favorites.change(st, project_id, library, preset, enabled, via))
 
 
 @tool
@@ -584,10 +586,12 @@ def dji_title(project_id: int, action: titles.Action, clip_id: str, text: str | 
 def dji_transition(project_id: int, action: transitions.Action = "list", left_clip_id: str | None = None,
                    right_clip_id: str | None = None, preset: transitions.Preset | None = None,
                    transition_id: str | None = None, seconds: float | None = None, download: bool = False,
-                   clip_ids: list[str] | None = None, transition_ids: list[str] | None = None) -> list:
+                   clip_ids: list[str] | None = None, transition_ids: list[str] | None = None,
+                   via: Literal["basic", "favorites"] = "basic") -> list:
     """List Basic transitions or edit a cut on a fully visible, paused OSV track at 100% scaling.
     List reports the network notice and cached presets. Retry asks Studio to reload after a network error.
-    Favorites opens the Favorites page. Download requires one preset, permission and download=true.
+    Favorites opens the Favorites page. Use via="favorites" to preview or add a visible cached favorite.
+    Download requires one preset, permission and download=true.
     For a cut, pass both adjacent clip IDs. Add accepts a preset and optional download with user consent.
     Preview requires a cached preset, both clip IDs and the playhead at the empty cut. Returns a sample image.
     Select, duration, slider, increase, decrease, reset (0.9s), remove and apply_all need transition_out.id.
@@ -598,7 +602,7 @@ def dji_transition(project_id: int, action: transitions.Action = "list", left_cl
     """
     with gui.studio(launch=False) as st:
         result = transitions.change(st, project_id, action, left_clip_id, right_clip_id,
-                                    preset, transition_id, seconds, download, clip_ids, transition_ids)
+                                    preset, transition_id, seconds, download, clip_ids, transition_ids, via)
         if action == "favorites":
             result = favorites.enrich(st, "transitions", result)
     if action == "preview":

@@ -1980,6 +1980,14 @@ On the paused OSV, opening Favorites highlighted the sidebar label, hid the cate
 
 The stdio client marked Snow 01, checked that a repeated request was unchanged and added 2x Horiz from Split. The Favorites page and the saved collection agreed on both IDs. Removing 2x Horiz preserved Snow 01. The client also marked and unmarked CCW Orbit in Motion and Zoom Out in Transitions. Opening a regular category after Favorites expanded the library again. All three lists returned to their original empty state. The saved shot, dashboard and playhead were unchanged. Studio's local movement collection used a different file structure from effects and transitions. Only preset identifiers are returned from those files.
 
+### Use a favorite directly
+
+At 100% scaling, the connector checks the Favorites heading, active sidebar, saved collection order, the heart and the tile's own caption. Use a fully visible favorite with the top of the grid in view. Directional transitions need the arrowhead and shaft because Windows OCR read both Slide Left and Slide Up as variations of "Slide". A local check distinguished all six arrow shapes and positions in the Basic grid. With Slide Left and Slide Up in Favorites, the client removed the left arrow first, confirmed the up arrow in its new slot and removed it.
+
+On one paused eight-second OSV, the MCP played the second favorite, Videotape, then dragged it to the shot and verified the saved effect ID and preset. The CCW Orbit sample also returned to frame zero. Separate calls applied the five-second movement by dragging and by pressing the native Add button with `expected_frame=0`. Each saved movement matched the expected keys and resource. Undo restored the original nodes after each edit.
+
+The client split that shot at frame 120, previewed the Zoom Out favorite at that cut and dragged it onto the cut. The saved transition referenced `TR_ShotZoomOutN`. Undo removed the transition and then the split. The client also removed Zoom Out, CCW Orbit, Snow 01 and Videotape using the hearts on the Favorites pages. Removing the first of two effects moved the second into the original slot. The connector checks the remaining IDs in order, since a filled heart can still be visible there. All three lists returned to their original contents.
+
 ### Download an effect without applying it
 
 The client identified all 14 Light captions and download arrows. For Soft light it checked the caption, icon and position again before pressing the native arrow. The configuration appeared in Studio's cache, the second download request reported `unchanged` and the subsequent preview reached frame 19 before returning to frame zero. The test project retained its original summary without an EffectFilter.

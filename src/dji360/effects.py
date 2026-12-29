@@ -368,8 +368,10 @@ def target(before, action, clip_id, effect_id, category, preset, download):
     if action == "apply":
         if not active and effect_id is not None:
             raise ValueError("The clip has no effect to replace")
-        if category not in CATEGORIES or not preset:
+        if category not in (*CATEGORIES, "favorites") or not preset:
             raise ValueError("Supply both category and preset for application")
+        if category == "favorites" and download:
+            raise ValueError("Favorites uses installed effects only")
         if active and (not active["enabled"] or active["preset"] == preset):
             raise ValueError("Enable the current effect and choose a different replacement")
     elif action not in ("enable", "disable") or preset is not None or category is not None or download or not active:
@@ -455,7 +457,32 @@ def switch(st, active, controls=None):
     return item["box"][0]+7, 106
 
 
+def source_page(st, category, items, preset):
+    if category != "favorites":
+        return page(st, items)
+    from . import favorites
+
+    index = next((i for i, row in enumerate(items) if row["preset"] == preset), None)
+    if index is None:
+        raise ValueError("Choose an effect from Favorites")
+    image = st.shot()
+    x, y = favorites.tile(st, "effects", items[index], index, image)
+    points = {preset: (x-40, y-40)}
+    return image, points, points
+
+
 def locate(st, player, before, category, preset, download):
+    if category == "favorites":
+        from . import favorites
+
+        if download:
+            raise ValueError("Favorites uses installed effects only")
+        items = favorites.items("effects")
+        favorites.list_page(st, player.pid, "effects")
+        check(st, player, before)
+        _, _, points = source_page(st, category, items, preset)
+        x, y = points[preset]
+        return x+40, y+40, items
     report, _ = browse(st, player.pid, category, preset)
     hits = [a for a in report["visible"] if a["preset"] == preset and a["identified_by"] == "caption"]
     if len(hits) != 1:
@@ -566,7 +593,7 @@ def preview(st, pid, category, preset):
     x, y, items = locate(st, player, before, category, preset, False)
     name, = [item["name"] for item in items if item["preset"] == preset]
     check(st, player, before)
-    image, _, matched = page(st, items)
+    image, _, matched = source_page(st, category, items, preset)
     handle = st.rel(player.indicator)
     # Validate that the same handle can be clicked to leave preview.
     playback.ruler_position(handle, image.size)
@@ -683,7 +710,7 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
         x, y, items = locate(st, player, before, category, preset, download)
         left, top = guard()
         check(st, player, before)
-        _, _, direct = page(st, items)
+        _, _, direct = source_page(st, category, items, preset)
         if direct.get(preset) != (x-40, y-40) or not cached(preset):
             raise gui.StudioError(ui.STALE)
     else:

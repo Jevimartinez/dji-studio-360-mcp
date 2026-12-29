@@ -143,8 +143,12 @@ def test_handle_readback_preserves_the_independent_audio_row():
 
 
 @pytest.mark.parametrize("positions,goal,x,expected", [
-    ([989, 990, 991], 990, 1597, [1598, 1599, 1598]),
-    ([1042, 1042, 1043], 1042, 1669, [1670, 1671, 1670]),
+    ([989, 990, 991, 990], 990, 1597, [1598, 1599, 1598]),
+    ([1042, 1042, 1043, 1042], 1042, 1669, [1670, 1671, 1670]),
+    ([29, 30, 30, 31, 31, 30], 30, 400, [401, 402, 403, 402, 401]),
+    ([30, 30, 31, 29, 30], 30, 400, [401, 402, 401, 402]),
+    ([29, 30, 30, 30, 30], 30, 400, [401, 402, 403, 402]),
+    ([29, 30, 30, 31, 33], 30, 400, [401, 402, 403, 402]),
 ])
 def test_green_handle_corrects_the_live_frame_before_release(monkeypatch, positions, goal, x, expected):
     from unittest.mock import Mock
@@ -203,3 +207,31 @@ def test_manual_keys_are_compared_at_full_precision(monkeypatch):
     assert ranges.manual_keys({"keyframes": saved}, clip) == saved
     with pytest.raises(gui.StudioError):
         ranges.manual_keys({"keyframes": []}, clip)
+
+
+@pytest.mark.parametrize("at_end,current,expected", [(True, 239, [486]), (False, 239, []),
+                                                     (True, 240, []), (True, 238, [])])
+def test_only_extend_the_last_pixel_for_an_exclusive_end(monkeypatch, at_end, current, expected):
+    from unittest.mock import Mock
+
+    player = Mock()
+    player.frame.return_value = current
+    player.running.return_value = False
+    monkeypatch.setattr(ranges.time, "sleep", lambda _: None)
+    assert list(ranges.refine(player, 240, 84, 486, 484, right_edge=at_end)) == expected
+
+
+def test_remeasure_the_selected_path_when_playhead_leaves_the_right_edge():
+    before = (84, 487, 84, 286, 870, False)
+    active = (84, 486, 84, 285, 870, True)
+    assert ranges.selected_geometry(before, active, True) == active
+    assert ranges.selected_geometry(active, active, False) == active
+    with pytest.raises(gui.StudioError):
+        ranges.selected_geometry(before, active, False)
+    with pytest.raises(gui.StudioError):
+        ranges.selected_geometry((*before[:5], True), active, True)
+    for wrong in [(85, 486, 84, 285, 870, True), (84, 485, 84, 285, 870, True),
+                  (84, 486, 84, 284, 870, True), (84, 486, 84, 285, 871, True),
+                  (84, 486, 84, 285, 870, False)]:
+        with pytest.raises(gui.StudioError):
+            ranges.selected_geometry(before, wrong, True)

@@ -186,7 +186,7 @@ def verified(before, after, idx, group_id, edge, limits, fps, old_nodes, new_nod
     return actual == limits
 
 
-def refine(player, frame, left, right, x):
+def refine(player, frame, left, right, x, *, right_edge=False):
     """Prefer the second matching pixel. Either outer pixel can round to a neighbor."""
     origin = x
     visited = set()
@@ -197,10 +197,33 @@ def refine(player, frame, left, right, x):
         current = player.frame()
         if abs(current-frame) > 3 or player.running():
             return
+        # The exclusive end can sit beyond the last interior pixel. Only
+        # extend a captured end handle to the verified boundary of its shot.
+        if right_edge and x == right-2 and current == frame-1:
+            yield right
+            time.sleep(.25)
+            return
         if current == frame:
             matches.append(x)
         if len(matches) == 3 or (matches and current != frame):
-            yield matches[len(matches)//2]
+            x = matches[len(matches)//2]
+            yield x
+            # Reversing the drag by a pixel can leave Studio on the adjacent
+            # frame even when this same pixel matched in the forward pass.
+            direction = 0
+            for _ in range(3):
+                time.sleep(.25)
+                player.check()
+                actual = player.frame()
+                if abs(actual-frame) != 1 or player.running():
+                    return
+                if direction and direction != frame-actual:
+                    return
+                direction = frame-actual
+                x += direction
+                if not left+2 <= x <= right-2 or abs(x-origin) > 5:
+                    return
+                yield x
             time.sleep(.25)
             return
         visited.add(x)
@@ -208,6 +231,19 @@ def refine(player, frame, left, right, x):
         if not left+2 <= x <= right-2 or x in visited or abs(x-origin) > 5:
             return
         yield x
+
+
+def selected_geometry(before, after, at_clip_end):
+    left, right, a, b, y, selected = before
+    if after == (left, right, a, b, y, True):
+        return after
+    # At the exclusive end the vertical playhead can extend the white outline
+    # by one pixel. Selecting the path moves the playhead away from the border.
+    l, r, start, stop, row, active = after
+    if (at_clip_end and not selected and active and l == left and y == row and r == right-1
+            and 0 <= a-start <= 1 and 0 <= b-stop <= 1):
+        return after
+    raise gui.StudioError("Select the green tracking range first")
 
 
 def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
@@ -240,20 +276,26 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, limits, player.fps)
 
     framing.select_ids(st, pid, [clip_id], soundtrack=True)
-    left, right, a, b, y, selected = guard()
+    initial = guard()
+    left, right, a, b, y, selected = initial
     first, last = (round(t*player.fps) for t in clip["timeline"])
     x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired)
     backup = str(draft.backup(pid))
+    at_end = player.frame() == last
     if not selected:
         st._send(st.hwnd, (a+b)//2, y, hover=.15)
         time.sleep(.8)
-    if guard() != (left, right, a, b, y, True):
-        raise gui.StudioError("Select the green tracking range first")
+    active = guard()
+    left, right, a, b, y, _ = selected_geometry(initial, active, at_end and player.frame() != last)
+    if initial[:5] != active[:5]:
+        x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired)
+        if guard() != active:
+            raise gui.StudioError(ui.STALE)
     if expected_frame in (first, last) and not green(st.shot().getpixel((x, y+25))):
         raise gui.StudioError("Cannot verify the selected green handle at the shot boundary")
     try:
         ui._drag(st, st.hwnd, (x, y), (end, y),
-                 refine_x=lambda u: refine(player, frame, left, right, u))
+                 refine_x=lambda u: refine(player, frame, left, right, u, right_edge=edge == "end" and frame == last))
     except Exception as exc:
         raise gui.StudioError(f"Check the tracking range before retrying. Backup: {backup}. {exc}") from exc
     deadline = time.monotonic()+18

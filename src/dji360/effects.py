@@ -36,6 +36,19 @@ def catalog(category):
     return result
 
 
+def checkmark(image, x, y):
+    """Recognize the white tick in the top left of an 80-pixel library tile."""
+    # The caption baseline used to infer y can shift a few pixels after scrolling.
+    mark = image.crop((x+4, y+1, x+24, y+27)).convert("L")
+    stroke = [(i, i+5) for i in range(4, 9)] + [(i, 21-i) for i in range(9, 16)]
+    gaps = [(i, j) for i, v in stroke for j in (v-3, v+3)]
+    for offset in range(7):
+        if (all(mark.getpixel((u, v+offset)) >= 175 for u, v in stroke)
+                and all(mark.getpixel((u, v+offset)) < 155 for u, v in gaps)):
+            return True
+    return False
+
+
 def icon_status(image, x, y):
     """Classify Studio's circular download badge. A bright thumbnail can be ambiguous."""
     icon = image.crop((x-8, y-8, x+8, y+8)).convert("L")
@@ -282,7 +295,7 @@ def browse(st, pid, category, preset=None):
             x, y = boxes[item["preset"]]
             identified = "caption" if item["preset"] in matched else "row_only"
             result.append(dict(item, badge=icon_status(image, x+66, y+67), identified_by=identified,
-                               cached=cached(item["preset"]), center=[x+40, y+40]))
+                               checkmark=checkmark(image, x, y), cached=cached(item["preset"]), center=[x+40, y+40]))
     check(st, player, before)
     for item in items:
         if info := parameter_info(item["preset"]):
@@ -634,13 +647,18 @@ def restore_frame(st, pid, state, before, origin, handle):
 
 
 def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None, download=False, value=None,
-           parameter=None):
+           parameter=None, *, values=None, preview=False):
     if action in ("status", "set", "slider", "increase", "decrease", "reset"):
         from . import effect_controls
 
         if category is not None or preset is not None or download:
             raise ValueError("Omit the library options when using the Effects inspector")
-        return effect_controls.change(st, pid, clip_id, action, effect_id, value, parameter)
+        if action == "status" and preview:
+            raise ValueError("Preview is for numeric edits and reset")
+        return effect_controls.change(st, pid, clip_id, action, effect_id, value, parameter,
+                                      values=values, preview=preview)
+    if preview or values is not None:
+        raise ValueError("Use preview or values only for Effects inspector adjustments")
     if value is not None or parameter is not None:
         raise ValueError("Supply parameter and value only for Effects inspector adjustments")
     doc = draft.load(pid)[1]

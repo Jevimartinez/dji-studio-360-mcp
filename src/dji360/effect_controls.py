@@ -211,14 +211,42 @@ def saved_progress(pid, active):
     return "unavailable"
 
 
-def change(st, pid, clip_id, action, effect_id, value, parameter=None):
+def plan(active, config, action, parameter, value, values):
+    """Validate all requested rows before interacting with the inspector."""
+    if values is not None:
+        if (action not in ("set", "slider") or parameter is not None or value is not None
+                or not isinstance(values, dict) or not values or not values.keys() <= config.keys()):
+            raise ValueError("Use set or slider with a nonempty values map of editable parameters only")
+        requests = [(key, values[key]) for key in config if key in values]
+    else:
+        requests = [(parameter, value)]
+    edits = []
+    previous = {}
+    for selected, number in requests:
+        goal = desired(active, action, number, selected, config=config)
+        if action == "status":
+            return None, []
+        key = choose(config, action, selected)
+        if key == "all":
+            current = active["parameters"]
+            if not sliders_match(current, goal):
+                edits.append((key, "reset", goal))
+            return current, edits
+        current = active["parameters"][key]
+        previous[key] = current
+        limits = bounds(active["preset"], key)
+        edits.extend((key, method, wanted) for method, wanted in steps(action, current, goal, limits))
+    return (previous if values is not None else current), edits
+
+
+def change(st, pid, clip_id, action, effect_id, value, parameter=None, *, values=None, preview=False):
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
     idx, active = effects.target(before, "enable", clip_id, effect_id, None, None, False)
     old_node = node(doc, active)
     protected = effects.protected_nodes(doc, clip_id, action)
     config = configuration(active["preset"])
-    goal = desired(active, action, value, parameter, config=config)
+    previous, edits = plan(active, config, action, parameter, value, values)
     names = {row["name"] for cat in effects.CATEGORIES for row in effects.catalog(cat)
              if row["preset"] == active["preset"]}
     if len(names) != 1:
@@ -262,22 +290,17 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
         return dict(result, status="verified")
     if "controls" not in result:
         raise gui.StudioError("Cannot identify the selected effect control")
-    key = choose(config, action, parameter)
-    limits = bounds(active["preset"], key)
-    if key == "all":
-        index = 0
-        current = active["parameters"]
-        at_defaults = all(math.isclose(current[k], v, rel_tol=0, abs_tol=1e-12) for k, v in goal.items())
-        edits = [] if at_defaults else [("reset", goal)]
-    else:
-        index = list(config).index(key)
-        current = active["parameters"][key]
-        edits = steps(action, current, goal, limits)
+    if preview:
+        unchanged()
+        return dict(result, status="preview", previous_value=previous, edits=len(edits),
+                    steps=[dict(parameter=k, method=m, value=v) for k, m, v in edits])
     if not edits:
         return dict(result, status="unchanged", edits=0)
     backup = str(draft.backup(pid))
     try:
-        for method, wanted in edits:
+        for key, method, wanted in edits:
+            index = 0 if key == "all" else list(config).index(key)
+            limits = bounds(active["preset"], key)
             x, y = point(right, method, wanted, index, limits)
             for _ in range(2):
                 unchanged()
@@ -317,5 +340,5 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None):
         saved = saved_progress(pid, active)
         raise gui.StudioError(f"{exc} Saved effect values: {saved}. Check dji_read_project before retrying. "
                               f"Backup: {backup}") from exc
-    return dict(result, status="verified", previous_value=current, backup=backup, edits=len(edits),
+    return dict(result, status="verified", previous_value=previous, backup=backup, edits=len(edits),
                 effect=timeline.tracks(before)[0][idx]["effect"])

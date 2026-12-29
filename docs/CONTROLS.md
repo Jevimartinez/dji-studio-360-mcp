@@ -1960,6 +1960,14 @@ On a three-second MP4 appended to the OSV, the client applied Film frame 04 at f
 
 Rolling film 02 used the same intensity control on an OSV. The field saved 0.70 and the arrow restored 1.00. Its first download populated Studio's cache before the library caption could be confirmed. The connector now checks the caption up to three times without another press. A missing caption still prevents the drag.
 
+#### Edit several effect controls
+
+On Videotape, the client requested Vertical 0.60, Speed 0.41 and Horizontal 0.52 in a single call. Preview reported the three edits in inspector order. Studio used the Speed and Horizontal sliders and the Vertical field. The connector verified the saved effect and all unrelated nodes after each change. Repeating the request produced zero edits. Previewing `reset` with `parameter="all"` showed one operation. The native arrow restored 0.33, 0.45 and 0.40. Four Undo commands stepped through the edited values in reverse and recovered the original draft.
+
+Use `python tests/live_effects.py --edit-scratch-project ID --rows` on EffectBench with Videotape installed and applied at its defaults. The test also checks the mark on the Videotape tile. Studio's mark on the Film frame 04 tile was verified separately.
+
+On Film frame 04, typing 0.370 or .37 into the intensity field saved 0.30. A request for 0.06 using `values={"style_factor": 0.06}` previewed a slider adjustment to 0.07 and one down arrow press. Both matched the saved project and Undo returned to 0.07 and then 1.00. The reported count covers edits made by the connector. Manually submitting an unchanged value can leave an Undo step with no visible project difference.
+
 #### Inspector fields
 
 Snow 01 and Blur 01 displayed the Effects switch and name with no parameter slider. Fisheye reported zero sliders through MCP. Vignette and Noise also had no numeric parameters in the saved EffectFilter. Mosaic exposed a slider, a numeric field, two stepper buttons and a reset arrow. The switch and the name were verified separately from each numeric change.

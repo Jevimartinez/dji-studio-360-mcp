@@ -708,6 +708,10 @@ When browsing `dji_effect_library`, look for `installed_parameters` on entries i
 
 Use `action="status"` with the project, clip and effect IDs to check the inspector name and slider count. The optional `controls` list identifies verified editable parameters and their ranges. For **Mosaic** (`FT_Mosaic`), Studio stores the slider as `effect.parameters.blur`. Use `action="set"` with a `value` from 0 to 1 in steps of 0.01. The connector uses the numeric field for tenths and the slider for finer adjustments. To use the slider directly, choose `action="slider"`. Some values require one additional click on a stepper. Each change is checked against the saved effect before continuing. The response includes the number of edits, so a single request can create multiple Undo entries.
 
+To adjust several controls on the same effect, pass `values` instead of `parameter` and `value`. For example, on Videotape use `action="set"` and `values={"speed": 0.41, "horizon": 0.52, "vertical": 0.6}`. The parameter named `horizon` controls the Horizontal row. Omit any rows you want to keep. Use `action="slider"` to prefer the slider for tenths too.
+
+Add `preview=true` to a numeric adjustment or reset to see `previous_value`, the ordered `steps` and the expected number of `edits`. This opens the inspector without changing the saved effect. Studio handles the rows in panel order. If a later step fails, earlier changes can remain saved. Inspect the shot with `action="status"` before continuing.
+
 Use `increase` or `decrease` for one 0.01 step and `reset` to restore Mosaic to zero. Omit `value` for these three actions. Reset preserves the effect. The panel must be enabled. Only use the numeric controls when `status` reports a verified control.
 
 **Focus** (`FT_FocusV2`) uses `parameter="blurSize"` with a default of 1.00. The Spanish editor shows the same truncated label for Focus and Mosaic. The connector checks the preset, name, control count and stored parameter to distinguish them.

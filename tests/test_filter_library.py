@@ -388,15 +388,15 @@ def test_library_checkmark_with_caption_rounding(offset):
     image = Image.new("L", (80, 80), 210)
     draw = ImageDraw.Draw(image)
     draw.rectangle((4, 4, 23, 23), 100)
-    assert not library.checked(image, 0, offset)
+    assert not library.effects.checkmark(image, 0, offset)
     draw.line([(8, 13), (12, 17), (19, 10)], fill=230, width=1)
-    assert library.checked(image, 0, offset)
+    assert library.effects.checkmark(image, 0, offset)
     draw.rectangle((16, 8, 19, 14), 90)
-    assert not library.checked(image, 0, offset)
+    assert not library.effects.checkmark(image, 0, offset)
 
 
 @pytest.mark.parametrize("level", [0, 100, 175, 255])
 def test_blank_tile_has_no_checkmark(level):
     from PIL import Image
 
-    assert not library.checked(Image.new("L", (80, 80), level), 0, 0)
+    assert not library.effects.checkmark(Image.new("L", (80, 80), level), 0, 0)

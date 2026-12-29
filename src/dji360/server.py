@@ -361,6 +361,7 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
     """Browse Studio's effects at 100% Windows scaling. Pause the player first.
     Use favorites for saved preset IDs and a panel image. Edit hearts with dji_library_favorite.
     Select basic, split, light or retro. Optionally scroll to the exact preset ID returned in that category.
+    Visible tiles report Studio's checkmark. Use dji_effect to verify the target shot.
     Returns the catalog, visible tiles and a panel image. The installed_parameters field describes local metadata.
     Use dji_effect status on an applied effect to verify editable controls. For preview=true, give a cached
     preset and show the timeline playhead. Plays Studio's sample and returns a frame and the restored
@@ -387,19 +388,24 @@ def dji_effect_library(project_id: int, category: effects.LibraryCategory = "bas
 @tool
 def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: effects.Category | None = None,
                preset: str | None = None, effect_id: str | None = None, download: bool = False,
-               value: float | None = None, parameter: effects.Parameter | None = None) -> str:
+               value: float | None = None, parameter: effects.Parameter | None = None,
+               values: dict[str, float] | None = None, preview: bool = False) -> str:
     """Inspect or edit a Studio effect on an OSV, MP4 or MOV shot. Pause at 100% Windows scaling.
     Show the entire video track and at most one independent soundtrack. Only the target shot is selected.
     For apply, specify category and preset from dji_effect_library. Use download=true only with permission.
     For an existing effect include its effect_id from dji_read_project. Use status to read the
     inspector, enable or disable to toggle. Choose a parameter from status.controls and use set or slider
     within that control's min and max, or increase/decrease by 0.01. Rolling film 01 speed uses 1..10.
+    With set or slider use values instead of parameter and value to adjust several rows in inspector order.
+    Use preview=true on numeric edits or reset to inspect the steps and Undo count without editing the draft.
     A precise target may need up to five extra steps, each creating a separate Undo entry.
+    If interrupted, read status before continuing. Verified earlier steps can remain saved.
     Reset restores all defaults without removing the effect. For multiple rows specify parameter="all"
     to confirm every change. Omit parameter on status.
     """
     with gui.studio(launch=False) as st:
-        return _json(effects.change(st, project_id, clip_id, action, category, preset, effect_id, download, value, parameter))
+        return _json(effects.change(st, project_id, clip_id, action, category, preset, effect_id, download,
+                                    value, parameter, values=values, preview=preview))
 
 
 @tool

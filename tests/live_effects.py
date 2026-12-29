@@ -30,6 +30,57 @@ CASES = {
 }
 
 
+async def rows_pass(pid, call, clip):
+    """Check all three Videotape controls and the intermediate Undo states."""
+    from dji360 import draft, effect_controls, effects, timeline
+
+    active = clip.get("effect", {})
+    preset = "FT_OldVhs"
+    check(clip.get("view_mode") == "free view" and clip["timeline"] == [0, 8]
+          and active.get("preset") == preset and active.get("enabled")
+          and active.get("parameters") == CASES[preset][1], "Apply Videotape at its defaults")
+    state = await call("dji_player")
+    check(not state["playing"] and state["frame"] == 0, "Pause on frame zero")
+    args = dict(clip_id=clip["clip_id"], effect_id=active["id"])
+    initial = draft.load(pid)[1]
+    keep = effects.protected_nodes(initial, clip["clip_id"], "set")
+
+    def saved():
+        doc = draft.load(pid)[1]
+        check(effects.protected_nodes(doc, clip["clip_id"], "set") == keep, "Inspect unrelated project nodes")
+        return effect_controls.node(doc, active)["effect_params"]
+
+    listing = await call("dji_effect_library", category="retro", preset=preset)
+    check([row["preset"] for row in listing["visible"] if row["checkmark"]] == [preset],
+          "Check the mark on Videotape")
+    request = dict(**args, action="set", values={"vertical": .6, "speed": .41, "horizon": .52})
+    preview = await call("dji_effect", **request, preview=True)
+    check(preview["status"] == "preview" and preview["edits"] == 3
+          and [s["parameter"] for s in preview["steps"]] == ["speed", "horizon", "vertical"]
+          and draft.load(pid)[1] == initial, "Check preview order and original draft")
+    result = await call("dji_effect", **request)
+    check(result["status"] == "verified" and result["edits"] == 3
+          and effect_controls.sliders_match(saved(), request["values"]), "Check the three edited rows")
+    repeat = await call("dji_effect", **request)
+    check(repeat["status"] == "unchanged" and repeat["edits"] == 0, "Check repeated values")
+    changed = draft.load(pid)[1]
+    reset = dict(**args, action="reset", parameter="all")
+    preview_reset = await call("dji_effect", **reset, preview=True)
+    check(preview_reset["steps"] == [dict(parameter="all", method="reset", value=CASES[preset][1])]
+          and draft.load(pid)[1] == changed, "Check the combined reset preview")
+    result = await call("dji_effect", **reset)
+    check(result["edits"] == 1 and effect_controls.sliders_match(saved(), CASES[preset][1]),
+          "Check the native reset arrow")
+    for count in (3, 2, 1, 0):
+        current = dict(active["parameters"])
+        for step in preview["steps"][:count]:
+            current[step["parameter"]] = step["value"]
+        await call("dji_timeline", command="undo", expected_frame=0)
+        check(effect_controls.sliders_match(saved(), current), "Check the intermediate Undo state")
+    check(timeline.history_nodes(draft.load(pid)[1]) == timeline.history_nodes(initial), "Check the original draft")
+    print("Verified Videotape rows, repeat, reset and four Undo operations", flush=True)
+
+
 async def installed_pass(call, tracks, clip, preset):
     """Check the selected effect, each row in isolation and the joint reset."""
     category, defaults = CASES[preset]
@@ -108,7 +159,7 @@ async def badge_pass(pid, call, clip):
         print("Verified menu and Undo", rate, flush=True)
 
 
-async def run(pid, film, preview=False, favorites=False, installed=None, tabs=False, badges=False):
+async def run(pid, film, preview=False, favorites=False, installed=None, tabs=False, badges=False, rows=False):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
     async with Client(server, read_timeout_seconds=180) as client:
@@ -127,6 +178,9 @@ async def run(pid, film, preview=False, favorites=False, installed=None, tabs=Fa
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) == 1
               and len(tracks[0]["clips"]) == 1, "Use a single OSV at 30 fps")
         clip = tracks[0]["clips"][0]
+        if rows:
+            await rows_pass(pid, call, clip)
+            return
         if badges:
             await badge_pass(pid, call, clip)
             return
@@ -232,8 +286,10 @@ if __name__ == "__main__":
     mode.add_argument("--film", action="store_true", help="Test B&W Film instead of Mosaic")
     mode.add_argument("--preview", action="store_true", help="Preview three installed effects without applying them")
     mode.add_argument("--favorites", action="store_true", help="Inspect Favorites and reopen two categories")
+    mode.add_argument("--rows", action="store_true", help="Adjust Videotape rows, reset and check Undo")
     mode.add_argument("--badges", action="store_true", help="Exercise inspector labels and the native speed menu")
     mode.add_argument("--tabs", action="store_true", help="Navigate an OSV with Mosaic and General applied")
     mode.add_argument("--installed", choices=CASES, help="Check all rows of an applied effect at its defaults")
     args = parser.parse_args()
-    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites, args.installed, args.tabs, args.badges))
+    asyncio.run(run(args.edit_scratch_project, args.film, args.preview, args.favorites, args.installed, args.tabs,
+                    args.badges, args.rows))

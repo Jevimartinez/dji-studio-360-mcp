@@ -51,7 +51,10 @@ def test_favorite_effects_are_for_inspection_only(monkeypatch):
     schema = tools()
     assert "favorites" in str(schema["dji_effect_library"].input_schema["properties"]["category"])
     assert "favorites" not in str(schema["dji_effect"].input_schema["properties"]["category"])
-    parameters = str(schema["dji_effect"].input_schema["properties"]["parameter"])
+    props = schema["dji_effect"].input_schema["properties"]
+    assert props["preview"]["default"] is False
+    assert "additionalProperties" in str(props["values"])
+    parameters = str(props["parameter"])
     for key in ("style_factor", "strength", "speed", "blur", "blurSize", "horizon", "vertical", "all"):
         assert key in parameters
     studio = Mock()

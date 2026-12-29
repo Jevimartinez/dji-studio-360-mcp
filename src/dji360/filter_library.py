@@ -75,19 +75,6 @@ def inspector_caption(st, right, resource):
     return next((t for t in hits if t == code), hits[0]), dict(category=category, preset=code)
 
 
-def checked(image, x, y):
-    """Recognize the white tick in the top left of an 80-pixel library tile."""
-    # The caption baseline used to infer y can shift a few pixels after scrolling.
-    mark = image.crop((x+4, y+1, x+24, y+27)).convert("L")
-    stroke = [(i, i+5) for i in range(4, 9)] + [(i, 21-i) for i in range(9, 16)]
-    gaps = [(i, j) for i, j in stroke for j in (j-3, j+3)]
-    for offset in range(7):
-        if (all(mark.getpixel((u, v+offset)) >= 175 for u, v in stroke)
-                and all(mark.getpixel((u, v+offset)) < 155 for u, v in gaps)):
-            return True
-    return False
-
-
 def sidebar(st, category):
     target = 110 if category == "lut" else 190+36*CATEGORIES.index(category)
     for scale in (4, 3, 2):
@@ -119,7 +106,7 @@ def grid(st, image, category, start_y, bottom, only=None):
             if any(match(code, t) for t, _ in words):
                 result.append({"preset": code, "center": [x+40, y+40],
                                "badge": effects.icon_status(image, x+66, y+67),
-                               "checkmark": checked(image, x, y)})
+                               "checkmark": effects.checkmark(image, x, y)})
                 break
     return result
 

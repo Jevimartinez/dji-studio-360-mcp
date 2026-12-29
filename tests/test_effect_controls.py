@@ -421,3 +421,86 @@ def test_internal_blur_label_only_accepted_for_one_blur_control():
     screen.ocr.return_value = [("Other", ())]
     with pytest.raises(gui.StudioError):
         ctl.check_labels(screen, 100, {"blurSize": 1})
+
+
+@pytest.mark.parametrize("action,parameter,value,values", [
+    ("status", None, None, {"blur": .5}),
+    ("set", "blur", None, {"blur": .5}),
+    ("slider", None, .5, {"blur": .5}),
+    ("set", None, None, {}),
+    ("set", None, None, {"all": .5}),
+    ("set", None, None, {"blur": True}),
+    ("set", None, None, {"blur": .2, "speed": .4}),
+    ("reset", None, None, {"blur": .5}),
+    ("increase", None, None, {"blur": .5}),
+])
+def test_mixed_or_invalid_effect_requests_rejected(action, parameter, value, values):
+    with pytest.raises(ValueError):
+        ctl.plan(mosaic(), ctl.configuration("FT_Mosaic"), action, parameter, value, values)
+
+
+@pytest.mark.parametrize("action", ["enable", "disable", "apply"])
+def test_preview_is_never_an_edit_for_other_actions(action):
+    with pytest.raises(ValueError):
+        effects.change(None, 1, "clip", action, preview=True)
+    with pytest.raises(ValueError):
+        effects.change(None, 1, "clip", action, values={"speed": .1})
+
+
+def test_effect_preview_follows_installed_row_order_and_omits_unchanged_values(installed):
+    installed("FT_OldVhs", speed=.33, horizon=.45, vertical=.4)
+    config = ctl.configuration("FT_OldVhs")
+    active = dict(film(), preset="FT_OldVhs", parameters=dict(config))
+    previous, edits = ctl.plan(active, config, "set", None, None, {"vertical": .6, "horizon": .45, "speed": .06})
+    assert previous == config
+    assert edits == [("speed", "slider", .07), ("speed", "decrease", .06), ("vertical", "set", .6)]
+    assert ctl.plan(active, config, "slider", None, None, {"speed": .33}) == ({"speed": .33}, [])
+    assert ctl.plan(active, config, "set", None, None, {"vertical": .5}) == (
+        {"vertical": .4}, [("vertical", "set", .5)])
+    with pytest.raises(ValueError):
+        ctl.plan(active, config, "set", None, None, {"speed": .22, "vertical": 1.1})
+    assert active["parameters"] == config
+
+
+def test_effect_reset_preview_identifies_every_affected_row():
+    config = ctl.configuration("FT_BlackWhiteFilm")
+    assert ctl.plan(film(), config, "reset", "all", None, None) == (
+        film()["parameters"], [("all", "reset", config)])
+    same = dict(film(), parameters=dict(config))
+    assert ctl.plan(same, config, "reset", "all", None, None) == (config, [])
+    with pytest.raises(ValueError):
+        ctl.plan(film(), config, "reset", None, None, None)
+
+
+def test_preview_does_not_send_edit_or_create_backup(monkeypatch):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 0
+    before = {"tracks": [{"clips": [{"clip_id": "clip", "type": "PanoramaVideo", "effect": film()}]}]}
+    node = {"id": "fx", "__type__": "EffectFilter", "effect_params": film()["parameters"], "parent_id": "clip"}
+    shot = {"id": "clip", "filters": [{"k": "EffectFilter", "v": "fx"}]}
+    doc = {"summary": before, "data": {"nodes": [node, shot]}}
+    monkeypatch.setattr(ctl.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(ctl.draft, "summarize", lambda d: d["summary"])
+    monkeypatch.setattr(ctl.draft, "backup", Mock())
+    monkeypatch.setattr(effects, "catalog", lambda _: [{"name": "B&W Film", "preset": "FT_BlackWhiteFilm"}])
+    monkeypatch.setattr(ctl, "Player", lambda *a: player)
+    monkeypatch.setattr(ctl.framing, "select_ids", Mock())
+    monkeypatch.setattr(ctl.framing, "video_selection", lambda *a: ([], [0]))
+    monkeypatch.setattr(ctl.ui, "inspector", Mock())
+    monkeypatch.setattr(ctl.image_controls, "enter_number", Mock())
+    rows = [dict(enabled=True, value=.4, box=(193, 168, 297, 180)),
+            dict(enabled=True, value=.1, box=(193, 204, 297, 216))]
+    monkeypatch.setattr(ctl, "inspector", lambda *a: (100, rows))
+    st.ocr.side_effect = [[("Strength", ())], [("Speed", ())]]
+    result = effects.change(st, 1, "clip", "set", effect_id="fx", values={"speed": .6, "strength": .06},
+                            preview=True)
+    assert result["status"] == "preview" and result["edits"] == 3
+    assert result["steps"] == [dict(parameter="strength", method="slider", value=.07),
+                               dict(parameter="strength", method="decrease", value=.06),
+                               dict(parameter="speed", method="set", value=.6)]
+    st._send.assert_not_called()
+    ctl.image_controls.enter_number.assert_not_called()
+    ctl.draft.backup.assert_not_called()

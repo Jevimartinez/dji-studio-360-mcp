@@ -153,3 +153,29 @@ def test_tight_crop_can_confirm_a_negative_decimal_after_a_drag():
     st = Mock()
     st.ocr.side_effect = [[] for _ in range(8)] + [[("-4.20", ())], [("−4.2°", ())]]
     assert curve.angle(st, None, (10, 10), "pitch", -4.7, -3.7) == -4.2
+
+
+@pytest.mark.parametrize("case", ["ok", "conflict", "caption_only", "two_words", "out_of_range"])
+def test_negative_degree_needs_caption_context_but_never_reads_caption_as_value(case):
+    st = Mock()
+    x, y = 1815, 478
+    results = iter(["-4.10", "-4.20"] if case == "conflict" else ["-4.10"]*4)
+
+    def ocr(box, scale, *, image, words=False):
+        if not words:
+            return []
+        assert box == (x-18, y-11, x+53, y+37)
+        row = [("-4.00", (x-15, y+16, x+26, y+28))]
+        if case != "caption_only":
+            value = "-8.10" if case == "out_of_range" else next(results)
+            row.append((value, (x-14, y-5, x+11, y+6)))
+        if case == "two_words":
+            row.append(("4", (x+15, y-5, x+22, y+6)))
+        return row
+
+    st.ocr.side_effect = ocr
+    if case == "ok":
+        assert curve.angle(st, None, (1644, 186), "pitch", -4.7, -3.7) == -4.1
+    else:
+        with pytest.raises(gui.StudioError):
+            curve.angle(st, None, (1644, 186), "pitch", -4.7, -3.7)

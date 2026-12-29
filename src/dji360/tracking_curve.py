@@ -36,7 +36,8 @@ class Window:
 
     def details(self):
         return dict(speed_preset=self.preset, sample_index=None,
-                    source_cursor=dict(seconds=self.seconds, margin_seconds=round(self.radius, 6)),
+                    source_cursor=dict(seconds=self.seconds, margin_seconds=round(self.radius, 6),
+                                       sample_window=[self.first, self.last]),
                     source_range=[self.group["source_in"], self.group["source_out"]])
 
 
@@ -84,11 +85,7 @@ def identify(clip, group_id, paths, fps, cursor):
     return Window(group, preset, seconds, radius, first, last)
 
 
-def locate(st, player, doc, clip, group_id, frame):
-    if player.scale != 1 or player.running() or player.frame() != frame:
-        raise gui.StudioError("Pause on the expected tracking frame at 100% Windows scaling")
-    if clip.get("view_mode") not in ("free view", "direction lock"):
-        raise gui.StudioError("Use Free View or Direction Lock for Smart Tracking")
+def curve_origin(doc, clip):
     cid = clip["clip_id"]
     nodes = timeline.history_nodes(doc)
     speed = property_speed.filter_for(nodes, nodes[cid], "SourceRangeFilter")
@@ -98,6 +95,16 @@ def locate(st, player, doc, clip, group_id, frame):
             or speed["curve_speeds"][0].get("position", 0) != start
             or speed["curve_speeds"][-1]["position"] != stop):
         raise gui.StudioError("Show a speed graph covering the full source interval")
+    return start
+
+
+def locate(st, player, doc, clip, group_id, frame):
+    if player.scale != 1 or player.running() or player.frame() != frame:
+        raise gui.StudioError("Pause on the expected tracking frame at 100% Windows scaling")
+    if clip.get("view_mode") not in ("free view", "direction lock"):
+        raise gui.StudioError("Use Free View or Direction Lock for Smart Tracking")
+    cid = clip["clip_id"]
+    curve_origin(doc, clip)
     groups = clip["keyframe_groups"]
     paths = native.originals(doc, groups)
     native.tracking_channels(doc, clip, [group_id])
@@ -151,6 +158,22 @@ def angle(st, image, anchor, key, low, high):
                 break
             if votes[value] == 2:
                 return value
+    # Windows OCR can omit a short negative value such as -4.1 degrees
+    # unless the field caption is present. Count only the numeric row.
+    if len(votes) <= 1:
+        for z in (4, 5, 3, 6):
+            words = st.ocr((x-18, y-11, x+53, y+37), z, image=image, words=True)
+            row = [text for text, (l, t, r, b) in words
+                   if x-18 <= l < r <= x+53 and y-11 <= t < b <= y+11]
+            if len(row) != 1:
+                continue
+            value = number(row[0])
+            if value is not None and low <= value <= high:
+                votes[value] = votes.get(value, 0)+1
+                if len(votes) > 1:
+                    break
+                if votes[value] == 2:
+                    return value
     raise gui.StudioError(f"Cannot confirm the displayed {key} against the saved path")
 
 

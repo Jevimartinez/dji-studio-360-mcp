@@ -346,10 +346,42 @@ async def check_moves(client, call, pid, original):
     check(await call("select_clip") == initial and normalized(pid) == baseline, "Check restored player")
 
 
+async def check_scroll(call, pid):
+    """Check editor layout and timeline navigation without changing any saved node."""
+    baseline = normalized(pid)
+    player = await call("player")
+    check(not player["playing"] and player["frame"] == 0 and not (await call("select_clip"))["clip_ids"],
+          "Pause at frame zero with nothing selected")
+    previous = (await call("zoom"))["level"]
+    height = await call("timeline_height")
+    initial = height["height_pixels"]
+    check(previous == int(previous) and (await call("timeline_scroll"))["horizontal"]["travel_pixels"] == 0,
+          "Start at an integer zoom that shows the complete timeline")
+    for value in (height["minimum_pixels"], height["maximum_pixels"], initial):
+        result = await call("timeline_height", pixels=value)
+        check(abs(value-result["height_pixels"]) <= 1 and normalized(pid) == baseline,
+              "Unexpected timeline height or project change")
+    check((await call("zoom", command="set", level=45))["level"] == 45, "Cannot zoom in")
+    for pos in (50, 100, 0, 100):
+        result = await call("timeline_scroll", position=pos)
+        bar = result["horizontal"]
+        check(bar["travel_pixels"] > 100 and abs(bar["position_percent"]-pos) <= 2
+              and result["playhead_visible"] == (pos == 0) and result["frame"] == 0
+              and normalized(pid) == baseline, "Check the horizontal scrollbar and playhead")
+    fit = await call("zoom", command="fit")
+    check(fit["level"] < 45 and fit["horizontal"]["travel_pixels"] == 0 and fit["playhead_visible"]
+          and fit["frame"] == 0, "Check the fitted timeline")
+    check((await call("zoom", command="set", level=int(previous)))["level"] == previous,
+          "Could not restore zoom")
+    check(normalized(pid) == baseline and (await call("player"))["frame"] == 0
+          and not (await call("select_clip"))["clip_ids"], "Check the original project and selection")
+    print("Verified timeline height, scroll and fit at level", fit["level"], flush=True)
+
+
 async def run(pid, options):
     env = {"DJI360_OCR": os.getenv("DJI360_OCR", "es-ES")}
     server = StdioServerParameters(command=sys.executable, args=["-m", "dji360.server"], env=env)
-    async with Client(server, read_timeout_seconds=120) as client:
+    async with Client(server, read_timeout_seconds=220 if options.scroll else 120) as client:
         async def call(tool, **params):
             result = await client.call_tool("dji_"+tool, {"project_id": pid, **params})
             check(not result.is_error, result.content[0].text)
@@ -369,6 +401,9 @@ async def run(pid, options):
               and [c["timeline"] for c in clips] == [[0, 4], [4, 35.733], [35.733, 38.733]]
               and all(c.get("speed") == 1 and not c.get("transition_out") for c in clips),
               "Use the normal-speed MOV, OSV and MP4 fixture")
+        if options.scroll:
+            await check_scroll(call, pid)
+            return
         if options.move:
             await check_moves(client, call, pid, original)
             return
@@ -621,6 +656,7 @@ if __name__ == "__main__":
     group.add_argument("--slider", action="store_true", help="Check slider positions and undo each change")
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
+    group.add_argument("--scroll", action="store_true", help="Resize, pan and fit the native timeline")
     group.add_argument("--move", action="store_true", help="Move each shot to both new positions and undo")
     group.add_argument("--separate-removal", action="store_true", help="Remove only the first and last shots, then undo")
     group.add_argument("--region-drag", action="store_true", help="Create three Camera View keys, drag and undo")

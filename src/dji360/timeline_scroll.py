@@ -210,3 +210,64 @@ def fit(st, pid, level):
     if bars[0].travel or timeline.zoom(st, pid, "status", None)["level"] != goal:
         raise gui.StudioError(ui.STALE)
     return dict(view.report(bars), level=goal, previous_level=initial, method="fit")
+
+
+def divider(view):
+    """Match the native split view to the player, timeline toolbar and scrollbar."""
+    st = view.st
+    w, _ = view.size
+    y = view.boxes[1][1]-66
+    owner = view.player.state[1]
+    matches = [c for parent in st.children() if parent.ProcessId == owner and not parent.IsOffscreen
+               for c in parent.GetChildren() if c.ClassName.startswith("SplitView_")
+               and c.ProcessId == owner and c.IsEnabled and not c.IsOffscreen
+               and st.rel(c) == (8, 34, w-8, y)]
+    overlay = st.by_id("playerOverlay")
+    if len(matches) != 1 or overlay is None or overlay.ProcessId != owner or overlay.IsOffscreen:
+        raise gui.StudioError("Cannot identify the timeline divider")
+    left, top, right, bottom = st.rel(overlay)
+    _, row = timeline.button(ui.controls(st), "split")
+    x = left+(right-left)//4
+    if not (8 < left < x < right < w-8 and right-left >= 360 and top == 80
+            and bottom == y-58 and row == y+21):
+        raise gui.StudioError("Unexpected player or toolbar geometry")
+    image = st.shot()
+    if image.size != view.size or any(
+        abs(image.getpixel((i, j))[0]-level) > 2
+        for i in range(x-15, x+16) for j, level in ((y-1, 31), (y, 20), (y+1, 47))
+    ):
+        raise gui.StudioError("Cannot confirm the timeline divider pixels")
+    return x, y
+
+
+def height(st, pid, pixels=None):
+    if pixels is not None and type(pixels) is not int:
+        raise ValueError("Use an integer timeline height in pixels")
+    before = View(st, pid)
+    h = before.size[1]
+    x, y = divider(before)
+    previous = h-y
+    minimum, maximum = 249, h-461
+    if not minimum <= previous <= maximum:
+        raise gui.StudioError("Unexpected timeline height")
+    if pixels is not None and not minimum <= pixels <= maximum:
+        raise ValueError(f"Choose a timeline height from {minimum} to {maximum} pixels")
+    result = dict(frame=before.frame, previous_pixels=previous, requested_pixels=pixels,
+                  minimum_pixels=minimum, maximum_pixels=maximum)
+    before.guard()
+    if pixels in (None, previous):
+        return dict(result, height_pixels=previous, status="verified" if pixels is None else "unchanged")
+    zoom = timeline.zoom(st, pid, "status", None)["level"]
+    before.guard()
+    if divider(before) != (x, y):
+        raise gui.StudioError(ui.STALE)
+    ui._drag(st, st.hwnd, (x, y), (x, h-pixels))
+    time.sleep(.65)
+    after = View(st, pid)
+    new_x, new_y = divider(after)
+    if (after.player.state != before.player.state or after.size != before.size or after.frame != before.frame
+            or after.doc != before.doc or new_x != x or new_y == y or abs(h-new_y-pixels) > 1
+            or timeline.zoom(st, pid, "status", None)["level"] != zoom):
+        raise gui.StudioError("Cannot confirm timeline height. Read it again before continuing.")
+    after.guard()
+    return dict(result, height_pixels=h-new_y, status="verified")

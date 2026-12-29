@@ -194,3 +194,69 @@ def test_stop_before_drag_on_stale_editor(monkeypatch, change):
         scroll.layout.return_value = H, (1902, 718, 1912, 1013)
     with pytest.raises(gui.StudioError):
         view.read()
+
+
+@pytest.mark.parametrize("bad", ["duplicate", "owner", "hidden", "row", "player", "pixels", "ok"])
+def test_split_view_identification(monkeypatch, bad):
+    st = Mock()
+    st.rel.side_effect = lambda c: c.box
+    panel = Mock(IsOffscreen=False, ProcessId=11)
+    split = Mock(IsOffscreen=False, ProcessId=11, IsEnabled=True, ClassName="SplitView_QMLTYPE_93",
+                 box=(8, 34, 1912, 672))
+    player = Mock(IsOffscreen=False, ProcessId=11, box=(435, 80, 1623, 614))
+    st.by_id.return_value = player
+    st.children.return_value = [panel]
+    panel.GetChildren.return_value = [split]
+    view = Mock(st=st, size=(1920, 1032), boxes=(H, V))
+    view.player.state = (12, 11)
+    monkeypatch.setattr(scroll.ui, "controls", Mock())
+    monkeypatch.setattr(scroll.timeline, "button", Mock(return_value=(128, 692 if bad == "row" else 693)))
+    im = screen().convert("RGB")
+    for y, level in enumerate((31, 20, 47), 671):
+        ImageDraw.Draw(im).line((717, y, 747, y), (level,)*3)
+    st.shot.return_value = im
+    if bad == "duplicate":
+        panel.GetChildren.return_value.append(split)
+    elif bad == "owner":
+        split.ProcessId = 12
+    elif bad == "hidden":
+        split.IsOffscreen = True
+    elif bad == "player":
+        player.box = (435, 80, 1623, 611)
+    elif bad == "pixels":
+        im.putpixel((735, 672), (47,)*3)
+    elif bad == "ok":
+        assert scroll.divider(view) == (732, 672)
+        return
+    with pytest.raises(gui.StudioError):
+        scroll.divider(view)
+
+
+@pytest.mark.parametrize("case", ["ok", "read", "unchanged", "outside", "large", "stale", "zoom",
+                                  "frame", "project", "owner", "missed", "rounding"])
+def test_height_verifies_the_new_view_without_replaying_input(monkeypatch, case):
+    before, after = Mock(), Mock()
+    for view in (before, after):
+        view.size, view.frame, view.doc, view.player.state = (1920, 1032), 0, {}, (12, 11)
+    monkeypatch.setattr(scroll, "View", Mock(side_effect=[before, after]))
+    monkeypatch.setattr(scroll.time, "sleep", Mock())
+    monkeypatch.setattr(scroll.ui, "_drag", Mock())
+    monkeypatch.setattr(scroll.timeline, "zoom", Mock(side_effect=[{"level": 31}, {"level": 30 if case == "zoom" else 31}]))
+    target = {"missed": 672, "rounding": 633}.get(case, 632)
+    monkeypatch.setattr(scroll, "divider", Mock(side_effect=[(732, 672), (732, 671 if case == "stale" else 672),
+                                                            (732, target)]))
+    if case == "frame":
+        after.frame = 2
+    elif case == "owner":
+        after.player.state = (11, 12)
+    elif case == "project":
+        after.doc = {"changed": True}
+    value = {"read": None, "outside": 248, "large": 572, "unchanged": 360}.get(case, 400)
+    if case in ("read", "unchanged", "ok", "rounding"):
+        result = scroll.height(Mock(), 1, value)
+        assert result["height_pixels"] == (360 if value != 400 else 1032-target)
+        assert result["previous_pixels"] == 360
+    else:
+        with pytest.raises(ValueError if case in ("outside", "large") else gui.StudioError):
+            scroll.height(Mock(), 1, value)
+    assert scroll.ui._drag.call_count == int(value == 400 and case != "stale")

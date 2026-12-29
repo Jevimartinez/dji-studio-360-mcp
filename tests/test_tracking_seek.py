@@ -117,3 +117,24 @@ def test_curve_seek_requires_a_fresh_inside_path_cursor(monkeypatch, case):
             seek.seek(None, 1, "osv", "b", 0 if case == "edge" else 60, 90)
     assert seek.speed_graph.change.call_count == int(case != "edge")
     player.move.assert_not_called()
+
+
+@pytest.mark.parametrize("start,stop,source,active,visible", [
+    (0, 400, [0, 400], [0, 3], [0, 3]),
+    (100, 300, [0, 400], [1, 2], [1, 2]),
+    (100, 300, [200, 400], [1, 2], [2, 2]),
+    (0, 300, [0, 200], [0, 2], [0, 1]),
+    (0, 200, [200, 400], [0, 1], None),
+    (100, 200, [0, 100], [1, 1], None),
+    (1, 100, [0, 400], None, None),
+])
+def test_recorded_indices_do_not_restart_at_a_handle_or_a_split(start, stop, source, active, visible):
+    frames = [{}, {"p": 100}, {"p": 200}, {"p": 300}]
+    assert seek.draft.tracking_indices(frames, start, stop, source) == {
+        "active_indices": active, "visible_indices": visible}
+
+
+@pytest.mark.parametrize("positions", [[0, 0], [1, 3, 2], [1, None], [True, 1]])
+def test_never_suggest_indices_for_ambiguous_tracking_times(positions):
+    with pytest.raises(ValueError):
+        seek.draft.tracking_indices([{"p": p} for p in positions], 0, 400, [0, 400])

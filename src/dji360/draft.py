@@ -24,6 +24,7 @@ import tempfile
 import time
 import uuid
 import zlib
+from bisect import bisect_left
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -337,7 +338,23 @@ def watermark_summary(doc):
             "scale_y": mark.get("scale_y", 1), "content_mode": mark.get("content_mode", 0)}
 
 
-def summarize(doc: dict) -> dict:
+def tracking_indices(frames, start, stop, source_range):
+    """Report inclusive recorded indices. Handles and the trimmed shot can hide different samples."""
+    times = [k.get("p", 0) for k in frames]
+    if (any(type(t) is not int for t in times) or any(b <= a for a, b in zip(times, times[1:]))
+            or not start < stop or not source_range[0] < source_range[1]):
+        raise ValueError("Cannot verify ordered tracking samples and source ranges")
+
+    def interval(low, high):
+        left = bisect_left(times, low)
+        right = bisect_left(times, high)
+        return [left, right-1] if left < right else None
+
+    return {"active_indices": interval(start, stop),
+            "visible_indices": interval(max(start, source_range[0]), min(stop, source_range[1]))}
+
+
+def summarize(doc: dict, *, include_tracking_indices: bool = False) -> dict:
     nodes = doc["data"]["nodes"]
     by = {n["id"]: n for n in nodes}
     draft = next(n for n in nodes if n["__type__"] == "Draft")
@@ -489,6 +506,8 @@ def summarize(doc: dict) -> dict:
                         start, stop = ref.get("ss", 0), ref.get("se", 0)
                         active = [k for k in frames if start <= k.get("p", 0) < stop]
                         groups[-1]["active_samples"] = len(active)
+                        if include_tracking_indices:
+                            groups[-1].update(tracking_indices(frames, start, stop, sr))
                         if len(active) != len(frames):
                             groups[-1]["active_first"] = _kf_out(active[0], sr[0]) if active else None
                             groups[-1]["active_last"] = _kf_out(active[-1], sr[0]) if active else None

@@ -851,6 +851,12 @@ def inspector_status(st, pid, state):
                 candidates.add("video")
         elif speed_visible(st, image, right, edge, top):
             candidates.add("speed")
+        elif any(i["role"] == "CheckBox" and gui.matches("filter", i.get("name", ""))
+                 for i, _ in items):
+            # The clip's More menu can open Adjust > Filter without scrolling the tab strip.
+            from . import filters
+            filters.controls(st)
+            candidates.add("adjust")
     if len(candidates) != 1 or editor(st, pid) != state:
         raise gui.StudioError("Cannot verify a single active inspector on the selected shot")
     section, = candidates

@@ -26,6 +26,7 @@ LABELS = {
     "filter": ("Filter", "Filtro"),
     "filter strength": ("Strength", "Intensity", "Intensidad"),
     "effects": ("Effects", "Efectos"),
+    "applied effects": ("Applied effects", "Effect applied", "Efecto ya aplicado"),
     "effect favorites": ("Favorites", "Favoritos", "Favori..."),
     "no effect favorites": ("No favorites", "No favoritos"),
     "collapsed transitions": ("Library v", "Libra...v", "Bibliot...v"),

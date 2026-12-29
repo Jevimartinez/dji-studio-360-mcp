@@ -2016,6 +2016,12 @@ Variable-speed labels use the full preset names. On an eight-second OSV, opening
 
 Disabling Videotape hid its label and moved the dashboard label into its former position. The connector matches the full label to the saved clip and checks it again before clicking. Right-clicking the effect label opened the clip context menu, where Delete targets the entire shot.
 
+### Applied effects menu
+
+At 100% Windows scaling the three dots sit inside the right outline of the selected shot. The MCP checks both features before pressing the button. The popup covers the editor in the accessibility tree. The connector identifies its heading and row spacing visually, compares the captions with the selected shot and checks the requested row twice. Status closes the popup without navigating. The menu and the timeline badges can show different sets of controls.
+
+On a Free View OSV the menu initially contained General Dashboard. With Videotape, the A01 filter and constant speed applied, Studio listed Filter, Speed and Dashboard. Videotape still had its own inspector and was absent from the menu. At 4× the client opened Speed, Dashboard and Adjust > Filter through the three-dot menu. The Adjust tab was outside the visible strip after switching from Dashboard. The connector identified the filter switch, slider and A01 caption, and checked the saved strength of 80%. Filter matching currently covers the verified resource IDs for A01, A02 and BW01. Other filters remain accessible through `dji_filter`.
+
 ### Effects inspector
 
 #### Mixed video and separate audio

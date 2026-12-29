@@ -702,6 +702,8 @@ Use `dji_inspector` with `section="status"` to read the current `section` and `v
 
 To use the timeline shortcut, select one shot at 100% Windows scaling. Pass `via="timeline"` and its `clip_id` to `dji_inspector`. Start with `section="status"` for `visible_badges`, then use a reported section to click the corresponding label. Video uses the OSV perspective label. Effects, General Dashboard and Speed require the respective active setting. On a variable-speed shot, the Speed label opens the graph. The connector returns the saved `preset` and `points` separately from `highlighted_preset`. Selecting a handle can make both the label and the active tile say Custom while the saved curve is still Jump. If a label is missing or clipped, zoom in or use the tab route without `clip_id`.
 
+For the three dots on a selected shot, use `dji_inspector` with `via="more"`, the selected `clip_id` and `section="status"`. Leave room for the menu to the right and below the clip. Studio lists a subset of applied settings here. Use a section from `menu_sections` to open it. For example, `section="adjust"` can open a recognized filter even when its badge is hidden. The connector checks the filter and strength. Rows it cannot match to the saved shot count toward `unrecognized_rows` and cannot be clicked. See [the applied effects menu](docs/CONTROLS.md#applied-effects-menu).
+
 ```json
 {"project_id": 7, "via": "timeline", "clip_id": "<selected OSV ID>", "section": "effects"}
 ```

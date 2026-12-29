@@ -77,7 +77,8 @@ def test_timeline_shortcuts_are_opt_in_and_keep_the_existing_defaults(monkeypatc
     schema = tools()
     for tool, previous in [("dji_speed", "inspector"), ("dji_inspector", "tabs")]:
         via = schema[tool].input_schema["properties"]["via"]
-        assert via["default"] == previous and via["enum"] == [previous, "timeline"]
+        options = [previous, "timeline"] + (["more"] if tool == "dji_inspector" else [])
+        assert via["default"] == previous and via["enum"] == options
     studio = Mock()
     monkeypatch.setattr(server.gui, "studio", studio)
     with pytest.raises(server.ToolError, match="slider_percent"):

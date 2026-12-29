@@ -86,3 +86,86 @@ def test_saved_preset_is_distinct_from_highlighted_tile(monkeypatch, choices, ex
             speed_graph.highlighted_preset(None, [], "jump", .4)
     else:
         assert speed_graph.highlighted_preset(None, [], "jump", .4) == expected
+
+
+@pytest.mark.parametrize("reason", ["ok", "missing", "ambiguous", "next_clip", "no_dots", "solid"])
+def test_more_button_requires_three_dots_inside_exactly_one_edge(reason):
+    image = Image.new("RGB", (440, 200), "#16376a")
+    boxes = [(106, 53, 164, 67)]
+    if reason == "next_clip":
+        boxes.append((270, 53, 328, 67))
+    for y in range(53, 118):
+        if reason != "missing":
+            image.putpixel((280, y), (238,)*3)
+        if reason == "ambiguous":
+            image.putpixel((197, y), (238,)*3)
+    if reason != "no_dots":
+        for x in range(265, 278) if reason == "solid" else (268, 271, 274):
+            image.putpixel((x, 60), (190,)*3)
+    if reason == "ok":
+        assert cb.more_button(image, boxes, 0) == (271, 60)
+    else:
+        with pytest.raises(gui.StudioError):
+            cb.more_button(image, boxes, 0)
+
+
+@pytest.mark.parametrize("case", ["ok", "duplicate", "wrong_rate", "wrong_filter", "missing_title", "no_border"])
+def test_overflow_rows_require_heading_spacing_and_saved_resources(monkeypatch, case):
+    st, clip, _ = scene(monkeypatch, speed=2)
+    clip["filter"] = dict(enabled=True, linked=True, resource="FT_StyleAir08")
+    image = Image.new("RGB", (640, 320), "#141414")
+    if case != "no_border":
+        for x in range(266, 420):
+            image.putpixel((x, 175), (68,)*3)
+    info = [("Other" if case == "missing_title" else "Efecto ya aplicado", (246, 60, 333, 71))]
+    st.ocr.side_effect = [info,
+        [("Filtro:A02" if case == "wrong_filter" else "Filtro:AOI", (266, 89, 310, 99))],
+        [("Velocidad:4x" if case == "wrong_rate" else "Velocidad:2x", (266, 121, 332, 131))],
+        [("Velocidad:2x" if case == "duplicate" else "Panel de instrumentos: General", (266, 153, 418, 163))]]
+    if case in ("duplicate", "missing_title", "no_border"):
+        with pytest.raises(gui.StudioError):
+            cb.more_rows(st, image, (223, 60), clip)
+    else:
+        count, result = cb.more_rows(st, image, (223, 60), clip)
+        assert count == 3 and result["dashboard"] == (284, 158)
+        assert ("adjust" in result) == (case != "wrong_filter")
+        assert ("speed" in result) == (case != "wrong_rate")
+
+
+@pytest.mark.parametrize("reason", ["ok", "missing_controls", "changed"])
+def test_hidden_adjust_tab_requires_native_filter_controls(monkeypatch, reason):
+    from dji360 import filters
+
+    st = Mock(s=.4)
+    st.shot.return_value = Image.new("RGB", (1920, 1032))
+    controls = [(dict(role="CheckBox", name="Filtro"), Mock())]
+    monkeypatch.setattr(cb.ui, "controls", lambda st: controls)
+    monkeypatch.setattr(cb.ui, "_sections", lambda st, image: {"speed": (20, 10, 70, 30)})
+    monkeypatch.setattr(cb.ui, "_header", lambda st: (1623, 0, 1915, 80))
+    monkeypatch.setattr(cb.ui, "inspector_switch", lambda *args: None)
+    monkeypatch.setattr(cb.ui, "speed_visible", lambda *args: False)
+    monkeypatch.setattr(cb.ui, "editor", lambda *args: "other" if reason == "changed" else "editor")
+    probe = Mock(return_value=(1623, True, 80), side_effect=gui.StudioError if reason == "missing_controls" else None)
+    monkeypatch.setattr(filters, "controls", probe)
+    if reason == "ok":
+        assert cb.ui.inspector_status(st, 1, "editor")["section"] == "adjust"
+    else:
+        with pytest.raises(gui.StudioError):
+            cb.ui.inspector_status(st, 1, "editor")
+    probe.assert_called_once_with(st)
+
+
+@pytest.mark.parametrize("case", ["changed", "absent", "moved"])
+def test_more_menu_never_chooses_an_unverified_row(monkeypatch, case):
+    menu = Mock()
+    st = menu.st
+    menu.anchor.return_value = (223, 60)
+    menu.popup.side_effect = [True, False, False] if case == "changed" else [True]*3
+    monkeypatch.setattr(cb.time, "sleep", Mock())
+    monkeypatch.setattr(cb.ui, "identity", Mock())
+    first = (1, {"speed": (284, 94)}) if case != "absent" else (1, {})
+    monkeypatch.setattr(cb, "more_rows", Mock(side_effect=[first, (1, {"speed": (284, 126)})]))
+    with pytest.raises(gui.StudioError):
+        cb.MoreMenu.open(menu, "speed")
+    assert st._send.call_count == (1 if case == "changed" else 2)
+    assert all(c.args[1:] == (223, 60) for c in st._send.call_args_list)

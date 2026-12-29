@@ -145,3 +145,151 @@ class Badges:
             raise gui.StudioError("The badge and inspector switch disagree")
         return dict(result, via="timeline", clip_id=self.clip["clip_id"], frame=self.frame,
                     visible_badges=list(after)), after
+
+
+def more_button(image, boxes, idx):
+    """Match the selected shot's right outline and the three dots immediately inside it."""
+    left, top, _, _ = boxes[idx]
+    end = boxes[idx+1][0]-8 if idx+1 < len(boxes) else image.width-6
+    top -= 3
+    if left < 84 or top < 0 or top+72 >= image.height or end > image.width:
+        raise gui.StudioError("Show the selected video clip in the timeline")
+    gray = image.convert("L")
+    edges = [x for x in range(left+20, end)
+             if all(gray.getpixel((x, top+i)) > 185 for i in (6, 14, 25, 48, 66))]
+    if not 1 <= len(edges) <= 2 or edges[-1]-edges[0] > 1:
+        raise gui.StudioError("Show the complete right edge of the selected shot")
+    y = top+10
+    for x in (edges[-1]-9, edges[-1]-10, edges[-1]-8):
+        if (all(gray.getpixel((x+i, y)) >= 155 for i in (-3, 0, 3))
+                and all(gray.getpixel((x+i, y)) < 135 for i in (-6, -1, 2, 6))
+                and all(gray.getpixel((x+i, y+j)) < 120 for i in (-3, 0, 3) for j in (-3, 3))):
+            return x, y
+    raise gui.StudioError("Cannot verify the three dots on the selected shot")
+
+
+def menu_section(clip, text, names):
+    text = labels.key(text)
+    hits = [section for section in ("effects", "dashboard", "speed")
+            if any(labels.key(t) == text for t in names.get(section, ()))]
+    active = clip.get("filter", {})
+    if active.get("enabled") and active.get("linked"):
+        from . import filter_library
+
+        for prefix in labels.LABELS["filter"]:
+            prefix = labels.key(prefix)
+            if text.startswith(prefix) and any(
+                    resource == active.get("resource") and filter_library.match(code, text[len(prefix):])
+                    for code, resource in filter_library.KNOWN_RESOURCES.items()):
+                hits.append("adjust")
+    return hits[0] if len(hits) == 1 else None
+
+
+def more_rows(st, image, point, clip):
+    x, y = point
+    left, top = x+38, y-10
+    if left+175 > image.width or top+62 > image.height:
+        raise gui.StudioError("Make room beside the clip for the applied effects menu")
+    title = st.ocr((x+15, top+1, x+201, top+28), 3, image=image)
+    if (len(title) != 1 or not gui.matches("applied effects", title[0][0])
+            or abs(title[0][1][0]-x-23) > 3):
+        raise gui.StudioError("Cannot verify the applied effects menu heading")
+    gray = image.convert("L")
+    edges = [n for n in range(1, 7) if top+29+n*32 < image.height
+             and all(62 <= gray.getpixel((left+i, top+29+n*32)) <= 74 for i in range(10, 124, 9))]
+    if len(edges) != 1:
+        raise gui.StudioError("Cannot verify the applied effects menu height")
+    names = captions(clip)
+    result = {}
+    for i in range(edges[0]):
+        cy = top+44+i*32
+        lines = st.ocr((left, cy-13, left+171, cy+13), 3, image=image)
+        if len(lines) != 1:
+            continue
+        text, box = lines[0]
+        if abs(box[0]-left-5) > 3 or abs(ui.center(box)[1]-cy) > 5:
+            continue
+        section = menu_section(clip, text, names)
+        if section in result:
+            raise gui.StudioError("Ambiguous applied effect")
+        if section:
+            result[section] = (left+23, cy)
+    return edges[0], result
+
+
+class MoreMenu(Badges):
+    """Use Studio's three-dot menu on a selected timeline shot."""
+
+    def anchor(self):
+        self.player.check()
+        boxes, selected = framing.video_selection(self.st, self.summary, 1)
+        if selected != [self.idx]:
+            raise gui.StudioError("Select just the requested shot with dji_select_clip")
+        point = more_button(self.st.shot(), boxes, self.idx)
+        self.guard()
+        return point
+
+    def guard(self):
+        if (self.player.running() or self.player.frame() != self.frame
+                or draft.load(self.player.pid)[1] != self.doc):
+            raise gui.StudioError(ui.STALE)
+
+    def popup(self, state):
+        dialogs = self.st.dialogs()
+        return (ui.identity(self.st) == state and state[:-1] == self.player.state[:-1]
+                and len(dialogs) == 1 and dialogs[0].ClassName == "QQuickPopupItem"
+                and self.st.rel(dialogs[0]) == (0, 0, *self.st.shot().size))
+
+    def open(self, section):
+        if section not in ("status", "effects", "dashboard", "speed", "adjust"):
+            raise ValueError("Choose status, effects, dashboard, speed or adjust for the clip menu")
+        st = self.st
+        point = self.anchor()
+        if self.anchor() != point:
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *point, hover=.15)
+        time.sleep(.65)
+        state = ui.identity(st)
+        if not self.popup(state):
+            raise gui.StudioError("Expected the applied effects menu on the selected clip")
+        sent = False
+        try:
+            count, rows = more_rows(st, st.shot(), point, self.clip)
+            if section != "status" and section not in rows:
+                raise gui.StudioError("The clip menu has no verified entry for this inspector")
+            self.guard()
+            if not self.popup(state) or more_rows(st, st.shot(), point, self.clip) != (count, rows):
+                raise gui.StudioError(ui.STALE)
+            self.guard()
+            if section != "status":
+                sent = True
+                st._send(st.hwnd, *rows[section], hover=.15)
+                time.sleep(.8)
+        finally:
+            if not sent and self.popup(state):
+                st._send(st.hwnd, *point, hover=.15)
+                time.sleep(.65)
+        self.player.check()
+        result = ui.inspector(st, self.player.pid, "status")
+        if section != "status" and result["section"] != section:
+            raise gui.StudioError("Cannot verify the inspector opened from the clip menu")
+        if section in ("effects", "dashboard") and result.get("enabled") is not True:
+            raise gui.StudioError("The applied effect and inspector switch disagree")
+        if section == "adjust":
+            from . import filter_library, filters
+
+            right, enabled, strength = filters.controls(st)
+            resource = self.clip["filter"]["resource"]
+            _, preset = filter_library.inspector_caption(st, right, resource)
+            if (not enabled or strength != self.clip["filter"]["strength"] or not preset
+                    or filter_library.KNOWN_RESOURCES.get(preset["preset"]) != resource):
+                raise gui.StudioError("Check the active filter, name and strength")
+            result["library_preset"] = preset
+            result["filter"] = self.clip["filter"]
+        if section == "speed" and (preset := variable_preset(self.clip)):
+            result.update(preset=preset, highlighted_preset=check_graph(st, preset),
+                          points=self.clip["curve_speeds"])
+        if self.anchor() != point:
+            raise gui.StudioError(ui.STALE)
+        return dict(result, via="more", clip_id=self.clip["clip_id"], frame=self.frame,
+                    menu_sections=list(rows), unrecognized_rows=count-len(rows))

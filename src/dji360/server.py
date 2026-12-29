@@ -1388,20 +1388,25 @@ def dji_settings(page: Literal["global", "project", "shortcuts"]) -> list:
 def dji_inspector(project_id: int,
                   section: Literal["status", "video", "image", "audio", "adjust", "beauty",
                                    "speed", "effects", "dashboard"],
-                  via: Literal["tabs", "timeline"] = "tabs", clip_id: str | None = None) -> str:
+                  via: Literal["tabs", "timeline", "more"] = "tabs", clip_id: str | None = None) -> str:
     """Open and verify a right-hand Studio tab for the selected timeline clip.
     Use status to read the current section and visible_tabs without changing tabs. The active
     section may be outside the visible strip. Studio shows effects and dashboard for shots
     with those resources. Audio requires an audio stream.
     For via="timeline" give the selected clip_id at 100% Windows scaling. Status reports visible_badges.
     Open video, effects, dashboard or speed by its label without scrolling the inspector strip.
+    For via="more", select exactly one clip and pass its clip_id at 100% scaling. Status opens the
+    three-dot menu, reports menu_sections and closes it. Choose speed, dashboard, effects or adjust
+    (a recognized filter) only if listed. Show the complete right edge and leave room for the menu.
     On a variable-speed shot, Speed reports saved preset and points separately from highlighted_preset.
     """
-    from .clip_badges import Badges
+    from .clip_badges import Badges, MoreMenu
 
     if via == "tabs" and clip_id is not None:
         raise ValueError("Supply clip_id only for timeline labels")
     with gui.studio(launch=False) as st:
+        if via == "more":
+            return _json(MoreMenu(st, project_id, clip_id).open(section))
         if via == "timeline":
             return _json(Badges(st, project_id, clip_id).open(section)[0])
         return _json(studio_ui.inspector(st, project_id, section))

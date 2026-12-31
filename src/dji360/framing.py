@@ -1171,13 +1171,17 @@ def perspective_choices(st, box, scale):
 def video_layer(summary, *, layers=False):
     """Resolve the picture row without treating a soundtrack as a second video layer."""
     rows = timeline.tracks(summary)
+    tracks = summary["tracks"]
+    if layers and len(rows) != len(tracks):
+        raise gui.StudioError("Use populated tracks so each visible row can be verified")
     if len(rows) == 1 and rows[0] and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in rows[0]):
         return rows[0]
-    tracks = summary["tracks"]
     if len(tracks) == 2 or layers and len(tracks) > 2:
         video = timeline.audio_track(summary, tracks[0]["id"], layers=layers)
         if all(c.get("audio") and not c["audio"]["extracted"] for t in tracks[1:] for c in t["clips"]):
             return video["clips"]
+    if layers:
+        raise gui.StudioError("Use one video track with independent audio clips only")
     raise gui.StudioError("Use one video track with at most one independent soundtrack")
 
 
@@ -1196,12 +1200,18 @@ def video_drop(summary, position):
 
 
 def video_selection(st, summary, scale, *, overlay_bottom=None):
-    clips = video_layer(summary)
+    clips = video_layer(summary, layers=True)
     boxes, selected = selection(st, clips, scale, allow_flat=True, overlay_bottom=overlay_bottom)
-    if len(timeline.tracks(summary)) == 2:
+    tracks = summary["tracks"]
+    if len(tracks) > 1:
         image = st.shot()
-        timeline.check_pair(image, boxes[0][1], scale, summary["tracks"])
-        if any(active for _, active in audio_bands(image, boxes[0][1]+81, summary["tracks"][1]["clips"])):
+        if len(tracks) > 2:
+            from . import audio_layers
+            bands, _ = audio_layers.inspect(image, boxes, tracks, scale)
+        else:
+            timeline.check_pair(image, boxes[0][1], scale, tracks)
+            bands = audio_bands(image, boxes[0][1]+81, tracks[1]["clips"])
+        if any(active for _, active in bands):
             raise gui.StudioError("Deselect the independent audio track and select only the video clip")
     return boxes, selected
 

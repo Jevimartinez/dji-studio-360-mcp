@@ -863,7 +863,7 @@ def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, va
     Use value=status to read and verify the requested setting without editing.
     For flight_mode, pause inside the selected Camera View shot. Use fpv or follow to select a switch.
     Check active_flight_mode when image.flight_mode is auto. The OSV may sit between MOV and MP4
-    clips with an optional independent soundtrack. Keep both tracks fully visible.
+    clips above independent soundtracks. Keep all tracks fully visible.
     Verifies the inspector and saved filters, including unrelated camera and audio settings.
     """
     with gui.studio(launch=False) as st:

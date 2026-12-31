@@ -283,7 +283,7 @@ All positions are pixels relative to the reported surface. Global settings may a
 
 ### Image controls on a mixed timeline
 
-Select the OSV by ID with `dji_select_clip`. The same video track may contain MOV and MP4 clips. Keep the video and any independent audio track fully visible. Call `dji_image` with `value="status"` to check a setting against the inspector before editing it. The response includes the saved `image` settings.
+Select the OSV by ID with `dji_select_clip`. The same video track may contain MOV and MP4 clips. Keep the video and all independent audio rows fully visible. Select only the video. Call `dji_image` with `value="status"` to check a setting against the inspector before editing it. The response includes the saved `image` settings.
 
 | Setting | Values to apply |
 |---|---|

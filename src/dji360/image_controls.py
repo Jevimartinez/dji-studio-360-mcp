@@ -16,7 +16,7 @@ def image_panel(st, pid, clip_id, section="image", *, allow_flat=False, require_
     if player.running() or (not allow_flat and len(rows) != 1):
         raise gui.StudioError("Pause on a fully visible video track")
     if allow_flat:
-        clips = framing.video_layer(old)
+        clips = framing.video_layer(old, layers=True)
         _, active = framing.video_selection(st, old, player.scale)
     else:
         clips = rows[0]
@@ -142,7 +142,7 @@ class PictureEdit:
     def __init__(self, st, player, summary, idx, field):
         self.st, self.player, self.summary, self.idx = st, player, summary, idx
         self.field = field
-        clips = framing.video_layer(summary)
+        clips = framing.video_layer(summary, layers=True)
         self.ids = [clips[idx]["clip_id"]]
         self.frame = player.frame()
         original = draft.load(player.pid)[1]

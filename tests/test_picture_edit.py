@@ -245,3 +245,47 @@ def test_deflicker_rechecks_the_project_with_the_native_menu_open(monkeypatch, s
     else:
         image.choose_level(*args)
         st._send.assert_called_once_with(st.hwnd, 170, 210, hover=.03)
+
+
+@pytest.mark.parametrize("problem", [None, "selected", "extracted", "volume"])
+def test_picture_edit_checks_every_audio_layer(monkeypatch, problem):
+    from dji360 import audio_layers
+
+    state, doc = project(), nodes()
+    sound = dict(type="AudioClip", clip_id="other", audio={"extracted": problem == "extracted"})
+    state["tracks"].append(dict(id="b", type=2, clips=[sound]))
+    doc["data"]["nodes"].extend([
+        dict(id="other", __type__="AudioClip"),
+        dict(id="other-mix", __type__="AudioBasicFilter", parent_id="other", volume=.25),
+    ])
+    st, player = Mock(), Mock(scale=1, pid=1)
+    player.running.return_value = False
+    player.frame.return_value = 345
+    boxes = [(92, 40, 104, 54), (210, 40, 222, 54)]
+    monkeypatch.setattr(image.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(image.draft, "summarize", lambda _: deepcopy(state))
+    monkeypatch.setattr(image.framing, "selection", lambda *a, **k: (boxes, [0]))
+    bands = [((150, 150), False), ((300, 218), problem == "selected")]
+    inspect = Mock(return_value=(bands, 32))
+    monkeypatch.setattr(audio_layers, "inspect", inspect)
+    if problem == "extracted":
+        with pytest.raises(gui.StudioError, match="independent"):
+            image.PictureEdit(st, player, state, 0, "basic")
+        inspect.assert_not_called()
+        return
+    edit = image.PictureEdit(st, player, state, 0, "basic")
+    if problem == "volume":
+        doc["data"]["nodes"][-1]["volume"] += 1e-10
+    if problem:
+        with pytest.raises(gui.StudioError):
+            edit.check()
+    else:
+        assert edit.check() == state
+    inspect.assert_called_once_with(st.shot.return_value, boxes, state["tracks"], 1)
+
+
+def test_picture_edit_rejects_an_empty_intervening_row():
+    state = project()
+    state["tracks"].insert(1, dict(id="blank", type=2, clips=[]))
+    with pytest.raises(gui.StudioError, match="populated"):
+        image.framing.video_selection(None, state, 1)

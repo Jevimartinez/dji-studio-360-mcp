@@ -477,6 +477,10 @@ To reproduce the four checks, use a disposable InsertBench project with the thre
 
 At timeline zoom 31 and height 500, the MCP moved both adjacent video pairs in turn above five sounds on three tracks. Only the video references and ranges changed. The client also split the OSV at frame 345, trimmed its left edge at 345 and trimmed its right edge at 840 in three separate trials. The main track magnet shifted the following MP4 to frames 847 and 840 after the trims. All audio tracks remained in their original positions and each Undo restored every saved node.
 
+### Image inspector over overlapping audio
+
+At frame 345 the selected OSV lay between a MOV and an MP4 above two WAV clips at frames [224, 374) and [300, 450). The inspector reported Follow with automatic flight mode and optical flow stitching. Disabling chromatic correction changed only the panorama filter flag. A separate contrast edit to +14 created a color adjustment on the OSV. At frame 55 a proportional scale change to 110% modified only the MOV transform. The client verified both audio layers and each Undo restored all saved nodes. Show every audio row and select the target video alone.
+
 ### Timing on overlapping audio tracks
 
 With five clips on three audio tracks, the client split the middle track at frame 375, shortened the bottom clip to [360, 474), moved the middle clip to [540, 690) and trimmed the second clip on the top audio track to [224, 340). Each test used a fresh preview and a single Undo. The other tracks stayed intact, even where the target overlapped another sound. The connector matches the active selection across every row to the requested clip ID before a drag and checks the expected row after the save.

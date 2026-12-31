@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 from PIL import Image
 
-from dji360 import gui, hsl_samples as hs
+from dji360 import eyedropper, gui, hsl_samples as hs
 
 
 def sample(key="one"):
@@ -50,9 +50,9 @@ def test_pick_bounds_and_full_capacity():
         hs.plan("delete", rows[:2]*2, "1", None, None, None, None, None)
     assert hs.plan("range", rows, "6", "hue", "range", 3.2, None, None) == 6
     frame = (100, 30, 200, 160)
-    assert hs.point(frame, (50, 20, 220, 160), 1, 0) == (199, 30)
+    assert eyedropper.point(frame, (50, 20, 220, 160), 1, 0) == (199, 30)
     with pytest.raises(gui.StudioError):
-        hs.point(frame, (101, 30, 200, 160), .1, .2)
+        eyedropper.point(frame, (101, 30, 200, 160), .1, .2)
 
 
 @pytest.mark.parametrize("action", ["pick", "set", "range", "reset", "delete"])
@@ -156,12 +156,12 @@ def test_picker_and_preview_require_visual_state(active):
     image.putpixel((239, 575), red if active else white)
     if active:
         image.putpixel((249, 575), white)
-    assert hs.dropper(image, (12, 269)) is active
+    assert eyedropper.dropper(image, (12, 269)) is active
     assert hs.mask(image, 0) is active
     with pytest.raises(gui.StudioError):
         hs.mask(image, 40)
     with pytest.raises(gui.StudioError):
-        hs.dropper(image, (44, 269))
+        eyedropper.dropper(image, (44, 269))
 
 
 def test_targeting_a_preset_after_a_custom_pick(monkeypatch):

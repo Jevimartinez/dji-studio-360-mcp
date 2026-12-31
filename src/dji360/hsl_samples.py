@@ -6,7 +6,7 @@ import math
 import time
 from typing import Literal, get_args
 
-from . import curves, draft, gui, hsl, image_controls as ic, labels, studio_ui as ui
+from . import curves, draft, eyedropper, gui, hsl, image_controls as ic, labels, studio_ui as ui
 
 Action = Literal["status", "pick", "select", "set", "range", "reset", "delete",
                  "expand", "collapse", "mask_on", "mask_off", "reset_range"]
@@ -231,19 +231,6 @@ def swatches(image, x, samples):
     return selected[0] if selected else None
 
 
-def dropper(image, point):
-    x, y = point
-    crop = image.crop((x-12, y-12, x+13, y+13)).convert("RGB")
-    pixels = zip(*(c.tobytes() for c in crop.split()))
-    red = sum(r > 165 and g < 100 and b < 120 for r, g, b in pixels)
-    white = sum(crop.convert("L").histogram()[175:])
-    if 38 <= red <= 86 and white < 8:
-        return True
-    if 32 <= white <= 86 and red < 8:
-        return False
-    raise gui.StudioError("Cannot verify the HSL eyedropper icon")
-
-
 def mask(image, x):
     left, right = (image.getpixel((x+dx, 575))[:3] for dx in (239, 249))
     if min(left) > 230 and max(right) < 110:
@@ -280,13 +267,6 @@ def layout(st, samples):
     return x, active, expanded, mask(image, x) if expanded else None
 
 
-def point(render, overlay, x, y):
-    l, t, r, b = render
-    if not (overlay[0] <= l < r <= overlay[2] and overlay[1] <= t < b <= overlay[3]):
-        raise gui.StudioError("Fit the entire picture in the Studio player")
-    return l+round((r-l-1)*x), t+round((b-t-1)*y)
-
-
 def caption(st, x, y, options):
     lines = st.ocr((x-3, y-15, x+262, y+15), 3)
     if not any(labels.key(t) in options and abs(ui.center(box)[1]-y) <= 5 for t, box in lines):
@@ -309,31 +289,6 @@ def menu(st, player, doc, x, action, player_frame):
             or st.overlay() or len(st.dialogs()) != 1 or st.rel(st.dialogs()[0]) != box):
         raise gui.StudioError("Check the HSL context menu and paused frame")
     st.click(x+45, 290 if action == "reset" else 327)
-
-
-def pick(st, guard, origin, count, x, y):
-    overlay = st.by_id("playerOverlay")
-    hwnd = overlay.NativeWindowHandle
-    render = st.player()[0]
-    target = point(render, st.rel(overlay), x, y)
-    picker = origin+12+33*count, 269
-
-    def check():
-        guard()
-        if (st.by_id("playerOverlay").NativeWindowHandle != hwnd or not hwnd
-                or overlay.ProcessId != st.root().ProcessId or not gui._user32.IsWindowVisible(hwnd)
-                or st.player()[0] != render or point(render, st.rel(overlay), x, y) != target):
-            raise gui.StudioError(ui.STALE)
-
-    check()
-    if dropper(st.shot(), picker):
-        raise gui.StudioError("Exit the active eyedropper before sampling")
-    st._send(st.hwnd, *picker, hover=.15)
-    time.sleep(.55)
-    check()
-    if not dropper(st.shot(), picker):
-        raise gui.StudioError("Studio did not activate its eyedropper")
-    st._send(hwnd, *target, hover=.4)
 
 
 def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, field=None,
@@ -429,7 +384,7 @@ def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, 
         return result("unchanged", samples, state)
     backup = str(draft.backup(pid))
     if action == "pick":
-        pick(st, guard, origin, len(samples), x, y)
+        eyedropper.pick(st, guard, (origin+12+33*len(samples), 269), x, y)
     elif action == "reset_range":
         reset_range(st, origin, guard, doc, pid)
     elif action in ("reset", "delete"):

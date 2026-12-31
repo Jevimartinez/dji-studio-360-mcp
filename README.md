@@ -88,7 +88,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
 | HSL eyedropper | `dji_hsl_sample` | [Pick and edit custom samples](#custom-hsl-samples), change selection ranges and preview the mask |
-| Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
+| Tone curves | `dji_curves` | [Sample the player, select, add, move or delete points and set black and white levels](#tone-curves) |
 | Project watermark | `dji_watermark` | Read, enable, disable, position or choose a built-in watermark in the Basic inspector |
 | Recovery LUTs | `dji_recovery_lut` | List, import, apply and remove custom .cube and .3dl tables in Color Recovery |
 | Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
@@ -308,6 +308,21 @@ Select the OSV by ID with `dji_select_clip`. The same video track may contain MO
 | `stitching` | `optical_flow` or `high_precision` |
 | `deflicker` | `off`, `default` or `high` |
 | `flight_mode` | `fpv` or `follow` in Camera View |
+
+### Tone curves
+
+Pause the player and select one shot. Call `dji_curves` with its `project_id`, `clip_id` and `action="status"`. Read the active `channel` and the saved points in `curves`. Use `y` for luma, `r`, `g` or `b` for one color and `linked` for four matching curves. Each edit defaults to `linked`. Pass the channel explicitly for an individual edit.
+
+| Action | How to use it |
+|---|---|
+| `pick` | Pass the paused `expected_frame` and normalized `x`, `y` in the **picture**, measured from the top left. Studio samples the player and supplies the input level. Read `picked_index` in the result. |
+| `select` | Choose a channel. Include `index` to select one of its points. Indices start at zero and include both endpoints. |
+| `add`, `move` | Use normalized input `x` and output `y` in the **graph**, measured from the bottom left. Supply an interior `index` for a move. |
+| `endpoint` | Use index 0 for black or the last index for white. Keep black on the left or bottom edge and white on the top or right edge. For example, `index=0, x=0, y=0.12` lifts the blacks. |
+| `delete` | Remove a single interior point by its current index. Read the updated points before another edit. |
+| `enable`, `disable`, `reset`, `reset_all` | Toggle the adjustment, reset an individual channel or restore all four curves. |
+
+Use 100% Windows scaling for the eyedropper, point selection and endpoints. Status reports `selected_index` when a single selection ring is visible. Pass `preview=true` to inspect a proposed edit without changing channels or points. A pick preview returns the player coordinates and a null target until Studio samples the picture. If the level already has a point, check status before trying again. Only a verified insertion counts as a new point.
 
 ### Custom HSL samples
 

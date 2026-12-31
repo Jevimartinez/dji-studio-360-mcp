@@ -869,13 +869,17 @@ def dji_color_panel(project_id: int, section: curves.Tab) -> str:
 
 @tool
 def dji_curves(project_id: int, clip_id: str, action: curves.Operation, channel: curves.Channel = "linked",
-               x: float | None = None, y: float | None = None, index: int | None = None) -> str:
-    """Control Studio tone curves on the selected video clip. Y is luma. Linked adjusts all four matching curves.
-    Add or move a point using normalized input x and output y. Move uses a zero-based interior index
-    from dji_read_project. Reset one individual channel or use reset_all to clear all four.
+               x: float | None = None, y: float | None = None, index: int | None = None,
+               expected_frame: int | None = None, preview: bool = False) -> str:
+    """Control Studio tone curves on the selected video. Status reads the active channel. Preview skips edits.
+    Linked edits matching curves together. Y is luma. Select a channel or also supply a zero-based point index.
+    Add or move using normalized input x and output y. Move and delete require an interior index.
+    Endpoint moves the first or last point along a graph edge. Reset one channel or reset_all.
+    Pick samples Studio's player at normalized x,y from the top left. Supply the paused expected_frame.
+    Use 100% Windows scaling for pick, point selection and endpoint edits.
     """
     with gui.studio(launch=False) as st:
-        return _json(curves.change(st, project_id, clip_id, action, channel, x, y, index))
+        return _json(curves.change(st, project_id, clip_id, action, channel, x, y, index, expected_frame, preview))
 
 
 @tool

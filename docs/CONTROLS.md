@@ -890,7 +890,7 @@ The ellipsis beside a custom table opens Delete inside the same popup. Studio re
 
 `dji_color_panel` activated Basic, Wheels, HSL, Filter and Curves in sequence. A first-use tip in Studio may need dismissal. Tab activation alone does not test the content.
 
-`dji_curves` accepts normalized input/output pairs in the graph, from bottom left to top right. The default `linked` channel edits matching curves together. The server checks all four saved point lists with a tolerance of 0.006 for pixel rounding.
+`dji_curves` accepts normalized input/output pairs in the graph, from bottom left to top right. The default `linked` channel edits matching curves together. The server allows 0.006 of pixel rounding on a positioned point. It checks untouched points exactly and compares existing control handles in the other channels.
 
 | Control | Live check |
 |---|---|
@@ -902,7 +902,15 @@ The ellipsis beside a custom table opens Delete inside the same popup. Studio re
 | Disable, enable | Preserved the points through both toggles. |
 | Reset all | Restored the two endpoints in every channel. |
 
-Read actual points from `dji_read_project` before using a zero-based index. Use `move` only for interior points, and keep new points separated in the input direction. Curve tangents are computed by Studio. The server uses existing handles to locate the segment when adding a point.
+Read actual points from `dji_curves` with `action="status"` or from `dji_read_project` before using a zero-based index. Use `move` only for interior points, and keep new points separated in the input direction. Studio computes tangents. The server uses existing handles to locate the segment when adding a point.
+
+### Curve eyedropper and individual points
+
+On a paused Free View OSV at 100% Windows scaling, a fresh MCP client previewed a picture sample without arming the eyedropper. Applying `pick` on frame 0 inserted a point at (0.37207, 0.37207) in all four linked channels. Status recognized the selection ring at index 1. Moving the black output to 0.12 and the white input to 0.88 saved 0.11816 and 0.87891. Selecting and deleting the middle point preserved both endpoints.
+
+On the same frame, Red already had a point at (0.55078, 0.66406). The eyedropper added (0.51758, 0.62988) on the existing cubic. The client selected index 2, previewed deletion of index 1 and right-clicked only index 1. The original point and the other channels survived. Moving the black input to 0.09 and the white output to 0.87 saved 0.08984 and 0.87207. Undo restored the complete draft after each sequence.
+
+The first click on an inactive icon sometimes had no visible effect. The shared HSL and Curves picker checks the inactive icon again before a second activation attempt. It sends at most one sample click to Studio's player overlay, after checking the paused frame, selection, window ownership, rendered bounds and active icon. The sampled level comes from the saved curve. The connector checks that exactly one new point lies on the previous segment. If the player click does not insert a point, inspect status before trying again.
 
 ## Adjust > HSL
 

@@ -113,3 +113,21 @@ def test_audio_move_and_split_use_saved_index_and_protect_text():
     assert ar.split_verified(split, after, index, 30, row)
     after["tracks"][1]["clips"][0]["text"] = "wrong"
     assert not ar.split_verified(split, after, index, 30, row)
+
+
+def test_marker_positions_use_physical_audio_rows_and_saved_owners():
+    from dji360 import marker_menu
+
+    d = project()
+    for owner in ["id", "sound", "v", None]:
+        scope = "clip" if owner else "timeline"
+        assert timeline.marker_plan(d, "add_marker", scope, owner, 135, 30) == ([owner] if owner else [])
+    with pytest.raises(ValueError, match="timeline marker"):
+        timeline.marker_plan(d, "add_marker", "clip", "first", 30, 30)
+    d["markers"] = [dict(scope="clip", seconds=4, clip_id="id", id="a"),
+                    dict(scope="clip", seconds=5, clip_id="sound", id="b")]
+    for pos, marker in enumerate(d["markers"], 1):
+        assert marker_menu.owner_row(d, marker) == pos
+        assert marker_menu.row_markers(d, marker, 30) == ("audio", [round(30*marker["seconds"])], 0)
+    with pytest.raises(ValueError, match="different target"):
+        timeline.marker_plan(d, "remove_marker", "clip", "sound", 120, 30)

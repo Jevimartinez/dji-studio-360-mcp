@@ -1054,7 +1054,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     For history_change="player_drag_mode", previous_mode and mode describe the switch and track_changed
     is false. Check history_change and read the project before another history action.
     For add_marker and remove_marker, set marker_scope="timeline" to clear selection or supply
-    clip_id for a marker on that normal-speed clip. Preview either target without selecting it.
+    clip_id for a marker on normal-speed video or independent audio. Use timeline scope for titles.
+    Preview either target without selecting it. Keep all title and audio rows visible from zero.
     Omitting both uses the current selection. Avoid overlapping markers.
     For split, trim_left, trim_right, add_keyframe or remove_keyframe, provide the video clip_id
     to select that shot and check all tracks. Required over music. Cuts support multiple independent

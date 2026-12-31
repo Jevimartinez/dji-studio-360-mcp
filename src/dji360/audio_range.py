@@ -197,7 +197,7 @@ def split(st, player, before, clip_id, start, end, frame, preview):
     if preview:
         return {**result, "status": "preview"}
     backup = str(draft.backup(pid))
-    clip_audio.selection(st, player, before, [clip_id])
+    timeline.select_layer(st, player, before, [clip_id])
     clip_audio.check(player, before)
     player.move(frame)
     boxes, _ = framing.selection(st, before["tracks"][0]["clips"], player.scale, allow_flat=True)
@@ -209,14 +209,14 @@ def split(st, player, before, clip_id, start, end, frame, preview):
     if any((b-a)*density < 40 for a, b in ranges):
         raise gui.StudioError("Zoom in to leave at least 40 pixels per audio segment")
     point = timeline.button(ui.controls(st), "split")
-    if (clip_audio.selection(st, player, before, None)["clip_ids"] != [clip_id]
+    if (timeline.select_layer(st, player, before, None)["clip_ids"] != [clip_id]
             or timeline.button(ui.controls(st), "split") != point or player.frame() != frame):
         raise gui.StudioError(ui.STALE)
     clip_audio.check(player, before)
     st.click(*point)
     after = clip_audio.wait(player, before, lambda data: split_verified(expected, data, index, fps, row), backup)
     ids = [c["clip_id"] for c in after["tracks"][row]["clips"][index:index+2]]
-    selection = clip_audio.selection(st, player, after, None)
+    selection = timeline.select_layer(st, player, after, None)
     if selection["clip_ids"] != ids[1:] or selection["frame"] != frame or clip_audio.read(pid) != after:
         raise gui.StudioError(f"Check the saved audio split and selected segment. Backup: {backup}")
     return {**result, "status": "verified", "clip_ids": ids, "backup": backup}
@@ -244,7 +244,7 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     if preview or previous == limits:
         return {**result, "status": "preview" if preview else "unchanged"}
     backup = str(draft.backup(pid))
-    clip_audio.selection(st, player, before, [clip_id])
+    timeline.select_layer(st, player, before, [clip_id])
     clip_audio.check(player, before)
     player.move(frame)
     switches = timeline.switches(st, 1)[1]

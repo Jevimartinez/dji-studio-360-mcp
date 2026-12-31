@@ -1962,6 +1962,10 @@ The reverse insertion order also worked. With one soundtrack and both titles alr
 
 The MCP moved the second sound from frame 45 to 60, shortened it to end at frame 180 and split it at frame 120. After previewing removal it deleted just the new right segment through the native context menu. The other sound retained its fade and both titles stayed intact.
 
+### Markers with titles and multiple soundtracks
+
+With the upper text selected at frame 90, Studio's marker button created a project marker. The MCP refuses a title ID as a clip marker owner. It moved the project flag to frame 135 and added a marker to the second independent sound at frame 75. Moving that flag to frame 105 changed its source position by one second. With an additional video marker at frame 30, the MCP previewed and removed the audio marker through its context menu, preserving the video and timeline flags.
+
 ### Layered title selection
 
 On a timeline with one video track and two text tracks, `dji_select_clip` distinguished four titles, including adjacent segments with identical captions and another identical caption on the lower row. The MCP read the initial selection, selected each clip individually, switched to the video and cleared the selection. The playhead stayed at frame 105 and the saved project was unchanged. Keep all strips visible from zero at 100% scaling, with at least one pixel per frame and 38 pixels per title. Use the title's own ID from `dji_read_project`.

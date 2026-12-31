@@ -31,19 +31,22 @@ def plan(summary, marker_id, action, expected_ids, confirm):
 
 
 def owner_row(summary, target):
-    """Zero for the video track, one or more for audio. Timeline flags have no clip."""
+    """Count only audio tracks below the video, regardless of creation order."""
     if target["scope"] == "timeline":
         return None
     matches = [i for i, t in enumerate(summary["tracks"]) for c in t["clips"]
                if c["clip_id"] == target.get("clip_id")]
     if len(matches) != 1:
         raise gui.StudioError("Cannot identify the marker track")
-    return matches[0]
+    row = summary["tracks"][matches[0]]
+    if row["type"] == 3:
+        raise gui.StudioError("Studio does not expose title-owned markers")
+    return timeline.layer_rows(summary, 2).index(row)
 
 
 def row_markers(summary, target, fps):
     """Match the whole physical row, including flags on neighboring clips."""
-    video = framing.video_layer(summary, layers=True)
+    video = timeline.marker_video(summary)
     clips = {c["clip_id"]: c for row in timeline.tracks(summary) for c in row}
     if not all(clips) or len(clips) != sum(map(len, timeline.tracks(summary))):
         raise gui.StudioError("Expected distinct clip IDs")
@@ -136,7 +139,7 @@ def menu(lines, area, point, scope, action):
 
 
 def position(st, pid, player, before, frame, kind, frames, index, target):
-    video = framing.video_layer(before, layers=True)
+    video = timeline.marker_video(before)
     player.check()
     boxes, _ = framing.selection(st, video, 1, allow_flat=True)
     cursors = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("FrameIndicator_")
@@ -146,11 +149,12 @@ def position(st, pid, player, before, frame, kind, frames, index, target):
         raise gui.StudioError(ui.STALE)
     image = st.shot()
     if kind == "audio":
-        if len(before["tracks"]) > 2:
+        audio = timeline.layer_rows(before, 2)
+        if len(audio) > 2:
             from . import audio_layers
-            audio_layers.inspect(image, boxes, before["tracks"], 1)
+            audio_layers.inspect(image, boxes, audio, 1)
         else:
-            timeline.check_pair(image, boxes[0][1], 1, before["tracks"])
+            timeline.check_pair(image, boxes[0][1], 1, audio)
     point = locate(image, boxes, cursors[0], video, player.fps, frame, kind, frames, index,
                    owner_row(before, target) or 1)
     return point, (cursors[0][0]+cursors[0][2])//2

@@ -82,18 +82,35 @@ def marks(summary, fps):
     return {round(m["seconds"]*fps) for m in summary["markers"]}
 
 
+def marker_video(summary):
+    from . import framing
+
+    return framing.video_layer(dict(summary, tracks=layer_rows(summary, 2)), layers=True)
+
+
+def select_layer(st, player, before, ids):
+    if any(t["type"] == 3 for t in before["tracks"]):
+        from . import title_range
+
+        return title_range.select(st, player, before, ids)
+    from . import framing
+
+    return framing.select_ids(st, player.pid, ids, soundtrack=True)
+
+
 def marker_plan(summary, command, scope, clip_id, frame, fps):
     """Choose one owner for Studio's selection-sensitive marker button."""
-    from . import framing
 
     if scope not in ("clip", "timeline") or (scope == "clip") != (clip_id is not None):
         raise ValueError("Provide clip_id for a clip marker and omit it for a timeline marker")
-    clips = framing.video_layer(summary, layers=True)
+    clips = marker_video(summary)
     if clip_id is not None:
         candidates = [c for row in tracks(summary) for c in row if c["clip_id"] == clip_id]
         if not clip_id or len(candidates) != 1:
             raise ValueError("Confirm a unique clip ID")
         clip, = candidates
+        if clip["type"] == "TextClip":
+            raise ValueError("Studio adds a timeline marker for text. Use marker_scope='timeline' without clip_id")
         start, stop = (round(t*fps) for t in clip["timeline"])
         if (not start <= frame < stop or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
             raise ValueError("Place the playhead inside the named normal-speed clip")
@@ -436,8 +453,6 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
     if marker_scope is not None and command not in ("add_marker", "remove_marker"):
         raise ValueError("Use marker_scope only for marker edits")
     if command in ("add_marker", "remove_marker") and (clip_id is not None or marker_scope is not None):
-        from . import framing
-
         if marker_scope is None:
             marker_scope = "clip"
         target_ids = marker_plan(old, command, marker_scope, clip_id, frame, fps)
@@ -445,7 +460,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if preview:
             return {**details, "command": command, "status": "preview", "at_frame": frame,
                     "markers": old["markers"], "tracks": [ranges(row, fps) for row in tracks(old)]}
-        framing.select_ids(st, pid, target_ids, soundtrack=True)
+        select_layer(st, player, old, target_ids)
     elif clip_id is None:
         if preview:
             raise ValueError("Provide clip_id to preview a video edit")
@@ -504,7 +519,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
             raise gui.StudioError("Check selection. Studio distinguishes clip markers from timeline markers.")
     backup = str(draft.backup(pid))
     if marker_scope is not None:
-        if framing.select_ids(st, pid, None, soundtrack=True)["clip_ids"] != target_ids:
+        if select_layer(st, player, old, None)["clip_ids"] != target_ids:
             raise gui.StudioError(ui.STALE)
     elif clip_id is not None:
         selection = framing.select_ids(st, pid, None, soundtrack=True)

@@ -177,3 +177,18 @@ def test_layered_seek_requires_only_the_osv(monkeypatch, selected):
         with pytest.raises(gui.StudioError):
             seek.seek(None, 1, "osv", "b", 60, 90)
         player.move.assert_not_called()
+
+
+def test_extra_end_pose_is_retained_but_not_seekable():
+    doc, clip, summary, paths = fixture(1)
+    group = clip["keyframe_groups"][1]
+    group["samples"] += 1
+    keys = paths["b"]["keyframes"]
+    keys.append(dict(keys[-1], p=23999967))
+    assert seek.constant_frame(doc, summary, clip, paths, "b", 119, 30) == 329
+    with pytest.raises(gui.StudioError, match="active"):
+        seek.constant_frame(doc, summary, clip, paths, "b", 120, 30)
+    assert len(keys) == 121
+    keys[-1]["p"] = 23998000
+    with pytest.raises(gui.StudioError, match="one saved sample"):
+        seek.constant_frame(doc, summary, clip, paths, "b", 119, 30)

@@ -2058,7 +2058,8 @@ def dji_reset_tracking(project_id: int, clip_id: str, expected_frame: int,
 def dji_remove_tracking(project_id: int, clip_id: str, group_id: str, expected_frame: int) -> str:
     """Remove the Smart Tracking group under the playhead using Studio's delete button.
     Pause inside the Free View or Direction Lock range. Confirm its clip_id and keyframe_groups entry ID from dji_read_project.
-    Multiple groups require a fully visible shot at 100% scaling. Studio selects the visible center.
+    Select only the video. With titles or multiple groups show all rows from the start at 100% scaling.
+    Studio selects the visible center of a range on a shot with multiple groups.
     A split can leave hidden samples. Deletion removes the entire group on this shot.
     Removing the last group leaves a static view and may re-enable Beauty. It does not restore the original framing key.
     """
@@ -2074,19 +2075,21 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
                     expected_preview: str | None = None) -> list:
     """Use native Smart Tracking on the Free View or Direction Lock OSV shot under the paused playhead.
 
-    Show the entire video track and all independent audio rows. Select a normal-speed OSV
+    Show the entire video track, native titles and all independent audio rows. Select only a normal-speed OSV
     shot with at most one framing key. Mixed MOV, MP4 and OSV sequences require 100% scaling.
     To add a range, confirm clip_id, expected_frame and all expected_groups IDs in saved order.
     Use an untracked frame on a shot without separate framing keys. Pass available_range.end_frame
     as expected_end_frame to confirm the exclusive limit before starting. This cannot set an arbitrary stop.
     A partial result is already saved. Check coverage, joins and cut_joins before another edit.
+    A terminal_sample_us is a retained end pose outside the playable frames.
     If coverage.remaining_range is present, seek to its start_frame and preview a new box there.
     Call without box for the clip ID, frame and preview. For a black preview, repeat without box
     with clip_id, expected_frame and snapshot_output set to a new local .jpg. Studio saves a 1080P
     reframed JPEG and returns it for target selection. Studio may remember its folder and settings.
     With a box, reuse expected_preview to reject changes to the draft, frame or viewer bounds.
     Omit snapshot_output when supplying a box. Confirm clip_id and expected_frame when
-    editing a multi-clip track or working over a soundtrack. Pass box [left, top, right, bottom] from 0 to 1 in that
+    editing a multi-clip track or working with audio or titles. Choose a subject clear of any text.
+    Pass box [left, top, right, bottom] from 0 to 1 in that
     player image, measured from its top left. With a box, set speed_multiplier to toggle Studio's
     Speed Multiplier Tracking checkbox or omit it to keep the current state. With preview_box=true,
     draw the box, check the option, restore it and press Cancel without starting. Otherwise the box

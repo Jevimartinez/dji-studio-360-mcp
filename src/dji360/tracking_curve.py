@@ -72,7 +72,8 @@ def identify(clip, group_id, paths, fps, cursor):
     for key in keys:
         view.pose(key)
     start, stop = (round(group[k]*1e6) for k in ("source_in", "source_out"))
-    active = [i for i, k in enumerate(keys) if start <= k["p"] < stop]
+    sample_stop = draft.tracking_sample_stop(keys, start, stop, fps)
+    active = [i for i, k in enumerate(keys) if start <= k["p"] < sample_stop]
     if (len(active) != group["active_samples"] or len(active) != round((stop-start)*fps/1e6)
             or len(active) < 2 or active[-1]-active[0]+1 != len(active)
             or any(abs((keys[j]["p"]-start)*fps/1e6-i) > .001 for i, j in enumerate(active))):

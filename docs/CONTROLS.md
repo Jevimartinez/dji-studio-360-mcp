@@ -1329,6 +1329,14 @@ At timeline level 35, the OSV occupied 1,453 pixels over 952 frames. A direct in
 
 At frame 1000 a first Delete Smart Tracking click did not change the saved project. The tool reported an unconfirmed action. After checking that the group and selection remained intact, a second call removed just the requested group. Undo restored the complete group and project summary. A client should always read the project and confirm the selected range after an unconfirmed command.
 
+### Starting and removing tracking with titles and sound
+
+The native fixture contained a normal-speed eight-second Free View OSV at 30 fps, a three-second title and five seconds of independent WAV audio. At frame 120 the client previewed a tree in the 949 × 534 player, drew the target box, checked the multiplier and cancelled. It compared the saved draft and playhead before starting a real pass. At frame zero the title was visible. A second target clear of the text produced another 120-frame pass ending at the first group's boundary. Both passes preserved the title, its style and transform, the audio filters and all assets.
+
+The later group held 121 recorded keys. Its last two timestamps were 23,966,667 and 23,999,967 microseconds with an exclusive source end of 24,000,000. The last pose maps to the excluded end frame. The connector keeps this pose in the recorded path and reports `coverage.terminal_sample_us` for it. It requires the previous sample on the last frame, a frame-aligned interval and an extra key within 0.1% of a frame of the end. A missing interior frame still makes coverage partial. Rechecking the actual saved group gave 120 distinct playable frames and no gaps. Seeking to indices 119 and 0 landed at timeline frames 239 and 120.
+
+With the playhead at frame 45 the native Delete Smart Tracking control selected frame 59 inside the first range and removed only that group. The second group retained all 121 keys. Undo restored the complete layered draft. Select the video alone before starting or removing tracking and show the whole timeline from zero.
+
 ### Smart Tracking above two overlapping sounds
 
 On the MOV, OSV and MP4 sequence the client selected Direction Lock from the timeline label at frame 345, undid the switch, then selected Free View in the inspector. Both actions modified only the OSV perspective. Two WAV clips overlapped at this frame. At a timeline height of 500 pixels the Smart Tracking button was below the visible Video inspector. When needed the MCP scrolls the inspector, rechecks the selection, player geometry, paused frame and project, and searches again for the exact label.

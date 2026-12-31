@@ -6,7 +6,7 @@ from .playback import Player
 from .tracking_time import TrackingTime
 
 
-def sample_time(clip, paths, gid, index):
+def sample_time(clip, paths, gid, index, fps=None):
     matches = [g for g in clip.get("keyframe_groups", ()) if g["id"] == gid and g["type"] == 2]
     if len(matches) != 1 or gid not in paths:
         raise gui.StudioError("Choose a Smart Tracking group on the selected OSV")
@@ -15,7 +15,8 @@ def sample_time(clip, paths, gid, index):
     if type(index) is not int or not 0 <= index < len(keys):
         raise ValueError("Choose a zero-based sample_index within the full recorded path")
     t = keys[index].get("p")
-    if type(t) is not int or not round(group["source_in"]*1e6) <= t < round(group["source_out"]*1e6):
+    low, high = (round(group[k]*1e6) for k in ("source_in", "source_out"))
+    if type(t) is not int or not low <= t < draft.tracking_sample_stop(keys, low, high, fps):
         raise gui.StudioError("Choose an active tracking sample inside the path handles")
     return t
 
@@ -23,7 +24,7 @@ def sample_time(clip, paths, gid, index):
 def constant_frame(doc, summary, clip, paths, gid, index, fps):
     """Invert the rate and check the forward mapping before moving the playhead."""
     clock = TrackingTime(doc, clip, fps)
-    t = sample_time(clip, paths, gid, index)
+    t = sample_time(clip, paths, gid, index, fps)
     start = round(clip["source_in"]*1e6) if clock.rate == 1 else clock.origin
     offset = round((t-start)*fps/1e6)
     if offset % clock.rate.numerator:
@@ -58,7 +59,7 @@ def seek(st, pid, clip_id, group_id, sample_index, expected_frame):
             or clip.get("view_mode") not in ("free view", "direction lock")):
         raise gui.StudioError("Select a Free View or Direction Lock OSV at 100% Windows scaling")
     paths = native.originals(doc, clip.get("keyframe_groups", []))
-    t = sample_time(clip, paths, group_id, sample_index)
+    t = sample_time(clip, paths, group_id, sample_index, fps)
     native.tracking_channels(doc, clip, [group_id])
 
     def guard(frame):

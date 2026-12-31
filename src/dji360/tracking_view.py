@@ -95,6 +95,7 @@ def target(before, nodes, clip_id, group_id, frame, fps, *, clock=None, interpol
     start, stop = tracking_range.bounds(clip, group, fps)
     left = round(clip["timeline"][0]*fps)
     low, high = (round(group[name]*1e6) for name in ("source_in", "source_out"))
+    high = draft.tracking_sample_stop(samples, low, high, fps)
     positions = [left+round((k["p"]/1e6-clip["source_in"])*fps)
                  for k in samples if low <= k["p"] < high]
     if (len(positions) < 2 or len(positions) != stop-start or len(positions) != group["active_samples"]
@@ -330,11 +331,13 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
                           fraction=index.fraction, interpolation="smooth" if index.ease == 3 else "linear")
         else:
             result["sample_index"] = index
+        keys = old[group_id]["keyframes"]
+        low, high = (round(group[k]*1e6) for k in ("source_in", "source_out"))
+        stop_us = draft.tracking_sample_stop(keys, low, high, fps)
         result.update(speed=float(clock.rate), source_time_us=sample["p"],
                       visible_frames=span[1]-span[0],
-                      visible_samples=sum(max(clock.origin, round(group["source_in"]*1e6)) <= k["p"]
-                                          < min(clock.stop, round(group["source_out"]*1e6))
-                                          for k in old[group_id]["keyframes"]))
+                      visible_samples=sum(max(clock.origin, low) <= k["p"] < min(clock.stop, stop_us)
+                                          for k in keys))
     if entry:
         result.update(entry.details())
         if not preview and not entry.goals:

@@ -94,7 +94,7 @@ def test_stale_box_is_rejected_before_selecting_a_shot(monkeypatch, change):
     player.fps = 30
     clip = dict(clip_id="shot", type="PanoramaVideo", timeline=[0, 8], view_mode="free view",
                 speed=1, keyframes=[], static_view={"yaw": 5})
-    summary = {"tracks": [{"clips": [clip]}]}
+    summary = {"tracks": [{"type": 1, "id": "video", "clips": [clip]}]}
     monkeypatch.setattr(native, "Player", lambda *a: player)
     monkeypatch.setattr(native.draft, "summarize", lambda _: summary)
     panel = Mock()

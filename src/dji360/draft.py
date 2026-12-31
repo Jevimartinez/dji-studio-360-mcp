@@ -411,6 +411,21 @@ def watermark_summary(doc):
             "scale_y": mark.get("scale_y", 1), "content_mode": mark.get("content_mode", 0)}
 
 
+def tracking_sample_stop(frames, start, stop, fps):
+    """Exclude a terminal pose just before the exclusive end, without deleting it."""
+    if len(frames) < 3 or not fps or fps <= 0:
+        return stop
+    previous, last = (k.get("p") for k in frames[-2:])
+    if type(last) is not int or type(previous) is not int or not start <= previous < last < stop:
+        return stop
+    # Studio can record 23,999,967 us at a 24 s end on a 30 fps shot.
+    # Require the preceding frame on-grid and the extra key within 0.1% of a frame.
+    if ((stop-last)*fps <= 1000 and abs((stop-previous)*fps-1e6) <= 2*fps
+            and abs((stop-start)*fps/1e6-round((stop-start)*fps/1e6)) <= .001):
+        return last
+    return stop
+
+
 def tracking_indices(frames, start, stop, source_range):
     """Report inclusive recorded indices. Handles and the trimmed shot can hide different samples."""
     times = [k.get("p", 0) for k in frames]
@@ -582,6 +597,9 @@ def summarize(doc: dict, *, include_tracking_indices: bool = False) -> dict:
                     if group.get("type") == 2:
                         # Dragging a green handle edits the active range, not the recorded samples.
                         start, stop = ref.get("ss", 0), ref.get("se", 0)
+                        rate = settings.get("fps")
+                        if isinstance(rate, list) and len(rate) == 2 and all(type(n) is int and n > 0 for n in rate):
+                            stop = tracking_sample_stop(frames, start, stop, rate[0]/rate[1])
                         active = [k for k in frames if start <= k.get("p", 0) < stop]
                         groups[-1]["active_samples"] = len(active)
                         if include_tracking_indices:

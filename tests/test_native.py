@@ -91,7 +91,7 @@ def test_camera_movement_needs_a_linked_template_asset():
 
 
 def two_shots():
-    return {"tracks": [{"clips": [
+    return {"tracks": [{"type": 1, "id": "video", "clips": [
         {"clip_id": name, "timeline": [n, n+1], "type": "PanoramaVideo",
          "view_mode": "free view", "keyframes": [{"t": 0}]} for n, name in enumerate("ab")]}]}
 
@@ -259,7 +259,7 @@ def test_single_shot_tracking_opens_video_from_another_panel(monkeypatch):
     monkeypatch.setattr(native.framing, "select_ids", lambda st, pid, ids, **kw: calls.append((pid, ids[0])))
     monkeypatch.setattr(native.framing, "video_selection", lambda *args: ([], [0]))
     monkeypatch.setattr(native.ui, "inspector", lambda st, pid, tab: calls.append((pid, tab)))
-    native.tracking_panel(None, player, {"tracks": [{"clips": clips}]}, 0)
+    native.tracking_panel(None, player, {"tracks": [{"type": 1, "id": "video", "clips": clips}]}, 0)
     assert calls == [(42, "only"), (42, "video")]
 
 
@@ -274,7 +274,7 @@ def partial_track():
     clip = {"clip_id": "c", "type": "PanoramaVideo", "view_mode": "free view", "timeline": [3, 11],
             "source_in": 16, "source_out": 24, "keyframes": [], "keyframe_groups": [
                 {"id": "later", "type": 2, "samples": 120, "source_in": 20, "source_out": 24}]}
-    return {"tracks": [{"clips": [clip]}]}
+    return {"tracks": [{"type": 1, "id": "video", "clips": [clip]}]}
 
 
 def test_tracking_prefix_requires_exact_group_ids_and_a_free_frame():
@@ -579,3 +579,101 @@ def test_tracking_delete_rechecks_the_exact_path_before_a_second_press(monkeypat
         native.press_removal(st, 1, (), button, doc, guard)
     assert st._send.call_count == (2 if event == "ignored" else 1)
     assert guard.call_count == (2 if event in ("ignored", "selection", "late_save") else 1)
+
+
+def layered_shot():
+    video = two_shots()["tracks"][0]
+    video["clips"] = video["clips"][:1]
+    audio = dict(type="AudioClip", clip_id="mic", audio={"extracted": False})
+    title = dict(type="TextClip", clip_id="caption")
+    return dict(tracks=[video, dict(id="text", type=3, clips=[title]),
+                        dict(id="sound", type=2, clips=[audio])])
+
+
+def test_layered_tracking_requires_confirmed_video_and_independent_sound():
+    old = layered_shot()
+    for target, frame in [(None, 0), ("a", None), (None, None)]:
+        with pytest.raises(ValueError):
+            native.tracking_target(old, 0, 30, target, frame, True, titles=True)
+    idx, clip = native.tracking_target(old, 0, 30, "a", 0, True, titles=True)
+    assert idx == 0 and clip["clip_id"] == "a"
+    clip.update(keyframes=[], source_in=0, keyframe_groups=[
+        dict(id="g", type=2, samples=30, source_in=0, source_out=1)])
+    assert native.removal_target(old, 0, 30, "a", "g") == (idx, clip)
+    old["tracks"][2]["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError, match="independent"):
+        native.removal_target(old, 0, 30, "a", "g")
+
+
+@pytest.mark.parametrize("selection", [["caption"], ["a", "mic"], [], ["a"]])
+def test_layered_tracking_does_not_replace_a_selected_title(monkeypatch, selection):
+    from unittest.mock import Mock
+    from dji360 import title_range
+
+    monkeypatch.setattr(title_range, "locate", lambda *_: (None, None, None, selection, [], None))
+    inspector = Mock()
+    monkeypatch.setattr(native.ui, "inspector", inspector)
+    player = Mock(pid=8, scale=1)
+    if selection == ["a"]:
+        native.tracking_panel(None, player, layered_shot(), 0)
+        inspector.assert_called_once_with(None, 8, "video")
+    else:
+        with pytest.raises(gui.StudioError):
+            native.tracking_panel(None, player, layered_shot(), 0)
+        inspector.assert_not_called()
+
+
+def test_tracking_compares_unrounded_layer_fields_and_assets():
+    from copy import deepcopy
+
+    summary = layered_shot()
+    nodes = [
+        dict(id="text", __type__="Track"), dict(id="sound", __type__="Track"),
+        dict(id="caption", __type__="TextClip", parent_id="text"),
+        dict(id="mic", __type__="AudioClip", parent_id="sound"),
+        dict(id="font", __type__="Asset"),
+        dict(id="format", __type__="TextBasicFilter", parent_id="caption"),
+        dict(id="gain", __type__="AudioBasicFilter", parent_id="mic"),
+        dict(id="path", __type__="PanoramaKeyframeGroup"),
+    ]
+    doc = dict(data=dict(nodes=nodes))
+    keep = native.tracking_layers(doc, summary)
+    for i, n in enumerate(nodes):
+        changed = deepcopy(doc)
+        changed["data"]["nodes"][i]["value"] = .00001
+        assert (native.tracking_layers(changed, summary) == keep) == (n["id"] == "path")
+    nodes[2]["parent_id"] = "missing"
+    with pytest.raises(gui.StudioError):
+        native.tracking_layers(doc, summary)
+    nodes.append(nodes[3])
+    with pytest.raises(gui.StudioError):
+        native.tracking_layers(doc, summary)
+
+
+def test_extra_terminal_pose_is_recorded_but_not_part_of_the_visible_range():
+    spec = draft.ClipSpec("C:/dummy.OSV", 20, 24, [])
+    cid, nodes = draft._clip_nodes(spec, "track", 0, 4000000, 20000000, 24000000, "asset", None)
+    channel = next(n for n in nodes if n["id"] == nodes[-1]["freedom_kfs_id"])
+    channel["group_refs"] = [dict(g="g", ss=20000000, se=24000000, kt=2)]
+    keys = [dict(p=20000000+round(i*1e6/30)) for i in range(120)] + [dict(p=23999967)]
+    nodes.extend([
+        dict(__type__="Draft", id="draft", tracks=["track"], draft_settings="settings"),
+        dict(__type__="DraftSettings", id="settings", fps=[30, 1]),
+        dict(__type__="Track", id="track", clips=[dict(id=cid, e=4000000)]),
+        dict(__type__="PanoramaKeyframeGroup", id="g", type=2, parent_id=channel["id"], keyframes=keys),
+    ])
+    doc = dict(data=dict(nodes=nodes))
+    summary = draft.summarize(doc, include_tracking_indices=True)
+    clip = summary["tracks"][0]["clips"][0]
+    group, = clip["keyframe_groups"]
+    assert group["samples"] == 121 and group["active_samples"] == 120
+    assert group["visible_indices"] == group["active_indices"] == [0, 119]
+    assert group["last"]["t"] == 4 and group["active_last"]["t"] == pytest.approx(3.967, abs=.001)
+    available = dict(start_frame=0, end_frame=120, frames=120)
+    report = native.coverage(doc, clip, group, available, 30)
+    assert report["complete"] and report["terminal_sample_us"] == 23999967
+    assert report["sampled_frames"] == 120 and report["missing_frames"] == 0
+    keys.pop(45)
+    assert not native.coverage(doc, clip, group, available, 30)["complete"]
+    keys.pop(-2)
+    assert draft.tracking_sample_stop(keys, 20000000, 24000000, 30) == 24000000

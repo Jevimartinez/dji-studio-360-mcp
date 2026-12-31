@@ -677,3 +677,31 @@ def test_extra_terminal_pose_is_recorded_but_not_part_of_the_visible_range():
     assert not native.coverage(doc, clip, group, available, 30)["complete"]
     keys.pop(-2)
     assert draft.tracking_sample_stop(keys, 20000000, 24000000, 30) == 24000000
+
+
+@pytest.mark.parametrize("view", ["free view", "direction lock"])
+@pytest.mark.parametrize("last", [True, False])
+def test_remove_tracking_keeps_manual_keys(view, last):
+    from copy import deepcopy
+
+    old = partial_track()
+    clip = old["tracks"][0]["clips"][0]
+    clip.update(view_mode=view, keyframes=[dict(t=2.5, yaw=3.7, ease=1), dict(t=3.5, yaw=.8, ease=3)])
+    if not last:
+        clip["keyframe_groups"].append(dict(id="early", type=2, source_in=16, source_out=18, samples=60))
+    assert native.removal_target(old, 220, 30, "c", "later")[0] == 0
+    assert native.removal_pose(clip, {}, 220, 30) is None
+    changed = deepcopy(old)
+    after = changed["tracks"][0]["clips"][0]
+    after["keyframe_groups"].pop(0)
+    if last:
+        del after["keyframe_groups"]
+    assert native.removed(old, changed, 0, "later")
+    after["keyframes"][0]["ease"] = 3
+    assert not native.removed(old, changed, 0, "later")
+    del after["keyframes"][:]
+    after["static_view"] = {"yaw": 3.7}
+    assert not native.removed(old, changed, 0, "later")
+    clip["keyframes"][1]["t"] = 4
+    with pytest.raises(gui.StudioError, match="outside Smart Tracking"):
+        native.removal_target(old, 220, 30, "c", "later")

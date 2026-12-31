@@ -636,8 +636,12 @@ def removal_target(summary, frame, fps, clip_id, group_id):
         raise gui.StudioError("Studio may re-enable Beauty. Check the existing Beauty levels first.")
     if (not groups or not group_id or len({g["id"] for g in groups}) != len(groups)
             or any(g["type"] != 2 or g["samples"] < 2 for g in groups)
-            or clip["keyframes"] or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
+            or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1):
         raise gui.StudioError("Use a normal-speed shot with only Smart Tracking groups")
+    if clip["keyframes"]:
+        from . import tracking_range
+
+        tracking_range.manual_frames(clip, fps, allow_hidden=True)
     offset = frame-round(clip["timeline"][0]*fps)
     source = clip["source_in"]
     hits = [g["id"] for g in groups if round((g["source_in"]-source)*fps) <= offset
@@ -663,10 +667,10 @@ def removed(old, new, idx, group_id=None):
     actual = rows[0][idx]
     if remaining:
         after["keyframe_groups"] = remaining
-    elif actual.get("static_view"):
+    elif not before["keyframes"]:
+        if not actual.get("static_view"):
+            return False
         after["static_view"] = actual["static_view"]
-    else:
-        return False
     if (before.get("beauty") == draft.beauty_values({"disable": True})
             and actual.get("beauty") == draft.beauty_values({})):
         after["beauty"] = actual["beauty"]
@@ -675,7 +679,7 @@ def removed(old, new, idx, group_id=None):
 
 def removal_pose(clip, group, frame, fps):
     """Studio holds the playhead pose after removing the last Direction Lock path."""
-    if clip.get("view_mode") != "direction lock" or len(clip["keyframe_groups"]) != 1:
+    if clip.get("keyframes") or clip.get("view_mode") != "direction lock" or len(clip["keyframe_groups"]) != 1:
         return None
     left = round(clip["timeline"][0]*fps)
     samples = [k for k in group["keyframes"]
@@ -739,6 +743,11 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     locked = locked_channels(original, clip)
     pose = removal_pose(clip, saved_groups[group_id], expected_frame, player.fps)
     retained = locked_channels(original, clip, group_id, offset=pose is not None)
+    if clip["keyframes"]:
+        from . import tracking_range
+
+        tracking_range.manual_keys(original, clip)
+        retained = tracking_channels(original, clip, [group_id])
     keep = [g for g in all_groups if g["id"] != group_id]
     remaining = [g for g in protected if g["id"] != group_id]
     preserved = originals(original, remaining)
@@ -748,7 +757,8 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
         current = draft.load(pid)[1]
         boxes, selected = framing.layer_selection(st, player, old)
         if (player.running() or player.frame() != frame or draft.summarize(current) != old
-                or (layers and current != original) or originals(current, protected) != saved_groups or selected != [idx]
+                or ((layers or clip["keyframes"]) and current != original)
+                or originals(current, protected) != saved_groups or selected != [idx]
                 or locked_channels(current, clip) != locked):
             raise gui.StudioError("Pause on the selected shot and verify the tracking group")
         return framing.osv_header(boxes[idx], clips)
@@ -800,11 +810,12 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
             continue
         if (ui.editor(st, pid) == player.state and removed(old, new, idx, group_id)
                 and tracking_layers(saved, new) == layers and originals(saved, remaining) == preserved
-                and locked_channels(saved, clip, offset=pose is not None) == retained
+                and (tracking_channels(saved, clip) if clip["keyframes"] else
+                     locked_channels(saved, clip, offset=pose is not None)) == retained
                 and (pose is None or timeline.tracks(new)[0][idx].get("static_view") == pose)):
             actual = timeline.tracks(new)[0][idx]
             return {"status": "verified", "clip_id": clip_id, "removed_group": group_id,
-                    "selection_frame": selected_frame,
+                    "selection_frame": selected_frame, "manual_keys": len(clip["keyframes"]),
                     "static_view": actual.get("static_view"), "remaining_groups": [g["id"] for g in keep],
                     "beauty_changed": actual.get("beauty") != clip.get("beauty"),
                     "backup": backup}

@@ -1672,6 +1672,10 @@ On an eight-second Free View OSV at 30 fps the first tracking group ended at fra
 
 The tests compared saved keyframes and title and audio data after each edit. When a title is visible use inspector controls. Omit `group_id` for manual keys. Supplying a tracking group ID targets the entire path.
 
+#### Remove a path and keep manual keys
+
+On the timeline above, `dji_remove_tracking` removed the first green block at frame 30 (selection frame 29) and the last at 160. The number of groups went from two to one to zero. Both calls returned `manual_keys=2`. Studio kept the two poses, their timing and their different curves, along with the title and sound. The connector checks the unrounded framing data in all perspectives before reporting success. It rejects a manual key overlapping an active tracking range.
+
 ### Animation in a tracking gap
 
 In the gap [90, 120), the Manual Framing arrows navigated from frame 105 to 100, then 110 and back to 100. Both keys and all 240 recorded tracking samples stayed intact. The response identifies whether the arrow or the absolute player seek reached the destination. A disabled arrow at an end of the sequence cannot be used to step into a tracking path.

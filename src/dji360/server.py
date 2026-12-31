@@ -2073,7 +2073,8 @@ def dji_remove_tracking(project_id: int, clip_id: str, group_id: str, expected_f
     Select only the video. With titles or multiple groups show all rows from the start at 100% scaling.
     Studio selects the visible center of a range on a shot with multiple groups.
     A split can leave hidden samples. Deletion removes the entire group on this shot.
-    Removing the last group leaves a static view and may re-enable Beauty. It does not restore the original framing key.
+    Separate manual keys outside the active ranges are preserved. Check manual_keys in the result.
+    With no manual keys, removing the last group leaves a static view. Removal may re-enable Beauty.
     """
     with gui.studio(launch=False) as st:
         return _json(native.remove_tracking(st, project_id, clip_id, group_id, expected_frame))

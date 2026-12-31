@@ -127,8 +127,24 @@ def fill_rows(items, boxes):
     return located
 
 
-def confirm_caption(st, image, name, x, y):
-    """Retry a full, isolated caption where Windows omitted a short label in the column."""
+def confirm_caption(st, image, name, x, y, items=None):
+    """Retry an isolated label when Windows splits or omits words in a column."""
+    if items:
+        # Studio elides the middle of long labels. Require both ends, a unique
+        # match across the collection and the same reading at two OCR scales.
+        area = x-4, y+80, x+89, y+107
+        readings = []
+        for zoom in (2, 3):
+            lines = st.ocr(area, zoom, image=image)
+            if len(lines) != 1:
+                break
+            word, r = lines[0]
+            if (abs(r[0]-x) > 3 or abs(r[1]-y-87) > 3 or r[2] > x+84
+                    or [a["name"] for a in items if caption(a["name"], word)] != [name]):
+                break
+            readings.append(word.casefold().replace("…", "..."))
+        if len(readings) == 2 and readings[0] == readings[1]:
+            return True
     for left, top, width, height, zoom in ((0, 82, 84, 24, 2), (-13, 80, 76, 29, 1.5),
                                            (-2, 76, 84, 33, 1.5), (-2, 75, 88, 33, 2)):
         for dy in (0, 1, -1, 2, -2):
@@ -150,7 +166,7 @@ def page(st, items):
     located = fill_rows(items, matched)
     for item in items:
         key = item["preset"]
-        if key in located and key not in matched and confirm_caption(st, image, item["name"], *located[key]):
+        if key in located and key not in matched and confirm_caption(st, image, item["name"], *located[key], items):
             matched[key] = located[key]
     return image, located, matched
 

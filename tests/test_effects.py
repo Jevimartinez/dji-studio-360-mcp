@@ -545,3 +545,28 @@ def test_effect_rejects_duplicate_or_dangling_links():
             nodes[1]["filters"] *= 2
         with pytest.raises(gui.StudioError):
             effects.protected_nodes(doc, "clip", "apply")
+
+
+@pytest.mark.parametrize("fault", [None, "suffix", "ambiguous", "position", "scale", "split", "short"])
+def test_isolated_abbreviation_needs_unique_caption_and_two_scales(fault):
+    from types import SimpleNamespace
+
+    name = "Rolling film 02"
+    items = [{"name": "Rolling film 01"}, {"name": name}]
+    if fault == "ambiguous":
+        items.append({"name": "Rolling extra film 02"})
+
+    def ocr(area, zoom, image):
+        if area != (321, 337, 414, 364):
+            return []
+        word = "Rollin...ilm02"
+        if fault == "suffix" or fault == "scale" and zoom == 3:
+            word = "Rollin...ilm01"
+        if fault == "short":
+            word = "Ro...02"
+        x = 340 if fault == "position" else 325
+        return [(word, (x, 344, 401, 354))] * (2 if fault == "split" else 1)
+
+    st = SimpleNamespace(ocr=ocr)
+    assert effects.confirm_caption(st, None, name, 325, 257, items) == (fault is None)
+    assert not effects.confirm_caption(st, None, name, 325, 257)

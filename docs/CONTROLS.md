@@ -2206,7 +2206,7 @@ With an eight-second OSV and a five-second independent WAV, the client applied F
 
 On a three-second MP4 appended to the OSV, the client applied Film frame 04 at frame 250, set intensity to 0.60 and reset it to 1.00. Applying the same effect to the OSV gave one shared resource with two references. Replacing only the MP4 effect with Film scratches left Film frame 04 on the OSV. The MP4 inspector reported zero sliders for Film scratches. A second timeline had an MP4, a MOV and a separate five-second WAV starting at three seconds. At frame 158 the client applied Film frame 03 to the MOV and set intensity to 0.70. All 20 protected nodes matched, including the preceding MP4 and the soundtrack.
 
-Rolling film 02 used the same intensity control on an OSV. The field saved 0.70 and the arrow restored 1.00. Its first download populated Studio's cache before the library caption could be confirmed. The connector now checks the caption up to three times without another press. A missing caption still prevents the drag.
+Rolling film 02 used the same intensity control on an OSV. The field saved 0.70 and the arrow restored 1.00. Its first download populated Studio's cache before the library caption could be confirmed. The connector now checks the caption up to three times without another press. A missing caption still prevents the drag. When Windows split the shortened Rolling film 02 caption into two lines, isolated reads at 2× and 3× agreed on both ends of the label. The connector required a unique match in Retro, applied it to an OSV and read back the intensity of 1.00.
 
 #### Edit several effect controls
 

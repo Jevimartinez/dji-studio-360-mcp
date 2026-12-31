@@ -425,3 +425,103 @@ def test_title_at_join_protects_the_player_and_keeps_numeric_input(start, end, v
     audio["audio"]["extracted"] = True
     with pytest.raises(gui.StudioError, match="independent"):
         plan(summary, paths, box=MEDIUM)
+
+
+@pytest.mark.parametrize("split", [True, False])
+def test_both_axes_preview_lists_every_native_step(split):
+    summary, paths = fixture(split)
+    result = plan(summary, paths, method="both")
+    assert result["action"] == dict(via="input", fields=[
+        dict(setting="yaw", value=2.6, targets=[2.6]),
+        dict(setting="pitch", value=-1.7, targets=[10.3, -1.7]),
+    ])
+    assert result["edits"] == 3
+    assert result["predicted_remaining_error"] == pytest.approx(dict(yaw=-.04, pitch=-.04))
+    assert result["expected_revision"] != plan(summary, paths, method="input")["expected_revision"]
+    for k in paths["b"]["keyframes"]:
+        k["v"][1] = math.radians(2.6)
+    single = plan(summary, paths, method="both")
+    assert single["action"]["fields"] == result["action"]["fields"][1:]
+    for k in paths["b"]["keyframes"]:
+        k["v"][0] = math.radians(-1.7)
+    assert plan(summary, paths, method="both")["action"] is None
+
+
+def test_both_axes_preflight_checks_hidden_limits_and_wrap():
+    summary, paths = fixture()
+    paths["b"]["keyframes"][-1]["v"][0] = math.radians(82.)
+    assert plan(summary, paths, method="input")["action"]["setting"] == "yaw"
+    with pytest.raises(gui.StudioError, match="path limit"):
+        plan(summary, paths, method="both")
+    for name, yaw in (("a", 179.85), ("b", -179.7)):
+        for key in paths[name]["keyframes"]:
+            key["v"][:2] = [0., math.radians(yaw)]
+    with pytest.raises(gui.StudioError, match="wrap"):
+        plan(summary, paths, method="both")
+
+
+def test_both_axes_keep_motion_after_split():
+    summary, paths = copied_paths(offset=.29, turn=.4)
+    result = plan(summary, paths, method="both")
+    assert result["original_step"]["yaw"] == pytest.approx(.4)
+    assert result["action"]["fields"] == [dict(setting="yaw", targets=[1.2], value=1.2)]
+
+
+@pytest.mark.parametrize("issue", [None, "stale", "changed_title", "hidden", "second", "move", "missed"])
+def test_confirm_both_fields_stops_on_first_unverified_save(monkeypatch, issue):
+    from copy import deepcopy
+
+    summary, paths = fixture()
+    st = Mock()
+    st.player.return_value = (BOX, None)
+    player = Mock(scale=1, fps=10)
+    player.running.return_value = False
+    player.frame.return_value = 3
+    for node in paths.values():
+        node["__type__"] = "PanoramaKeyframeGroup"
+    doc = dict(data=dict(nodes=[*paths.values(), dict(id="t", __type__="TextClip", text="kept")]))
+    monkeypatch.setattr(join, "Player", lambda *_: player)
+    monkeypatch.setattr(join.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(join.draft, "summarize", lambda _: summary)
+    args = st, 1, "shot", "b", 3, "both"
+    applied = []
+
+    def adjust(*args, setting, value, via, expected_state, expected_doc):
+        assert expected_doc == doc and via == "input"
+        assert expected_state[1]["b"] == doc["data"]["nodes"][1]
+        if issue == "second" and applied:
+            raise gui.StudioError("popup moved")
+        applied.append(setting)
+        axis = join.view.CHANNELS.index(setting)
+        keys = doc["data"]["nodes"][1]["keyframes"]
+        for k in keys:
+            k["v"][axis] = math.radians(value + (.2 if issue == "missed" else 0))
+        if issue == "changed_title":
+            doc["data"]["nodes"][-1]["text"] = "changed"
+        if issue == "hidden":
+            keys[-1]["v"][axis] += .1
+        if issue == "move":
+            player.frame.return_value = 5
+        targets = [2.6] if setting == "yaw" else [10.3, -1.7]
+        return dict(status="verified", targets=targets, backup=setting, joins=[], cut_joins=[])
+
+    monkeypatch.setattr(join.view, "change", adjust)
+    preview = join.change(*args)
+    assert not applied
+    confirm = dict(confirm=True, expected_revision=preview["expected_revision"])
+    if issue == "stale":
+        doc["data"]["nodes"][-1]["text"] = "other"
+        with pytest.raises(gui.StudioError, match="expected_revision"):
+            join.change(*args, **confirm)
+        assert not applied
+        return
+    result = join.change(*args, **confirm)
+    if issue:
+        assert applied == ["yaw"]
+        assert result["status"] == ("partial" if issue in ("second", "move") else "unconfirmed")
+        assert result["backups"] == ["yaw"]
+        assert "remaining_error" not in result
+    else:
+        assert applied == result["completed_axes"] == ["yaw", "pitch"]
+        assert result["status"] == "verified" and result["backups"] == applied
+        assert result["remaining_error"] == pytest.approx(preview["predicted_remaining_error"])

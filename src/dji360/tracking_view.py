@@ -260,7 +260,7 @@ def scrub(st, point, end, setting, current):
 
 
 def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None, preview=False, drag=None,
-           *, expected_state=None, via="control"):
+           *, expected_state=None, expected_doc=None, via="control"):
     if via not in ("control", "input") or via == "input" and (drag is not None or setting not in CHANNELS):
         raise ValueError("Use input only for a numeric tracking field")
     player = Player(st, pid)
@@ -268,6 +268,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     if player.running() or player.frame() != expected_frame or player.scale != 1:
         raise gui.StudioError("Pause on the expected tracking frame at 100% Windows scaling")
     doc = draft.load(pid)[1]
+    if expected_doc is not None and doc != expected_doc:
+        raise gui.StudioError(ui.STALE)
     before = draft.summarize(doc)
     _, shot = native.tracking_target(before, expected_frame, fps, clip_id, expected_frame, False, direction_lock=True, titles=True)
     groups = shot.get("keyframe_groups", [])
@@ -367,7 +369,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         player.check()
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
-                or ((window or layered) and saved != doc)
+                or ((window or layered or expected_doc is not None) and saved != doc)
                 or native.originals(saved, protected) != old or tracking_range.manual_keys(saved, clip) != manual
                 or native.locked_channels(saved, clip) != locked
                 or selected and expected_state is not None and st.player()[0] != expected_state[2]

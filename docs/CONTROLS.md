@@ -1509,6 +1509,21 @@ The pitch edit used 10.3° before the final field drag. The first Undo restored 
 
 Trimming the first interval to 90 active frames left 30 hidden samples. With a separate manual key at frame 100, a 2.5° roll at frame 60 changed all 120 stored samples of the first path, including the 30 hidden ones. The manual key and all 120 samples on the second path stayed identical. In separate checks, `dji_tracking_keyframe` with `action="adjust"` and `via="input"` set yaw to −13.6° and FOV to 73.9° on that manual key without changing either path. Studio's Undo recovered the original nodes after each test.
 
+### Two-axis correction after a subject change
+
+On the eight-second OSV with a native title and a separate soundtrack, tracking the roof from frame 60 through 119 introduced a jump at 120 when Studio returned to the tree. The MCP previewed `dji_tracking_join` with `method="both"` at 120. It listed yaw 4.3°, then a pitch entry of 10.9° and a field drag to −2.1°. One confirmation ran all three operations in the Video inspector. The client checked the complete draft and requested angle between fields.
+
+| Motion at the outgoing boundary | Before | Saved |
+|---|---:|---:|
+| Yaw | −4.70065° | −0.02087° |
+| Pitch | +2.14305° | −0.03672° |
+| Combined angular step | 5.16611° | 0.04224° |
+| Median feature displacement at 119–120 | 23.022 px | 0.232 px |
+
+The image measurements used six native 949 × 534 player frames per run, 117 through 122, excluding the top-left telemetry area. Lucas–Kanade tracking retained 932 of 1,000 features before correction and 1,000 afterward with a forward/backward error below one pixel. Median displacement at 118–119 was 0.397 px in both runs. At 120–121 it changed from 0.577 to 0.610 px. These numbers describe this scene only.
+
+The active and hidden poses of the incoming path shifted uniformly. The preceding paths, 100% image scales, 60° FOV and distortion of 1 stayed intact. The next preview returned no action. The correction changes the framing of the whole incoming group. Check its far end as well.
+
 ### Reduce a jump between tracking paths
 
 The optional `method="input"` compares the predicted yaw and pitch errors after rounding to tenths of a degree. It proposes the single field with the largest reduction in squared error that keeps the whole path in range. This works independently of the calibrated player drag sizes. Check `targets`, `edits` and `expected_revision` before confirming. Preview again after each correction. A request using the inspector's revision or a revision from before the previous edit was refused.

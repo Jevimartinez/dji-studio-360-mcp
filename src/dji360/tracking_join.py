@@ -1,4 +1,4 @@
-"""Preview one native adjustment to reduce a Smart Tracking pose discontinuity."""
+"""Preview native adjustments to reduce a Smart Tracking pose discontinuity."""
 from __future__ import annotations
 
 import math
@@ -7,7 +7,7 @@ from typing import Literal
 from . import draft, gui, native, timeline, tracking_cut, tracking_range, tracking_reset, tracking_view as view
 from .playback import Player
 
-Method = Literal["auto", "inspector", "player", "input"]
+Method = Literal["auto", "inspector", "player", "input", "both"]
 AXES = ("yaw", "pitch")
 
 
@@ -168,12 +168,12 @@ def gesture(sample, jump, box, method):
     return None
 
 
-def numeric_action(sample, path, error):
-    """Choose one absolute field target only when the rounded pose improves the join."""
+def numeric_fields(sample, path, error, *, both=False):
+    """Check all intermediate poses before touching either inspector field."""
     from .tracking_input import targets
 
     current = view.pose(sample)
-    best = None
+    choices = []
     blocked = None
     for axis in AXES:
         target = current[axis]-error[axis]
@@ -181,24 +181,37 @@ def numeric_action(sample, path, error):
             target = view.delta(0., target, axis)
         value = round(target, 1)
         change = view.delta(current[axis], value, axis)
-        remaining = abs(view.delta(0., error[axis]+change, axis))
-        if remaining+.0002 >= abs(error[axis]):
+        remaining = view.delta(0., error[axis]+change, axis)
+        if abs(remaining)+.0002 >= abs(error[axis]):
             continue
+        if both and abs(value-current[axis]) > 10.1:
+            raise gui.StudioError("Use manual player reframing across the yaw wrap")
         try:
             _, _, goals = targets(sample, axis, value, path)
         except (ValueError, gui.StudioError) as exc:
             blocked = exc
             continue
-        if not goals:
-            continue
-        gain = error[axis]**2-remaining**2
-        if best is None or gain > best[0]:
-            best = gain, dict(setting=axis, value=value, via="input"), goals
-    if best is None:
-        if blocked:
-            raise gui.StudioError("Numeric correction would exceed a recorded path limit") from blocked
+        if goals:
+            gain = error[axis]**2-remaining**2
+            choices.append((gain, dict(setting=axis, targets=goals, value=value), remaining))
+    if blocked and (both or not choices):
+        raise gui.StudioError("Numeric correction would exceed a recorded path limit") from blocked
+    choices.sort(key=lambda c: -c[0])
+    fields, predicted = [], dict(error)
+    for _, field, remaining in choices:
+        fields.append(field)
+        predicted[field["setting"]] = remaining
+        if not both:
+            break
+    return fields, predicted
+
+
+def numeric_action(sample, path, error):
+    fields, _ = numeric_fields(sample, path, error)
+    if not fields:
         return None, []
-    return best[1], best[2]
+    field, = fields
+    return dict(setting=field["setting"], value=field["value"], via="input"), field["targets"]
 
 
 def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method, *, doc=None):
@@ -207,7 +220,11 @@ def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method, *, doc
     error = {k: view.delta(step.get(k, 0), jump[k], k) for k in AXES}
     if any(abs(v) > 10 for v in error.values()):
         raise gui.StudioError("Keep the relative path offset within 10 degrees per axis")
-    if method == "input":
+    if method == "both":
+        fields, remaining = numeric_fields(sample, paths[group_id], error, both=True)
+        action = {"fields": fields, "via": "input"} if fields else None
+        info.update(edits=sum(len(f["targets"]) for f in fields), predicted_remaining_error=remaining)
+    elif method == "input":
         action, goals = numeric_action(sample, paths[group_id], error)
         info.update(targets=goals, edits=len(goals))
     else:
@@ -215,7 +232,7 @@ def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method, *, doc
         if visible_title and method == "player":
             raise gui.StudioError("Use the inspector while a title is visible")
         action = gesture(sample, error, box, "inspector" if visible_title and method == "auto" else method)
-    if method != "input" and action and ("drag" in action or action.get("setting") == "pitch"):
+    if method not in ("input", "both") and action and ("drag" in action or action.get("setting") == "pitch"):
         margin = abs(error["pitch"])+1
         if any(abs(view.pose(k)["pitch"])+margin >= 90 for k in paths[group_id]["keyframes"]):
             raise gui.StudioError("This adjustment could reach the pitch limit on the recorded path")
@@ -231,8 +248,57 @@ def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method, *, doc
     revision_data = [paths, group_id, fps, box, method, action, step]
     if method == "input":
         revision_data.append(info["targets"])
+    if method == "both":
+        revision_data.append(doc)
     revision = tracking_reset.revision(pid, clip_id, frame, summary, revision_data)
     return {**info, "expected_revision": revision, "action": action, "before": jump, "alignment_error": error}
+
+
+def apply_fields(st, player, pid, doc, summary, paths, box, result):
+    """Stop on the first unverified save. Each field is a separate Studio edit."""
+    clip_id, group_id, frame = result["clip_id"], result["group_id"], result["frame"]
+    completed = []
+    backups = []
+    for field in result["action"]["fields"]:
+        axis = field["setting"]
+        try:
+            player.check()
+            if player.running() or player.frame() != frame or st.player()[0] != box:
+                raise gui.StudioError("The playhead or viewer changed")
+            edit = view.change(st, pid, clip_id, group_id, frame, setting=axis, value=field["value"],
+                               via="input", expected_state=(summary, paths, box), expected_doc=doc)
+            if edit["status"] != "verified":
+                raise gui.StudioError("The inspector did not confirm the requested field")
+            backups.append(edit["backup"])
+            saved = draft.load(pid)[1]
+            old, new = timeline.history_nodes(doc), timeline.history_nodes(saved)
+            if (group_id not in old or old.keys() != new.keys()
+                    or any(old[k] != new[k] for k in old if k != group_id)
+                    or not view.uniform(old[group_id], new[group_id], (axis,))):
+                raise gui.StudioError("Unexpected change outside the requested tracking field")
+            summary = draft.summarize(saved)
+            paths = native.originals(saved, native.paths_on_track(summary))
+            _, sample, residual = boundary(summary, paths, clip_id, group_id, frame, player.fps, doc=saved)
+            if (abs(view.pose(sample)[axis]-field["value"]) > .00004
+                    or edit["targets"] != field["targets"]):
+                raise gui.StudioError("The saved angle or intermediate steps did not match the preview")
+            step = result.get("original_step", {})
+            remaining = {k: view.delta(step.get(k, 0), residual[k], k) for k in AXES}
+            if abs(remaining[axis]-result["predicted_remaining_error"][axis]) > .0002:
+                raise gui.StudioError("The new alignment differs from the preview")
+            completed.append(axis)
+            doc = saved
+        except (gui.StudioError, ValueError, KeyError, IndexError, OSError) as exc:
+            if not backups:
+                raise
+            return {**result, "status": "partial" if completed else "unconfirmed",
+                    "completed_axes": completed, "check_axis": axis, "backups": backups,
+                    "warning": f"Stopped during {axis}. Inspect the saved path before a new preview. {exc}"}
+    delta = {k: view.delta(result["before"][k], residual[k], k) for k in completed}
+    improved = math.hypot(*remaining.values()) < math.hypot(*result["alignment_error"].values())
+    return {**result, "status": "verified" if improved else "review", "completed_axes": completed,
+            "backup": backups[0], "backups": backups, "residual": residual, "remaining_error": remaining,
+            "delta": delta, "joins": edit["joins"], "cut_joins": edit["cut_joins"]}
 
 
 def change(st, pid, clip_id, group_id, frame, method="auto", expected_revision=None, confirm=False):
@@ -250,6 +316,8 @@ def change(st, pid, clip_id, group_id, frame, method="auto", expected_revision=N
         raise gui.StudioError("Preview the current tracking join and confirm its expected_revision")
     if not result["action"]:
         return {**result, "status": "unchanged"}
+    if method == "both":
+        return apply_fields(st, player, pid, doc, summary, paths, box, result)
     edit = view.change(st, pid, clip_id, group_id, frame, **result["action"],
                        expected_state=(summary, paths, box))
     if edit["status"] != "verified":

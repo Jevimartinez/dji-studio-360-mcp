@@ -1925,7 +1925,10 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
     Constant-speed tracking accepts native titles and independent audio. During a title, auto uses the inspector.
     Auto chooses a measured player drag (1234 x 694, 949 x 534 or 868 x 488 at 60 degrees) or one inspector field.
     Use method="input" to correct one axis in tenths with the Video inspector. Check targets and edits
-    for an intermediate value. Confirm the same arguments and expected_revision.
+    for an intermediate value. Use method="both" for one confirmation of all improving numeric fields.
+    Check action.fields, edits and predicted_remaining_error. Each field can require two native operations.
+    Confirm the same arguments and expected_revision. On partial or unconfirmed, check completed_axes
+    and inspect the saved draft before another preview. Completed edits stay in the project.
     Manual keys must be outside all active paths. Hidden keys are preserved.
     For matching split paths, original_step is the camera motion to preserve. Check alignment_error before
     confirming and remaining_error afterward. The whole incoming path moves, including hidden samples.

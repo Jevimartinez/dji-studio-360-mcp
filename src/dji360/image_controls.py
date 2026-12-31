@@ -495,23 +495,28 @@ def correction(st, *, allow_hidden=False):
     # Expanded Log styles insert three wider sliders before Basic. Some or all can
     # be clipped when scrolling to the last correction, so check the visible suffix.
     extra = len(sliders)-len(draft.BASIC_FIELDS)
-    if 1 <= extra <= 3:
+    if not 0 <= extra <= 3:
+        raise gui.StudioError("Cannot identify the Basic correction panel")
+    scale = st.s/.4
+    # Studio can render all three section headers in a compact layout.
+    gap_pixels = sliders[extra+7]["box"][1]-sliders[extra+6]["box"][1]
+    section_gap = 60 if abs(gap_pixels-60*scale) <= 3 else 75
+    if extra:
         first = sliders[extra]["box"]
         for index, row in enumerate(sliders[:extra]):
-            y = first[1]-round((138+28*(extra-index-1))*st.s/.4)
+            y = first[1]-round((63+section_gap+28*(extra-index-1))*scale)
             expected = (first[0]-round(8*st.s/.4), y, first[2], y+first[3]-first[1])
             if any(abs(a-b) > 2 for a, b in zip(row["box"], expected)):
                 raise gui.StudioError("Unexpected sliders above Basic correction")
         sliders = sliders[extra:]
-    if len(sliders) != len(draft.BASIC_FIELDS) or len(checks) > 1 or (not checks and not allow_hidden):
+    if len(checks) > 1 or (not checks and not allow_hidden):
         raise gui.StudioError("Cannot identify the Basic correction panel")
     check = checks[0] if checks else None
-    scale = st.s/.4
     if check and (not check["enabled"] or "checked" not in check or check["box"][3] >= sliders[0]["box"][1]):
         raise gui.StudioError("Unexpected Basic correction switch")
     enabled = check["checked"] if check else sliders[0]["enabled"]
     for index, item in enumerate(sliders):
-        gap = 75 if index in (7, 11) else 28
+        gap = section_gap if index in (7, 11) else 28
         if (item["box"][0] != sliders[0]["box"][0] or item.get("value") is None
                 or item["enabled"] != enabled
                 or (index and abs(item["box"][1]-sliders[index-1]["box"][1]-gap*scale) > 3)):

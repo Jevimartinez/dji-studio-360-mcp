@@ -279,3 +279,19 @@ def test_basic_status_and_preview_recheck_live_levels_without_writing(monkeypatc
 def test_basic_status_rejects_edit_requests_before_opening(preview, values):
     with pytest.raises(ValueError):
         image.adjust(None, 1, "clip", "status", values, preview=preview)
+
+
+@pytest.mark.parametrize("offset", [0, 144, 271])
+def test_basic_compact_section_headers_are_consistent(monkeypatch, offset):
+    st, items = basic_panel(monkeypatch, offset)
+    levels = items[-13:]
+    for i, (row, _) in enumerate(levels):
+        x, y, right, bottom = row["box"]
+        delta = 15*(1+int(i >= 7)+int(i >= 11))
+        row["box"] = x, y-delta, right, bottom-delta
+    assert image.read_levels(st) == {"enabled": True, **dict(zip(image.draft.BASIC_FIELDS, range(13)))}
+    for row, _ in levels[11:]:
+        x, y, right, bottom = row["box"]
+        row["box"] = x, y+15, right, bottom+15
+    with pytest.raises(gui.StudioError, match="layout"):
+        image.read_levels(st)

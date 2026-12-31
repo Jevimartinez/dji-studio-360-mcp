@@ -215,16 +215,23 @@ def saved_groups(doc, clip_id, groups):
     return result
 
 
+def picture_target(summary, clip_id):
+    clips = timeline.layer_video(summary)
+    idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
+    if clips[idx]["type"] != "PanoramaVideo":
+        raise gui.StudioError("Choose a 360 video clip for a camera movement")
+    return idx, clips
+
+
 def target(summary, clip_id, item, fps, frame=None, expected_groups=None, replace_group_id=None):
-    idx = clip_menu.index_of(summary, clip_id)
-    clips = timeline.tracks(summary)[0]
+    idx, clips = picture_target(summary, clip_id)
     clip = clips[idx]
     keys = clip["keyframes"]
     if (clip.get("view_mode") != "free view" or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1
             or len(keys) > 1 or (keys and keys[0]["t"] != 0)
             or clip.get("transition_out") or (idx and clips[idx-1].get("transition_out"))):
         raise gui.StudioError("Use a normal-speed Free View shot without transitions or manual keys after zero")
-    if frame is not None and (type(frame) is not int or timeline.clip_at(summary, frame, fps)[0] != idx):
+    if frame is not None and (type(frame) is not int or timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)[0] != idx):
         raise ValueError("Pause on the target shot")
     if frame is not None and keys and frame == round(clip["timeline"][0]*fps):
         raise ValueError("Move past the existing first-frame key before pressing Add")
@@ -239,7 +246,7 @@ def confirmed(old, new, idx, item, fps, frame=None, replace_group_id=None):
     a, b = deepcopy(old), deepcopy(new)
     before = timeline.tracks(a)[0][idx]
     rows = timeline.tracks(b)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if len(rows) != len(timeline.tracks(a)) or len(rows[0]) <= idx:
         return False
     after = rows[0][idx]
     groups = after.pop("keyframe_groups", [])
@@ -308,10 +315,8 @@ def add_at_player(st, player, before, category, item, index, point, frame, *, or
             raise gui.StudioError(ui.STALE)
         image = st.shot()
         saved = draft.load(pid)[1]
-        if original is not None:
-            clip_id, existing, snapshot = original
-            if saved_groups(saved, clip_id, existing) != snapshot:
-                raise gui.StudioError(ui.STALE)
+        if original is not None and saved != original:
+            raise gui.StudioError(ui.STALE)
         if (not plus_badge(image, x+26, y+26) or not effects.selected_sample(image, x, y)
                 or ui.editor(st, pid) != player.state or player.indicator.IsEnabled
                 or st.rel(player.indicator) != handle or draft.summarize(saved) != before):
@@ -380,25 +385,29 @@ def movement(st, pid, category, preset=None, clip_id=None, expected_frame=None,
     snapshot = saved_groups(original, clip_id, existing)
     keep = [g for g in existing if g["id"] != replace_group_id]
     preserved = {g["id"]: snapshot[g["id"]] for g in keep}
+    layers = native.tracking_layers(original, before, movements=True)
+    removed = [replace_group_id] if replace_group_id else []
+    protected = native.tracking_channels(original, timeline.tracks(before)[0][idx], removed, movements=True)
     if expected_frame is not None and (player.frame() != expected_frame or player.running()):
         raise gui.StudioError("Pause on the expected frame before adding a movement")
     show(st, player, before, category)
-    framing.select(st, pid, clip_id)
-    clips = timeline.tracks(before)[0]
-    boxes, selected = framing.selection(st, clips, player.scale)
-    if selected != [idx] or boxes[0][0] != 106 or clips[0]["timeline"][0] != 0:
-        raise gui.StudioError("Scroll to zero and fit the OSV track")
-    x, y = boxes[idx][:2]
+    timeline.select_layer(st, player, before, [clip_id])
+    clips = timeline.layer_video(before)
+    boxes, selected = framing.layer_selection(st, player, before)
+    if selected != [idx] or framing.osv_header(boxes[0], clips)[0] != 106 or clips[0]["timeline"][0] != 0:
+        raise gui.StudioError("Scroll to zero and fit the video track")
+    x, y = framing.osv_header(boxes[idx], clips)[:2]
     backup = str(draft.backup(pid))
     start = tile(st, category, item, index, st.shot())
     guard(st, player, before)
-    if framing.selection(st, clips, player.scale) != (boxes, selected):
+    if (framing.layer_selection(st, player, before) != (boxes, selected)
+            or draft.load(pid)[1] != original or st.overlay()):
         raise gui.StudioError(ui.STALE)
     if expected_frame is None:
         ui._drag(st, st.hwnd, start, (x-21, y+34))
     else:
         handle = add_at_player(st, player, before, category, item, index, start, expected_frame,
-                               original=(clip_id, existing, snapshot))
+                               original=original)
     deadline = time.monotonic()+16
     while time.monotonic() < deadline:
         time.sleep(.5)
@@ -414,6 +423,9 @@ def movement(st, pid, category, preset=None, clip_id=None, expected_frame=None,
             player.check()
             shot = timeline.tracks(new)[0][idx]
             group, = [g for g in shot["keyframe_groups"] if g["id"] not in snapshot]
+            if (native.tracking_layers(saved, new, movements=True) != layers
+                    or native.tracking_channels(saved, shot, [group["id"]], movements=True) != protected):
+                break
             if expected_frame is not None:
                 effects.restore_frame(st, pid, player.state, new, expected_frame, handle)
             result = {"status": "verified", "clip_id": clip_id, "group": group, "backup": backup}

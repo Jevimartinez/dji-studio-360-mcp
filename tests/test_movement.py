@@ -42,7 +42,7 @@ def test_native_captions(title, observed):
 def before():
     shot = {"clip_id": "id", "type": "PanoramaVideo", "view_mode": "free view", "speed": 1,
             "timeline": [0, 7], "source_in": 16, "keyframes": [], "static_view": {"yaw": 40}}
-    return {"tracks": [{"clips": [shot]}], "markers": []}
+    return {"tracks": [{"type": 1, "id": "video", "clips": [shot]}], "markers": []}
 
 
 ITEM = {"preset": "Camera_360_05", "seconds": 4, "samples": 2, "key_times": [0, 4]}
@@ -336,3 +336,54 @@ def test_add_rejects_preview_browse_and_a_key_at_the_same_frame():
     with pytest.raises(ValueError, match="first-frame key"):
         mv.target(doc, "id", ITEM, 30, 0)
     assert mv.target(doc, "id", ITEM, 30, 15) == 0
+
+
+def layered():
+    doc = before()
+    doc["tracks"][0]["clips"].append(dict(clip_id="flat", type="VideoClip", timeline=[7, 9]))
+    doc["tracks"].extend([
+        dict(id="music", type=2, clips=[dict(clip_id="wav", type="AudioClip", audio={"extracted": False})]),
+        dict(id="titles", type=3, clips=[dict(clip_id="text", type="TextClip", text="Caption")]),
+        dict(id="fx", type=2, clips=[dict(clip_id="sound", type="AudioClip", audio={"extracted": False})]),
+    ])
+    return doc
+
+
+def test_movement_resolves_only_the_video_row_and_compares_every_layer():
+    doc = layered()
+    assert mv.target(doc, "id", ITEM, 30, 30) == 0
+    with pytest.raises(gui.StudioError, match="360"):
+        mv.target(doc, "flat", ITEM, 30, 215)
+    for clip in ("text", "wav", "sound"):
+        with pytest.raises(ValueError):
+            mv.target(doc, clip, ITEM, 30, 30)
+    new = deepcopy(doc)
+    shot = new["tracks"][0]["clips"][0]
+    del shot["static_view"]
+    shot["keyframe_groups"] = [motion_group("g", 1)]
+    assert mv.confirmed(doc, new, 0, ITEM, 30, 30)
+    for track in new["tracks"]:
+        track["clips"][-1]["changed"] = True
+        assert not mv.confirmed(doc, new, 0, ITEM, 30, 30)
+        del track["clips"][-1]["changed"]
+    doc["tracks"][-1]["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError):
+        mv.target(doc, "id", ITEM, 30, 30)
+
+
+def test_movement_guard_keeps_raw_title_audio_and_their_assets():
+    nodes = [{"id": t["id"], "__type__": "Track"} for t in layered()["tracks"][1:]]
+    nodes.extend({"id": c["clip_id"], "__type__": c["type"], "parent_id": t["id"]}
+                 for t in layered()["tracks"][1:] for c in t["clips"])
+    nodes.extend([dict(id="style", __type__="TextBasicFilter", parent_id="text", weight=700),
+                  dict(id="file", __type__="Asset", type=2),
+                  dict(id="meta", __type__="Metadata", parent_id="file"),
+                  dict(id="preset", __type__="Asset", type=15)])
+    doc = {"data": {"nodes": nodes}}
+    keep = mv.native.tracking_layers(doc, layered(), movements=True)
+    assert set(keep) == {n["id"] for n in nodes} - {"preset"}
+    assert "preset" in mv.native.tracking_layers(doc, layered())
+    for name in keep:
+        changed = deepcopy(doc)
+        mv.timeline.history_nodes(changed)[name]["hidden"] = True
+        assert mv.native.tracking_layers(changed, layered(), movements=True) != keep

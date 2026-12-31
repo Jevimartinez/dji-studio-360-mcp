@@ -155,3 +155,22 @@ def test_drag_requires_a_stable_selected_movement_and_exact_save(monkeypatch, ca
         mr.ui._drag.assert_not_called()
         if case == "wrong_selection":
             st._send.assert_not_called()
+
+
+def test_exclude_only_the_owned_template_from_raw_camera_checks():
+    doc, cid, shot = fixture()
+    channel = native.free_channel(doc, cid)
+    nodes = mr.timeline.history_nodes(doc)
+    nodes["g"]["parent_id"] = channel["id"]
+    keep = native.tracking_channels(doc, shot, ["g"], movements=True)
+    with pytest.raises(gui.StudioError):
+        native.tracking_channels(doc, shot, ["g"])
+    detached = deepcopy(doc)
+    detached["data"]["nodes"].remove(nodes["g"])
+    del native.free_channel(detached, cid)["group_refs"]
+    assert native.tracking_channels(detached, shot) == keep
+    native.free_channel(detached, cid)["keyframes"] = [{"p": 16000000}]
+    assert native.tracking_channels(detached, shot) != keep
+    nodes["g"]["parent_id"] = "other"
+    with pytest.raises(gui.StudioError):
+        native.tracking_channels(doc, shot, ["g"], movements=True)

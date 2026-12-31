@@ -136,7 +136,7 @@ def tracking_button(st, player, panel, guard):
     return button
 
 
-def tracking_layers(doc, summary):
+def tracking_layers(doc, summary, *, movements=False):
     """Keep title and audio subtrees and their assets, including fields omitted by the reader."""
     rows = summary["tracks"][1:]
     if not rows:
@@ -145,7 +145,9 @@ def tracking_layers(doc, summary):
     roots = {t["id"] for t in rows}
     if not roots <= nodes.keys() or len(roots) != len(rows):
         raise gui.StudioError("Cannot verify the original title and audio tracks")
-    roots.update(k for k, n in nodes.items() if n["__type__"] == "Asset")
+    # Adding/removing a movement changes type-15 template assets and their references.
+    roots.update(k for k, n in nodes.items() if n["__type__"] == "Asset"
+                 and not (movements and n.get("type") == 15))
     ids = draft._descendants(list(nodes.values()), roots)
     if any(c["clip_id"] not in ids for t in rows for c in t["clips"]):
         raise gui.StudioError("Cannot verify all title and audio clips")
@@ -382,7 +384,7 @@ def locked_channels(doc, clip, group_id=None, *, keys=False, offset=False):
     return tracking_channels(doc, clip, groups, keys=keys, offset=offset)
 
 
-def tracking_channels(doc, clip, groups=(), *, keys=False, offset=False):
+def tracking_channels(doc, clip, groups=(), *, keys=False, offset=False, movements=False):
     """Snapshot all perspectives except confirmed edits on the active tracking channel."""
     cid = clip["clip_id"]
     keep, mark = framing.manual_channels(doc, cid, keys=keys, offset=offset)
@@ -398,7 +400,7 @@ def tracking_channels(doc, clip, groups=(), *, keys=False, offset=False):
                   for link in node.get("group_refs", []) if link.get("g") == group_id]
         group = keep.pop(group_id, {})
         if (owners != [ref] or group.get("__type__") != "PanoramaKeyframeGroup"
-                or group.get("type") != 2 or group.get("parent_id") != ref):
+                or group.get("type") != (1 if movements else 2) or group.get("parent_id") != ref):
             raise gui.StudioError("Cannot verify the selected tracking group")
         other = [link for link in channel.pop("group_refs") if link.get("g") != group_id]
         if other:

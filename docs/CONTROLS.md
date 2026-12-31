@@ -414,6 +414,10 @@ Undo restored the full summary after each removal. All three source sizes and mo
 
 To repeat on the disposable InsertBench project described below, use `python tests/live_mixed.py --edit-scratch-project ID --clip-menu` with the media grid visible.
 
+### Clip volume label and mixer previews
+
+On a five-second WAV at 49%, double-clicking Volume restored 100% and left the two-second fade-in intact. On a three-second trim with both fades enabled, `dji_clip_audio` previewed 43%, saved it, then previewed and applied `setting="reset_volume"`. At 100% every saved node matched the state from before the volume edits. Preview leaves the draft unchanged and checks the requested clip, frame and inspector. For multiple audio segments the client also checks the selection by ID, even when two clips have identical mixer settings.
+
 ### Track speaker
 
 `dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes a track ID and an optional target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.
@@ -2281,6 +2285,8 @@ On Film frame 04, typing 0.370 or .37 into the intensity field saved 0.30. A req
 On Rolling film 02 the dark left film strip softened the first pixel of the checkmark. The connector now accepts the dimmer tip only when the bright continuation, both strokes and surrounding gaps are present. A fresh client reported the mark on Rolling film 02 alone among nine visible Retro tiles. Clicking the checkmark started the library preview and left the effect attached. The timeline command returned to the original paused frame. The three-dot menu showed only General Dashboard on this shot. Right-clicking the tile did not open a removal menu.
 
 #### Inspector fields
+
+On Snow 01 the circular arrow left the enabled effect and its saved ID unchanged. Right-clicking the effect name and the inspector heading produced no menu. The clip context menu deletes the entire shot. Use the Effects switch to hide the effect while retaining its settings.
 
 Snow 01 and Blur 01 displayed the Effects switch and name with no parameter slider. Fisheye reported zero sliders through MCP. Vignette and Noise also had no numeric parameters in the saved EffectFilter. Mosaic exposed a slider, a numeric field, two stepper buttons and a reset arrow. The switch and the name were verified separately from each numeric change.
 

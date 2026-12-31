@@ -190,3 +190,110 @@ def test_removal_retries_only_for_unchanged_popup_and_selection(monkeypatch, eve
             audio.confirm_removal(st, player, {}, 5, (180, 400))
     assert st._send.call_count == (2 if event == "ignored" else 1)
     assert all(call.args == (st.hwnd, 225, 479) for call in st._send.call_args_list)
+
+
+def mix_doc(level=.49, fade=None):
+    raw = [{"id": "music", "__type__": "AudioClip", "filters": [{"k": "AudioBasicFilter", "v": "level"}]},
+           {"id": "level", "__type__": "AudioBasicFilter", "parent_id": "music", "volume": level},
+           {"id": "other", "__type__": "AudioBasicFilter", "parent_id": "embedded", "volume": .49}]
+    if fade is not None:
+        raw[0]["filters"].append({"k": "FadeFilter", "v": "fade"})
+        raw.append(dict(id="fade", __type__="FadeFilter", parent_id="music", layer=-1,
+                        local_range=[0, 0], **fade))
+    return {"data": {"nodes": raw}}
+
+
+def test_mixer_checks_raw_levels_and_the_other_fade():
+    before = mix_doc()
+    after = mix_doc(1)
+    protected = audio.mix_nodes(before, "music", "volume")
+    assert audio.mix_nodes(after, "music", "volume") == protected
+    after["data"]["nodes"][2]["volume"] += 1e-8
+    assert audio.mix_nodes(after, "music", "volume") != protected
+    faded = mix_doc(fade={"fade_in": 2000000})
+    both = mix_doc(fade={"fade_in": 2000000, "fade_out": 2000000})
+    assert audio.mix_nodes(faded, "music", "fade_in") == audio.mix_nodes(before, "music", "fade_in")
+    assert audio.mix_nodes(faded, "music", "fade_out") == audio.mix_nodes(both, "music", "fade_out")
+    assert audio.mix_nodes(faded, "music", "fade_in") != audio.mix_nodes(both, "music", "fade_in")
+    assert faded == mix_doc(fade={"fade_in": 2000000})
+    faded["data"]["nodes"][-1]["parent_id"] = "embedded"
+    with pytest.raises(gui.StudioError):
+        audio.mix_nodes(faded, "music", "fade_in")
+
+
+@pytest.fixture
+def mixer(monkeypatch):
+    from unittest.mock import Mock
+
+    st, player = Mock(hwnd=5), Mock(pid=1, scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 15
+    before = layered()
+    item = before["tracks"][1]["clips"][0]
+    item["clip_id"] = "music"
+    item["audio"]["volume"] = 49
+    before["tracks"][2]["clips"][0]["audio"]["volume"] = 49
+    doc = mix_doc()
+    monkeypatch.setattr(audio, "Player", lambda *a: player)
+    monkeypatch.setattr(audio.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(audio.draft, "summarize", lambda d: deepcopy(before))
+    monkeypatch.setattr(audio.draft, "backup", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(audio.timeline, "select_layer", Mock(return_value={"clip_ids": ["music"]}))
+    monkeypatch.setattr(audio, "controls", Mock(return_value={
+        "volume": (184, 115, 339, 155), "fade_in": (353, 162, 377, 176), "fade_out": (353, 190, 377, 204)}))
+    st.ocr.return_value = [("Volume", (121, 130, 165, 140))]
+    return st, player, before, doc
+
+
+@pytest.mark.parametrize("setting,opts,want,edits", [
+    ("volume", {"value": 0}, 0, 1), ("volume", {"value": 49}, 49, 0),
+    ("reset_volume", {}, 100, 1), ("fade_in", {"enabled": True}, True, 1),
+    ("fade_out", {"enabled": False}, False, 0)])
+def test_preview_preserves_the_clip_and_switches(mixer, setting, opts, want, edits):
+    st, _, before, doc = mixer
+    result = audio.mix(st, 1, "music", setting, **opts, preview=True)
+    assert result["audio"] == before["tracks"][1]["clips"][0]["audio"]
+    assert result["target"] == want and result["edits"] == edits and result["status"] == "preview"
+    st._send.assert_not_called()
+    audio.draft.backup.assert_not_called()
+    assert doc == mix_doc()
+
+
+@pytest.mark.parametrize("change", ["frame", "selection", "label", "two_labels", "position"])
+def test_mixer_refuses_changed_clip_or_label(mixer, change):
+    st, player, _, _ = mixer
+    if change == "frame":
+        player.frame.side_effect = [15, 16]
+    elif change == "selection":
+        audio.timeline.select_layer.return_value = {"clip_ids": ["other"]}
+    elif change == "label":
+        st.ocr.return_value = [("Speed", (121, 130, 165, 140))]
+    elif change == "two_labels":
+        st.ocr.return_value *= 2
+    else:
+        st.ocr.return_value = [("Volume", (121, 105, 165, 115))]
+    with pytest.raises(gui.StudioError):
+        audio.mix(st, 1, "music", "reset_volume", preview=True)
+    st._send.assert_not_called()
+    audio.draft.backup.assert_not_called()
+
+
+def test_label_reset_preserves_neighbor_and_checks_save(mixer, monkeypatch):
+    from unittest.mock import Mock, call
+
+    st, _, before, doc = mixer
+
+    def wait(player, original, verify, backup):
+        before["tracks"][1]["clips"][0]["audio"]["volume"] = 100
+        doc.update(mix_doc(1))
+        assert verify(before)
+        return before
+
+    monkeypatch.setattr(audio.draft, "backup", Mock(return_value="backup"))
+    monkeypatch.setattr(audio, "wait", wait)
+    result = audio.mix(st, 1, "music", "reset_volume")
+    assert result["audio"]["volume"] == 100
+    assert before["tracks"][2]["clips"][0]["audio"]["volume"] == 49
+    assert st._send.call_args_list == [call(5, 143, 135, hover=.15), call(5, 143, 135, 0x203, 0x202)]
+    assert audio.mix(st, 1, "music", "reset_volume")["status"] == "unchanged"
+    assert st._send.call_count == 2

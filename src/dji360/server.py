@@ -1095,15 +1095,17 @@ def dji_remove_audio(project_id: int, track_id: str, clip_id: str, confirm: bool
 
 @tool
 def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | None = None,
-                   value: int | None = None, enabled: bool | None = None) -> str:
+                   value: int | None = None, enabled: bool | None = None, preview: bool = False) -> str:
     """Mix a normal-speed shot with embedded audio on a visible video track, its extracted audio,
     or one independent segment on a local audio track. Show all rows when sounds overlap.
     Show all native titles and soundtracks from frame zero. Video shots must expose Studio's Audio tab.
-    Set volume with integer value 0–100. For audio clips at least four seconds long, use enabled
+    Set volume with an integer value from 0 to 100. Use reset_volume alone to double-click the label.
+    Use preview=true to check an edit and return the desired percentage or switch state.
+    For audio clips at least four seconds long, use enabled
     with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
     """
     with gui.studio(launch=False) as st:
-        return _json(clip_audio.mix(st, project_id, clip_id, setting, value, enabled))
+        return _json(clip_audio.mix(st, project_id, clip_id, setting, value, enabled, preview=preview))
 
 
 @tool

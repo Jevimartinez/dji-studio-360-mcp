@@ -8,7 +8,7 @@ from typing import Literal
 from . import clip_menu, draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
-Setting = Literal["volume", "fade_in", "fade_out"]
+Setting = Literal["volume", "reset_volume", "fade_in", "fade_out"]
 
 
 def read(pid):
@@ -298,11 +298,50 @@ def confirmed(before, after, setting, want, clip_id=None):
     return (0 < actual <= 2) if want else actual == 0
 
 
-def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
-    if (setting not in (None, "volume", "fade_in", "fade_out") or
-            (setting == "volume") != (value is not None) or
-            (setting in ("fade_in", "fade_out")) != (enabled is not None)):
-        raise ValueError("Use value with volume or enabled with one fade")
+def mix_nodes(doc, clip_id, field):
+    """Keep raw nodes except the one level Studio is about to write."""
+    nodes = timeline.history_nodes(doc)
+    if not nodes or clip_id not in nodes:
+        raise gui.StudioError("Expected unique audio project nodes")
+    clip = nodes[clip_id]
+    kind = "AudioBasicFilter" if field == "volume" else "FadeFilter"
+    links = clip.get("filters", [])
+    refs = [row["v"] for row in links if row["k"] == kind]
+    owned = [n for n in nodes.values() if n.get("__type__") == kind and n.get("parent_id") == clip_id]
+    if not refs and not owned and kind == "FadeFilter":
+        return nodes
+    if len(owned) != 1 or refs != [owned[0]["id"]]:
+        raise gui.StudioError("Cannot verify the audio filter on the selected clip")
+    node = owned[0]
+    kept = {k: v for k, v in node.items() if k != field}
+    if kind == "FadeFilter" and kept == {"id": node["id"], "parent_id": clip_id,
+                                         "__type__": kind, "layer": -1, "local_range": [0, 0]}:
+        # Studio can add or drop a fade filter when the first or last switch changes.
+        nodes.pop(node["id"])
+        nodes[clip_id] = dict(clip, filters=[row for row in links if row["k"] != kind])
+    else:
+        nodes[node["id"]] = kept
+    return nodes
+
+
+def volume_label(st, slider):
+    left, top, _, bottom = slider
+    words = st.ocr((left-74, top, left-3, bottom), 3)
+    if len(words) == 1 and gui.matches("volume", words[0][0]):
+        x, y = ui.center(words[0][1])
+        if left-64 < x < left-9 and abs(y-(top+bottom)//2) <= 4:
+            return x, y
+    raise gui.StudioError("Cannot verify the Volume label beside the slider")
+
+
+def mix(st, pid, clip_id, setting=None, value=None, enabled=None, *, preview=False):
+    if (setting not in (None, "volume", "reset_volume", "fade_in", "fade_out")
+            or (setting == "volume") != (value is not None)
+            or (setting in ("fade_in", "fade_out")) != (enabled is not None)
+            or enabled is not None and type(enabled) is not bool):
+        raise ValueError("Use value with volume, enabled with one fade or reset_volume alone")
+    if preview and setting is None:
+        raise ValueError("Choose a volume or fade edit to preview")
     if value is not None and (type(value) is not int or not 0 <= value <= 100):
         raise ValueError("Use an integer volume from 0 to 100")
     before = read(pid)
@@ -313,52 +352,75 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     if enabled and item["timeline"][1] - item["timeline"][0] < 4:
         raise ValueError("Leave four seconds for Studio's two fade switches")
     player = Player(st, pid)
-    segmented = separate and (len(before["tracks"]) > 2 or len(before["tracks"][1]["clips"]) > 1)
-    if segmented:
-        timeline.select_layer(st, player, before, [clip_id])
-        check(player, before)
-    elif separate and not item["audio"]["extracted"]:
-        # Keep supporting an already selected soundtrack when its row is scrolled out.
-        check(player, before)
+    check(player, before)
+    frame = player.frame()
+    original = draft.load(pid)[1]
+    if draft.summarize(original) != before:
+        raise gui.StudioError(ui.STALE)
+    extracted_audio = separate and item["audio"]["extracted"]
+    if extracted_audio:
+        select(st, player, before, True)
+    elif separate and len(before["tracks"]) == 2 and len(before["tracks"][1]["clips"]) == 1:
+        # A scrolled single audio row can still be identified by its two fade switches.
         try:
             controls(st, item)
+        except gui.StudioNotResponding:
+            raise
         except gui.StudioError:
             timeline.select_layer(st, player, before, [clip_id])
-            check(player, before)
-    elif separate:
-        select(st, player, before, True)
     else:
         timeline.select_layer(st, player, before, [clip_id])
-        check(player, before)
-        ui.inspector(st, pid, "audio")
+        if not separate:
+            ui.inspector(st, pid, "audio")
     boxes = controls(st, item)
     current = item["audio"]
-    want = value if setting == "volume" else enabled
-    if not setting or (current[setting] if value is not None else bool(current[setting])) == want:
-        return {"clip_id": clip_id, "status": "verified" if not setting else "unchanged", "audio": current}
-    backup = str(draft.backup(pid))
-    box = boxes[setting]
-    point = (box[0]+6+round(143*value/100), 135) if value is not None else ui.center(box)
-    for _ in range(3):
+    result = {"clip_id": clip_id, "audio": current, "frame": frame}
+    reset = setting == "reset_volume"
+    field = "volume" if reset else setting
+    want = 100 if reset else value if field == "volume" else enabled
+
+    def guard():
         check(player, before)
-        if segmented:
-            selected_ids = timeline.select_layer(st, player, before, None)
-            if selected_ids["clip_ids"] != [clip_id]:
+        if extracted_audio:
+            x, y = header(st)
+            if not selected(st.shot(), x, y+81):
                 raise gui.StudioError(ui.STALE)
-            check(player, before)
-        elif not separate:
-            videos = before["tracks"][0]["clips"]
-            active = framing.selection(st, videos, player.scale, allow_flat=True)[1]
-            if active != framing.selection_indices(videos, [clip_id]):
+        elif not separate or len(before["tracks"]) > 2 or len(before["tracks"][1]["clips"]) > 1:
+            if timeline.select_layer(st, player, before, None)["clip_ids"] != [clip_id]:
                 raise gui.StudioError(ui.STALE)
-        if controls(st, item) != boxes:
+        if controls(st, item) != boxes or player.frame() != frame or draft.load(pid)[1] != original:
             raise gui.StudioError(ui.STALE)
-        st._send(st.hwnd, *point, hover=.15)
-        time.sleep(.8)
-        live = [i for i, _ in ui.controls(st) if i["box"] == box]
-        if len(live) != 1 or live[0].get("value" if value is not None else "checked") == want:
-            break
-    after = wait(player, before, lambda data: confirmed(before, data, setting, want, clip_id), backup)
-    result = target(after, clip_id, segments=True, layers=True)
-    controls(st, result)
-    return {"clip_id": clip_id, "status": "verified", "audio": result["audio"], "backup": backup}
+
+    if not field:
+        guard()
+        return dict(result, status="verified")
+    unchanged = (current[field] if field == "volume" else bool(current[field])) == want
+    if unchanged and not preview:
+        guard()
+        return dict(result, status="unchanged")
+    protected = mix_nodes(original, clip_id, field)
+    box = boxes[field]
+    if reset:
+        point = volume_label(st, box)
+    elif field == "volume":
+        point = box[0]+6+round(143*value/100), 135
+    else:
+        point = ui.center(box)
+    if preview:
+        guard()
+        return dict(result, status="preview", setting=setting, target=want, edits=int(not unchanged))
+    backup = str(draft.backup(pid))
+    guard()
+    if reset and volume_label(st, box) != point:
+        raise gui.StudioError(ui.STALE)
+    st._send(st.hwnd, *point, hover=.15)
+    if reset:
+        st._send(st.hwnd, *point, 0x203, 0x202)
+    after = wait(player, before, lambda data: confirmed(before, data, field, want, clip_id), backup)
+    saved = target(after, clip_id, segments=True, layers=True)
+    controls(st, saved)
+    doc = draft.load(pid)[1]
+    if (player.running() or player.frame() != frame or draft.summarize(doc) != after
+            or mix_nodes(doc, clip_id, field) != protected):
+        raise gui.StudioError(f"Check the saved audio and playhead before retrying. Backup: {backup}")
+    return dict(result, status="verified", audio=saved["audio"], backup=backup)

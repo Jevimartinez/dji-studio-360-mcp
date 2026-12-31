@@ -124,3 +124,121 @@ def test_retained_filter_asset_keeps_exact_metadata_and_catalog_position():
         assert not effects.application_verified(stale, original, "clip", style=True)
     nodes[0]["assets"] = ["air", "existing", "night"]
     assert not effects.application_verified(original, updated, "clip", style=True)
+
+
+@pytest.fixture
+def filter_panel(monkeypatch):
+    from unittest.mock import Mock
+    from dji360 import filter_library as library
+
+    st, player = Mock(), Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 10
+    st.ocr.return_value = [("Strength", ())]
+    from PIL import Image, ImageDraw
+
+    icon = Image.new("L", (19, 19), 32)
+    draw = ImageDraw.Draw(icon)
+    draw.arc((3, 2, 15, 15), 200, 520, fill=170, width=2)
+    draw.rectangle((3, 3, 6, 6), fill=170)
+    st.shot().crop.return_value = icon
+    doc = {"summary": summary()}
+    monkeypatch.setattr(draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(draft, "summarize", lambda d: d["summary"])
+    monkeypatch.setattr(draft, "backup", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(filters.effects, "protected_nodes", Mock())
+    monkeypatch.setattr(filters.timeline, "select_layer", Mock())
+    monkeypatch.setattr(filters.framing, "layer_selection", lambda *a: ([], [0]))
+    monkeypatch.setattr(filters.curves, "tab", Mock())
+    monkeypatch.setattr(filters, "Player", lambda *args: player)
+    monkeypatch.setattr(filters, "controls", Mock(return_value=(200, True, 80)))
+    monkeypatch.setattr(library, "Player", lambda *args: player)
+    monkeypatch.setattr(library, "inspector_caption", Mock(return_value=(
+        "A01", {"category": "aerial", "preset": "A01"})))
+    return st, player, doc
+
+
+@pytest.fixture
+def inspector(filter_panel):
+    yield filter_panel
+    st, _, _ = filter_panel
+    st._send.assert_not_called()
+    draft.backup.assert_not_called()
+
+
+@pytest.mark.parametrize("action,value,level,enabled,edits", [
+    ("strength", 0, 0, True, 1), ("strength", 80, 80, True, 0), ("reset", None, None, True, 1),
+    ("enable", None, 80, True, 0), ("disable", None, 80, False, 1)])
+def test_filter_edit_preview(inspector, action, value, level, enabled, edits):
+    st, _, _ = inspector
+    result = filters.change(st, 1, "clip", action, "style", value, preview=True)
+    assert result["status"] == "preview" and result["edits"] == edits
+    assert result["target"] == dict(result["filter"], strength=level, enabled=enabled)
+    assert result["filter"]["strength"] == 80 and result["filter"]["enabled"]
+
+
+def test_filter_preview_requires_unchanged_control(inspector):
+    st, _, _ = inspector
+    filters.controls.side_effect = [(200, True, 80), (200, True, 60)]
+    with pytest.raises(filters.gui.StudioError):
+        filters.change(st, 1, "clip", "disable", "style", preview=True)
+
+
+@pytest.mark.parametrize("operation", ["apply", "replace", "unchanged"])
+def test_apply_preview_requires_an_installed_tile(inspector, operation, monkeypatch):
+    from unittest.mock import Mock
+    from dji360 import filter_library as library
+
+    st, _, doc = inspector
+    code = "A02" if operation == "replace" else "A01"
+    if operation == "apply":
+        del doc["summary"]["tracks"][0]["clips"][0]["filter"]
+    assets = {library.KNOWN_RESOURCES[code]}
+    monkeypatch.setattr(library, "check", Mock())
+    monkeypatch.setattr(library, "drag", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(library, "tile", Mock(return_value="no_badge"))
+    monkeypatch.setattr(library, "cache", Mock(return_value=assets))
+    monkeypatch.setattr(library, "locate", Mock(return_value=((20, 50), assets)))
+    args = (st, 1, "clip", "aerial", code, None if operation == "apply" else "style")
+    result = library.apply(*args, preview=True)
+    assert result["status"] == "preview" and result["operation"] == operation
+    assert result["edits"] == int(operation != "unchanged")
+    if operation == "unchanged":
+        library.locate.assert_not_called()
+    else:
+        assert library.locate.call_args.args[-1] is False
+        library.tile.return_value = "download"
+        with pytest.raises(filters.gui.StudioError):
+            library.apply(*args, preview=True)
+
+
+def test_filter_preview_rejects_download_and_read_only_action():
+    from dji360 import filter_library
+
+    with pytest.raises(ValueError, match="download"):
+        filter_library.apply(None, 1, "clip", "aerial", "A01", download=True, preview=True)
+    with pytest.raises(ValueError, match="status"):
+        filters.change(None, 1, "clip", preview=True)
+
+
+@pytest.mark.parametrize("action", ["disable", "reset"])
+def test_slow_inspector_never_repeats_a_press(filter_panel, monkeypatch, action):
+    from unittest.mock import Mock
+
+    st, _, _ = filter_panel
+    monkeypatch.setattr(draft, "backup", Mock(return_value="backup"))
+    monkeypatch.setattr(filters.time, "sleep", Mock())
+    with pytest.raises(filters.gui.StudioError, match="before retrying"):
+        filters.change(st, 1, "clip", action, "style")
+    st._send.assert_called_once()
+    draft.backup.assert_called_once_with(1)
+
+
+@pytest.mark.parametrize("preview", [True, False])
+def test_bright_non_arrow_never_counts_as_filter_reset(inspector, preview):
+    from PIL import Image
+
+    st, _, _ = inspector
+    st.shot().crop.return_value = Image.new("L", (19, 19), 220)
+    with pytest.raises(filters.gui.StudioError, match="Reset is unavailable"):
+        filters.change(st, 1, "clip", "reset", "style", preview=preview)

@@ -436,17 +436,31 @@ def preview_tile(st, player, before, origin, point, *, neutral=False):
             "redrawn": redrawn, "max_channel_delta": peak, "max_mean_channel_delta": round(mean, 6)}, sample
 
 
-def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
+def apply(st, pid, clip_id, category, preset, filter_id=None, download=False, *, preview=False):
+    if preview and download:
+        raise ValueError("Omit download when previewing a filter edit")
     if not preset or preset == "-" or preset not in ROWS.get(category, []):
         raise ValueError("Choose a listed filter code from this category")
-    before = filters.read(pid)
+    doc = draft.load(pid)[1]
+    before = draft.summarize(doc)
     idx, active = target(before, clip_id, filter_id)
     player = Player(st, pid)
+    frame = player.frame()
+
+    def plan(operation, edits):
+        filters.guard(st, player, before, idx)
+        if player.frame() != frame or draft.load(pid)[1] != doc:
+            raise gui.StudioError(ui.STALE)
+        return {"status": "preview", "clip_id": clip_id, "frame": frame, "filter": active,
+                "operation": operation, "category": category, "preset": preset, "edits": edits}
+
     if active:
         current = filters.change(st, pid, clip_id, filter_id=filter_id)
         if current["filter"] != active:
             raise gui.StudioError(ui.STALE)
         if current["library_preset"] == {"category": category, "preset": preset}:
+            if preview:
+                return plan("unchanged", 0)
             return dict(current, status="unchanged", preset=preset, category=category)
     else:
         timeline.select_layer(st, player, before, [clip_id])
@@ -456,9 +470,15 @@ def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
         resources = resources.intersection({KNOWN_RESOURCES[preset]})
         if not resources or active and active["resource"] in resources:
             raise gui.StudioError("Cannot confirm the filter resource and caption. Inspect the shot first.")
-    backup = str(draft.backup(pid))
     check(st, player, before)
     if tile(st, category, preset, point) != "no_badge" or not resources.issubset(cache()):
+        raise gui.StudioError(ui.STALE)
+    if preview:
+        effects.protected_nodes(doc, clip_id, "apply", style=True)
+        return plan("replace" if active else "apply", 1)
+    backup = str(draft.backup(pid))
+    if (player.frame() != frame or draft.load(pid)[1] != doc
+            or tile(st, category, preset, point) != "no_badge" or not resources.issubset(cache())):
         raise gui.StudioError(ui.STALE)
     current = drag(st, player, before, idx, point, resources, backup)
     if current["library_preset"] != {"category": category, "preset": preset}:

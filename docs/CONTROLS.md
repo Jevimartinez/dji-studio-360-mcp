@@ -2258,7 +2258,9 @@ Rolling film 02 used the same intensity control on an OSV. The field saved 0.70 
 
 For a single row, use `dji_effect` with `action="reset_parameter"`, the current effect ID and the parameter key from status. On Rolling film 02 this restored `style_factor` from 0.50 to 1.00 with A01 still at 80%. The operation uses the numeric controls. The arrow belongs to the whole effect.
 
-Use `preview=true` to check a planned edit before committing it. For example, an application preview of cached Videotape returned Speed 0.33, Horizontal 0.45 and Vertical 0.40 and left the project unchanged. To watch a sample instead, use `dji_effect_library`.
+Use `preview=true` to check a planned edit before committing it. An application preview of cached Videotape returned Speed 0.33, Horizontal 0.45 and Vertical 0.40 and left the project unchanged. To watch a sample instead, use `dji_effect_library`.
+
+After applying Videotape, the client previewed disabling the effect and replacing it with Rolling film 02. Both checks left Videotape active. With Speed set to 0.50 and Vertical to 0.70, previewing a reset of Speed returned one slider step. The actual edit saved Speed 0.33 and kept Horizontal 0.45 and Vertical 0.70.
 
 #### Edit several effect controls
 
@@ -2379,6 +2381,8 @@ The native tile menu exposed Rename and Delete. With a synthetic 17-point LUT, t
 The native Windows Open dialog imported two synthetic 17-point 3D tables into the shared Studio catalog. The first import used the empty panel and the second used the smaller Import button above the grid. The saved files matched the input bytes. A repeated import returned the existing ID. The test applied a neutral LUT and a cooler LUT on the second of two shots and checked the saved resource UUID, filter strength and inspector caption. Studio shortened the cooler LUT's caption in the library. Uniqueness is checked against the entire local catalog.
 
 ### Filter inspector
+
+With A01 active at 80%, `dji_apply_filter` preview reported zero edits for A01 and one replacement for A02. A strength preview targeted 37%. The client set that value, disabled the filter and enabled it again. Both switch previews and the saved project kept the same strength. A reset preview left the target strength unknown. One reset press produced no change. After checking the saved filter and the enabled arrow, a separate request restored 80%. The connector checks the arc and arrowhead and sends a single press per request. Check the current strength before retrying an unconfirmed edit.
 
 On a 30 fps timeline with an MP4, a MOV and a WAV on frames [90, 240), the connector applied A01 to the MOV, reduced it to 40% and disabled the filter. With the magnet off, a split at frame 180 produced MOV intervals [135, 180) and [180, 255). Both retained the 40% setting and the disabled state. The earlier MP4 and the audio interval stayed unchanged.
 

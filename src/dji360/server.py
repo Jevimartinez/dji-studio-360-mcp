@@ -314,15 +314,18 @@ def dji_filter_library(project_id: int, category: filter_library.Category = "aer
 
 @tool
 def dji_apply_filter(project_id: int, clip_id: str, category: filter_library.Category,
-                     preset: str, filter_id: str | None = None, download: bool = False) -> str:
+                     preset: str, filter_id: str | None = None, download: bool = False,
+                     preview: bool = False) -> str:
     """Drag one identified Studio filter onto a visible OSV, MP4 or MOV shot at 100% Windows scaling.
     Pause with one video track and all native titles and independent audio rows visible from zero.
     Use a code from dji_filter_library. To replace a filter, pass its exact enabled filter ID.
+    Use preview=true to check a local application or replacement without dragging or downloading.
     Set download=true only with permission to fetch the selected asset through Studio.
     Verifies the inspector caption, switch, strength and saved filter link. Does not import LUTs.
     """
     with gui.studio(launch=False) as st:
-        return _json(filter_library.apply(st, project_id, clip_id, category, preset, filter_id, download))
+        return _json(filter_library.apply(st, project_id, clip_id, category, preset, filter_id, download,
+                                          preview=preview))
 
 
 @tool
@@ -346,15 +349,17 @@ def dji_lut(project_id: int, action: luts.Action = "list", file: str | None = No
 
 @tool
 def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
-               filter_id: str | None = None, value: int | None = None) -> str:
+               filter_id: str | None = None, value: int | None = None, preview: bool = False) -> str:
     """Inspect or change the current Studio filter on an OSV, MP4 or MOV shot at 100% Windows scaling.
     Show one video track, all native titles and independent audio rows from zero.
     Pause first. Use the returned filter.id as filter_id for enable, disable, reset or strength.
     Strength uses an integer value from 0 to 100. Reset uses Studio's own default.
+    Pass preview=true for edits to check the controls without changing the saved filter.
+    A reset preview leaves target.strength null until Studio supplies the default.
     library_preset contains the recognized category and preset or null for a LUT or an uncertain caption.
     """
     with gui.studio(launch=False) as st:
-        return _json(filters.change(st, project_id, clip_id, action, filter_id, value))
+        return _json(filters.change(st, project_id, clip_id, action, filter_id, value, preview=preview))
 
 
 @tool

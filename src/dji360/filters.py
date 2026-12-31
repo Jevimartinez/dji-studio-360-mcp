@@ -61,7 +61,9 @@ def guard(st, player, before, idx):
         raise gui.StudioError(ui.STALE)
 
 
-def change(st, pid, clip_id, action="status", filter_id=None, value=None):
+def change(st, pid, clip_id, action="status", filter_id=None, value=None, *, preview=False):
+    if preview and action == "status":
+        raise ValueError("Use status without preview")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
     idx, active = target(before, clip_id, action, filter_id, value)
@@ -83,9 +85,11 @@ def change(st, pid, clip_id, action="status", filter_id=None, value=None):
     name, preset = filter_library.inspector_caption(st, right, active["resource"])
     result = {"clip_id": clip_id, "filter": active, "name_ocr": name, "library_preset": preset}
     switch = action in ("enable", "disable")
-    if (action == "status" or (switch and enabled == (action == "enable"))
-            or (action == "strength" and value == strength)):
-        return dict(result, status="verified" if action == "status" else "unchanged")
+    if action == "status":
+        return dict(result, status="verified")
+    unchanged = (switch and enabled == (action == "enable")) or (action == "strength" and value == strength)
+    if unchanged and not preview:
+        return dict(result, status="unchanged")
     if switch:
         point = right+28, 155
     else:
@@ -94,22 +98,34 @@ def change(st, pid, clip_id, action="status", filter_id=None, value=None):
             raise gui.StudioError("Cannot verify the filter strength label")
         if action == "reset":
             point = right+160, 155
-            icon = st.shot().crop((right+151, 146, right+169, 164)).convert("L")
-            if icon.getextrema()[1] < 110:
-                raise gui.StudioError("Reset is unavailable. Check the current strength.")
         else:
             point = right+97+round(144*value/100), 245
-    backup = str(draft.backup(pid))
-    for _ in range(3):
+
+    def recheck():
         guard(st, player, before, idx)
         if (controls(st) != (right, enabled, strength) or player.frame() != frame
                 or draft.load(pid)[1] != doc):
             raise gui.StudioError(ui.STALE)
-        st._send(st.hwnd, *point, hover=.15)
-        time.sleep(.8)
-        if controls(st) != (right, enabled, strength):
+        if action == "reset":
+            from .tracking_reset import arrow
+
+            if not arrow(st.shot().crop((right+151, 146, right+170, 165))):
+                raise gui.StudioError("Reset is unavailable. Check the current strength.")
+
+    recheck()
+    if preview:
+        # The reset arrow restores Studio's own default, which may depend on the resource.
+        proposed = dict(active, enabled=action == "enable") if switch else dict(active, strength=value)
+        return dict(result, status="preview", frame=frame, operation=action, target=proposed,
+                    edits=int(not unchanged))
+    backup = str(draft.backup(pid))
+    recheck()
+    st._send(st.hwnd, *point, hover=.35 if action == "reset" else .15)
+    for _ in range(6):
+        time.sleep(.4)
+        _, on, level = controls(st)
+        if (on, level) != (enabled, strength):
             break
-    _, on, level = controls(st)
     want = (action == "enable") if switch else (level if action == "reset" else value)
     if (on, level) != ((want, strength) if switch else (enabled, want)) or (on, level) == (enabled, strength):
         raise gui.StudioError(f"Check the Filter slider and switch before retrying. Backup: {backup}")

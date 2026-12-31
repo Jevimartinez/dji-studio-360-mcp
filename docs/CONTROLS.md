@@ -1662,7 +1662,7 @@ On the mixed track, `individual_clips=true` switched **Entire timeline** from **
 | OSV | 2 | 31.733 | 952 |
 | MP4 | 3 | 3 | 90 |
 
-Studio remembered the batch method after submission. Previewing a single file restored that setting on reopening. The saved project stayed unchanged. The connector limits batches to one populated video track and 100 outputs to bound file checks. Multi-file cancellation is disabled.
+Studio remembered the batch method after submission. Previewing a single file restored that setting on reopening. The saved project stayed unchanged. The connector limits batches to one populated video track and 100 outputs to bound file checks. For a running multi-file job, see [Cancel a running export](#cancel-a-running-export).
 
 ### Export selected groups
 
@@ -1677,6 +1677,10 @@ A separate stdio run requested shots 1 and 3. Studio previewed 4 and 3 seconds a
 A fresh MCP connection matched a disposable 1080p job at 25%, opened the trash prompt and dismissed it with Cancel. The job remained active. A second request with the exact ID, output and `confirm=true` stopped the same export. Studio removed its job row and discarded the partial MP4. The 29 preceding jobs and the saved mixed track were unchanged.
 
 The connector checks the project source, job ID, output, progress row, trash icon, prompt and both labels. The active project must contain the first source recorded by Studio. This check alone does not establish project ownership, so the exact output path is also mandatory. Only one active job can be present. The connector never retries a confirmation. It reports a job that finishes during confirmation separately from a cancelled job.
+
+The batch test used three selected clips on the same timeline, with an expected total of 38.733 seconds. A new job used a dedicated local output folder and Studio's numbered paths. The MCP preview opened the trash prompt and pressed Cancel. A second request with the exact ID, folder, ordered paths and confirmation stopped the batch through the same prompt. Its job row disappeared and the previous 57 records matched the starting queue.
+
+Studio retained the completed first clip. The response listed it in `remaining_outputs`. An independent probe reported four seconds of H.264 at 1920 × 1080 with 120 frames at 30 fps. Neither of the other files remained. File presence alone does not establish that an output has finished. The connector checks only the expected filenames and leaves all cleanup to Studio.
 
 ### Finalizing a completed MP4
 
@@ -2280,6 +2284,6 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | [Seeking to recorded tracking samples](#seek-by-tracking-sample), constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider, [all seven timeline menu rates](#timeline-speed-menu) and tracking at [constant rates](#tracking-at-constant-playback-rates) and [on Jump](#tracking-on-a-speed-curve) | Long source intervals, other tracking curves and exact sample mapping at variable rates |
 | Smart Tracking | Free View and Direction Lock on a single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split and [on one continuous shot](#change-subjects-without-a-cut), speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, absolute input on recorded paths and gap keys, previewed numeric join correction at 949 × 534, inspector and viewer corrections, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more player sizes for calibrated drag corrections |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, [27 export watermark designs](#export-watermark-designs), exact destination checks, task progress and single-file cancellation | Additional settings, multi-file cancellation, pause and resume if available |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, [27 export watermark designs](#export-watermark-designs), exact destination checks, task progress and single-file and batch cancellation | Additional settings, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

@@ -160,14 +160,39 @@ def show(st, pid, panel, scroll):
     return report, image
 
 
-def checked_job(pid, job, expected_output):
+def check_outputs(item, expected_outputs):
+    """Only Studio's complete, ordered batch manifest can authorize batch cancellation."""
+    from .export_controls import MAX_BATCH
+
+    count = item.get("fragment_count", 1)
+    if type(count) is not int or not 1 <= count <= MAX_BATCH:
+        raise gui.StudioError("Unexpected export clip count")
+    if count == 1:
+        if expected_outputs is not None:
+            raise ValueError("Omit expected_outputs for a single file")
+        return
+    folder = Path(item["output"])
+    if (item.get("output_folder") != item["output"] or not folder.name
+            or not isinstance(expected_outputs, list) or len(expected_outputs) != count
+            or item.get("outputs") != expected_outputs):
+        raise gui.StudioError("Confirm the output folder and every ordered path from dji_export_status(job=...)")
+    draft._local_storage_path(folder)
+    for index, value in enumerate(expected_outputs, 1):
+        path = folder / f"{folder.name}_clip{index}.mp4"
+        if str(path) != value:
+            raise gui.StudioError("The numbered export paths do not match the batch folder")
+        draft._local_storage_path(path)
+
+
+def checked_job(pid, job, expected_output, expected_outputs=None):
     """Match the live export to the request and a source on the active timeline."""
     if type(job) is not int or not 1 <= job < 2**63 or not expected_output:
         raise ValueError("Confirm the job ID and exact output from dji_export_status")
     found = gui.export_jobs(job=job)
     if (len(found) != 1 or found[0]["job"] != job or found[0]["status"] != "exporting"
-            or found[0]["output"] != expected_output or found[0].get("fragment_count", 1) != 1):
+            or found[0]["output"] != expected_output):
         raise gui.StudioError("Expected the same active export and output path")
+    check_outputs(found[0], expected_outputs)
     active = draft._db_rows("select id, firstSourcePath from composeList where state=1")
     if len(active) != 1 or active[0][0] != job or not active[0][1]:
         raise gui.StudioError("Expected a single active export")
@@ -217,10 +242,17 @@ def remove_prompt(st, pid, previous):
     return state, buttons
 
 
-def cancel(st, pid, job, expected_output, confirm):
+def cancel(st, pid, job, expected_output, confirm, expected_outputs=None):
     if type(confirm) is not bool:
         raise ValueError("Confirm must be a boolean")
-    requested = checked_job(pid, job, expected_output)
+    requested = checked_job(pid, job, expected_output, expected_outputs)
+
+    def verify_job():
+        current = checked_job(pid, job, expected_output, expected_outputs)
+        if any(current.get(key) != requested.get(key) for key in
+               ("started", "output_folder", "fragment_count", "outputs")):
+            raise gui.StudioError("The export job changed. Inspect the active queue")
+
     report, _ = show(st, pid, "active", 0)
     state, box, _, tab, image = inspect(st, pid)
     items = progress(st, box, image)
@@ -228,21 +260,23 @@ def cancel(st, pid, job, expected_output, confirm):
             or items[0]["row"] != 107 or not trash_icon(image, 107)
             or gui.norm_text(row_name(requested)) != items[0]["label"]):
         raise gui.StudioError("Cannot verify a unique active export row and trash icon")
-    checked_job(pid, job, expected_output)
+    verify_job()
     if ui.identity(st) != state:
         raise gui.StudioError(ui.STALE)
     st._send(state[2], box[0]+307, box[1]+127)
     time.sleep(.65)
     modal, buttons = remove_prompt(st, pid, state)
-    checked_job(pid, job, expected_output)
+    verify_job()
     if ui.identity(st) != modal:
         raise gui.StudioError(ui.STALE)
     st._send(modal[2], *ui.center(buttons[int(confirm)]))
-    return check_cancel(st, pid, state, job, expected_output, confirm)
+    return check_cancel(st, pid, state, job, expected_output, confirm, expected_outputs)
 
 
-def check_cancel(st, pid, state, job, expected_output, confirm):
+def check_cancel(st, pid, state, job, expected_output, confirm, expected_outputs=None):
     """Studio removes an aborted job from composeList. Never retry confirmation."""
+    batch = ({"outputs": expected_outputs, "fragment_count": len(expected_outputs),
+              "output_folder": expected_output} if expected_outputs else {})
     for _ in range(20):
         time.sleep(.35)
         current = ui.identity(st)
@@ -253,14 +287,20 @@ def check_cancel(st, pid, state, job, expected_output, confirm):
         jobs = gui.export_jobs(job=job)
         if not jobs:
             if confirm:
+                if batch:
+                    # Studio may keep completed clips. Never remove any files ourselves.
+                    present = [v for v in expected_outputs if gui._output_size(Path(v)) is not None]
+                    return dict(batch, job=job, status="cancelled", output=expected_output,
+                                remaining_outputs=present, local_file_available=len(present) == len(expected_outputs))
                 return {"job": job, "status": "cancelled", "output": expected_output,
                         "local_file_available": gui._output_size(Path(expected_output)) is not None}
             break
         if jobs[0]["output"] != expected_output:
             break
+        check_outputs(jobs[0], expected_outputs)
         status = jobs[0]["status"]
         if status == "done":
-            return {"job": job, "status": "finished_during_confirmation", "output": expected_output}
+            return dict(batch, job=job, status="finished_during_confirmation", output=expected_output)
         if not confirm and status == "exporting":
-            return {"job": job, "status": "preview", "output": expected_output}
+            return dict(batch, job=job, status="preview", output=expected_output)
     raise gui.StudioError("Cancellation unconfirmed. Inspect the task list and job ID before retrying.")

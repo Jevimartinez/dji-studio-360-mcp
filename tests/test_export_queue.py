@@ -152,3 +152,91 @@ def test_wrong_or_ambiguous_request_never_opens_a_prompt(monkeypatch):
         with pytest.raises(gui.StudioError):
             export_queue.cancel(st, 1, 2, "Example.mp4", True)
     st._send.assert_not_called()
+
+
+def batch(tmp_path):
+    folder = tmp_path / "Batch"
+    files = [str(folder / f"Batch_clip{i}.mp4") for i in (1, 2, 3)]
+    return dict(job=7, status="exporting", output=str(folder), output_folder=str(folder),
+                started=1234, fragment_count=len(files), outputs=files)
+
+
+@pytest.mark.parametrize("reason", ["absent", "partial", "extra", "order", "wrong", "both", "count", "folder"])
+def test_batch_requires_all_numbered_paths_in_order(tmp_path, reason):
+    item = batch(tmp_path)
+    paths = list(item["outputs"])
+    if reason == "absent":
+        paths = None
+    elif reason == "partial":
+        paths.pop()
+    elif reason == "extra":
+        paths.append(paths[0])
+    elif reason == "order":
+        paths.reverse()
+    elif reason == "wrong":
+        paths[1] = paths[0]
+    elif reason == "both":
+        paths[2] = item["outputs"][2] = str(tmp_path / "outside.mp4")
+    elif reason == "count":
+        item["fragment_count"] = True
+    else:
+        item["output_folder"] = str(tmp_path)
+    with pytest.raises(gui.StudioError):
+        export_queue.check_outputs(item, paths)
+
+
+def test_no_batch_consent_for_single_file():
+    with pytest.raises(ValueError):
+        export_queue.check_outputs({"output": "test.mp4"}, ["test.mp4"])
+
+
+@pytest.mark.parametrize("confirm,done", [(True, False), (False, False), (True, True)])
+def test_batch_result_checks_numbered_files_without_removing_them(monkeypatch, tmp_path, confirm, done):
+    from pathlib import Path
+
+    item = batch(tmp_path)
+    paths = item["outputs"]
+    folder = Path(item["output"])
+    folder.mkdir()
+    Path(paths[0]).write_bytes(b"already present")
+    other = folder / "unrelated.txt"
+    other.touch()
+    state = (10, 20, 30, (8,), (0, 0, 1000, 800), ((10, 10, 50, 50),))
+    monkeypatch.setattr(export_queue.ui, "identity", lambda st: state)
+    monkeypatch.setattr(export_queue.time, "sleep", lambda _: None)
+    if done:
+        item["status"] = "done"
+    monkeypatch.setattr(gui, "export_jobs", lambda job: [item] if done or not confirm else [])
+    result = export_queue.check_cancel(None, 8, state, 7, str(folder), confirm, paths)
+    assert result["outputs"] == paths and result["fragment_count"] == 3
+    if done:
+        assert result["status"] == "finished_during_confirmation"
+    elif confirm:
+        assert result["status"] == "cancelled" and not result["local_file_available"]
+        assert result["remaining_outputs"] == paths[:1]
+    else:
+        assert result["status"] == "preview"
+    assert other.exists() and Path(paths[0]).read_bytes() == b"already present"
+
+
+def test_changed_job_before_confirmation_never_clicks_confirm(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    item = batch(tmp_path)
+    st = Mock()
+    state = (1, 2, 3)
+    box = (20, 10, 365, 432)
+    report = {"box": box}
+    row = dict(job=7, label="Batch(3clips)", row=107)
+    calls = iter([item, item, dict(item, started=999)])
+    monkeypatch.setattr(export_queue, "checked_job", lambda *args: next(calls))
+    monkeypatch.setattr(export_queue, "show", lambda *args: (report, None))
+    monkeypatch.setattr(export_queue, "inspect", lambda *args: (state, box, [], "active", None))
+    monkeypatch.setattr(export_queue, "progress", lambda *args: [row])
+    monkeypatch.setattr(export_queue, "trash_icon", lambda *args: True)
+    monkeypatch.setattr(export_queue.ui, "identity", lambda st: state)
+    monkeypatch.setattr(export_queue.time, "sleep", lambda _: None)
+    monkeypatch.setattr(export_queue, "remove_prompt", lambda *args: (state, []))
+    with pytest.raises(gui.StudioError, match="job changed"):
+        export_queue.cancel(st, 1, 7, item["output"], True, item["outputs"])
+    st._send.assert_called_once_with(3, 327, 137)

@@ -775,6 +775,10 @@ Use `dji_adjust` with `action="set"` and a dictionary of integer values in Studi
 | Color | temperature, tint, saturation, vibrance | −18, 19, −20, 21 |
 | Effects | sharpness, vignette | −22, 23 |
 
+The Basic panel can also use compact section headers. At 100% scaling, the gaps from Blacks to Temperature and Vibrance to Sharpness were 60 pixels instead of 75. A client that expected only the larger gaps rejected this panel. The updated connector checked the compact layout, entered exposure 12 and read back 12. It still rejects inconsistent gaps and unrelated sliders.
+
+The individual slider test previewed Vignette, scrolled it above the fixed footer and clicked 25% of the track. Studio saved −51 in panel units. Exposure at 75% saved +51 and Blacks at the right edge saved +100. Studio stores the opposite sign internally for Blacks and Vignette. Double-clicking the Vignette, Exposure and Blacks labels in order cleared just the corresponding value each time.
+
 In a 1706 × 960 window several rows sat below the fixed footer. A single Set request reached all thirteen fields and saved the requested values from exposure 7 through vignette −19, leaving the adjacent shot at zero. After scrolling to the bottom, Qt omitted the Basic correction switch. Selecting Basic again brought it back and all thirteen levels still matched the draft.
 
 When a Log style is expanded, three additional sliders can appear above Basic correction. The connector checks their size and spacing separately, including when scrolling clips one or more of them. With Pocket 4P D-Log 2 expanded on the second OSV, a fresh client set Vignette to −9. The thirteen Basic levels matched the requested result. Native Undo restored the complete draft with the Log profile still active.
@@ -1194,6 +1198,10 @@ Use the same NativeCreateBench fixture as the Camera View region test, with enou
 | Body | legs, head | 24, 25 |
 
 In a 1706 × 960 window, the slider list extended beyond the visible panel. The maximum preset and a single request setting mouth to −13, legs to 22 and head to 17 matched the saved values. The connector distinguished the timeline zoom slider from those rows and checked the visible positions after scrolling.
+
+The 100% scale test used a fresh MCP client on a paused Free View OSV. Status found no highlighted preset. Previewing Maximum listed the twelve levels it would change. Applying Maximum highlighted its tile and stored the expected fifteen levels. A preview of `reset_field` for `lipstick` listed only that level. Double-clicking the text label below the fold cleared lipstick and the tile highlight while preserving the other levels. Double-clicking the track itself can change the level instead.
+
+The `slider` action clicked Head at 75%, Tan at 25% and Smoothing at the far left. Studio stored 75, −49 and 0, respectively. The signed Tan slider uses the same 79-pixel travel as the unsigned controls. The connector checks the label and slider in the visible area above the fixed footer before sending the gesture. Disabling the group, reading its status, enabling it and resetting all levels succeeded.
 
 The four buttons `minimum`, `default`, `medium` and `maximum` stored smoothing levels 10, 20, 40 and 55 respectively. Each test compared all fifteen levels. The maximum preset survived a disable/enable cycle. After Reset, a single Set request changed smooth to 8, mouth to -9 and head to 21, including the field under the footer. The `beauty` section in `dji_apply_color` copied those three settings to the second clip.
 

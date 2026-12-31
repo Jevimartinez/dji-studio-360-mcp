@@ -92,14 +92,14 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Project watermark | `dji_watermark` | Read, enable, disable, position or choose a built-in watermark in the Basic inspector |
 | Recovery LUTs | `dji_recovery_lut` | List, import, apply and remove custom .cube and .3dl tables in Color Recovery |
 | Log color recovery | `dji_log_recovery` | Read the live switch and saved filter, enable or disable recovery, select a camera profile or restore automatic detection |
-| Basic correction | `dji_adjust` | Read and set light, color and effects in Studio units. Enable, disable or reset the basic correction group. |
+| Basic correction | `dji_adjust` | Read or set light, color and effects. [Operate a slider or reset one control](#individual-sliders-and-resets). |
 | Transform | `dji_transform` | Numeric scale, independent dimensions, position, rotation, six alignment buttons and reset |
 | Image | `dji_image` | Choose FPV or Follow in Camera View, select stitching, set deflicker and toggle chromatic, composition or spherical correction |
 | Perspective | `dji_perspective` | Switch the selected shot between Free View, Camera View and Direction Lock. The active mode determines which keys the project reader shows. |
 | Move a framing key | `dji_move_keyframe` | Slide one diamond to a different timeline frame and verify the full saved pose |
 | Camera View | `dji_region_keyframe`, `dji_region_range`, `dji_reset_regions` | Create and resize regions, edit individual keys or preview and confirm a reset of all regions on the shot |
 | Manual framing | `dji_view` | Static and keyed poses and lens presets in Free View and Direction Lock. RockSteady and horizon leveling in Free View |
-| Beauty | `dji_beauty` | Apply four Studio presets, adjust fifteen levels, enable, disable or reset |
+| Beauty | `dji_beauty` | [Read the highlighted preset](#beauty-presets-and-levels), preview the four presets, adjust fifteen levels or reset one control |
 | Clip inspector | `dji_inspector` | Read the active section and visible tabs or open Video, Image, Audio, Adjust, Beauty, Speed, Effects or Dashboard. |
 | Speed graph | `dji_speed_graph` | Read and edit built-in or custom curves, seek by source time or point, zoom, add, move, remove and reset |
 | Speed | `dji_speed`, `dji_speed_curve` | Saved multiplier or native curve points and the resulting duration |
@@ -349,6 +349,23 @@ The three axes are `hue`, `saturation` and `lightness`. Selection fields follow 
 Select one video clip and use `dji_adjust` with `action="status"` to verify the switch and all 13 levels in Adjust > Basic. Omit `values` for status.
 
 For a proposed edit, pass `preview=true` with `action="set"` and, for example, `values={"contrast": 12, "vignette": -8}`. Compare `basic` with `target`. The `changed_fields` list skips levels already at the requested value. Preview also works with enable, disable and reset. It opens the panel and leaves the saved levels unchanged. To apply, repeat the edit without preview. Studio saves fields sequentially, so read status again if an edit stops midway.
+
+### Beauty presets and levels
+
+Call `dji_beauty` with `project_id`, `clip_id` and `action="status"`. The result includes the group switch, all fifteen saved levels checked against Studio, and the highlighted `preset`. A null preset means no active highlight or a disabled panel. Changing a single value can clear the highlight.
+
+Use `minimum`, `default`, `medium` or `maximum` to apply a preset. Pass `preview=true` to compare `beauty`, `target` and `changed_fields` first. The `default` preset applies a set of adjustments. Use `reset` to clear the entire group. The switch actions `disable` and `enable` preserve levels.
+
+For exact settings use `action="set"` and, for example, `values={"smooth": 8, "mouth": -9, "head": 21}`. The reader verifies saved settings even when there is no face in the shot.
+
+### Individual sliders and resets
+
+At 100% Windows scaling, `dji_adjust` and `dji_beauty` support the same two gestures. Omit `values` for both. Use `preview=true` to see the proposed levels before applying them.
+
+- `action="reset_field", field="lipstick"` in Beauty double-clicks the label. This clears just the lipstick level. In Basic, use a field such as `exposure`.
+- `action="slider", field="tan", slider_percent=25` in Beauty clicks a quarter of the way along the track. Studio saves −49 because the knob travels 79 pixels. For a specific level, use `set`.
+
+Slider positions run from 0 to 100, measured from the left. All Basic levels and the Beauty fields `tan`, `mouth` and `chin` run from −100 to 100. Other Beauty levels run from 0 to 100.
 
 ### Flight mode in Camera View
 

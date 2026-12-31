@@ -788,14 +788,18 @@ def dji_select_clip(project_id: int, clip_id: str | None = None, clip_ids: list[
 
 
 @tool
-def dji_beauty(project_id: int, clip_id: str, action: beauty.Command, values: dict[str, int] | None = None) -> str:
-    """Set native Beauty presets, individual levels or the group switch on one selected video clip.
+def dji_beauty(project_id: int, clip_id: str, action: beauty.Command, values: dict[str, int] | None = None,
+               preview: bool = False, field: str | None = None, slider_percent: int | None = None) -> str:
+    """Operate Beauty on a selected shot. Status checks the preset highlight, switch and fifteen levels.
+    Preview an edit with preview=true. Reset_field double-clicks one field label. Slider clicks the field
+    at slider_percent (0 to 100 from the left). Both require 100% scaling. Use set for exact values.
     Set accepts smooth, brightness, tan, slim_face, eyes, eye_bags, nose, mouth, teeth, chin,
     lipstick, blush, eyebrows, legs and head. Use integers 0 to 100. Tan, mouth and chin also
     accept negative levels down to -100. Verification checks settings, not face detection.
     """
     with gui.studio(launch=False) as st:
-        return _json(beauty.change(st, project_id, clip_id, action, values))
+        return _json(beauty.change(st, project_id, clip_id, action, values, preview=preview, field=field,
+                                   slider_percent=slider_percent))
 
 
 @tool
@@ -931,16 +935,20 @@ def dji_recovery_lut(project_id: int, action: recovery_luts.Action = "list", cli
 
 @tool
 def dji_adjust(project_id: int, clip_id: str, action: image_controls.Basic,
-               values: dict[str, int] | None = None, preview: bool = False) -> str:
+               values: dict[str, int] | None = None, preview: bool = False,
+               field: str | None = None, slider_percent: int | None = None) -> str:
     """Operate Adjust > Basic for one selected video clip. Set one or more integer panel values (-100 to 100).
     Use status without values to verify the switch and all 13 live levels against the saved clip.
+    At 100% scaling use reset_field with one field to double-click its label, or slider with field and
+    slider_percent from 0 to 100 for a native track click. Use set for exact values.
     For edits, preview=true returns basic, target and changed_fields without changing any levels.
     Fields: exposure, brightness, contrast, highlights, shadows, whites, blacks, temperature, tint,
     saturation, vibrance, sharpness, vignette. Enable/disable preserves values. Reset clears them.
     Multiple fields are edited sequentially. Check for partial changes after a failure.
     """
     with gui.studio(launch=False) as st:
-        return _json(image_controls.adjust(st, project_id, clip_id, action, values, preview=preview))
+        return _json(image_controls.adjust(st, project_id, clip_id, action, values, preview=preview,
+                                           field=field, slider_percent=slider_percent))
 
 
 @tool

@@ -5,7 +5,7 @@ import time
 from PIL import ImageChops
 from typing import Literal
 
-from . import display, draft, flight_mode, framing, gui, studio_ui as ui, timeline
+from . import display, draft, flight_mode, framing, gui, level_controls, studio_ui as ui, timeline
 from .playback import Player
 
 
@@ -481,7 +481,7 @@ def transform(st, pid, clip_id, action, value):
     raise gui.StudioError(f"Unconfirmed transform. Check the saved clip. Backup: {backup}")
 
 
-Basic = Literal["status", "set", "enable", "disable", "reset"]
+Basic = Literal["status", "reset_field", "slider", "set", "enable", "disable", "reset"]
 
 
 def correction(st, *, allow_hidden=False):
@@ -540,7 +540,10 @@ def basic_field(st, player, name, guard):
     raise gui.StudioError("Cannot reveal the requested Basic adjustment")
 
 
-def basic_target(before, action, values):
+def basic_target(before, action, values, field=None, slider_percent=None):
+    individual = level_controls.plan(before, "basic", action, field, slider_percent, values)
+    if individual is not None:
+        return individual
     result = before.copy()
     if action == "set":
         if not before["enabled"]:
@@ -568,11 +571,11 @@ def read_levels(st):
     return {"enabled": check["checked"] if check else sliders["exposure"]["enabled"], **{k: i["value"] for k, i in sliders.items()}}
 
 
-def adjust(st, pid, clip_id, action, values, *, preview=False):
+def adjust(st, pid, clip_id, action, values, *, preview=False, field=None, slider_percent=None):
     from .curves import tab
 
-    if action == "status" and (values is not None or preview):
-        raise ValueError("Omit values and preview for Basic status")
+    if action == "status" and (values is not None or preview or field is not None or slider_percent is not None):
+        raise ValueError("Omit edit parameters for Basic status")
     player, old, clips, idx = image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     edit = PictureEdit(st, player, old, idx, "basic")
     tab(st, pid, "basic")
@@ -582,7 +585,9 @@ def adjust(st, pid, clip_id, action, values, *, preview=False):
     if check["box"][1] < top+45*player.scale or check["box"][3] >= bottom+22*player.scale:
         raise gui.StudioError("Expand the Basic inspector to show the correction switch")
     before = clips[idx]["basic"]
-    goal = basic_target(before, action, values)
+    goal = basic_target(before, action, values, field, slider_percent)
+    if action in level_controls.ACTIONS and player.scale != 1:
+        raise gui.StudioError("Use 100% Windows scaling for slider and reset_field")
     if read_levels(st) != before:
         raise gui.StudioError("The live correction controls differ from the saved clip")
     if preview or goal == before:
@@ -604,7 +609,15 @@ def adjust(st, pid, clip_id, action, values, *, preview=False):
             raise gui.StudioError(ui.STALE)
 
     try:
-        if action == "set":
+        if action in level_controls.ACTIONS:
+            point = basic_field(st, player, field, guard)
+            guard()
+            slider = correction(st, allow_hidden=True)[1][field]
+            box = slider["box"]
+            if point != (box[2]+22, ui.center(box)[1]) or edit.read() != old:
+                raise gui.StudioError(ui.STALE)
+            level_controls.operate(st, "basic", slider, slider_percent)
+        elif action == "set":
             for name in draft.BASIC_FIELDS:
                 if current[name] == goal[name]:
                     continue
@@ -640,7 +653,8 @@ def adjust(st, pid, clip_id, action, values, *, preview=False):
             except (OSError, ValueError):
                 continue
             if new == old and read_levels(st) == goal:
-                edit.check()
+                if edit.check() != new:
+                    raise gui.StudioError(ui.STALE)
                 return {"status": "verified", "clip_id": clip_id, "basic": goal, "backup": backup}
         raise gui.StudioError("Cannot verify saved correction levels")
     except Exception as exc:

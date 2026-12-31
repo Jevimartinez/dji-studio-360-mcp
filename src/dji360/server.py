@@ -1058,8 +1058,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     Preview either target without selecting it. Keep all title and audio rows visible from zero.
     Omitting both uses the current selection. Avoid overlapping markers.
     For split, trim_left, trim_right, add_keyframe or remove_keyframe, provide the video clip_id
-    to select that shot and check all tracks. Required over music. Cuts support multiple independent
-    audio tracks with all rows fully visible. Preview returns planned ranges,
+    to select that shot and check all tracks. Required with audio or titles. Show all rows from zero
+    at 100% scaling, with at least one pixel per frame for titles. Preview returns planned ranges,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
     Add or remove manual keys in normal-speed Free View or Direction Lock without linked groups.
     Targeted cuts require normal speed and no markers, fades or transitions. With a native effect or

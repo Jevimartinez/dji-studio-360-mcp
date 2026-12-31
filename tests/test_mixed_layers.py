@@ -131,3 +131,37 @@ def test_marker_positions_use_physical_audio_rows_and_saved_owners():
         assert marker_menu.row_markers(d, marker, 30) == ("audio", [round(30*marker["seconds"])], 0)
     with pytest.raises(ValueError, match="different target"):
         timeline.marker_plan(d, "remove_marker", "clip", "sound", 120, 30)
+
+
+@pytest.mark.parametrize("command", ["split", "trim_left", "trim_right"])
+@pytest.mark.parametrize("magnet", [False, True])
+def test_video_cuts_never_retime_text_or_audio(command, magnet):
+    from tests.test_timeline import scored_project
+
+    before = project()
+    before["tracks"][0] = scored_project()["tracks"][0]
+    plan, index = timeline.video_plan(before, command, "0", 75, 30, magnet)
+    assert index == 0 and plan["tracks"][1:] == before["tracks"][1:]
+    saved = deepcopy(plan)
+    if command == "split":
+        saved["tracks"][0]["clips"][1]["clip_id"] = "new-shot"
+    assert timeline.video_verified(plan, saved, 30)
+    saved["tracks"][1]["clips"][0]["timeline"][1] -= .1
+    assert not timeline.video_verified(plan, saved, 30)
+    saved["tracks"][1] = deepcopy(plan["tracks"][1])
+    saved["tracks"][4]["clips"][0]["audio"]["volume"] -= 1
+    assert not timeline.video_verified(plan, saved, 30)
+
+
+def test_manual_diamond_keeps_both_title_and_audio_layers():
+    from tests.test_timeline import scored_project
+
+    before = project()
+    before["tracks"][0] = scored_project()["tracks"][0]
+    assert timeline.key_plan(before, "add_keyframe", "0", 60, 30) == (0, [60])
+    after = deepcopy(before)
+    after["tracks"][0]["clips"][0]["keyframes"].append(dict(t=2, yaw=12))
+    assert timeline.keys_verified(before, after, 0, [60], 30)
+    assert timeline.key_plan(after, "remove_keyframe", "0", 60, 30) == (0, [])
+    after["tracks"][3]["clips"][0]["text"] = "unrelated change"
+    assert not timeline.keys_verified(before, after, 0, [60], 30)

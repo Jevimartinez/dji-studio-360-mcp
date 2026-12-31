@@ -1962,6 +1962,10 @@ The reverse insertion order also worked. With one soundtrack and both titles alr
 
 The MCP moved the second sound from frame 45 to 60, shortened it to end at frame 180 and split it at frame 120. After previewing removal it deleted just the new right segment through the native context menu. The other sound retained its fade and both titles stayed intact.
 
+### Video cuts and framing diamonds with titles and audio
+
+With two title tracks and two audio tracks, the MCP added and removed a Free View key at frame 75. It then split the eight-second OSV at frame 90, trimmed the second shot's right edge to frame 195 and trimmed its left edge at frame 120. With the main track magnet on, Studio closed the gap and the video ended at 165. Both captions, both sounds, the lower volume and the upper fade stayed intact. The saved project matched each preview.
+
 ### Markers with titles and multiple soundtracks
 
 With the upper text selected at frame 90, Studio's marker button created a project marker. The MCP refuses a title ID as a clip marker owner. It moved the project flag to frame 135 and added a marker to the second independent sound at frame 75. Moving that flag to frame 105 changed its source position by one second. With an additional video marker at frame 30, the MCP previewed and removed the audio marker through its context menu, preserving the video and timeline flags.

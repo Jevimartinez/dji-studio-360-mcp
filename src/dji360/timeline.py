@@ -82,7 +82,7 @@ def marks(summary, fps):
     return {round(m["seconds"]*fps) for m in summary["markers"]}
 
 
-def marker_video(summary):
+def layer_video(summary):
     from . import framing
 
     return framing.video_layer(dict(summary, tracks=layer_rows(summary, 2)), layers=True)
@@ -103,7 +103,7 @@ def marker_plan(summary, command, scope, clip_id, frame, fps):
 
     if scope not in ("clip", "timeline") or (scope == "clip") != (clip_id is not None):
         raise ValueError("Provide clip_id for a clip marker and omit it for a timeline marker")
-    clips = marker_video(summary)
+    clips = layer_video(summary)
     if clip_id is not None:
         candidates = [c for row in tracks(summary) for c in row if c["clip_id"] == clip_id]
         if not clip_id or len(candidates) != 1:
@@ -211,7 +211,7 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
     if not rows or before["markers"]:
         raise ValueError("Use a video track without markers")
     video = audio_track(before, rows[0]["id"], layers=True)
-    if any(c.get("audio", {}).get("extracted", True) for t in rows[1:] for c in t["clips"]):
+    if any(c.get("audio", {}).get("extracted", True) for t in rows[1:] if t["type"] == 2 for c in t["clips"]):
         raise ValueError("Use an independent soundtrack, not extracted audio")
     clips = video["clips"]
     ids = [c["clip_id"] for t in rows for c in t["clips"]]
@@ -303,9 +303,7 @@ def video_verified(expected, after, fps):
 
 def key_plan(before, command, clip_id, frame, fps):
     """Plan a manual framing diamond on one selected OSV, even above an audio track."""
-    from . import framing
-
-    clips = framing.video_layer(before)
+    clips = layer_video(before)
     picture = {"tracks": [{"clips": clips}]}
     if command not in ("add_keyframe", "remove_keyframe") or type(frame) is not int:
         raise ValueError("Choose a keyframe command and an integer frame")
@@ -476,7 +474,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if command in ("add_keyframe", "remove_keyframe"):
             index, positions = key_plan(old, command, clip_id, frame, fps)
             details["key_frames"] = positions
-            if framing.video_layer(old)[index]["view_mode"] == "direction lock":
+            if layer_video(old)[index]["view_mode"] == "direction lock":
                 protected = framing.manual_channels(doc, clip_id, keys=True, offset=True)
                 details["view_mode"] = "direction lock"
             expected = old
@@ -503,7 +501,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if preview:
             return {**details, "command": command, "status": "preview", "at_frame": frame,
                     "tracks": [ranges(row, fps) for row in tracks(expected)]}
-        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        select_layer(st, player, old, [clip_id])
     layout = draft.dashboard_controls(doc, include_source=True) if history else None
     point = button(ui.controls(st), command)
     x, y = point
@@ -522,7 +520,7 @@ def edit(st, pid, command, expected_frame, clip_id=None, preview=False, expected
         if select_layer(st, player, old, None)["clip_ids"] != target_ids:
             raise gui.StudioError(ui.STALE)
     elif clip_id is not None:
-        selection = framing.select_ids(st, pid, None, soundtrack=True)
+        selection = select_layer(st, player, old, None)
         if selection["clip_ids"] != [clip_id] or switches(st, player.scale)[1] != options_before:
             raise gui.StudioError(ui.STALE)
     player.check()

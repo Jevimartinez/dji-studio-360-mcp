@@ -46,7 +46,7 @@ def owner_row(summary, target):
 
 def row_markers(summary, target, fps):
     """Match the whole physical row, including flags on neighboring clips."""
-    video = timeline.marker_video(summary)
+    video = timeline.layer_video(summary)
     clips = {c["clip_id"]: c for row in timeline.tracks(summary) for c in row}
     if not all(clips) or len(clips) != sum(map(len, timeline.tracks(summary))):
         raise gui.StudioError("Expected distinct clip IDs")
@@ -139,7 +139,7 @@ def menu(lines, area, point, scope, action):
 
 
 def position(st, pid, player, before, frame, kind, frames, index, target):
-    video = timeline.marker_video(before)
+    video = timeline.layer_video(before)
     player.check()
     boxes, _ = framing.selection(st, video, 1, allow_flat=True)
     cursors = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("FrameIndicator_")

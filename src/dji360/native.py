@@ -120,8 +120,24 @@ def _drag(st, overlay, coords):
         send(0x0202, 0, c, d)
 
 
+def tracking_button(st, player, panel, guard):
+    """Reveal Smart Tracking when a taller timeline shortens the Video inspector."""
+    button = _find(st, panel, "smart")
+    if button:
+        return button
+    from . import image_controls
+
+    guard()
+    image_controls.scroll_image(st, player, bottom=True)
+    guard()
+    button = _find(st, panel, "smart")
+    if not button:
+        raise gui.StudioError("Smart Tracking is not visible on the Video panel")
+    return button
+
+
 def tracking_panel(st, player, summary, idx):
-    clips = framing.video_layer(summary)
+    clips = framing.video_layer(summary, layers=True)
     if len(clips) == 1:
         framing.select_ids(st, player.pid, [clips[idx]["clip_id"]], soundtrack=True)
     _, selected = framing.video_selection(st, summary, player.scale)
@@ -273,7 +289,7 @@ def tracking_joins(clip, fps):
 
 
 def tracking_target(summary, position, fps, clip_id, expected_frame, editing, expected_groups=None, *, direction_lock=False):
-    clips = framing.video_layer(summary)
+    clips = framing.video_layer(summary, layers=True)
     index, clip, _, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, position, fps)
     modes = ("free view", "direction lock") if direction_lock else ("free view",)
     if clip.get("view_mode") not in modes or clip["type"] != "PanoramaVideo":
@@ -472,9 +488,15 @@ def smart_track(st, pid, box=None, clip_id=None, expected_frame=None, expected_g
     bar = (x, bottom, right, min(b - t, bottom + round(150 * st.s)))
     # In a short window the button sits beside the player toolbar.
     panel = (right + 1, y, r - l, bar[3])
-    button = _find(st, panel, "smart")
-    if not button:
-        raise gui.StudioError("Smart Tracking is not visible on the Video panel")
+
+    def check_scroll():
+        player_state.check()
+        if (st.player()[0] != frame or player_state.running() or player_state.frame() != position
+                or framing.video_selection(st, old, player_state.scale)[1] != [idx]
+                or draft.load(pid)[1] != original):
+            raise gui.StudioError(ui.STALE)
+
+    button = tracking_button(st, player_state, panel, check_scroll)
     _guard(st, pid)
     player_state.check()
     current = draft.load(pid)[1]

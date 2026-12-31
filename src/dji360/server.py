@@ -874,7 +874,7 @@ def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, va
 def dji_perspective(project_id: int, clip_id: str, mode: framing.Perspective, apply_all: bool = False,
                     via: Literal["inspector", "timeline"] = "inspector") -> str:
     """Set the selected OSV shot to Camera View, Direction Lock or Free View through Studio.
-    Pause inside the selected shot on one visible video track. It can sit between flat shots above a soundtrack.
+    Pause inside the selected shot on one visible video track. It can sit between flat shots above multiple visible soundtracks.
     Each perspective owns separate keys. Set via="timeline" for the shot label dropdown
     at 100% Windows scaling. Show the entire label. Apply all requires the inspector and OSV shots throughout.
     Only use apply_all on explicit request to propagate the already selected mode to all clips.
@@ -1946,7 +1946,7 @@ def dji_smart_track(project_id: int, box: list[float] | None = None, clip_id: st
                     expected_preview: str | None = None) -> list:
     """Use native Smart Tracking on the Free View or Direction Lock OSV shot under the paused playhead.
 
-    Use one visible video track, optionally with independent audio. Select a normal-speed OSV
+    Show the entire video track and all independent audio rows. Select a normal-speed OSV
     shot with at most one framing key. Mixed MOV, MP4 and OSV sequences require 100% scaling.
     To add a range, confirm clip_id, expected_frame and all expected_groups IDs in saved order.
     Use an untracked frame on a shot without separate framing keys. Pass available_range.end_frame

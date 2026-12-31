@@ -62,7 +62,7 @@ def choices(st, popup, box, current):
 
 def change(st, player, before, idx, target):
     pid = player.pid
-    clips = framing.video_layer(before)
+    clips = framing.video_layer(before, layers=True)
     clip = clips[idx]
     current, cid = clip["view_mode"], clip["clip_id"]
     frame = player.frame()
@@ -129,7 +129,7 @@ def change(st, player, before, idx, target):
                 or player.frame() != frame or any(updated.get(k) != v for k, v in channels.items())):
             break
         boxes, selected = framing.video_selection(st, after, 1)
-        if selected == [idx] and badge(st, boxes, framing.video_layer(after), idx, target)[1]:
+        if selected == [idx] and badge(st, boxes, framing.video_layer(after, layers=True), idx, target)[1]:
             return {"status": "verified", "via": "timeline", "mode": target, "clip_ids": [cid],
                     "frame": frame, "backup": backup}
         break

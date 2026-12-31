@@ -1283,6 +1283,12 @@ At timeline level 35, the OSV occupied 1,453 pixels over 952 frames. A direct in
 
 At frame 1000 a first Delete Smart Tracking click did not change the saved project. The tool reported an unconfirmed action. After checking that the group and selection remained intact, a second call removed just the requested group. Undo restored the complete group and project summary. A client should always read the project and confirm the selected range after an unconfirmed command.
 
+### Smart Tracking above two overlapping sounds
+
+On the MOV, OSV and MP4 sequence the client selected Direction Lock from the timeline label at frame 345, undid the switch, then selected Free View in the inspector. Both actions modified only the OSV perspective. Two WAV clips overlapped at this frame. At a timeline height of 500 pixels the Smart Tracking button was below the visible Video inspector. When needed the MCP scrolls the inspector, rechecks the selection, player geometry, paused frame and project, and searches again for the exact label.
+
+The native tracker followed a building from frame 345 through 455. The result was partial. Studio saved 111 of the 727 available frames and reported no path from 456 to the next cut at 1072. Both soundtracks and both flat shots matched the original. The last preview showed trees obscuring part of the building. Check the recorded coverage before deciding whether to pick a new target.
+
 ### Two ranges on one OSV shot
 
 On that same shot, the client returned to frame zero, confirmed the existing group ID and tracked the roof a second time. Studio stopped at frame 120, preserving the original group in full. The two ranges held 120 samples each. An attempt to start another pass at frame 122 failed before entering selection mode because that frame was already occupied.

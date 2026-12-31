@@ -442,29 +442,43 @@ def scored_mixed_shots():
     return project
 
 
-def test_tracking_in_a_mixed_project_preserves_the_whole_soundtrack():
-    old, new = scored_mixed_shots(), scored_mixed_shots()
+def mixed_layers(count):
+    from copy import deepcopy
+
+    state = scored_mixed_shots()
+    for i in range(1, count):
+        extra = deepcopy(state["tracks"][1])
+        extra["id"] = f"music-{i}"
+        extra["clips"][0]["clip_id"] = f"audio-{i}"
+        state["tracks"].append(extra)
+    return state
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_tracking_in_a_mixed_project_preserves_the_whole_soundtrack(count):
+    old, new = mixed_layers(count), mixed_layers(count)
     assert native.tracking_target(old, 30, 30, "b", 30, True)[0] == 1
     with pytest.raises(gui.StudioError):
         native.tracking_target(old, 15, 30, "flat", 15, True)
     groups = [{"id": "sample", "type": 2, "samples": 30}]
     new["tracks"][0]["clips"][1].update(keyframe_groups=groups, keyframes=[])
     assert native.tracked(old, new, 1) == groups
-    restored = scored_mixed_shots()
+    restored = mixed_layers(count)
     restored["tracks"][0]["clips"][1].update(keyframes=[], static_view={"yaw": 20})
     assert native.removed(new, restored, 1, "sample")
-    new["tracks"][1]["muted"] = True
+    new["tracks"][-1]["muted"] = True
     assert native.tracked(old, new, 1) is None
     assert not native.removed(new, restored, 1, "sample")
-    old["tracks"][1]["clips"][0]["audio"]["extracted"] = True
+    old["tracks"][-1]["clips"][0]["audio"]["extracted"] = True
     with pytest.raises(gui.StudioError):
         native.tracking_target(old, 30, 30, "b", 30, True)
 
 
-def test_perspective_change_allows_only_the_target_view_channel():
+@pytest.mark.parametrize("count", [1, 3])
+def test_perspective_change_allows_only_the_target_view_channel(count):
     from dji360 import framing
 
-    old, new = scored_mixed_shots(), scored_mixed_shots()
+    old, new = mixed_layers(count), mixed_layers(count)
     shot = new["tracks"][0]["clips"][1]
     shot.update(view_mode="camera view", keyframes=[])
     assert framing.perspective_changed(old, new, ["b"], "camera view")
@@ -473,7 +487,7 @@ def test_perspective_change_allows_only_the_target_view_channel():
     shot["source_in"] = 2
     assert not framing.perspective_changed(old, new, ["b"], "camera view")
     shot.pop("source_in")
-    new["tracks"][1]["clips"][0]["timeline"][1] = 1
+    new["tracks"][-1]["clips"][0]["timeline"][1] = 1
     assert not framing.perspective_changed(old, new, ["b"], "camera view")
     assert framing.osv_header((92, 40, 104, 54), old["tracks"][0]["clips"]) == (106, 40, 118, 54)
 
@@ -487,3 +501,30 @@ def test_video_selection_rejects_highlighted_audio(monkeypatch):
     monkeypatch.setattr(framing, "audio_bands", lambda *a: [((150, 150), False), ((300, 150), True)])
     with pytest.raises(gui.StudioError, match="Deselect the independent audio track"):
         framing.video_selection(SimpleNamespace(shot=lambda: None), scored_mixed_shots(), 1)
+
+
+@pytest.mark.parametrize("event", ["visible", "hidden", "stale", "missing"])
+def test_tracking_reveals_button_only_on_an_unchanged_video_panel(monkeypatch, event):
+    from unittest.mock import Mock
+    from dji360 import image_controls
+
+    point = (1772, 308)
+    find = Mock(side_effect=[point if event == "visible" else None, None if event == "missing" else point])
+    scroll, guard = Mock(), Mock()
+    monkeypatch.setattr(native, "_find", find)
+    monkeypatch.setattr(image_controls, "scroll_image", scroll)
+    panel = (1624, 80, 1920, 624)
+    if event == "stale":
+        guard.side_effect = [None, gui.StudioError("changed")]
+    if event in ("stale", "missing"):
+        with pytest.raises(gui.StudioError, match="changed|not visible"):
+            native.tracking_button("studio", "player", panel, guard)
+    else:
+        assert native.tracking_button("studio", "player", panel, guard) == point
+    if event == "visible":
+        scroll.assert_not_called()
+        guard.assert_not_called()
+    else:
+        scroll.assert_called_once_with("studio", "player", bottom=True)
+        assert guard.call_count == 2
+    assert find.call_count == (1 if event in ("visible", "stale") else 2)

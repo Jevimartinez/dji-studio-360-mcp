@@ -1254,7 +1254,7 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     player = Player(st, pid)
     target = mode.replace("_", " ")
     old = draft.summarize(draft.load(pid)[1])
-    clips = video_layer(old)
+    clips = video_layer(old, layers=True)
     if target not in MODES or player.running():
         raise gui.StudioError("Pause and select a visible OSV shot on one track")
     if apply_all and any(c["type"] != "PanoramaVideo" for c in clips):

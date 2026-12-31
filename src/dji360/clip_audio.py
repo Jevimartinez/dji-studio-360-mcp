@@ -334,6 +334,21 @@ def volume_label(st, slider):
     raise gui.StudioError("Cannot verify the Volume label beside the slider")
 
 
+def fade_window(item, setting=None, enabled=None):
+    """Intersect the stored fade intervals with the clip. This does not predict the output gain."""
+    start, end = item["timeline"]
+    duration = round(end-start, 3)
+    if duration <= 0:
+        raise gui.StudioError("Expected a positive clip duration")
+    audio = item["audio"]
+    fades = {k: audio[k] for k in ("fade_in", "fade_out")}
+    if setting in fades:
+        fades[setting] = (fades[setting] or 2.0) if enabled else 0.0
+    overlap = max(0.0, sum(min(v, duration) for v in fades.values()) - duration)
+    return {"duration_seconds": duration, "overlap_seconds": round(overlap, 6),
+            "longer_than_clip": [k for k, v in fades.items() if v > duration]}
+
+
 def mix(st, pid, clip_id, setting=None, value=None, enabled=None, *, preview=False):
     if (setting not in (None, "volume", "reset_volume", "fade_in", "fade_out")
             or (setting == "volume") != (value is not None)
@@ -349,8 +364,6 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None, *, preview=Fal
     separate = item["type"] == "AudioClip"
     if enabled is not None and not separate:
         raise ValueError("Extract audio first to use the fade switches")
-    if enabled and item["timeline"][1] - item["timeline"][0] < 4:
-        raise ValueError("Leave four seconds for Studio's two fade switches")
     player = Player(st, pid)
     check(player, before)
     frame = player.frame()
@@ -375,6 +388,8 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None, *, preview=Fal
     boxes = controls(st, item)
     current = item["audio"]
     result = {"clip_id": clip_id, "audio": current, "frame": frame}
+    if separate:
+        result["fades"] = fade_window(item)
     reset = setting == "reset_volume"
     field = "volume" if reset else setting
     want = 100 if reset else value if field == "volume" else enabled
@@ -408,6 +423,8 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None, *, preview=Fal
         point = ui.center(box)
     if preview:
         guard()
+        if enabled is not None:
+            result["expected_fades"] = fade_window(item, field, enabled)
         return dict(result, status="preview", setting=setting, target=want, edits=int(not unchanged))
     backup = str(draft.backup(pid))
     guard()
@@ -423,4 +440,6 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None, *, preview=Fal
     if (player.running() or player.frame() != frame or draft.summarize(doc) != after
             or mix_nodes(doc, clip_id, field) != protected):
         raise gui.StudioError(f"Check the saved audio and playhead before retrying. Backup: {backup}")
+    if separate:
+        result["fades"] = fade_window(saved)
     return dict(result, status="verified", audio=saved["audio"], backup=backup)

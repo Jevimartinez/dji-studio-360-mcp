@@ -38,7 +38,8 @@ def plan(before, clip_id, action, expected_start, expected_end, frame, fps, dura
     source_out = sound["source_out"] + (offset/fps if action == "end" else 0)
     if not -.001 <= source_in < source_out <= duration+.001:
         raise ValueError("Cannot extend a trim beyond the original audio")
-    if sound["audio"]["fade_in"] + sound["audio"]["fade_out"] > (right-left)/fps+.001:
+    if (right-left < end-start
+            and sound["audio"]["fade_in"] + sound["audio"]["fade_out"] > (right-left)/fps+.001):
         raise ValueError("Shorten the fades before trimming this interval")
     row = row_of(before, clip_id)
     sounds = before["tracks"][row]["clips"]
@@ -241,6 +242,8 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     result = {"clip_id": clip_id, "action": action, "start": limits[0], "end": limits[1],
               "timeline": planned["timeline"], "source_in": planned["source_in"], "source_out": planned["source_out"]}
     previous = expected_start, expected_end
+    if planned["audio"].get("fade_in") or planned["audio"].get("fade_out"):
+        result["fades"] = clip_audio.fade_window(planned)
     if preview or previous == limits:
         return {**result, "status": "preview" if preview else "unchanged"}
     backup = str(draft.backup(pid))

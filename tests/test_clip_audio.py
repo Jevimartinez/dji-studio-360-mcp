@@ -297,3 +297,26 @@ def test_label_reset_preserves_neighbor_and_checks_save(mixer, monkeypatch):
     assert st._send.call_args_list == [call(5, 143, 135, hover=.15), call(5, 143, 135, 0x203, 0x202)]
     assert audio.mix(st, 1, "music", "reset_volume")["status"] == "unchanged"
     assert st._send.call_count == 2
+
+
+@pytest.mark.parametrize("duration,overlap,long", [
+    (5, 0, []), (4, 0, []), (3, 1, []), (2, 2, []), (1.5, 1.5, ["fade_in", "fade_out"])])
+def test_preview_fades_on_short_audio(mixer, duration, overlap, long):
+    st, _, before, _ = mixer
+    music = before["tracks"][1]["clips"][0]
+    music["timeline"] = [1.1, 1.1+duration]
+    music["audio"]["fade_out"] = 2
+    result = audio.mix(st, 1, "music", "fade_in", enabled=True, preview=True)
+    assert result["fades"]["overlap_seconds"] == 0
+    assert result["expected_fades"] == {"duration_seconds": duration, "overlap_seconds": overlap,
+                                        "longer_than_clip": long}
+    assert result["audio"]["fade_in"] == 0
+    st._send.assert_not_called()
+    audio.draft.backup.assert_not_called()
+
+
+def test_existing_fade_can_be_disabled_without_touching_the_other_one():
+    item = {"timeline": [3, 4], "audio": {"fade_in": 2, "fade_out": 2}}
+    assert audio.fade_window(item, "fade_out", False) == {
+        "duration_seconds": 1, "overlap_seconds": 0, "longer_than_clip": ["fade_in"]}
+    assert audio.fade_window(item)["overlap_seconds"] == 1

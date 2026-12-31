@@ -317,3 +317,17 @@ def test_split_on_lower_layer_checks_all_other_tracks_and_clip_ids():
     assert ar.split_verified(expected, saved, index, 30, 2)
     saved["tracks"][1]["clips"][0]["audio"]["volume"] = 99
     assert not ar.split_verified(expected, saved, index, 30, 2)
+
+
+def test_move_and_extend_short_sound_with_overlapping_fades():
+    before = fixture()
+    item = before["tracks"][1]["clips"][0]
+    item.update(timeline=[0, 1.5], source_out=1.5)
+    item["audio"].update(fade_in=2, fade_out=2)
+    moved, limits = plan("move", 60, before, 0, 45)
+    assert limits == (60, 105)
+    longer, limits = plan("end", 150, moved, *limits)
+    assert limits == (60, 150)
+    assert longer["tracks"][1]["clips"][0]["audio"] == item["audio"]
+    with pytest.raises(ValueError, match="fades"):
+        plan("end", 90, moved, 60, 105)

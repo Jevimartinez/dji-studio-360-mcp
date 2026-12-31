@@ -71,15 +71,11 @@ def test_insertion_verifies_source_time_and_unchanged_video(key, wrong):
     assert not audio.inserted(old, new, asset(), 90, 30)
 
 
-def test_separate_soundtrack_must_be_unique_and_long_enough(monkeypatch):
+def test_separate_soundtrack_must_be_unique():
     _, data = example()
     assert clip_audio.target(data, "id")["type"] == "AudioClip"
     with pytest.raises(ValueError):
         clip_audio.target(data, "other")
-    monkeypatch.setattr(clip_audio, "read", lambda pid: data)
-    data["tracks"][1]["clips"][0]["timeline"] = [5, 6]
-    with pytest.raises(ValueError, match="four seconds"):
-        clip_audio.mix(None, 1, "id", "fade_in", enabled=True)
     data["tracks"].append(data["tracks"][1])
     with pytest.raises(gui.StudioError):
         clip_audio.target(data, "id")

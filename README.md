@@ -921,7 +921,9 @@ To restore the clip to 100%, pass `setting="reset_volume"` without `value` or `e
 
 To remove one independent audio segment, call `dji_remove_audio` with its `track_id` and `clip_id`. The preview returns the affected timeline interval. Pass `confirm=true` to remove that clip through the audio context menu. Use one independent audio track below one video track, no markers and 100% scaling. Studio leaves a gap after removing a middle segment. The command keeps the source in the library and verifies that the surviving clips retain their timing.
 
-To separate the sound, start with one normal-speed MP4 or MOV at the timeline start and use `dji_extract_audio` with the video ID at default volume. Studio silences that clip and creates an aligned audio track. Pass the new `audio_clip.clip_id` to `dji_clip_audio`. For clips at least four seconds long, use `setting="fade_in"` or `"fade_out"` with `enabled=true` or `false`. Check the saved fade durations in seconds. Use a full timeline export to include the audio track.
+To separate the sound, start with one normal-speed MP4 or MOV at the timeline start and use `dji_extract_audio` with the video ID at default volume. Studio silences that clip and creates an aligned audio track. Pass the new `audio_clip.clip_id` to `dji_clip_audio`. For a separate audio clip, use `setting="fade_in"` or `"fade_out"` with `enabled=true` or `false`. Use a full timeline export to include the audio track.
+
+Studio can save two-second fades even on a shorter clip. Pass `preview=true` and compare `fades` with `expected_fades` before using a switch. Check `overlap_seconds` and `longer_than_clip`. The overlap is limited to the time inside the clip. These fields describe timing. Listen to the result to judge the volume. The saved durations are in `audio.fade_in` and `audio.fade_out`.
 
 ### Preview an export
 

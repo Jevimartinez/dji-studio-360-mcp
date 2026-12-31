@@ -418,6 +418,12 @@ To repeat on the disposable InsertBench project described below, use `python tes
 
 On a five-second WAV at 49%, double-clicking Volume restored 100% and left the two-second fade-in intact. On a three-second trim with both fades enabled, `dji_clip_audio` previewed 43%, saved it, then previewed and applied `setting="reset_volume"`. At 100% every saved node matched the state from before the volume edits. Preview leaves the draft unchanged and checks the requested clip, frame and inspector. For multiple audio segments the client also checks the selection by ID, even when two clips have identical mixer settings.
 
+#### Short audio segments
+
+On a three-second WAV, Studio saved two seconds for each switch. On a 45-frame clip at 30 fps it still stored two seconds for each. Turning Fade in off and back on through the mixer kept Fade out at two seconds. The preview correctly predicted that both intervals covered the entire 1.5-second clip. This checks stored timing, without measuring the resulting gain curve.
+
+The client moved that clip from frames [0, 45) to [60, 105) and extended it to [60, 150). Both fade values survived each edit. The calculated overlap changed from 1.5 to 1 second.
+
 ### Track speaker
 
 `dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes a track ID and an optional target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.

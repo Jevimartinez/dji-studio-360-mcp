@@ -1101,8 +1101,9 @@ def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | 
     Show all native titles and soundtracks from frame zero. Video shots must expose Studio's Audio tab.
     Set volume with an integer value from 0 to 100. Use reset_volume alone to double-click the label.
     Use preview=true to check an edit and return the desired percentage or switch state.
-    For audio clips at least four seconds long, use enabled
-    with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
+    For audio clips use enabled with fade_in or fade_out. Preview returns expected_fades based on
+    Studio's two-second switches. Check fades.overlap_seconds and fades.longer_than_clip on short clips.
+    The audio object reports saved durations in seconds. Pause at 100% scaling.
     """
     with gui.studio(launch=False) as st:
         return _json(clip_audio.mix(st, project_id, clip_id, setting, value, enabled, preview=preview))

@@ -138,3 +138,22 @@ def test_locked_stabilization_cannot_be_toggled(monkeypatch, setting):
     monkeypatch.setattr(framing, "active", lambda *a, **k: (player, old, timeline.tracks(old)[0], 0, 90, controls))
     with pytest.raises(ValueError, match="locks"):
         framing.change(None, 22, 150, setting, False)
+
+
+@pytest.mark.parametrize("mode,channel", [(0, "freedom"), (1, "dir_lock")])
+def test_layered_animation_protects_raw_nodes(mode, channel):
+    doc = project()
+    node(doc, "c")["view_type"] = mode
+    doc["data"]["nodes"].extend([
+        dict(id="text", __type__="TextBasicFilter", opacity=1.),
+        dict(id="sound", __type__="AudioBasicFilter", gain=.1),
+    ])
+    original = framing.animation_channels(doc, ["c"], layered=True)
+    node(doc, channel+"_kfs_id")["keyframes"][0]["e"] = 1
+    assert framing.animation_channels(doc, ["c"], layered=True) == original
+    for target, key in [("text", "opacity"), ("sound", "gain")]:
+        saved = deepcopy(doc)
+        node(saved, target)[key] -= .00001
+        assert framing.animation_channels(saved, ["c"], layered=True) != original
+    node(doc, channel+"_kfs_id")["keyframes"][0]["p"] += 1
+    assert framing.animation_channels(doc, ["c"], layered=True) != original

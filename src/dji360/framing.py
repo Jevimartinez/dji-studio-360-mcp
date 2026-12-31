@@ -622,12 +622,12 @@ def view_change(before, after, idx, setting, offset, fps):
     return expected == after
 
 
-def active(st, pid, expected_frame, group_id=None, *, pose=False):
+def active(st, pid, expected_frame, group_id=None, *, pose=False, layers=False):
     player = Player(st, pid)
     if player.running() or player.frame() != expected_frame:
         raise gui.StudioError("Pause at the expected frame first")
     old = draft.summarize(draft.load(pid)[1])
-    clips = video_layer(old)
+    clips = timeline.layer_video(old) if layers else video_layer(old)
     idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, expected_frame, player.fps)
     linked = pose and group_id is not None and clip.get("view_mode") == "free view"
     mode = "free view" if group_id is None or linked else "camera view"
@@ -635,7 +635,8 @@ def active(st, pid, expected_frame, group_id=None, *, pose=False):
         if clip.get("keyframe_groups"):
             raise gui.StudioError("Use Direction Lock without tracking or linked groups")
         mode = "direction lock"
-    if clip.get("view_mode") != mode or video_selection(st, old, player.scale)[1] != [idx]:
+    selected = layer_selection(st, player, old) if layers else video_selection(st, old, player.scale)
+    if clip.get("view_mode") != mode or selected[1] != [idx]:
         raise gui.StudioError(f"Select the {mode} shot under the playhead with dji_select_clip")
     offset = expected_frame-start
     (pose_view if pose else region_view)(clip, group_id, offset, player.fps)
@@ -894,19 +895,29 @@ def all_keys(clips):
     return [k for c in clips for k in c["keyframes"]]
 
 
-def animation_channels(doc, ids):
-    """Only easing may change on the selected Direction Lock channels."""
+def animation_channels(doc, ids, *, layered=False, group_id=None):
+    """Preserve the other channels and all underlying nodes on layered timelines."""
     from . import move_key
 
-    channels = move_key.nodes(doc).copy()
+    channels = timeline.history_nodes(doc) if layered else move_key.nodes(doc).copy()
     for cid in ids:
-        channel = move_key.channel(doc, cid, None)
+        channel = move_key.channel(doc, cid, group_id)
         node = channels.get(channel, {})
-        if (node.get("parent_id") != cid or node.get("view_type") != 1
-                or node.get("__type__") != "PanoramaViewKeyframes" or not node.get("keyframes")):
-            raise gui.StudioError("Cannot verify Direction Lock animation keys")
+        mode = channels.get(cid, {}).get("view_type", 0) if layered else 1
+        if group_id is not None:
+            parent = channels.get(channels.get(cid, {}).get("viewing_kfs_id"), {})
+            if (mode != 2 or parent.get("parent_id") != cid or parent.get("view_type") != 2
+                    or node.get("parent_id") != parent.get("id") or node.get("type") != 3
+                    or node.get("__type__") != "PanoramaKeyframeGroup" or not node.get("keyframes")
+                    or sum(r.get("g") == group_id for r in parent.get("group_refs", [])) != 1):
+                raise gui.StudioError("Cannot verify the Camera View animation keys")
+        elif (node.get("parent_id") != cid or mode not in (0, 1) or node.get("view_type", 0) != mode
+              or node.get("__type__") != "PanoramaViewKeyframes" or not node.get("keyframes")):
+            raise gui.StudioError("Cannot verify the active animation keys")
         frames = [{k: v for k, v in key.items() if k != "e"} for key in node["keyframes"]]
         channels[channel] = dict(node, keyframes=frames)
+    if layered:
+        return channels
     views = {n["id"]: n for n in doc["data"]["nodes"] if n["__type__"] == "PanoramaViewData"}
     return channels, views
 
@@ -918,7 +929,9 @@ def confirm_animation(st, pid, state, expected, result, backup, protected=None):
         try:
             saved = draft.load(pid)[1]
             if draft.summarize(saved) == expected and not st.overlay() and ui.editor(st, pid) == state:
-                if protected and animation_channels(saved, result.get("clip_ids", [result["clip_id"]])) != protected:
+                ids = result.get("clip_ids", [result["clip_id"]])
+                if protected and animation_channels(saved, ids, layered=len(expected["tracks"]) > 1,
+                                                    group_id=result.get("group_id")) != protected:
                     break
                 return {**result, "status": "verified", "backup": backup}
         except (OSError, ValueError, COMError):
@@ -929,7 +942,7 @@ def confirm_animation(st, pid, state, expected, result, backup, protected=None):
 def animation(st, pid, expected_frame, command, group_id=None):
     if group_id is not None and command == "apply_all":
         raise ValueError("Choose a single Camera View region interval")
-    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id)
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id, layers=True)
     clip, scale = region_view(clips[idx], group_id, offset, player.fps), player.scale
     owners = {}
     if command in ("previous", "next") and clip.get("keyframe_groups"):
@@ -940,10 +953,15 @@ def animation(st, pid, expected_frame, command, group_id=None):
     def point(dx, dy):
         return x+round(dx*scale), y+round(dy*scale)
 
+    layered = len(old["tracks"]) > 1
+    original = draft.load(pid)[1]
+    if draft.summarize(original) != old:
+        raise gui.StudioError(ui.STALE)
+
     def guard():
         player.check()
         if (player.running() or player.frame() != expected_frame or switches(st) != controls
-                or video_selection(st, old, scale)[1] != [idx] or draft.summarize(draft.load(pid)[1]) != old):
+                or layer_selection(st, player, old)[1] != [idx] or draft.load(pid)[1] != original):
             raise gui.StudioError(ui.STALE)
 
     if command in ("previous", "next"):
@@ -962,8 +980,8 @@ def animation(st, pid, expected_frame, command, group_id=None):
             guard()
             player.move(goal)
         player.check()
-        if (player.frame() != goal or player.running() or draft.summarize(draft.load(pid)[1]) != old
-                or video_selection(st, old, scale)[1] != [idx]):
+        if (player.frame() != goal or player.running() or draft.load(pid)[1] != original
+                or layer_selection(st, player, old)[1] != [idx]):
             raise gui.StudioError("Keyframe navigation did not preserve the selected shot and expected position")
         result = {"status": "verified", "frame": goal, "clip_id": clip["clip_id"]}
         if owners:
@@ -989,17 +1007,17 @@ def animation(st, pid, expected_frame, command, group_id=None):
         if current == code:
             return {**result, "status": "unchanged"}
 
-    original = draft.load(pid)[1]
-    if draft.summarize(original) != old:
-        raise gui.StudioError(ui.STALE)
     protected = None
-    if clip.get("view_mode") == "direction lock":
-        protected = animation_channels(original, result.get("clip_ids", [clip["clip_id"]]))
+    if layered or clip.get("view_mode") == "direction lock":
+        ids = result.get("clip_ids", [clip["clip_id"]])
+        if group_id is not None:
+            result["group_id"] = group_id
+        protected = animation_channels(original, ids, layered=layered, group_id=group_id)
 
     def verify():
         player.check()
         if (player.running() or player.frame() != expected_frame or draft.load(pid)[1] != original
-                or video_selection(st, old, scale)[1] != [idx]):
+                or layer_selection(st, player, old)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
     with animation_grid.reveal(st, player, (x, y), guard) as read:

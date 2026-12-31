@@ -1014,6 +1014,8 @@ def dji_animation(project_id: int, expected_frame: int, command: framing.Animati
     Use normal-speed Free View or Direction Lock, or pass group_id for a Camera View region. Pause
     on the selected shot. Previous and next include keys inside camera movement templates.
     For those shots movement_id identifies the destination group or is null for a manual key.
+    With titles and independent sound, show all rows from zero and select only the video at 100% scaling.
+    For intervals on a tracked shot use dji_tracking_animation.
     For a curve, use a shot without movement templates and position the playhead
     strictly between keys. Changing a curve updates the key at the start of that interval.
     Only use apply_all on explicit request. It copies the curve to ALL clips and keys in one

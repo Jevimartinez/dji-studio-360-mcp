@@ -222,3 +222,23 @@ def test_reset_of_completely_hidden_regions_is_read_only():
     assert "hidden" in result["reason"]
     assert sum(g["hidden_count"] for g in result["groups"]) == 4
     assert all(g["visible_range"] is None for g in result["groups"])
+
+
+def test_layered_animation_only_unlocks_easing_in_the_selected_region():
+    from dji360 import framing
+
+    _, doc = camera()
+
+    def protected():
+        return framing.animation_channels(doc, ["left"], layered=True, group_id="two")
+
+    original = protected()
+    doc = deepcopy(doc)
+    nodes = timeline.history_nodes(doc)
+    nodes["two"]["keyframes"][0]["e"] = 1
+    assert protected() == original
+    nodes["one"]["keyframes"][0]["e"] = 1
+    assert protected() != original
+    nodes["two"]["parent_id"] = "free"
+    with pytest.raises(gui.StudioError, match="Camera View"):
+        protected()

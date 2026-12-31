@@ -140,3 +140,46 @@ def test_remove_one_segment_or_empty_track_preserves_siblings():
     assert [c["clip_id"] for c in tr.titles.items(after)] == ["title", "above"]
     assert tr.titles.without(after, "above") == data()
     assert before == layered()
+
+
+def test_timing_checks_neighbors_only_on_the_same_layer():
+    before = layered()
+    assert tr.plan(before, "above", "move", 60, 150, 90, 30) == (90, 180)
+    assert tr.plan(before, "later", "split", 150, 210, 180, 30) == ((150, 180), (180, 210))
+    for action, frame in [("start", 149), ("move", 0), ("split", 150), ("split", 210)]:
+        with pytest.raises(ValueError):
+            tr.plan(before, "later", action, 150, 210, frame, 30)
+
+
+@pytest.mark.parametrize("fault", [None, "sibling", "text", "style", "font", "edge", "track", "extra"])
+def test_split_verifies_both_title_nodes_and_copied_filters(fault):
+    old = {"data": {"nodes": [
+        dict(id="track", __type__="Track", clips=[dict(id="a", e=3000000)]),
+        dict(id="a", __type__="TextClip", parent_id="track", time_range=[0, 3000000], resource_asset="font",
+             text="ABC", filters=[dict(k="TextBasicFilter", v="fa")]),
+        dict(id="font", __type__="Asset", ref_nodes=["a"]),
+        dict(id="fa", __type__="TextBasicFilter", parent_id="a", bold=True),
+        dict(id="video", __type__="VideoClip", speed=1),
+    ]}}
+    new = deepcopy(old)
+    nodes = new["data"]["nodes"]
+    nodes[0]["clips"] = [dict(id="a", e=1000000), dict(id="b", s=1000000, e=3000000)]
+    nodes[1]["time_range"] = [0, 1000000]
+    nodes[2]["ref_nodes"].append("b")
+    nodes.append(dict(nodes[1], id="b", time_range=[1000000, 3000000], filters=[dict(k="TextBasicFilter", v="fb")]))
+    nodes.append(dict(nodes[3], id="fb", parent_id="b"))
+    if fault == "sibling":
+        nodes[4]["speed"] = 2
+    if fault == "text":
+        nodes[5]["text"] = "D"
+    if fault == "style":
+        nodes[6]["bold"] = False
+    if fault == "font":
+        nodes[2]["ref_nodes"].pop()
+    if fault == "edge":
+        nodes[5]["time_range"][0] += 1
+    if fault == "track":
+        nodes[0]["clips"][1]["s"] += 1
+    if fault == "extra":
+        nodes.append(dict(id="extra", __type__="Track"))
+    assert tr.split_id(old, new, "a", 30, 30) == ("b" if fault is None else None)

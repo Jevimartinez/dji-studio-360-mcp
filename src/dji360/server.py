@@ -563,9 +563,10 @@ def dji_media_favorite(project_id: int, filename: str, enabled: bool | None = No
 @tool
 def dji_title_range(project_id: int, clip_id: str, action: title_range.Action, expected_start: int,
                     expected_end: int, frame: int, preview: bool = False) -> str:
-    """Move a native title or drag its start or end to a timeline frame. End is exclusive.
+    """Move, trim or split a native title at a timeline frame. End is exclusive.
     Confirm the title ID and its current start and end frames. Move preserves duration.
-    Pause with one title above the video, no markers, all clips visible from zero and
+    Split inside a title to get both IDs in timeline order. Leave at least 40 pixels per segment.
+    Keep the title between its neighbors. Pause with no markers, all clips visible from zero and
     at least one pixel per frame at 100% scaling. Preview checks timing without moving.
     """
     with gui.studio(launch=False) as st:

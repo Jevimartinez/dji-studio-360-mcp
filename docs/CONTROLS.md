@@ -1956,6 +1956,10 @@ On a timeline with one video track and two text tracks, `dji_select_clip` distin
 
 The MCP edited a caption in the lower row, applied bold and a custom RGB color to separate halves of a split title, changed a lower title's Y position, applied the pink preset to its neighbor and removed only the right half of the split. Each operation was checked against the saved project.
 
+### Split a native title
+
+With two title tracks, the MCP trimmed the second title on the lower track from frame 210 to 195, moved the upper title from frame 60 to 30 and split the lower title at frame 160. Studio preserved the first segment's ID and selected the new right segment. The connector verified the original text, both microsecond ranges, the duplicated style and position filters, the shared font references and all other saved nodes. Preview checks the requested interval. Actual splitting requires at least 40 visible pixels on each side.
+
 ### Native title timing
 
 At 30 fps Studio moved a title from frames [0, 90) to [60, 150). At frame 60 the MCP read the selected video, selected the title, cleared selection and selected each clip individually. Every gesture preserved the playhead. The client then dragged the start to 90 and the end to 180, moved the three-second title to [30, 120), extended the left edge to 15 and shortened the right edge to 105.

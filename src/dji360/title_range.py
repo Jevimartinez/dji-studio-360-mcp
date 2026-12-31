@@ -7,22 +7,31 @@ from typing import Literal
 
 from . import audio_range, draft, framing, gui, studio_ui as ui, timeline, titles
 
-Action = Literal["move", "start", "end"]
+Action = Literal["move", "start", "end", "split"]
 
 
 def plan(before, cid, action, start, end, frame, fps):
-    item = titles.title(before)
+    item = titles.title(before, cid)
     video = before["tracks"][0]["clips"]
     if (not cid or item.get("clip_id") != cid or not video or before["markers"]
             or not all(c["type"] in ("VideoClip", "PanoramaVideo") for c in video)):
-        raise ValueError("Confirm the single title ID on a video timeline without markers")
+        raise ValueError("Confirm the title ID on a video timeline without markers")
     if (any(type(i) is not int for i in (start, end, frame)) or not 0 <= start < end
-            or timeline.ranges([item], fps) != [(start, end)] or action not in ("move", "start", "end")):
+            or timeline.ranges([item], fps) != [(start, end)] or action not in ("move", "start", "end", "split")):
         raise ValueError("Confirm the title start and exclusive end in timeline frames")
+    if action == "split":
+        if not start < frame < end:
+            raise ValueError("Choose a frame inside the title")
+        return (start, frame), (frame, end)
     left = start if action == "end" else frame
     right = {"move": frame+end-start, "start": end, "end": frame}[action]
     if not 0 <= left < right <= round(video[-1]["timeline"][1]*fps):
         raise ValueError("Keep the full title inside the video")
+    row, = [t for t in before["tracks"][1:] if item in t["clips"]]
+    intervals = timeline.ranges(row["clips"], fps)
+    i = row["clips"].index(item)
+    if (i and intervals[i-1][1] > left) or (i+1 < len(intervals) and intervals[i+1][0] < right):
+        raise ValueError("Keep the title between its neighbors on this track")
     return left, right
 
 
@@ -35,16 +44,17 @@ def verified(original, saved, cid, limits, fps):
         return False
     tid = old[cid]["parent_id"]
     track = new[tid]
-    if track.get("type") != 3 or len(track.get("clips", [])) != 1:
+    indices = [i for i, link in enumerate(old[tid]["clips"]) if link["id"] == cid]
+    if track.get("type") != 3 or len(indices) != 1 or len(track.get("clips", [])) <= indices[0]:
         return False
-    link = track["clips"][0]
+    link = track["clips"][indices[0]]
     interval = [link.get("s", 0), link.get("e")]
     if (link.get("id") != cid or new[cid].get("time_range") != interval
             or any(type(t) is not int or abs(t-round(f*1e6/fps)) > 2 for t, f in zip(interval, limits))):
         return False
     expected = deepcopy(old)
     expected[cid]["time_range"] = interval
-    ref = expected[tid]["clips"][0]
+    ref = expected[tid]["clips"][indices[0]]
     ref["e"] = interval[1]
     if interval[0]:
         ref["s"] = interval[0]
@@ -180,13 +190,86 @@ def select(st, player, before, ids):
     return {"clip_ids": active, "frame": frame, "status": "verified"}
 
 
+def split_id(original, saved, cid, frame, fps):
+    """Match both ranges and the new clip's complete copy of the title and its children."""
+    old = {n["id"]: n for n in original["data"]["nodes"]}
+    new = {n["id"]: n for n in saved["data"]["nodes"]}
+    if (len(old) != len(original["data"]["nodes"]) or len(new) != len(saved["data"]["nodes"])
+            or not old.keys() <= new.keys() or old[cid]["__type__"] != "TextClip"):
+        return None
+    ids = [k for k in new.keys()-old.keys() if new[k]["__type__"] == "TextClip"]
+    if len(ids) != 1:
+        return None
+    right = ids[0]
+    expected = deepcopy(old)
+    left = expected[cid]
+    tid = left["parent_id"]
+    start, end = left["time_range"]
+    cut = new[cid].get("time_range", [None, None])[-1]
+    if type(cut) is not int or not start < cut < end or abs(cut-round(frame*1e6/fps)) > 2:
+        return None
+    links = expected[tid]["clips"]
+    indices = [i for i, link in enumerate(links) if link["id"] == cid]
+    if len(indices) != 1:
+        return None
+    index = indices[0]
+    links[index]["e"] = cut
+    links.insert(index+1, dict(id=right, s=cut, e=end))
+    left["time_range"] = [start, cut]
+    expected[left["resource_asset"]]["ref_nodes"].append(right)
+    copy = deepcopy(left)
+    copy.update(id=right, time_range=[cut, end])
+    expected[right] = copy
+    for child in copy["filters"]:
+        refs = [row["v"] for row in new[right].get("filters", []) if row["k"] == child["k"]]
+        if len(refs) != 1 or refs[0] in expected:
+            return None
+        expected[refs[0]] = dict(old[child["v"]], id=refs[0], parent_id=right)
+        child["v"] = refs[0]
+    if "metadata_id" in copy:
+        mid = new[right].get("metadata_id")
+        if not mid or mid in expected:
+            return None
+        expected[mid] = dict(old[copy["metadata_id"]], id=mid, parent_id=right)
+        copy["metadata_id"] = mid
+    return right if expected == new else None
+
+
+def split(st, player, original, before, state, cid, frame, backup):
+    left, right, _ = state[0][cid]
+    if min(state[1]-left, right-state[1]) < 40:
+        raise gui.StudioError("Zoom in to leave at least 40 pixels per title segment")
+    point = timeline.button(ui.controls(st), "split")
+    if (locate(st, player, before) != state or player.frame() != frame
+            or timeline.button(ui.controls(st), "split") != point or draft.load(player.pid)[1] != original):
+        raise gui.StudioError(ui.STALE)
+    titles.check(player, before)
+    st.click(*point)
+    for _ in range(32):
+        time.sleep(.4)
+        saved = draft.load(player.pid)[1]
+        if saved != original:
+            break
+    right_id = split_id(original, saved, cid, frame, player.fps)
+    if not right_id:
+        raise gui.StudioError(f"Unconfirmed title split. Check the segments. Backup: {backup}")
+    after = draft.summarize(saved)
+    if select(st, player, after, None)["clip_ids"] != [right_id] or player.frame() != frame:
+        raise gui.StudioError(f"Check the selected title segment and playhead. Backup: {backup}")
+    return right_id
+
+
 def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=False):
     player = titles.Player(st, pid)
     original = draft.load(pid)[1]
     before = draft.summarize(original)
     titles.check(player, before)
     limits = plan(before, clip_id, action, expected_start, expected_end, frame, player.fps)
-    result = dict(clip_id=clip_id, action=action, start=limits[0], end=limits[1])
+    result = dict(clip_id=clip_id, action=action)
+    if action == "split":
+        result.update(frame=frame, ranges=limits)
+    else:
+        result.update(start=limits[0], end=limits[1])
     if preview or limits == (expected_start, expected_end):
         return dict(result, status="preview" if preview else "unchanged")
     backup = str(draft.backup(pid))
@@ -196,6 +279,9 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     state = locate(st, player, before)
     if state[3] != [clip_id]:
         raise gui.StudioError(ui.STALE)
+    if action == "split":
+        right = split(st, player, original, before, state, clip_id, frame, backup)
+        return dict(result, status="verified", clip_ids=[clip_id, right], backup=backup)
     points = audio_range.drag_points(state[0][clip_id], action, state[1], state[2])
     try:
         if not switches["snapping"]:

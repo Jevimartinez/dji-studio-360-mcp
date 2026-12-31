@@ -451,6 +451,12 @@ With five clips from the same local sound on three tracks, the client selected i
 
 Studio left four pixels of empty space below the divider and above the next waveform. The tool checks the empty start, the common time scale of all rows, individual speaker and note icons and the final clip outlines. A rectangle crossing an unwanted sound is rejected before the gesture.
 
+### Mix and remove overlapping sounds
+
+On three audio rows the client set volume to 45% on the bottom clip, enabled a two-second fade-in on the middle clip and enabled a two-second fade-out on a clip in the top row. Each step targeted a different instance of the same WAV. The fade overlay darkened the first 54 pixels of the waveform at the old measurement line. The connector samples the violet band between the caption and the fade curve to verify selection. All three Undo steps matched the saved nodes.
+
+Removing the only clip from the middle row removed that track. The lower track retained its ID at a new row index. Removing the middle segment from the first audio row left all three tracks intact. Both removals used the verified native context menu and each Undo restored the complete draft.
+
 ### Move and trim split audio
 
 The mixed MOV, OSV and MP4 project had an independent WAV at frames [224, 374), split at 299. At zoom 31 the MCP moved the second half to [419, 494), then in a separate test ahead of the first half to [90, 165). Both moves kept its source interval of 2.5–5 seconds. The client also trimmed the first segment to [224, 269) and the second to [329, 374), keeping source times 0–1.5 and 3.5–5 seconds respectively. Each Undo restored the complete draft.

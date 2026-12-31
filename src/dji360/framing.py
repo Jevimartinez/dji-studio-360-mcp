@@ -174,7 +174,9 @@ def _audio_strip(image, top, *, gaps=False):
         r, g, b = pixels[x, y]
         return b > 80 and b-max(r, g) > 40 and abs(r-g) < 35
 
-    columns = [x for x in range(strip.width) if purple(x, 4) and purple(x, 23)]
+    # The fade overlay darkens the waveform from row 21 down. Measure the
+    # track below the caption but above that curve, even with both fades on.
+    columns = [x for x in range(strip.width) if purple(x, 4) and purple(x, 18)]
     if (len(columns) < 24 or columns[-1] >= strip.width-8
             or not gaps and any(b-a > 5 for a, b in zip(columns, columns[1:]))):
         raise gui.StudioError("Show one visible soundtrack and zoom in on its header")

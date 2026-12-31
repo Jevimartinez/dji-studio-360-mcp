@@ -15,12 +15,13 @@ def read(pid):
     return draft.summarize(draft.load(pid)[1])
 
 
-def target(summary, clip_id, extract=False, *, segments=False):
+def target(summary, clip_id, extract=False, *, segments=False, layers=False):
     tracks = summary["tracks"]
-    if (not extract and [t["type"] for t in tracks] in ([1], [1, 2]) and tracks[0]["clips"]
+    if (not extract and tracks and (len(tracks) <= 2 or layers)
+            and [t["type"] for t in tracks] == [1]+[2]*(len(tracks)-1) and tracks[0]["clips"]
             and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])
-            and (len(tracks) == 1 or len(tracks[1]["clips"]) == 1 or segments and tracks[1]["clips"])):
-        sounds = tracks[1]["clips"] if len(tracks) == 2 else []
+            and all(len(t["clips"]) == 1 or segments and t["clips"] for t in tracks[1:])):
+        sounds = [c for t in tracks[1:] for c in t["clips"]]
         if all(c["type"] == "AudioClip" and c.get("audio") and not c["audio"]["extracted"] for c in sounds):
             hits = [c for t in tracks for c in t["clips"] if c.get("clip_id") == clip_id]
             if not clip_id or len(hits) != 1:
@@ -166,12 +167,24 @@ def removal_item(lines):
     return hits[-1][0]
 
 
+def without_audio(before, row, index):
+    expected = deepcopy(before)
+    tracks = expected["tracks"]
+    tracks[row]["clips"].pop(index)
+    if not tracks[row]["clips"]:
+        tracks.pop(row)
+        for i, t in enumerate(tracks):
+            if "track" in t:
+                t["track"] = i
+    return expected
+
+
 def remove(st, pid, track_id, clip_id, confirm=False):
     from . import timeline
 
     before = read(pid)
-    item = target(before, clip_id, segments=True)
-    track = timeline.audio_track(before, track_id)
+    item = target(before, clip_id, segments=True, layers=True)
+    track = timeline.audio_track(before, track_id, layers=True)
     if (track["type"] != 2 or item not in track["clips"] or item["audio"]["extracted"]
             or before["markers"]):
         raise ValueError("Confirm an independent audio segment without markers and its track ID")
@@ -185,10 +198,17 @@ def remove(st, pid, track_id, clip_id, confirm=False):
     controls(st, item)
     check(player, before)
     boxes, active = framing.selection(st, before["tracks"][0]["clips"], 1, allow_flat=True)
-    bands = framing.audio_bands(st.shot(), boxes[0][1]+81, track["clips"])
+    tracks = before["tracks"]
+    row = tracks.index(track)
     index = track["clips"].index(item)
-    point = bands[index][0]
-    if active or [i for i, (_, selected) in enumerate(bands) if selected] != [index] or player.frame() != frame:
+    if len(tracks) > 2:
+        from . import audio_layers
+        bands, _ = audio_layers.inspect(st.shot(), boxes, tracks, 1)
+    else:
+        bands = framing.audio_bands(st.shot(), boxes[0][1]+81, track["clips"])
+    position = sum(len(t["clips"]) for t in tracks[1:row])+index
+    point = bands[position][0]
+    if active or [i for i, (_, selected) in enumerate(bands) if selected] != [position] or player.frame() != frame:
         raise gui.StudioError(ui.STALE)
     st.right_click(*point)
     time.sleep(.65)
@@ -207,10 +227,7 @@ def remove(st, pid, track_id, clip_id, confirm=False):
             or read(pid) != before or ui.identity(st) != state or st.rel(st.dialogs()[0]) != area):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, *ui.center(box), hover=.06)
-    expected = deepcopy(before)
-    expected["tracks"][1]["clips"].pop(index)
-    if not expected["tracks"][1]["clips"]:
-        expected["tracks"].pop()
+    expected = without_audio(before, row, index)
     wait(player, before, lambda data: data == expected, backup)
     return {**result, "status": "verified", "backup": backup}
 
@@ -270,14 +287,14 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     if value is not None and (type(value) is not int or not 0 <= value <= 100):
         raise ValueError("Use an integer volume from 0 to 100")
     before = read(pid)
-    item = target(before, clip_id, segments=True)
+    item = target(before, clip_id, segments=True, layers=True)
     separate = item["type"] == "AudioClip"
     if enabled is not None and not separate:
         raise ValueError("Extract audio first to use the fade switches")
     if enabled and item["timeline"][1] - item["timeline"][0] < 4:
         raise ValueError("Leave four seconds for Studio's two fade switches")
     player = Player(st, pid)
-    segmented = separate and len(before["tracks"][1]["clips"]) > 1
+    segmented = separate and (len(before["tracks"]) > 2 or len(before["tracks"][1]["clips"]) > 1)
     if segmented:
         framing.select_ids(st, pid, [clip_id], soundtrack=True)
         check(player, before)
@@ -323,6 +340,6 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
         if len(live) != 1 or live[0].get("value" if value is not None else "checked") == want:
             break
     after = wait(player, before, lambda data: confirmed(before, data, setting, want, clip_id), backup)
-    result = target(after, clip_id, segments=True)
+    result = target(after, clip_id, segments=True, layers=True)
     controls(st, result)
     return {"clip_id": clip_id, "status": "verified", "audio": result["audio"], "backup": backup}

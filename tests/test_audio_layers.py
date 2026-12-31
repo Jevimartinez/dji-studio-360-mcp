@@ -66,3 +66,18 @@ def test_layer_positions_must_match_ruler_and_saved_times(monkeypatch):
     data[2]["clips"][0]["timeline"] = [9, 14]
     with pytest.raises(gui.StudioError, match="timeline"):
         layers.inspect(im, boxes, data, 1)
+
+
+@pytest.mark.parametrize("start,end", [(True, False), (False, True), (True, True)])
+def test_fades_do_not_shorten_visible_audio_bands(start, end):
+    from dji360 import framing
+
+    im = Image.new("RGB", (880, 400), "#19191a")
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((429, 154, 600, 209), radius=3, fill=(46, 39, 109), outline="white", width=2)
+    if start:
+        d.polygon([(431, 175), (497, 175), (431, 204)], fill=(12, 12, 22))
+    if end:
+        d.polygon([(598, 175), (532, 175), (598, 204)], fill=(12, 12, 22))
+    (x, y), active = framing.soundtrack_band(im, 154)
+    assert active and abs(x-514) <= 1 and y == 182

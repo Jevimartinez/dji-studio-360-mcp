@@ -800,7 +800,7 @@ The response includes the panel and an approximate list of visible titles and du
 1. Open a single video track, pause and use 100% Windows scaling. Call `dji_import_audio` with the project ID and the absolute path of a WAV or a video with sound (MP4 or MOV). The tool checks the audio stream with ffprobe. Studio adds a persistent entry to the local collection. A path already listed returns the existing entry.
 2. Check `visible_local` in `dji_music_library`. This list includes only visible rows that match Studio's local audio catalog and have an enabled add button.
 3. Position the playhead with `dji_player`. Call `dji_add_audio` with the chosen `audio_id` and `expected_frame`. The full sound must fit before the end of the video. You can add another sound before or after an existing one. To layer sounds, pass `allow_overlap=true`. With `preview=true`, check the proposed `start`, exclusive `end` and `overlapping_track_ids` before using the same arguments without preview. Studio chooses an available row. The result reports `track_id` and `new_track`.
-4. Pass the new `audio_clip.clip_id` to `dji_clip_audio` for volume and fades. The tool can reselect one visible local soundtrack below the video at 100% scaling. You can also use its ID with `dji_select_clip` to select it separately or omit IDs to inspect the current selection. Some tools require a single populated track, so finish the picture edits first.
+4. Pass the new `audio_clip.clip_id` to `dji_clip_audio` for volume and fades. Show every audio layer at 100% scaling, including the complete waveform of the target. You can also use its ID with `dji_select_clip` to select it separately or omit IDs to inspect the current selection. Some tools require a single populated track, so finish the picture edits first.
 
 ### Move or trim a local soundtrack
 
@@ -824,7 +824,7 @@ The verified response includes `clip_ids` in timeline order. The left segment ke
 
 ### Separate and mix clip audio
 
-Pause with one visible video track and optionally one independent soundtrack below. Choose a normal-speed shot with embedded sound at 100% Windows scaling. Call `dji_inspector` with `section="audio"` to open the Audio tab of a selected video. Studio can omit this tab for silent clips. Call `dji_clip_audio` with its `clip_id` to read the clip's settings, or add `setting="volume"` and an integer `value` from 0 to 100. Clip volume uses the inspector's percentage scale. Track volume is a separate multiplier.
+Pause with the video and any independent audio tracks fully visible. Choose a normal-speed shot with embedded sound at 100% Windows scaling. Call `dji_inspector` with `section="audio"` to open the Audio tab of a selected video. Studio can omit this tab for silent clips. Call `dji_clip_audio` with its `clip_id` to read the clip's settings, or add `setting="volume"` and an integer `value` from 0 to 100. Clip volume uses the inspector's percentage scale. Track volume is a separate multiplier.
 
 To remove one independent audio segment, call `dji_remove_audio` with its `track_id` and `clip_id`. The preview returns the affected timeline interval. Pass `confirm=true` to remove that clip through the audio context menu. Use one independent audio track below one video track, no markers and 100% scaling. Studio leaves a gap after removing a middle segment. The command keeps the source in the library and verifies that the surviving clips retain their timing.
 

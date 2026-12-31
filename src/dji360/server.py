@@ -972,6 +972,7 @@ def dji_remove_audio(project_id: int, track_id: str, clip_id: str, confirm: bool
     """Preview removing one independent audio clip by ID from the timeline. Keep the source in the library.
     Verify track_id and clip_id with dji_read_project. Use 100% scaling, visible tracks and no markers.
     Only confirm=true selects the audio, backs up the project and applies Studio's Delete clip.
+    Studio removes a row when its last clip is removed. Use track IDs to identify the remaining layers.
     """
     with gui.studio(launch=False) as st:
         return _json(clip_audio.remove(st, project_id, track_id, clip_id, confirm))
@@ -981,7 +982,8 @@ def dji_remove_audio(project_id: int, track_id: str, clip_id: str, confirm: bool
 def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | None = None,
                    value: int | None = None, enabled: bool | None = None) -> str:
     """Mix a normal-speed shot with embedded audio on a visible video track, its extracted audio,
-    or one independent segment of a local soundtrack. The shot must expose Studio's Audio tab.
+    or one independent segment on a local audio track. Show all rows when sounds overlap.
+    Video shots must expose Studio's Audio tab.
     Set volume with integer value 0–100. For audio clips at least four seconds long, use enabled
     with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
     """

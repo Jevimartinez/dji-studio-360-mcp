@@ -121,3 +121,37 @@ def test_mix_matches_a_specific_embedded_clip_and_ignores_no_other_changes():
     second["speed"] = 2
     with pytest.raises(gui.StudioError):
         audio.target(before, "second")
+
+
+def layered():
+    _, data = fixture()
+    video, audio_row = data["tracks"]
+    video["clips"][0]["audio"].update(muted=False, separated=False)
+    audio_row["clips"][0]["audio"]["extracted"] = False
+    data["tracks"].append(deepcopy(audio_row))
+    data["tracks"][2]["clips"][0]["clip_id"] = "other"
+    for i, t in enumerate(data["tracks"]):
+        t.update(id=f"row{i}", track=i)
+    return data
+
+
+def test_mix_on_a_specific_row_with_identical_files_and_intervals():
+    before = layered()
+    with pytest.raises(gui.StudioError):
+        audio.target(before, "other", segments=True)
+    after = deepcopy(before)
+    target = audio.target(after, "other", segments=True, layers=True)
+    target["audio"]["volume"] = 43
+    assert audio.confirmed(before, after, "volume", 43, "other")
+    assert not audio.confirmed(before, after, "volume", 43, "audio")
+    after["tracks"][1]["clips"][0]["audio"]["volume"] = 42
+    assert not audio.confirmed(before, after, "volume", 43, "other")
+
+
+def test_layer_removal_closes_only_empty_row_and_preserves_surviving_id():
+    data = layered()
+    result = audio.without_audio(data, 1, 0)
+    assert len(result["tracks"]) == 2 and result["tracks"][1] == dict(data["tracks"][2], track=1)
+    assert data == layered()
+    data["tracks"][1]["clips"].append(dict(data["tracks"][1]["clips"][0], clip_id="b"))
+    assert audio.without_audio(data, 1, 1) == layered()

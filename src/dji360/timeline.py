@@ -650,13 +650,13 @@ def zoom(st, pid, command, level, *, expected=None):
     return {"level": after, "previous_level": before, "method": method}
 
 
-def audio_track(summary, track_id):
+def audio_track(summary, track_id, *, layers=False):
     rows = summary["tracks"]
-    if (len(rows) not in (1, 2) or rows[0]["type"] != 1 or not rows[0]["clips"]
+    if (not rows or (not layers and len(rows) > 2) or rows[0]["type"] != 1 or not rows[0]["clips"]
             or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in rows[0]["clips"])
-            or len(rows) == 2 and (rows[1]["type"] != 2 or not rows[1]["clips"]
-                                   or any(c["type"] != "AudioClip" for c in rows[1]["clips"]))):
-        raise gui.StudioError("Use one video track with at most one populated soundtrack")
+            or any(t["type"] != 2 or not t["clips"] or any(c["type"] != "AudioClip" for c in t["clips"])
+                   for t in rows[1:])):
+        raise gui.StudioError("Use one video track with supported populated audio rows")
     matches = [t for t in rows if t["id"] == track_id]
     if not track_id or len(matches) != 1:
         raise gui.StudioError("Confirm the track ID from dji_read_project")
@@ -703,14 +703,33 @@ def check_pair(image, top, scale, rows):
     return points
 
 
+def layer_speakers(image, top, scale, rows):
+    """Match extra audio rows by position, note, speaker cone and individual mute state."""
+    first = check_pair(image, top, scale, rows[:2])
+    points = [first[1], first[2]]
+    for i, track in enumerate(rows[2:], 1):
+        y = first[2][1]+68*i
+        if track["type"] != 2 or y+28 >= image.height-16:
+            raise gui.StudioError("Increase the timeline height to show all audio tracks")
+        gray = image.crop((0, y-8, 70, y+8)).convert("L")
+        if (sum(gray.getpixel((56, j)) > 110 for j in range(4, 12)) < 7
+                or sum(gray.getpixel((50, j)) > 110 for j in range(5, 10)) < 4
+                or any(gray.getpixel(pt) < 44 for pt in ((26, 6), (33, 6), (23, 10), (29, 10)))
+                or gray.getpixel((28, 7)) > 40 or speaker_muted(image, (56, y)) != track["muted"]):
+            raise gui.StudioError("Cannot verify every audio row and speaker. Show all tracks")
+        points.append((56, y))
+    return points
+
+
 def mute(st, pid, track_id, muted):
     from . import framing
 
     player = Player(st, pid)
     old = draft.summarize(draft.load(pid)[1])
-    track = audio_track(old, track_id)
+    track = audio_track(old, track_id, layers=True)
     result = {"track_id": track_id, "muted": track["muted"] if muted is None else muted, "volume": track["volume"]}
-    paired = len(old["tracks"]) == 2
+    paired = len(old["tracks"]) >= 2
+    index = old["tracks"].index(track)
     if not paired and muted == track["muted"]:
         return {**result, "status": "unchanged"}
     video = old["tracks"][0]["clips"]
@@ -722,7 +741,7 @@ def mute(st, pid, track_id, muted):
         raise gui.StudioError("Scroll to the first clip in the timeline")
     image = st.shot()
     if paired:
-        x, y = check_pair(image, box[1], scale, old["tracks"])[track["type"]]
+        x, y = layer_speakers(image, box[1], scale, old["tracks"])[index]
     else:
         x, y = round(56*scale), box[1]+round(32*scale)
     d = round(8*scale)
@@ -739,7 +758,7 @@ def mute(st, pid, track_id, muted):
     player.check()
     if (player.running() or draft.summarize(draft.load(pid)[1]) != old
             or framing.selection(st, video, scale, allow_flat=True)[0] != headers
-            or paired and check_pair(st.shot(), box[1], scale, old["tracks"])[track["type"]] != (x, y)):
+            or paired and layer_speakers(st.shot(), box[1], scale, old["tracks"])[index] != (x, y)):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, x, y, hover=.04)
     track["muted"] = muted
@@ -756,7 +775,7 @@ def mute(st, pid, track_id, muted):
         player.check()
         after = st.shot()
         if paired:
-            check_pair(after, box[1], scale, old["tracks"])
+            layer_speakers(after, box[1], scale, old["tracks"])
         if after.crop(area).convert("L").tobytes() != icon.tobytes():
             return {**result, "status": "verified", "backup": backup}
     raise gui.StudioError(f"Unconfirmed mute switch. Read the track before retrying. Backup: {backup}")

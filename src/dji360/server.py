@@ -992,8 +992,9 @@ def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | 
 @tool
 def dji_track_audio(project_id: int, track_id: str, muted: bool | None = None) -> str:
     """Mute or unmute a video track or its separate soundtrack with Studio's speaker button.
-    Pause with one visible video track and optionally one audio track at 100% scaling. Use the
-    track's id from dji_read_project. Omit muted to read. Setting it affects the entire track.
+    Pause at 100% scaling. Show the video row and all audio rows. Increase dji_timeline_height
+    if needed. Use the track's id from dji_read_project. Omit muted to read. Setting it affects
+    the entire track.
     """
     with gui.studio(launch=False) as st:
         return _json(timeline.mute(st, project_id, track_id, muted))

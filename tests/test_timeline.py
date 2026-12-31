@@ -487,3 +487,39 @@ def test_delayed_undo_rechecks_editor_and_save_without_clicking_again(monkeypatc
             tl.edit(st, 1, "undo", 30)
     assert editor.call_count == (1 if outcome == "timeout" else 2)
     st.click.assert_called_once_with(25, 25)
+
+
+@pytest.mark.parametrize("fault", [None, "sibling", "truncated", "speaker", "note", "wrong_type"])
+def test_layer_speakers_identify_each_visible_track(fault):
+    from PIL import Image, ImageDraw
+
+    image = Image.new("L", (240, 420), 25)
+    draw = ImageDraw.Draw(image)
+    rows = []
+    for i, y in enumerate((133, 209, 277, 345)):
+        rows.append(dict(type=2 if i else 1, muted=i == 2))
+        draw.line((56, y-4, 56, y+3), fill=153)
+        draw.line((50, y-3, 50, y+1), fill=153)
+        if i:
+            for x, dy in ((26, -2), (33, -2), (23, 2), (29, 2)):
+                draw.point((x, y+dy), fill=60)
+        if i == 2:
+            draw.point((60, y-1), fill=150)
+        else:
+            draw.point((60, y-3), fill=150)
+            draw.point((60, y+2), fill=150)
+    if fault == "sibling":
+        rows[2]["muted"] = False
+    elif fault == "truncated":
+        image = image.crop((0, 0, 240, 363))
+    elif fault == "speaker":
+        draw.line((50, 342, 50, 346), fill=25)
+    elif fault == "note":
+        draw.point((33, 343), fill=25)
+    elif fault == "wrong_type":
+        rows[3]["type"] = 1
+    if fault:
+        with pytest.raises(gui.StudioError):
+            tl.layer_speakers(image, 100, 1, rows)
+    else:
+        assert tl.layer_speakers(image, 100, 1, rows) == [(56, 133), (56, 209), (56, 277), (56, 345)]

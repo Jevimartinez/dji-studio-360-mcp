@@ -1,6 +1,7 @@
 """Native Studio HSL presets for one selected shot."""
 from __future__ import annotations
 
+from copy import deepcopy
 import time
 from typing import Literal
 
@@ -42,7 +43,7 @@ def swatch(st, player, check, color):
 
 
 def target(before, command, color, values):
-    expected = {"enabled": before["enabled"], "colors": {k: v.copy() for k, v in before["colors"].items()}}
+    expected = deepcopy(before)
     if (command in ("select", "set", "reset")) != (color is not None):
         raise ValueError("Choose a color only for select, set or reset")
     if command != "set" and values is not None:

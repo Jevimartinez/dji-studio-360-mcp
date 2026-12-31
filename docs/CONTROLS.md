@@ -919,7 +919,9 @@ Use `dji_hsl` with the selected clip ID. Values are integers from -100 to 100. A
 | Purple | 10 | 26 |
 | Magenta | 11 | 27 |
 
-Red also stored saturation -13 and lightness 14. Reset on Orange left all other samples unchanged. Cyan accepted hue -10, saturation 17 and lightness -11. Disabling HSL and enabling it again preserved those levels. Reset All returned all eight colors to zero. The preset values in `dji_read_project` use the units of the inspector. Custom samples and the advanced selection ranges are outside this check.
+Red also stored saturation -13 and lightness 14. Reset on Orange left all other samples unchanged. Cyan accepted hue -10, saturation 17 and lightness -11. Disabling HSL and enabling it again preserved those levels. Reset All returned all eight colors to zero. The preset values in `dji_read_project` use the units of the inspector. Custom samples and advanced selection ranges have a separate check.
+
+For a custom swatch, `dji_read_project` reports `hsl.samples` in saved order. Each entry has a native ID, RGB, three adjustment levels and nine selection values. The hue strip starts at magenta. A saved hue center of 0.175 displayed as 42.5 in Studio. The same custom sample showed hue range 12.5, saturation softness 19 and hue adjustment +21. Studio's sampled RGB matched the swatch but differed from the individual pixel in the captured player.
 
 ## Adjust > Apply to all
 

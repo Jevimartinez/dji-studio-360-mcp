@@ -292,13 +292,45 @@ HSL_COLORS = ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "mag
 HSL_FIELDS = ("hue", "saturation", "lightness")
 
 
+def hsl_selection(item):
+    """Report the nine saved selection controls in Studio's inspector units."""
+    result = {}
+    for axis, name in zip("hsl", HSL_FIELDS):
+        row = item["selection"][axis]
+        values = {}
+        for field in ("center", "range", "softness"):
+            number = row.get(field, 0)
+            if type(number) not in (int, float) or not math.isfinite(number):
+                raise ValueError("Invalid HSL selection")
+            if axis == "h" and field == "center":
+                # Studio's hue strip starts at magenta. Red is at 25%.
+                number = (number+.25) % 1
+            values[field] = round(number*100, 1) if axis == "h" else round(number*100)
+        result[name] = values
+    return result
+
+
+def hsl_sample(item):
+    rgba, levels = item["rgba"], item["hsl"]
+    if (type(rgba) is not int or not 0 <= rgba <= 0xffffffff or not isinstance(item["id"], str)
+            or not item["id"] or len(levels) != 3 or any(type(v) not in (int, float)
+            or not -1 <= v <= 1 for v in levels)):
+        raise ValueError("Invalid custom HSL sample")
+    return {"id": item["id"], "rgb": [(rgba >> shift) & 255 for shift in (24, 16, 8)],
+            "levels": {k: round(v*100, 3) for k, v in zip(HSL_FIELDS, levels)},
+            "selection": hsl_selection(item)}
+
+
 def hsl_values(node):
     presets = {item.get("preset"): item for item in node.get("presets", [])}
     colors = {}
     for i, name in enumerate(HSL_COLORS, 4):
         values = presets.get(i, {}).get("hsl", [0, 0, 0])
         colors[name] = {key: round(v*100, 3) for key, v in zip(HSL_FIELDS, values)}
-    return {"enabled": not node.get("disable", False), "colors": colors}
+    result = {"enabled": not node.get("disable", False), "colors": colors}
+    if node.get("customs"):
+        result["samples"] = [hsl_sample(item) for item in node["customs"]]
+    return result
 
 
 def dashboard_summary(node, clip_id):

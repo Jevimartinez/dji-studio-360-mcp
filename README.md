@@ -909,7 +909,9 @@ Pause and show all independent audio rows below one video track, with no markers
 
 ### Split the music without cutting the video
 
-Call `dji_audio_range` with `action="split"`, the audio `clip_id`, both expected bounds and an interior `frame`. For example, split frames [90, 240) at 150 to produce [90, 150) and [150, 240). Use `preview=true` to see the ranges first. Disable fades on the target and remove markers before splitting. Leave at least 40 pixels per segment.
+Call `dji_audio_range` with `action="split"`, the audio `clip_id`, both expected bounds and an interior `frame`. For example, split frames [90, 240) at 150 to produce [90, 150) and [150, 240). Use `preview=true` to see the ranges first. Use a timeline without markers. Leave at least 40 pixels per segment.
+
+Studio copies active fades to both sides of an audio split. Check `segment_fades` in the preview for the left and right intervals. A short segment can have overlapping fades for its entire duration. Use `dji_clip_audio` on either returned ID to change its switches independently. For a move or trim, check `fades` for the resulting interval before committing the change.
 
 The verified response includes `clip_ids` in timeline order. The left segment keeps its ID. Studio selects the new right segment. Use `dji_select_clip` for one or more adjacent segments. Use one ID at a time with `dji_clip_audio`. Show the whole audio row. For separated segments, zoom in until every gap spans at least ten pixels. Use `dji_track_audio` for the whole track. When sounds overlap, use the specific track ID to control its speaker. Increase `dji_timeline_height` until all audio rows are fully visible. To move or trim a segment after splitting, supply its own ID and current bounds to `dji_audio_range`. Leave each new gap at least 14 pixels wide or join the edges exactly. The target must fit without overlapping other segments on its own row. Overlap with other rows is supported. You can move one past another. Read the updated order by ID after a move.
 

@@ -424,6 +424,8 @@ On a three-second WAV, Studio saved two seconds for each switch. On a 45-frame c
 
 The client moved that clip from frames [0, 45) to [60, 105) and extended it to [60, 150). Both fade values survived each edit. The calculated overlap changed from 1.5 to 1 second.
 
+The client trimmed the left edge to frame 75 and the right edge to 135. The split preview at frame 105 reported two one-second intervals, each with a full second of overlap. The saved shot kept its original video timing. Each audio segment had its own FadeFilter with two independent two-second values. Disabling Fade in on the right segment preserved Fade out there and both fades on the left. The split check requires distinct filter IDs and verifies ownership and both durations in microseconds.
+
 ### Track speaker
 
 `dji_read_project` includes the saved `muted` flag and `volume` on each track. `dji_track_audio` takes a track ID and an optional target mute state. The live test unmuted the track, skipped a duplicate request, muted and unmuted it again. The saved volume stayed at 1.0. This verifies the track settings and speaker icon. It does not measure rendered audio. On the mixed MOV, OSV and MP4 track, mute changed only the track flag, a second mute returned unchanged, and unmute restored the original project summary. Volume stayed at 1.0.

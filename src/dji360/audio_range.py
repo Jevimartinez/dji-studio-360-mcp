@@ -38,9 +38,6 @@ def plan(before, clip_id, action, expected_start, expected_end, frame, fps, dura
     source_out = sound["source_out"] + (offset/fps if action == "end" else 0)
     if not -.001 <= source_in < source_out <= duration+.001:
         raise ValueError("Cannot extend a trim beyond the original audio")
-    if (right-left < end-start
-            and sound["audio"]["fade_in"] + sound["audio"]["fade_out"] > (right-left)/fps+.001):
-        raise ValueError("Shorten the fades before trimming this interval")
     row = row_of(before, clip_id)
     sounds = before["tracks"][row]["clips"]
     index = sounds.index(sound)
@@ -150,9 +147,8 @@ def locate(st, player, before, limits, frame, clip_id):
 
 def split_plan(before, clip_id, start, end, frame, fps):
     item = clip_audio.target(before, clip_id, segments=True, layers=True)
-    if (item["type"] != "AudioClip" or item["audio"]["extracted"] or before["markers"]
-            or item["audio"]["fade_in"] or item["audio"]["fade_out"]):
-        raise ValueError("Use independent local audio without fades or markers")
+    if item["type"] != "AudioClip" or item["audio"]["extracted"] or before["markers"]:
+        raise ValueError("Use independent local audio without markers")
     if (any(type(x) is not int for x in (start, end, frame)) or not start < frame < end
             or timeline.ranges([item], fps) != [(start, end)]):
         raise ValueError("Confirm the current start and exclusive end and split strictly inside the clip")
@@ -190,11 +186,33 @@ def split_verified(expected, after, index, fps, row=1):
     return actual == expected
 
 
+def split_fades(doc, clip_ids, audio):
+    """Check the separate FadeFilter owned by each half, including stored microseconds."""
+    nodes = timeline.history_nodes(doc)
+    seen = set()
+    for cid in clip_ids:
+        refs = [r["v"] for r in nodes.get(cid, {}).get("filters", []) if r["k"] == "FadeFilter"]
+        if len(refs) != 1 or refs[0] in seen:
+            return False
+        seen.add(refs[0])
+        node = nodes.get(refs[0], {})
+        if (node.get("__type__") != "FadeFilter" or node.get("parent_id") != cid or node.get("disable")
+                or any(node.get(k, 0) != round(audio[k]*1e6) for k in ("fade_in", "fade_out"))):
+            return False
+    return True
+
+
 def split(st, player, before, clip_id, start, end, frame, preview):
     pid, fps = player.pid, player.fps
     expected, index = split_plan(before, clip_id, start, end, frame, fps)
     row = row_of(before, clip_id)
     result = {"clip_id": clip_id, "action": "split", "frame": frame, "ranges": [[start, frame], [frame, end]]}
+    halves = expected["tracks"][row]["clips"][index:index+2]
+    audio = halves[0]["audio"]
+    if audio["fade_in"] or audio["fade_out"]:
+        if not split_fades(draft.load(pid)[1], [clip_id], audio):
+            raise gui.StudioError("Cannot verify the original audio fades")
+        result["segment_fades"] = [clip_audio.fade_window(c) for c in halves]
     if preview:
         return {**result, "status": "preview"}
     backup = str(draft.backup(pid))
@@ -218,7 +236,8 @@ def split(st, player, before, clip_id, start, end, frame, preview):
     after = clip_audio.wait(player, before, lambda data: split_verified(expected, data, index, fps, row), backup)
     ids = [c["clip_id"] for c in after["tracks"][row]["clips"][index:index+2]]
     selection = timeline.select_layer(st, player, after, None)
-    if selection["clip_ids"] != ids[1:] or selection["frame"] != frame or clip_audio.read(pid) != after:
+    if ("segment_fades" in result and not split_fades(draft.load(pid)[1], ids, audio)
+            or selection["clip_ids"] != ids[1:] or selection["frame"] != frame or clip_audio.read(pid) != after):
         raise gui.StudioError(f"Check the saved audio split and selected segment. Backup: {backup}")
     return {**result, "status": "verified", "clip_ids": ids, "backup": backup}
 

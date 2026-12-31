@@ -49,8 +49,9 @@ def test_audio_bounds_and_affected_fades():
         plan("move", 60, start=91)
     before = fixture()
     before["tracks"][1]["clips"][0]["audio"].update(fade_in=2, fade_out=2)
-    with pytest.raises(ValueError, match="fades"):
-        plan("end", 180, before)
+    shorter, limits = plan("end", 180, before)
+    assert limits == (90, 180)
+    assert shorter["tracks"][1]["clips"][0]["audio"] == before["tracks"][1]["clips"][0]["audio"]
     before["markers"].append({"seconds": 2})
     with pytest.raises(ValueError, match="markers"):
         plan("move", 0, before)
@@ -169,12 +170,12 @@ def test_split_preserves_timing_and_only_assigns_a_new_right_id():
     assert not ar.split_verified(expected, actual, index, 30)
 
 
-def test_refuse_split_at_boundary_or_with_unverified_fades():
+def test_refuse_split_at_boundary_or_with_markers():
     before = fixture()
     for start, frame in [(90, 90), (89, 150), (90, 240), (90, 120.5)]:
         with pytest.raises(ValueError):
             ar.split_plan(before, "music", start, 240, frame, 30)
-    before["tracks"][1]["clips"][0]["audio"]["fade_in"] = 2
+    before["markers"].append({"seconds": 1})
     with pytest.raises(ValueError):
         ar.split_plan(before, "music", 90, 240, 150, 30)
 
@@ -329,5 +330,66 @@ def test_move_and_extend_short_sound_with_overlapping_fades():
     longer, limits = plan("end", 150, moved, *limits)
     assert limits == (60, 150)
     assert longer["tracks"][1]["clips"][0]["audio"] == item["audio"]
-    with pytest.raises(ValueError, match="fades"):
-        plan("end", 90, moved, 60, 105)
+    shorter, limits = plan("end", 90, moved, 60, 105)
+    assert limits == (60, 90)
+    assert shorter["tracks"][1]["clips"][0]["audio"] == item["audio"]
+
+
+@pytest.mark.parametrize("fade_in,fade_out", [(2, 0), (0, 2), (2, 2)])
+def test_split_retains_two_independent_sets_of_fades(fade_in, fade_out):
+    before = fixture()
+    before["tracks"][1]["clips"][0]["audio"].update(fade_in=fade_in, fade_out=fade_out)
+    expected, index = ar.split_plan(before, "music", 90, 240, 120, 30)
+    actual = deepcopy(expected)
+    left, right = actual["tracks"][1]["clips"]
+    right["clip_id"] = "new"
+    assert ar.split_verified(expected, actual, index, 30)
+    assert left["audio"] == right["audio"] == before["tracks"][1]["clips"][0]["audio"]
+    right["audio"]["fade_out" if fade_out else "fade_in"] = 0
+    assert left["audio"] != right["audio"]
+    assert not ar.split_verified(expected, actual, index, 30)
+
+
+def fade_doc(ids):
+    nodes = []
+    for cid in ids:
+        nodes.extend([{"id": cid, "filters": [{"k": "FadeFilter", "v": "fade_"+cid}]},
+                      {"id": "fade_"+cid, "__type__": "FadeFilter", "parent_id": cid,
+                       "fade_in": 2000000, "fade_out": 2000000}])
+    return {"data": {"nodes": nodes}}
+
+
+@pytest.mark.parametrize("bad", ["shared", "missing", "parent", "time", "disabled"])
+def test_split_must_verify_separate_fade_owners(bad):
+    ids = ["music", "new"]
+    doc = fade_doc(ids)
+    audio = {"fade_in": 2, "fade_out": 2}
+    assert ar.split_fades(doc, ids, audio)
+    _, _, second, fade = doc["data"]["nodes"]
+    if bad == "shared":
+        second["filters"][0]["v"] = "fade_music"
+    elif bad == "missing":
+        second["filters"] = []
+    elif bad == "parent":
+        fade["parent_id"] = "music"
+    elif bad == "time":
+        fade["fade_in"] -= 1
+    else:
+        fade["disable"] = True
+    assert not ar.split_fades(doc, ids, audio)
+
+
+def test_preview_shows_overlap_for_each_segment_without_clicking(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    before = fixture()
+    before["tracks"][1]["clips"][0]["audio"].update(fade_in=2, fade_out=2)
+    monkeypatch.setattr(ar.draft, "load", lambda _: (None, fade_doc(["music"])))
+    monkeypatch.setattr(ar.draft, "backup", Mock(side_effect=AssertionError))
+    st = Mock()
+    result = ar.split(st, SimpleNamespace(pid=1, fps=30), before, "music", 90, 240, 120, True)
+    assert result["segment_fades"] == [
+        {"duration_seconds": 1, "overlap_seconds": 1, "longer_than_clip": ["fade_in", "fade_out"]},
+        {"duration_seconds": 4, "overlap_seconds": 0, "longer_than_clip": []}]
+    st.click.assert_not_called()

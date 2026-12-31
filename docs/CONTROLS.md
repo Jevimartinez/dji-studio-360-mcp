@@ -1590,7 +1590,7 @@ The selected-clip form stopped accepting input after the Windows folder picker r
 
 ### Export one selected clip
 
-In Studio 1.2.46 the export overlay can ignore mouse commands. Opening the native task panel restores input. The connector identifies that panel by its history tab and checks that it sits beside the settings form. It never clicks a job, its trash icon or Clear All.
+In Studio 1.2.46 the export overlay can ignore mouse commands. Opening the native task panel restores input. The connector identifies that panel by its history tab and checks that it sits beside the settings form. This input recovery step never clicks a job, its trash icon or Clear All.
 
 The selected-clip command produced one folder per job, with one H.264 MP4 inside. Studio recorded the folder as the job output. The connector resolves the single fragment, checks the saved shot duration and returns both paths. Tests used two consecutive Free View shots of the same OSV.
 
@@ -1676,7 +1676,15 @@ A separate stdio run requested shots 1 and 3. Studio previewed 4 and 3 seconds a
 
 At 100% Windows scaling the history tab showed a green tick, a timestamp and separate trash and folder icons for each completed item. The MCP matches the complete title and start time to the second against the latest 100 jobs. It checks the folder outline and rejects ambiguous matches. A second OCR pass on a higher contrast crop recovered faint time digits on two older rows. After scrolling, all three complete rows were identified and the partial fourth row was ignored.
 
-For a single MP4 the native folder button opened Explorer with that file selected. For an individual-clips export Studio opened the output folder with nothing selected. A fresh client verified the exact folder on a scrolled row and returned `already_visible` on repeat requests for the folder and the single file. The 57 original records stayed unchanged. The history tool does not click the trash icon or Clear All.
+For a single MP4 the native folder button opened Explorer with that file selected. For an individual-clips export Studio opened the output folder with nothing selected. A fresh client verified the exact folder on a scrolled row and returned `already_visible` on repeat requests for the folder and the single file. The 57 original records stayed unchanged. The reveal command never clicks the trash icon or Clear All.
+
+### Remove one history record
+
+A newly completed job displayed Hoy followed by its start time. On one row Windows OCR merged the prefix with the first digit. Reading the clock separately recovered all six digits. The history tool checks the day and time to the second even for jobs created today.
+
+On the Spanish build the history trash icon removed a disposable entry immediately, without a confirmation dialog. The MCP preview checks the completed row, both icons, the unique label across the full queue and the available local files. Confirmation binds the operation to the project, Studio process, queue contents, row position and file metadata. The MCP refuses to proceed if the panel changes during the final checks. It presses the icon at most once and checks the remaining records, file identities, sizes and modification times.
+
+For a new disposable MP4, preview and a deliberately stale confirmation both left the record intact. The correct confirmation removed just that record. All 57 earlier jobs matched the baseline and a byte comparison verified the complete MP4. The same sequence passed for an individual-clips export with one numbered file inside a new folder. The file contents and all earlier records were unchanged. Clear All was left untouched.
 
 ### Cancel a running export
 
@@ -2290,6 +2298,6 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Inspector | Open video, image, audio, adjust, beauty, speed, effects and dashboard tabs, check the selected panel and visible strip, six shared edits on MOV, OSV and MP4 in one project | Remaining combinations per clip type |
 | Speed | [Seeking to recorded tracking samples](#seek-by-tracking-sample), constant rates on two clips, eight variable speed choices, custom graph editing, all six built-in graph edits, zoom and reset, Jump export, mixed MOV, OSV and MP4 retiming, direct graph zoom, pan, zoomed point edits and constant speed slider, [all seven timeline menu rates](#timeline-speed-menu) and tracking at [constant rates](#tracking-at-constant-playback-rates) and [on Jump](#tracking-on-a-speed-curve) | Long source intervals, other tracking curves and exact sample mapping at variable rates |
 | Smart Tracking | Free View and Direction Lock on a single OSV, mixed video sequences with music, consecutive shots, two ranges on one shot, verified splits through tracked shots, changing subject after a split and [on one continuous shot](#change-subjects-without-a-cut), speed multiplier checkbox, target preview and Cancel, cross-shot pose checks, selective removal, all four range handles, retracking a gap, absolute input on recorded paths and gap keys, previewed numeric join correction at 949 × 534, inspector and viewer corrections, four lens presets, yaw after trimming, manual gap keys, timing, animation curves and a full framing reset | Uninterrupted retargeting within one path, additional source combinations and more player sizes for calibrated drag corrections |
-| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, [27 export watermark designs](#export-watermark-designs), exact destination checks, task progress, [history and folder buttons](#reveal-a-completed-export), single-file and batch cancellation | Additional settings, pause and resume if available |
+| Export | Standard and panoramic output, job status, timeline and selected shot settings previews, single shots, batches and separated selections, all regular resolutions and frame rates, eight official export presets, Custom, saving and selecting personal presets, bitrate presets and custom slider, native folder selection, [27 export watermark designs](#export-watermark-designs), exact destination checks, task progress, [history and folder buttons](#reveal-a-completed-export), [individual record removal](#remove-one-history-record), single-file and batch cancellation | Additional settings, pause and resume if available |
 
 Check each new Studio version before relying on icon positions. Do not publish local project files, media, identifiers or screenshots in test reports.

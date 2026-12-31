@@ -104,7 +104,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Manual keys in tracking gaps | `dji_tracking_keyframe` | Read, add, adjust or remove an individual framing key outside active tracking ranges |
 | Reset tracking | `dji_reset_tracking` | Preview all affected groups and manual keys before resetting one shot |
 | Tracking | `dji_smart_track`, `dji_remove_tracking` | Preview a target box, set speed multiplier tracking, track multiple ranges, inspect joins or remove a confirmed range |
-| Output | `dji_export_preset`, `dji_export_folder`, `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a single active render and verify local files |
+| Output | `dji_export_preset`, `dji_export_folder`, `dji_export_settings`, `dji_export`, `dji_export_status`, `dji_export_queue` | Preview and render a timeline, a shot or one file per clip. Inspect jobs, cancel a running batch or file, reveal results in Explorer, forget individual records and verify local files |
 
 ### Start with an empty editor
 
@@ -886,6 +886,8 @@ Use a simple file name without a path. The connector checks Studio's regular and
 Use `dji_export_queue` with `panel="active"` or `panel="history"` to see Studio's task panel. Pass `scroll=-1` for older entries or `scroll=1` for newer ones. The active panel returns `visible_progress` at 100% Windows scaling. It compares each readable percentage with the progress bar and includes the job ID only for a unique matching output name. Close the panel with `panel="close"` before returning to the editor.
 
 At 100% scaling, `panel="history"` returns `visible_history` for completed rows with a readable name, timestamp and folder button. To reveal a local result in Explorer, call `dji_export_queue` with `panel="reveal"`, `project_id`, a visible `job` and the exact `output` from `dji_export_status(job=…)` as `expected_output`. Studio selects a single file (`selected_path`) or opens the clip folder (`opened_folder`). If Explorer already shows the result, the tool returns `already_visible` without another click.
+
+**Removing a history record is immediate in Studio.** For one completed job, use `panel="remove_history"` with the same `project_id`, `job` and `expected_output` as for reveal. Review the returned `outputs` and start time. The preview leaves the record in place. To forget that entry, repeat with `confirm=true` and the preview's `expected_revision`. The queue must be idle, the displayed name unique across all records and the local outputs present. The tool checks the remaining records and the file metadata after one click. If the result is uncertain, inspect the history and files before taking further action. There is no bulk removal command.
 
 To cancel an active export, get its job ID and exact `output` from `dji_export_status`. Call `dji_export_queue` with `panel="cancel"`, `project_id`, `job` and `expected_output`. The default opens the removal prompt and presses Cancel. Pass `confirm=true` only to stop the job and discard its partial file. This requires a single active job, a matching source in the open project and a fully readable first row. Completed jobs are excluded. Close the panel after the operation.
 

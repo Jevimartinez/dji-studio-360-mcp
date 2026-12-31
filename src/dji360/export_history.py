@@ -1,7 +1,9 @@
-"""Identify completed Studio jobs and open their native folder action."""
+"""Identify completed Studio jobs and verify their folder and history actions."""
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
+import json
 from pathlib import Path
 import re
 import time
@@ -47,6 +49,28 @@ def timestamp(text, started, today):
     return re.sub(r"[:./-]", "", text) == when.strftime(fmt)
 
 
+def read_times(st, image, y):
+    stamp = image.crop((109, y-11, 264, y+11))
+    # Faint grey digits can disappear from the time even when the date reads correctly.
+    enhanced = ImageOps.autocontrast(stamp.convert("L")).convert("RGB")
+    split = False
+    for crop, zoom in ((stamp, 3), (enhanced, 2), (enhanced, 3), (enhanced, 5), (stamp, 6), (stamp, 5), (stamp, 2)):
+        dates = st.ocr(None, zoom, image=crop)
+        if len(dates) != 1:
+            continue
+        text = dates[0][0]
+        yield text
+        if not split and text.casefold().startswith("hoy"):
+            # The first digit can merge with the Spanish prefix. Read the clock separately.
+            split = True
+            clock = image.crop((132, y-11, 208, y+11))
+            enhanced_clock = ImageOps.autocontrast(clock.convert("L")).convert("RGB")
+            for scale in (4, 3, 5):
+                digits = st.ocr(None, scale, image=enhanced_clock)
+                if len(digits) == 1 and re.fullmatch(r"[0-9:.]+", digits[0][0]):
+                    yield "Hoy"+digits[0][0]
+
+
 def visible(st, image):
     if image.size != (345, 422) or st.s != .4:
         return []
@@ -62,14 +86,9 @@ def visible(st, image):
         candidates = [job for job in jobs if gui.norm_text(queue.row_name(job)) == name]
         if not candidates or "..." in name or "…" in name:
             continue
-        stamp = image.crop((109, y-11, 264, y+11))
-        # Faint grey digits can disappear from the time even when the date reads correctly.
-        enhanced = ImageOps.autocontrast(stamp.convert("L")).convert("RGB")
-        for crop, zoom in ((stamp, 3), (enhanced, 2), (enhanced, 3), (stamp, 5), (stamp, 2)):
-            dates = st.ocr(None, zoom, image=crop)
-            if len(dates) != 1:
-                continue
-            hits = [job for job in candidates if timestamp(dates[0][0], job["started"], datetime.now().date())]
+        today = datetime.now().date()
+        for text in read_times(st, image, y):
+            hits = [job for job in candidates if timestamp(text, job["started"], today)]
             if len(hits) == 1:
                 item = hits[0]
                 rows.append(dict(job=item["job"], label=name, row=y, local_file_available=item["local_file_available"]))
@@ -101,7 +120,7 @@ def explorer_result(path, folder):
     return selected_folder(path, opened=folder)
 
 
-def reveal(st, pid, job, expected_output):
+def locate(st, pid, job, expected_output):
     item, path = target(job, expected_output)
     report, _ = queue.show(st, pid, "history", 0)
     hits = [row for row in report.get("visible_history", []) if row["job"] == job]
@@ -111,6 +130,11 @@ def reveal(st, pid, job, expected_output):
     if (tab != "history" or box != report["box"] or visible(st, image) != report["visible_history"]
             or target(job, expected_output) != (item, path) or ui.identity(st) != state):
         raise gui.StudioError(ui.STALE)
+    return item, path, state, box, image, hits[0]["row"]
+
+
+def reveal(st, pid, job, expected_output):
+    item, path, state, box, image, row = locate(st, pid, job, expected_output)
     folder = "output_folder" in item
     result = dict(job=job, output=expected_output)
     result["opened_folder" if folder else "selected_path"] = str(path)
@@ -119,7 +143,7 @@ def reveal(st, pid, job, expected_output):
     if (target(job, expected_output) != (item, path) or ui.identity(st) != state
             or st.shot().crop(box).tobytes() != image.tobytes()):
         raise gui.StudioError(ui.STALE)
-    st._send(state[2], box[0]+309, box[1]+hits[0]["row"], hover=.15)
+    st._send(state[2], box[0]+309, box[1]+row, hover=.15)
     for _ in range(16):
         time.sleep(.35)
         if explorer_result(path, folder):
@@ -127,3 +151,84 @@ def reveal(st, pid, job, expected_output):
                 raise gui.StudioError(ui.STALE)
             return dict(result, status="verified")
     raise gui.StudioError("Studio may have opened Explorer. Cannot verify the output location.")
+
+
+def trash_icon(image, row):
+    def lit(x, dy):
+        return min(image.getpixel((x, row+dy))[:3]) >= 150
+
+    return (icons(image, row)
+            and all(lit(x, -5) for x in range(271, 283))
+            and all(lit(x, -6) for x in range(274, 280))
+            and all(lit(x, 5) for x in range(273, 281))
+            and all(lit(273, i) and lit(280, i) and not lit(277, i) for i in range(-2, 5)))
+
+
+def records():
+    return draft._db_rows("select id, outPath, state, createTime, isMultiFragment, fragmentCount "
+                          "from composeList order by id desc")
+
+
+def unique_record(item, rows):
+    """Check all records, including names outside the recent list."""
+    label = gui.norm_text(queue.row_name(item)).casefold()
+    matches = []
+    for jid, output, state, started, individual, count in rows:
+        if state != 2 or not output:
+            raise gui.StudioError("Wait for a completed queue before removing a history entry")
+        name = Path(output).name
+        if individual:
+            name += f"({count}clips)"
+        if gui.norm_text(name).casefold() == label:
+            matches.append((jid, Path(output), started))
+    if matches != [(item["job"], Path(item.get("output_folder", item["output"])), item["started"])]:
+        raise gui.StudioError("History removal needs a unique output label and matching start time")
+
+
+def file_state(paths):
+    result = []
+    for value in paths:
+        path = draft._local_storage_path(Path(value))
+        if path.suffix.casefold() not in (".mp4", ".mov") or not path.is_file():
+            raise gui.StudioError("Cannot verify the exported video")
+        info = path.stat()
+        if info.st_size <= 0:
+            raise gui.StudioError("Cannot verify an empty output")
+        result.append((info.st_ino, info.st_size, info.st_mtime_ns))
+    return result
+
+
+def remove(st, pid, job, expected_output, confirm=False, expected_revision=None):
+    """Studio removes the record immediately. Preview must never press the icon."""
+    if type(confirm) is not bool or (confirm and not re.fullmatch("[0-9a-f]{64}", expected_revision or "")
+                                    or not confirm and expected_revision is not None):
+        raise ValueError("Preview first, then confirm with that expected_revision")
+    item, path, state, box, image, row = locate(st, pid, job, expected_output)
+    if not trash_icon(image, row):
+        raise gui.StudioError("Cannot verify the history trash icon")
+    rows = records()
+    unique_record(item, rows)
+    queue.check_outputs(item, item.get("outputs"))
+    outputs = item.get("outputs", [expected_output])
+    files = file_state(outputs)
+    # Bind approval to the project, Studio process, queue, visible row and output metadata.
+    payload = [pid, state[1], box, row, item, rows, files]
+    revision = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    result = dict(job=job, output=expected_output, outputs=outputs, started=item["started"])
+    if not confirm:
+        return dict(result, status="preview", expected_revision=revision)
+    if (revision != expected_revision or target(job, expected_output) != (item, path)
+            or records() != rows or file_state(outputs) != files or ui.identity(st) != state
+            or st.shot().crop(box).tobytes() != image.tobytes()):
+        raise gui.StudioError(ui.STALE)
+    st._send(state[2], box[0]+277, box[1]+row)
+    remaining = [entry for entry in rows if entry[0] != job]
+    for _ in range(12):
+        time.sleep(.25)
+        current = records()
+        if current == rows:
+            continue
+        if current == remaining and ui.identity(st) == state and file_state(outputs) == files:
+            return dict(result, status="removed", local_file_available=True)
+        break
+    raise gui.StudioError("History removal unconfirmed. Inspect the records and output files before retrying.")

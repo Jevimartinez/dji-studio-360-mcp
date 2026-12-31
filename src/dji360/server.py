@@ -2218,11 +2218,11 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
 
 
 @tool
-def dji_export_queue(project_id: int, panel: Literal["active", "history", "close", "cancel", "reveal"] = "active",
+def dji_export_queue(project_id: int, panel: Literal["active", "history", "close", "cancel", "reveal", "remove_history"] = "active",
                      scroll: Literal[-1, 0, 1] = 0, job: int | None = None,
                      expected_output: str | None = None, confirm: bool = False,
-                     expected_outputs: list[str] | None = None) -> list:
-    """Inspect Studio's export task panel or cancel an active job. Leave it open to view the returned crop.
+                     expected_outputs: list[str] | None = None, expected_revision: str | None = None) -> list:
+    """Inspect Studio's export tasks, cancel an active job or manage one completed record. Leave it open to view the returned crop.
     Scroll -1 for older or 1 for newer entries. At 100% Windows scaling the active tab includes
     visible_progress for readable rows, with a job ID when the output name matches uniquely.
     History reports visible_history for recognizable completed rows. To show a local result in Explorer,
@@ -2232,9 +2232,20 @@ def dji_export_queue(project_id: int, panel: Literal["active", "history", "close
     from dji_export_status(job=...) as expected_outputs. This cancels the whole batch. Check
     remaining_outputs afterwards. Studio may retain completed files.
     The default previews the confirmation and dismisses it. Only pass confirm=true to stop the
-    sole active export and discard its partial output. Never removes completed jobs or clears history.
+    sole active export and discard its partial output.
+    Use panel="remove_history" only to forget one visible completed record. Supply job and expected_output.
+    Preview lists the affected paths. Studio immediately removes the entry with no native prompt.
+    To proceed, repeat with confirm=true and expected_revision from that preview. This checks that the
+    video files remain in place. Never clears all history.
     Close the panel before editing.
     """
+    if panel == "remove_history":
+        if scroll or expected_outputs is not None:
+            raise ValueError("Do not scroll or supply expected_outputs for history removal")
+        with gui.studio(launch=False) as st:
+            return [_json(export_history.remove(st, project_id, job, expected_output, confirm, expected_revision))]
+    if expected_revision is not None:
+        raise ValueError("Only remove_history accepts expected_revision")
     if panel == "reveal":
         if scroll or confirm or expected_outputs is not None:
             raise ValueError("Use reveal with only project_id, job and expected_output")
@@ -2246,7 +2257,7 @@ def dji_export_queue(project_id: int, panel: Literal["active", "history", "close
         with gui.studio(launch=False) as st:
             return [_json(export_queue.cancel(st, project_id, job, expected_output, confirm, expected_outputs))]
     if job is not None or expected_output is not None or expected_outputs is not None or confirm:
-        raise ValueError("Use job and expected_output only for reveal or cancel. Only cancel accepts expected_outputs and confirm")
+        raise ValueError("Choose reveal, remove_history or cancel for job operations")
     with gui.studio(launch=False) as st:
         result, image = export_queue.show(st, project_id, panel, scroll)
     return [_json(result), _img(image)] if image is not None else [_json(result)]

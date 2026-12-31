@@ -121,3 +121,109 @@ def test_faint_time_needs_all_digits_even_on_second_read(monkeypatch):
     assert history.visible(st, panel())[0]["job"] == 2
     st.ocr.side_effect = lambda box, *a, **k: [("Test.mp4" if box else "20260703", (92, 80, 196, 93))]
     assert not history.visible(st, panel())
+
+
+@pytest.mark.parametrize("confirm,revision", [(True, None), (True, "wrong"), (False, "0"*64), (1, "1"*64)])
+def test_bad_removal_request_never_opens_queue(monkeypatch, confirm, revision):
+    monkeypatch.setattr(history, "locate", Mock())
+    with pytest.raises(ValueError):
+        history.remove(Mock(), 5, 7, "video.mp4", confirm, revision)
+    history.locate.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["duplicate", "pending", "wrong_id", "renamed", "started"])
+def test_removal_requires_unique_label_across_queue(reason):
+    item = dict(job=7, output="Test.mp4", started="2026-07-03T09:00:12")
+    row = (7, "Test.mp4", 2, item["started"], 0, 0)
+    history.unique_record(item, [row])
+    bad = [row]
+    if reason == "duplicate":
+        bad.append((4, "other/T est.MP4", 2, "2024-07-03T09:00:12", 0, 0))
+    elif reason == "pending":
+        bad.append((5, "running.mp4", 1, item["started"], 0, 0))
+    elif reason == "wrong_id":
+        bad = [(8, *row[1:])]
+    elif reason == "renamed":
+        bad = [(7, "other/Test.mp4", *row[2:])]
+    else:
+        bad = [(*row[:3], "old", 0, 0)]
+    with pytest.raises(gui.StudioError):
+        history.unique_record(item, bad)
+
+
+def trash_panel():
+    im = panel()
+    d = ImageDraw.Draw(im)
+    d.line((271, 120, 282, 120), fill="white")
+    d.line((274, 119, 279, 119), fill="white")
+    d.line([(273, 123), (273, 130), (280, 130), (280, 123)], fill="white")
+    return im
+
+
+@pytest.mark.parametrize("mode", ["removed", "row", "missing", "stale", "other_job", "timeout", "file"])
+def test_history_preview_then_single_confirmed_press(monkeypatch, tmp_path, mode):
+    path = tmp_path / "View.mp4"
+    path.write_bytes(b"test")
+    item = dict(job=14, status="done", output=str(path), started="2026-07-03T09:00:12")
+    rows = [(14, str(path), 2, item["started"], 0, 0), (12, "earlier.mp4", 2, "old", 0, 0)]
+    st = Mock()
+    state, box, image = (1, 2, 3), (1000, 32, 1345, 454), trash_panel()
+    st.shot.return_value.crop.return_value = image.copy()
+    monkeypatch.setattr(history, "locate", lambda *a: (item, path, state, box, image, 125))
+    monkeypatch.setattr(history, "target", lambda *a: (item, path))
+    monkeypatch.setattr(history, "records", lambda: list(rows))
+    monkeypatch.setattr(history.draft, "_local_storage_path", lambda p: p)
+    monkeypatch.setattr(history.ui, "identity", lambda st: state)
+    monkeypatch.setattr(history.time, "sleep", lambda _: None)
+    if mode == "missing":
+        image.putpixel((277, 120), (0, 0, 0))
+        with pytest.raises(gui.StudioError):
+            history.remove(st, 5, 14, str(path))
+        st._send.assert_not_called()
+        return
+    preview = history.remove(st, 5, 14, str(path))
+    assert preview["status"] == "preview"
+    st._send.assert_not_called()
+    if mode == "row":
+        st.shot.return_value.crop.return_value.putpixel((277, 120), (0, 0, 0))
+    if mode == "stale":
+        rows.pop()
+    if mode == "file":
+        path.write_bytes(b"changed")
+    if mode != "timeout":
+        st._send.side_effect = lambda *a: rows.pop(1 if mode == "other_job" else 0)
+    args = (st, 5, 14, str(path), True, preview["expected_revision"])
+    if mode == "removed":
+        result = history.remove(*args)
+        assert result["status"] == "removed" and result["local_file_available"] is True
+    else:
+        with pytest.raises(gui.StudioError):
+            history.remove(*args)
+    if mode in ("row", "stale", "file"):
+        st._send.assert_not_called()
+    else:
+        st._send.assert_called_once_with(3, 1277, 157)
+
+
+@pytest.mark.parametrize("clock,valid", [("16:43:52", True), ("16:43:53", False), ("l6:43:52", False)])
+def test_today_requires_separate_clock_if_first_digit_merged(monkeypatch, clock, valid):
+    item = dict(job=2, output="Test.mp4", status="done", started=f"{date.today()}T16:43:52.100",
+                local_file_available=True)
+    monkeypatch.setattr(gui, "export_jobs", lambda n: [item])
+    st = Mock(s=.4)
+
+    def ocr(box, zoom, *, image):
+        if box:
+            return [("Test.mp4", (92, 80, 196, 93))]
+        return [(clock if image.width == 76 else "Hoyl6:43:52", ())]
+
+    st.ocr.side_effect = ocr
+    assert bool(history.visible(st, panel())) is valid
+
+
+def test_unique_batch_label_uses_folder_and_count():
+    rows = [(9, "Trial", 2, "start", 1, 2)]
+    item = dict(job=9, output="Trial", output_folder="Trial", fragment_count=2, started="start")
+    history.unique_record(item, rows)
+    with pytest.raises(gui.StudioError):
+        history.unique_record(dict(item, fragment_count=1), rows)

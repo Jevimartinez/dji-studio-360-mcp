@@ -483,3 +483,36 @@ def test_separate_manual_key_next_to_linked_movement(monkeypatch, case):
         if case != "changed":
             sent.assert_not_called()
             player_drag.mode.assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["translate", "reframe"])
+@pytest.mark.parametrize("case", ["visible", "end", "changed"])
+def test_drag_never_grabs_or_changes_a_title(monkeypatch, action, case):
+    doc = mixed()
+    end = 5.1 if case == "visible" else 5.
+    caption = dict(clip_id="caption", type="TextClip", timeline=[4.5, end])
+    doc["tracks"].append(dict(id="text", type=3, clips=[caption]))
+    doc["data"]["nodes"].append(dict(id="style", __type__="TextBasicFilter", opacity=1.))
+    after = deepcopy(doc)
+    shot = after["tracks"][0]["clips"][1]
+    nodes = after["data"]["nodes"]
+    if action == "translate":
+        nodes[5]["panorama_gesture_mode"] = 1
+        shot["transform"].update(translate_x=80/1024, translate_y=-56/576)
+        nodes[1].update(translate_x=80/1024, translate_y=-56/576)
+    else:
+        shot["keyframes"][1]["yaw"] += 5
+        nodes[3]["keyframes"][1]["v"][1] += .087
+    if case == "changed":
+        nodes[-1]["opacity"] -= .00001
+    st, sent = simulate(monkeypatch, doc, after)
+    monkeypatch.setattr(player_drag.framing, "layer_selection", Mock(return_value=([], [1])))
+    args = st, 1, "selected", action, 150, 40, -28
+    if case == "end":
+        assert player_drag.change(*args)["status"] == "verified"
+    else:
+        with pytest.raises(gui.StudioError, match="title" if case == "visible" else "Backup"):
+            player_drag.change(*args)
+        if case == "visible":
+            sent.assert_not_called()
+            player_drag.mode.assert_not_called()

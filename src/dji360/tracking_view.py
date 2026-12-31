@@ -55,22 +55,25 @@ def layers_match(before, after, channels):
             and (mid == saved_mid or saved_flag == "1"))
 
 
-def layered_path(summary, clip_id, group_id):
-    """Only Smart Tracking has a verified layered selection and edit path here."""
+def layered_path(summary, clip_id, group_id) -> Literal["tracking", "framing"] | None:
+    """Classify a video target when title or additional sound rows are present."""
     if len(summary["tracks"]) <= 2 and not any(t["type"] == 3 for t in summary["tracks"]):
-        return False
+        return None
     clips = timeline.layer_video(summary)
     idx, = framing.selection_indices(clips, [clip_id])
     shot = clips[idx]
     groups = shot.get("keyframe_groups", [])
-    if (groups and group_id is None and shot.get("keyframes") and shot.get("speed") == 1
+    if not any(g["type"] == 2 for g in groups):
+        # The regular player tools verify the selected channel and any linked diamond.
+        return "framing"
+    if (group_id is None and shot.get("keyframes") and shot.get("speed") == 1
             and shot.get("speed_type") != 3 and all(g["type"] == 2 for g in groups)):
         # The caller still has to verify the gap and the key at the exact playhead frame.
-        return True
+        return "tracking"
     if (not group_id or shot.get("speed_type") == 3 or not all(g["type"] == 2 for g in groups)
             or sum(g["id"] == group_id for g in groups) != 1):
         raise gui.StudioError("Use a constant-speed Smart Tracking group with these layers")
-    return True
+    return "tracking"
 
 
 def target(before, nodes, clip_id, group_id, frame, fps, *, clock=None, interpolate=False):

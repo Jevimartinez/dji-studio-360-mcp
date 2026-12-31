@@ -676,6 +676,12 @@ At 100% Windows scaling the eight-second Free View shot had a title through fram
 
 The Spanish tooltip for Spherical Correction covered the magnifiers and the numeric Zoom value. Moving the pointer away left the tooltip on screen. If the number cannot be read, the connector clears and restores video selection once, verifies the same frame and draft, then checks the field again. A repeated Wide → Spherical Correction → Zoom + sequence succeeded with one relative click.
 
+#### Player wheel and drag with titles
+
+At frame 45, a visible title blocked both wheel zoom and player drag before any input. The Zoom field in the inspector still worked. Six pixels left changed FOV from 80° to 76.1° and distortion from 0.2 to 0.17. At frame 110, after the title ended, one wheel notch saved 70.68° and 0.128. A drag of 11 pixels right and nine up changed the static view to yaw 3.25° and pitch −3.24°.
+
+Adding a manual key at 45 kept this view. The inspector set yaw to 17.6° there. After adding another key at 120, a player drag and one outward wheel notch at 120 changed only that key. The first key kept its timing, angles and lens. Both controls reported `scope="manual_key"`.
+
 ### Manual Framing numeric entry
 
 The native popup opens with the caret after the current value. The connector checks the popup owner and position, clears the text, confirms the field is empty and enters a bounded number directly in Studio's window. It checks the project, player, selection and field again before pressing Enter.

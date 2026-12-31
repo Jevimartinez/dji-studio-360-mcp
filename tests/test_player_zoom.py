@@ -397,3 +397,26 @@ def test_layered_zoom_wheel_stops_before_touching_a_title(inspector, monkeypatch
         zoom.change(st, 1, "shot", 1, steps=1, group_id="group")
     zoom.draft.backup.assert_not_called()
     sent.assert_not_called()
+
+
+@pytest.mark.parametrize("scope", ["static", "manual_key"])
+def test_layered_framing_resolves_the_same_lens_and_protects_raw_caption(scope):
+    doc, target = fixture(scope)
+    keyframes = [] if scope == "static" else [dict(t=f/30) for f in range(3)]
+    clip = dict(clip_id="shot", type="PanoramaVideo", timeline=[0, 3], source_in=0.,
+                speed=1., view_mode="free view", keyframes=keyframes)
+    if scope == "static":
+        clip["static_view"] = {"fov": 60.}
+    summary = dict(tracks=[
+        dict(id="video", type=1, clips=[clip]),
+        dict(id="text", type=3, clips=[dict(clip_id="caption", type="TextClip", timeline=[0, 2])]),
+        dict(id="sound", type=2, clips=[dict(clip_id="audio", type="AudioClip", audio={"extracted": False})]),
+    ])
+    doc["data"]["nodes"].append(dict(id="caption", __type__="TextClip", size=22))
+    assert zoom.tracking_view.layered_path(summary, "shot", None) == "framing"
+    assert zoom.resolve(doc, summary, "shot", 1, None, 30, layers=True) == (0, target)
+    before = zoom.snapshot(doc, "shot", target)
+    saved = updated(doc, target, 1)
+    assert zoom.verify(before, zoom.snapshot(saved, "shot", target), 1, False)
+    saved["data"]["nodes"][-2]["size"] += .001
+    assert not zoom.verify(before, zoom.snapshot(saved, "shot", target), 1, False)

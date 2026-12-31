@@ -207,7 +207,7 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
     units = -inspector_pixels*24/200 if inspector_pixels else steps
     original = draft.load(pid)[1]
     summary = draft.summarize(original)
-    layered = tracking_view.layered_path(summary, clip_id, group_id)
+    layered = tracking_view.layered_path(summary, clip_id, group_id) is not None
     clips = timeline.layer_video(summary) if layered else framing.video_layer(summary)
     clip = clips[framing.video_index(summary, clip_id, layers=layered)]
     if steps and tracking_view.visible_title(summary, frame, player.fps):

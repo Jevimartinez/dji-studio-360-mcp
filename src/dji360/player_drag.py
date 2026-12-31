@@ -236,19 +236,19 @@ def reframe(st, player, guard, dx, dy):
 
 
 def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
+    from . import tracking_key, tracking_view
+
     if group_id is not None and (not group_id or action != "reframe" or max(abs(dx), abs(dy)) < 4):
         raise ValueError("Reframe a group with its ID and at least four pixels on one axis")
     player = Player(st, pid)
     original = draft.load(pid)[1]
     old = draft.summarize(original)
-    if action == "reframe":
-        from . import tracking_key, tracking_view
 
-        if tracking_view.layered_path(old, clip_id, group_id):
-            if group_id is None:
-                return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
-            return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
-    clips = framing.video_layer(old)
+    if action == "reframe" and tracking_view.layered_path(old, clip_id, group_id) == "tracking":
+        if group_id is None:
+            return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
+        return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
+    clips = timeline.layer_video(old)
     idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, player.fps)
     groups = clip.get("keyframe_groups", [])
     if group_id is not None:
@@ -263,8 +263,10 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         if any(g.get("type") != 1 for g in groups) or clip.get("static_view"):
             raise ValueError("Supply the Camera View region or movement group_id at its exact key")
     flat = clip["type"] == "VideoClip"
-    if framing.video_index(old, clip_id) != idx:
+    if framing.video_index(old, clip_id, layers=True) != idx:
         raise gui.StudioError("Pause on the specified video clip")
+    if (dx or dy) and tracking_view.visible_title(old, frame, player.fps):
+        raise gui.StudioError("Use the inspector while a title is visible")
     if flat and action != "translate":
         raise ValueError("Flat video clips support only whole-image translation")
     overlay = st.by_id("playerOverlay")
@@ -273,7 +275,7 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     def guard(switched=False):
         player.check()
         if (player.running() or player.frame() != frame or st.rel(overlay) != box
-                or framing.video_selection(st, old, player.scale)[1] != [idx]):
+                or framing.layer_selection(st, player, old)[1] != [idx]):
             raise gui.StudioError("Pause on the specified frame and select only its video clip")
         current = draft.load(pid)[1]
         if current != original:
@@ -311,7 +313,7 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         view = framing.pose_view(clip, group_id, frame-left, player.fps)
         scope = "region_key" if clip["view_mode"] == "camera view" else "movement_key"
         result.update(scope=scope, group_id=group_id, previous=framing.key_at(view, frame-left, player.fps))
-    elif groups and action == "reframe":
+    elif not static and action == "reframe":
         result.update(scope="manual_key", previous=manual_pose(clip, frame-left, player.fps))
     elif static:
         result.update(scope="static", previous=clip["static_view"])

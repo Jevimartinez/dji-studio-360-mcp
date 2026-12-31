@@ -1002,6 +1002,7 @@ def dji_perspective(project_id: int, clip_id: str, mode: framing.Perspective, ap
 def dji_clear_view_keys(project_id: int, expected_frame: int, clip_id: str, expected_keys: int) -> str:
     """Remove ALL manual keys in the active Free View or Direction Lock channel, leaving a static view.
     Only use for explicit removal. Confirm the ID and count with dji_read_project. Reject tracked shots.
+    With titles and sound, show all rows from the start and select only the video at 100% scaling.
     """
     with gui.studio(launch=False) as st:
         return _json(framing.clear_keys(st, project_id, expected_frame, clip_id, expected_keys))
@@ -1032,6 +1033,8 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     """Operate Free View or Direction Lock on a selected paused shot. For a linked camera movement or Camera View
     region, pass its group_id and pause exactly on one of its visible keys. A movement edit
     returns movement_id and pose changes across adjacent movements in joins.
+    With titles and independent sound, show all rows from the start and select only the video at
+    100% scaling. The inspector can reframe a shot even under a visible title.
     In Free View, set rocksteady or horizon with a boolean. At a normal-speed keyframe, set yaw,
     pitch, roll or fov (20 to 150 degrees) in whole-degree increments, or distortion in 0.01 increments. With no keys or
     groups, a pose edit changes the entire normal-speed shot without adding keys.
@@ -1361,7 +1364,8 @@ def dji_player_zoom(project_id: int, clip_id: str, expected_frame: int, notches:
     This changes FOV and distortion, independent of the globe. Without keys it affects the entire shot.
     Pause on a manual key or pass group_id at a Camera View or movement diamond. On Smart Tracking,
     supply the active group_id. Both controls change the entire recorded path including hidden samples.
-    For constant-rate tracking with native titles or multiple independent sounds, select only the OSV.
+    With titles or multiple independent sounds, select only the OSV and show all rows from zero.
+    This works on a static view, a manual or linked key and constant-rate tracking.
     Omit group_id on a normal-speed manual key in a tracking gap. While a title is visible use
     inspector_pixels. Constant rates support interpolation on tracked paths.
     On a speed curve, choose a frame clearly inside a fixed-lens path at 100% scaling.
@@ -1382,9 +1386,8 @@ def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expec
     a linked movement or in a tracking gap. Move at least four pixels in a tracking gap. With group_id, use reframe and move
     at least four pixels. At an exact Camera View region key (type 3) or linked Free View movement
     key (type 1), only that key changes. On a Smart Tracking sample (type 2), the entire path moves.
-    With titles or multiple sounds, reframe a constant-rate tracking group or a normal-speed gap key
-    outside any visible title. For a visible title use the Video inspector through dji_tracking_view
-    or dji_tracking_keyframe.
+    With titles or multiple sounds show all rows from zero. Drag only outside visible titles.
+    While a title is visible use dji_view, dji_tracking_view or dji_tracking_keyframe for framing.
     Constant rates accept exact tracking samples or smooth or linear interpolation inside a path.
     Speed curves require a clear graph cursor inside a fixed-lens path at 100% scaling. See dji_tracking_view.
     Translate moves the whole image on 16:9, 9:16, 1:1, 4:3 or 3:4 and can expose black borders.

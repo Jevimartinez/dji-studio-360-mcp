@@ -668,6 +668,40 @@ def confirm_selection(initial, current, limits, frame):
         raise gui.StudioError("Cannot verify the highlighted tracking range. Zoom in and inspect the playhead")
 
 
+def removal_region(st, player, guard):
+    """Locate the label beside the bin, even on a short, scrolled Video panel."""
+    scale = player.scale
+    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
+    if scale == 1 and bottom-top < 500:
+        from . import image_controls
+
+        left, _, edge, _ = ui._header(st)
+        if left != right or not 285 <= edge-left <= 308 or bottom-top < 220:
+            raise gui.StudioError("Expand the Video inspector to verify Delete Smart Tracking")
+        guard()
+        image_controls.scroll_image(st, player, bottom=True)
+        guard()
+        # At the bottom the animation grid anchors the action 166 px above
+        # the player baseline. Keep OCR clear of the bin and the toolbar.
+        return right+63, bottom-186, min(edge, right+290), bottom-149
+    x, y, _, _ = framing.switches(st)["rocksteady"]["box"]
+    return x+round(42*scale), y+round(392*scale), x+round(269*scale), y+round(429*scale)
+
+
+def press_removal(st, pid, region, button, original, guard):
+    """Studio may consume the first press after scrolling to Delete Smart Tracking."""
+    for attempt in range(2):
+        if _find(st, region, "remove smart") != button:
+            return
+        guard()
+        if st.overlay() or st.dialogs() or draft.load(pid)[1] != original:
+            return
+        st._send(st.hwnd, *button, hover=.18)
+        time.sleep(1.5)
+        if attempt or st.overlay() or st.dialogs() or draft.load(pid)[1] != original:
+            return
+
+
 def remove_tracking(st, pid, clip_id, group_id, expected_frame):
     player = Player(st, pid)
     original = draft.load(pid)[1]
@@ -720,28 +754,19 @@ def remove_tracking(st, pid, clip_id, group_id, expected_frame):
         time.sleep(.8)
         selected_frame = player.frame()
         confirm_selection(initial, highlight(selected_frame), limits, selected_frame)
-    x, y, _, _ = framing.switches(st)["rocksteady"]["box"]
-    # Crop off the bin icon, which OCR can turn into an extra letter.
-    region = x+round(42*scale), y+round(392*scale), x+round(269*scale), y+round(429*scale)
+    region = removal_region(st, player, lambda: guard(selected_frame))
     button = _find(st, region, "remove smart")
     if not button:
         raise gui.StudioError("Cannot identify the Delete Smart Tracking button")
     backup = str(draft.backup(pid))
-    for attempt in range(2):
-        if _find(st, region, "remove smart") != button:
-            break
+
+    def check_target():
         if keep:
             confirm_selection(initial, highlight(selected_frame), limits, selected_frame)
         else:
             guard(expected_frame)
-        st._send(st.hwnd, *button, hover=.18)
-        time.sleep(1.5)
-        if st.overlay() or st.dialogs() or draft.summarize(draft.load(pid)[1]) != old:
-            break
-        # A first click may be consumed. A second click requires the same highlighted
-        # group, saved paths and playhead. Never repeat a delete after losing selection.
-        if not keep or attempt or not highlight(selected_frame)[-1]:
-            break
+
+    press_removal(st, pid, region, button, original, check_target)
     deadline = time.monotonic()+15
     while time.monotonic() < deadline:
         time.sleep(.4)

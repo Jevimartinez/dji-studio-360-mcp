@@ -528,3 +528,54 @@ def test_tracking_reveals_button_only_on_an_unchanged_video_panel(monkeypatch, e
         scroll.assert_called_once_with("studio", "player", bottom=True)
         assert guard.call_count == 2
     assert find.call_count == (1 if event in ("visible", "stale") else 2)
+
+
+@pytest.mark.parametrize("event", ["short", "tall", "stale", "narrow", "offset"])
+def test_tracking_delete_region_checks_panel_and_scroll(monkeypatch, event):
+    from unittest.mock import Mock
+    from dji360 import image_controls
+
+    st, player, guard, scroll = Mock(), Mock(scale=1), Mock(), Mock()
+    st.rel.return_value = (435, 80, 1623, 614 if event == "tall" else 474)
+    left = 1620 if event == "offset" else 1623
+    edge = 1860 if event == "narrow" else 1919
+    monkeypatch.setattr(native.ui, "_header", lambda _: (left, 36, edge, 79))
+    monkeypatch.setattr(native.framing, "switches", lambda _: {"rocksteady": {"box": (1644, 186, 1736, 205)}})
+    monkeypatch.setattr(image_controls, "scroll_image", scroll)
+    if event == "short":
+        assert native.removal_region(st, player, guard) == (1686, 288, 1913, 325)
+        scroll.assert_called_once_with(st, player, bottom=True)
+        assert guard.call_count == 2
+    elif event == "tall":
+        assert native.removal_region(st, player, guard) == (1686, 578, 1913, 615)
+        scroll.assert_not_called()
+    else:
+        if event == "stale":
+            guard.side_effect = [None, gui.StudioError("changed")]
+        with pytest.raises(gui.StudioError):
+            native.removal_region(st, player, guard)
+        assert scroll.call_count == int(event == "stale")
+
+
+@pytest.mark.parametrize("event", ["ignored", "saved", "dialog", "overlay", "label", "selection", "late_save"])
+def test_tracking_delete_rechecks_the_exact_path_before_a_second_press(monkeypatch, event):
+    from unittest.mock import Mock
+
+    button = (1782, 308)
+    st, guard = Mock(), Mock()
+    st.overlay.side_effect = [None, event == "overlay", None]
+    st.dialogs.side_effect = [[], [object()] if event == "dialog" else [], []]
+    doc = {"nodes": ["path"]}
+    changed = {"nodes": []}
+    states = [doc, changed if event == "saved" else doc, changed if event == "late_save" else doc]
+    monkeypatch.setattr(native.draft, "load", Mock(side_effect=[(None, d) for d in states]))
+    monkeypatch.setattr(native, "_find", Mock(side_effect=[button, None if event == "label" else button]))
+    monkeypatch.setattr(native.time, "sleep", lambda _: None)
+    if event == "selection":
+        guard.side_effect = [None, gui.StudioError("selection")]
+        with pytest.raises(gui.StudioError, match="selection"):
+            native.press_removal(st, 1, (), button, doc, guard)
+    else:
+        native.press_removal(st, 1, (), button, doc, guard)
+    assert st._send.call_count == (2 if event == "ignored" else 1)
+    assert guard.call_count == (2 if event in ("ignored", "selection", "late_save") else 1)

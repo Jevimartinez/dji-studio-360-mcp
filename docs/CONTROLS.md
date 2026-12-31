@@ -1291,6 +1291,8 @@ The native tracker followed a building from frame 345 through 455. The result wa
 
 The client navigated to recorded samples 0, 55 and 110 at timeline frames 345, 400 and 455. The saved yaw readings were 0.3°, 14.0° and 28.7°. The connector rejected a handle drag at zoom 31 because the shot occupied less than 1.2 pixels per frame. At zoom 33 the start handle moved from 345 to 375 and, in a separate trial, the end moved from 456 to 426. Each edit kept all 111 recorded samples, left 81 active and preserved both audio layers. Each Undo restored the entire saved path.
 
+At frame 400 the Video inspector initially hid Delete Smart Tracking below the fold. With the player area 394 pixels high at 100% Windows scaling the connector scrolled to the bottom, read the label beside the bin and removed the single path. During an earlier trial Studio ignored the first press. One repeat is allowed only with an identical saved draft, label location, selected shot, playhead and verified target. Both removal trials after the fix preserved both soundtracks. Undo restored all 111 samples.
+
 ### Two ranges on one OSV shot
 
 On that same shot, the client returned to frame zero, confirmed the existing group ID and tracked the roof a second time. Studio stopped at frame 120, preserving the original group in full. The two ranges held 120 samples each. An attempt to start another pass at frame 122 failed before entering selection mode because that frame was already occupied.

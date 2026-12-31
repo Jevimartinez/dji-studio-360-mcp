@@ -167,7 +167,13 @@ def remaining_nodes(nodes, track_id, ids, close_gap):
             expected[key] = dict(clip, time_range=[start-shift, end-shift])
         kept.append(moved)
     expected[track_id] = dict(track, clips=kept)
-    # Studio removes the shot's filters and nested framing data, retaining library assets.
+    return discard_clips(expected, ids)
+
+
+def discard_clips(nodes, ids):
+    """Remove owned filters, metadata and framing nodes, retaining the library assets."""
+    expected = nodes.copy()
+    removed = set(ids)
     children = {}
     for key, node in nodes.items():
         children.setdefault(node.get("parent_id"), []).append(key)

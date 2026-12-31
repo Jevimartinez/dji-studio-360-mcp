@@ -45,6 +45,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline navigation | `dji_zoom`, `dji_timeline_scroll`, `dji_timeline_height` | Set zoom from 0 to 100, fit the whole sequence, pan across clips or tracks without seeking, and resize the timeline. |
+| Remove layers | `dji_remove_layers` | Preview and remove a selected group of titles or sounds while keeping the files |
 | Move layers | `dji_move_layers` | Slide a selected group of titles or independent audio segments together by frame |
 | Reorder shots | `dji_move_clip` | Move one shot or a group of consecutive shots before another clip or to the end. Confirm one native drag and verify the saved edit |
 | Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove consecutive or separated shots while keeping at least one shot |
@@ -198,6 +199,10 @@ Each command is verified against the saved nodes before the next selection. A fa
 Use `dji_select_clip` to select two or more titles or two or more independent sounds, in saved order. They can span multiple rows. Pause at 100% scaling with the complete timeline visible from zero, at least one pixel per frame, no markers and hover preview off. Use `dji_move_layers` with the same `clip_ids` and the desired timeline `frame` for the earliest selected start.
 
 For example, set frame 30 for a group starting at frame 0 to shift every selected clip one second later at 30 fps. Check the preview's `offset` and per-clip `ranges` (exclusive ends). Keep each clip between its neighbors and inside the video. Repeat with `confirm=true` and the returned `expected_revision` without changing the selection, project or playhead. The connector seeks to the target, temporarily enables snapping, performs [one native drag](docs/CONTROLS.md#slide-a-selection-across-layers) and checks the saved nodes. One Undo reverses the group move.
+
+### Remove a group of titles or sounds
+
+Select two or more titles or two or more independent sounds with `dji_select_clip`. Check the selected IDs and pass them to `dji_remove_layers` as `clip_ids`. Keep the video out of the selection. The preview identifies the clips and the rows that will disappear. To apply, repeat with `confirm=true` and the preview's `expected_revision` without changing the selection, project or playhead. One native Delete removes the group. The connector checks the remaining tracks, clip references and library assets. Use `dji_timeline` with `command="undo"` to reverse the last operation.
 
 ### Reorder shots in Studio
 

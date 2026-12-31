@@ -85,7 +85,7 @@ def boundary(summary, paths, clip_id, group_id, frame, fps, *, doc=None):
     return info, paths[group_id]["keyframes"][index], {k: jump[k] for k in AXES}
 
 
-# (drag width, height, absolute yaw and pitch change in degrees) at 868 x 488.
+# (drag width, height, absolute yaw and pitch change in degrees).
 # Studio absorbs different opening movements on straight and diagonal drags.
 # Keep the measured lengths instead of fitting a single degrees-per-pixel scale.
 COMPACT_DRAGS = (
@@ -98,7 +98,19 @@ COMPACT_DRAGS = (
 )
 
 
-def compact_drag(jump, method):
+MEDIUM_DRAGS = (
+    (7, 0, 1.621, 0.),
+    (0, 5, 0., 1.213),
+    (6, 4, 1.621, 1.216),
+    (7, 4, 1.946, 1.215),
+    (7, 5, 1.624, 1.621),
+    (4, 6, .972, 2.027),
+    (9, 3, 2.273, .812),
+)
+DRAGS_BY_SIZE = {(868, 488): COMPACT_DRAGS, (949, 534): MEDIUM_DRAGS}
+
+
+def measured_drag(jump, method, gestures):
     yaw, pitch = (abs(jump[k]) for k in AXES)
     best = math.hypot(yaw, pitch)
     if method == "auto":
@@ -106,7 +118,7 @@ def compact_drag(jump, method):
         large, small = sorted((yaw, pitch), reverse=True)
         best = math.hypot(large-round(large), small)
     drag = None
-    for dx, dy, horizontal, vertical in COMPACT_DRAGS:
+    for dx, dy, horizontal, vertical in gestures:
         error = math.hypot(yaw-horizontal, pitch-vertical)
         if error < best:
             best = error
@@ -121,7 +133,7 @@ def gesture(sample, jump, box, method):
     # Measured at this lens and viewport. Studio consumes the opening pixels
     # before the globe starts rotating. Never extrapolate to other layouts.
     size = (box[2]-box[0], box[3]-box[1])
-    calibrated = (size in ((1234, 694), (868, 488))
+    calibrated = ((size == (1234, 694) or size in DRAGS_BY_SIZE)
                   and abs(current["pitch"]) < 5 and abs(current["roll"]) < .001
                   and abs(current["fov"]-60) < .001 and abs(current["distortion"]-1) < .001
                   and abs(jump["yaw"]) <= 3 and abs(jump["pitch"]) <= 2.5)
@@ -132,8 +144,8 @@ def gesture(sample, jump, box, method):
             steps = round(abs(angle)/unit)
             return int(math.copysign(steps+start, -angle)) if steps else 0
 
-        if size == (868, 488):
-            drag = compact_drag(jump, method)
+        if size in DRAGS_BY_SIZE:
+            drag = measured_drag(jump, method, DRAGS_BY_SIZE[size])
         else:
             dx = pixels(jump["yaw"], .25, 2)
             dy = pixels(jump["pitch"], .312, 1)
@@ -204,6 +216,15 @@ def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method, *, doc
         margin = abs(error["pitch"])+1
         if any(abs(view.pose(k)["pitch"])+margin >= 90 for k in paths[group_id]["keyframes"]):
             raise gui.StudioError("This adjustment could reach the pitch limit on the recorded path")
+    size = (box[2]-box[0], box[3]-box[1])
+    info["player_size"] = size
+    if action and "drag" in action and size in DRAGS_BY_SIZE:
+        dx, dy = action["drag"]
+        yaw, pitch = next((h, v) for x, y, h, v in DRAGS_BY_SIZE[size] if (x, y) == (abs(dx), abs(dy)))
+        info["predicted_remaining_error"] = {
+            "yaw": error["yaw"]+math.copysign(yaw, dx),
+            "pitch": error["pitch"]+math.copysign(pitch, dy),
+        }
     revision_data = [paths, group_id, fps, box, method, action, step]
     if method == "input":
         revision_data.append(info["targets"])

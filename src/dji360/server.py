@@ -1919,7 +1919,7 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
     Use adjoining Free View or Direction Lock ranges in one perspective on continuous footage.
     Within one constant-speed shot, both adjacent frames must have exact recorded samples.
     Across a cut, use normal speed.
-    Auto chooses a measured player drag (1234 x 694 or 868 x 488 at 60 degrees) or one inspector field.
+    Auto chooses a measured player drag (1234 x 694, 949 x 534 or 868 x 488 at 60 degrees) or one inspector field.
     Use method="input" to correct one axis in tenths with the Video inspector. Check targets and edits
     for an intermediate value. Confirm the same arguments and expected_revision.
     Manual keys must be outside all active paths. Hidden keys are preserved.

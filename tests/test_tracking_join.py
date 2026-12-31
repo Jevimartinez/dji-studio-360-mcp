@@ -367,3 +367,39 @@ def test_numeric_join_plans_below_player_drag_resolution():
     assert plan(summary, paths, method="inspector")["action"] is None
     assert plan(summary, paths, method="player")["action"] is None
     assert plan(summary, paths, method="input")["action"] == dict(setting="yaw", value=3.3, via="input")
+
+
+MEDIUM = (51, 10, 1000, 544)
+
+
+@pytest.mark.parametrize("split", [True, False])
+def test_medium_join_predicts_remaining_error_and_binds_viewer(split):
+    summary, paths = fixture(split)
+    result = plan(summary, paths, box=MEDIUM)
+    assert result["player_size"] == (949, 534)
+    assert result["action"] == {"drag": (7, -4)}
+    assert result["predicted_remaining_error"] == pytest.approx(dict(yaw=-.004, pitch=.215))
+    assert result["expected_revision"] != plan(summary, paths, box=COMPACT)["expected_revision"]
+    for box in ((51, 10, 1001, 544), (51, 10, 1000, 543)):
+        fallback = plan(summary, paths, box=box)
+        assert fallback["action"]["setting"] == "yaw"
+        assert "predicted_remaining_error" not in fallback
+        with pytest.raises(gui.StudioError, match="inspector"):
+            plan(summary, paths, box=box, method="player")
+
+
+@pytest.mark.parametrize("dx,dy,yaw,pitch", join.MEDIUM_DRAGS)
+def test_medium_drag_mirrors_measured_travel(dx, dy, yaw, pitch):
+    sample = fixture()[1]["b"]["keyframes"][0]
+    for sign in (-1, 1):
+        jump = dict(yaw=sign*yaw, pitch=-sign*pitch)
+        assert join.gesture(sample, jump, MEDIUM, "player") == {"drag": (-sign*dx, sign*dy)}
+
+
+def test_medium_auto_preserves_smaller_offsets_and_prefers_exact_inspector():
+    sample = fixture()[1]["b"]["keyframes"][0]
+    for method in ("player", "auto"):
+        assert join.gesture(sample, dict(yaw=-.01, pitch=.22), MEDIUM, method) is None
+    jump = dict(yaw=-2., pitch=.01)
+    assert join.gesture(sample, jump, MEDIUM, "auto") == {"setting": "yaw", "value": 2.7}
+    assert join.gesture(sample, jump, MEDIUM, "player") == {"drag": (7, 0)}

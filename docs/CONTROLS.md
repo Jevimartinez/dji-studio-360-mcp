@@ -1502,7 +1502,21 @@ With a 1234 × 694 player on the eight-second two-range fixture, the default `dj
 | Original | 0.557 | 0.562 | 12.658 | 2.050 | 1.310 |
 | One confirmed gesture | 0.557 | 0.562 | 0.551 | 2.031 | 1.314 |
 
-These are separate Lucas–Kanade measurements on one scene. The confirmation checks the saved poses. It cannot guarantee smooth motion or distinguish a deliberate pan. Both tested player sizes require 60° FOV, distortion 1, zero roll, incoming pitch within 5° of level and a correction within 3° yaw and 2.5° pitch. The inspector fallback uses one whole-degree adjustment per confirmation.
+These are separate Lucas–Kanade measurements on one scene. The confirmation checks the saved poses. It cannot guarantee smooth motion or distinguish a deliberate pan. All three calibrated player sizes require 60° FOV, distortion 1, zero roll, incoming pitch within 5° of level and a correction within 3° yaw and 2.5° pitch. The inspector fallback uses one whole-degree adjustment per confirmation.
+
+At 949 × 534 the MCP tested seven gestures, undoing each one and comparing the restored draft. Studio used different horizontal offsets for a seven-pixel drag depending on the vertical travel. Auto compares these measurements with the inspector and reports `predicted_remaining_error` for the chosen drag. The prediction uses the rounded observations below. The confirmed `remaining_error` comes from Studio's saved samples.
+
+| Absolute travel at 949 × 534 (px) | Yaw change (°) | Pitch change (°) |
+|---|---:|---:|
+| 7, 0 | 1.621 | 0 |
+| 0, 5 | 0 | 1.213 |
+| 6, 4 | 1.621 | 1.216 |
+| 7, 4 | 1.946 | 1.215 |
+| 7, 5 | 1.624 | 1.621 |
+| 4, 6 | 0.972 | 2.027 |
+| 9, 3 | 2.273 | 0.812 |
+
+At frame 120 a confirmed seven-pixel drag right and four up reduced the combined yaw and pitch jump from 2.42626° to 0.22116°. The saved residual was −0.00910° yaw and +0.22097° pitch. The neighboring steps at frames 118, 119, 121 and 122 stayed at 0.04098°, 0.03796°, 0.26915° and 0.14372° respectively. Only the incoming group's 120 poses changed. The next preview proposed no action and one Undo restored the draft.
 
 The 868 × 488 player responds differently to straight and diagonal gestures. On the same fixture, dragging six pixels right on its own shifted yaw by 1.581°. Adding four pixels up shifted yaw by 1.977° and pitch by −1.331°. Auto compares the six measured drag lengths and directions below with the inspector and uses a drag only when its estimated combined error is smaller. It mirrors the signs to oppose the error. A forced player gesture must improve on leaving the path alone.
 

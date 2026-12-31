@@ -1940,6 +1940,10 @@ On a single three-second title, the MCP set X to 480, Y to −270 and rotation t
 
 The six buttons below Rotation align the title box to the canvas. Studio recorded the horizontal buttons as 0, 1 and 2 and the vertical buttons as 3, 4 and 5 in `clip.lastAlign`. On this title left and right produced offsets of ±0.66295, top and bottom ±0.78750. Text metrics affect these values. Verification checks the saved alignment code and protects all nodes except that metadata and the requested transform fields. A manual X or Y edit cleared the alignment record. Paragraph alignment kept its own setting.
 
+### Title color picker
+
+The native Text panel exposed separate RGB pickers for text and stroke. At 65% stroke opacity the MCP set the outline to RGB (30, 66, 156) and the text to (244, 197, 75). The saved outline alpha remained 166/255 within single-precision rounding. The connector checks the original swatch, picker location and RGB mode, requires three writable fields with matching values, confirms keyboard focus before each entry and verifies the entire saved summary after each channel. Clicking the swatch again reopened the popup, so the client closes it via the Text header.
+
 ### Clip audio and separation
 
 The test used a 4.5-second flat MP4 with stereo AAC. The available OSV samples had no audio streams. On the video clip the Audio tab offered a volume slider. The MCP client changed it from 100 to 60 and back. Extract audio muted the source clip and created an AudioClip with the same asset path, source range and timeline interval. Studio marked both clips as separated. Undo during the initial experiment restored the original one-track summary.

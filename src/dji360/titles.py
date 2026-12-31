@@ -300,7 +300,7 @@ def change(st, pid, action, clip_id, text=None, preset=None):
 
 Format = Literal["bold", "italic", "left", "center", "right", "stroke", "font_size",
                  "opacity", "stroke_width", "stroke_opacity", "scale", "x", "y", "rotate", "reset_transform",
-                 "align_left", "center_x", "align_right", "align_top", "center_y", "align_bottom"]
+                 "align_left", "center_x", "align_right", "align_top", "center_y", "align_bottom", "color", "stroke_color"]
 ALIGN = ("left", "center", "right")
 POINTS = {"bold": (79, 359), "italic": (115, 359), "stroke": (7, 524),
           "left": (83, 435), "center": (115, 435), "right": (147, 435)}
@@ -315,7 +315,13 @@ def lit(image, x, y):
                for r, g, b in [pixels[x, y]]) >= 15
 
 
-def arguments(setting, enabled, value):
+def arguments(setting, enabled, value, rgb_values=None):
+    if setting in ("color", "stroke_color"):
+        if (not isinstance(rgb_values, (list, tuple)) or len(rgb_values) != 3
+                or any(type(v) is not int or not 0 <= v <= 255 for v in rgb_values)):
+            raise ValueError("Provide rgb as three integers from 0 to 255")
+    elif rgb_values is not None:
+        raise ValueError("Use rgb only for color or stroke_color")
     if setting not in get_args(Format):
         raise ValueError("Choose a text formatting control")
     if (setting in ("bold", "italic", "stroke")) != (enabled is not None):
@@ -394,10 +400,10 @@ def press(st, player, before, setting, want, origin):
     raise gui.StudioError("Inspect the title formatting controls before retrying")
 
 
-def format_title(st, pid, clip_id, setting, enabled=None, value=None):
+def format_title(st, pid, clip_id, setting, enabled=None, value=None, rgb_values=None):
     from .image_controls import enter_number
 
-    arguments(setting, enabled, value)
+    arguments(setting, enabled, value, rgb_values)
     player = Player(st, pid)
     before = read(pid)
     item = title(before)
@@ -410,6 +416,9 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None):
         return title_position.change(st, player, before, setting, value)
     if not any(gui.matches("text settings", t) for t, _ in st.ocr((x-9, y+221, x+269, y+301), 3)):
         raise gui.StudioError("Cannot verify the title formatting section")
+    if setting in ("color", "stroke_color"):
+        from . import title_color
+        return title_color.change(st, player, before, x, y, setting, tuple(rgb_values))
     if setting in ("stroke_width", "stroke_opacity") and not format_value(item, "stroke"):
         raise ValueError("Enable the stroke before adjusting it")
     if setting == "scale" and not item["transform"]["proportional"]:

@@ -562,7 +562,7 @@ def dji_media_favorite(project_id: int, filename: str, enabled: bool | None = No
 
 @tool
 def dji_title_format(project_id: int, clip_id: str, setting: titles.Format,
-                     enabled: bool | None = None, value: int | None = None) -> str:
+                     enabled: bool | None = None, value: int | None = None, rgb: list[int] | None = None) -> str:
     """Format the selected single title. Confirm its title clip_id. Pause at 100% scaling.
     Use enabled for bold, italic or stroke. Select left, center or right without a value.
     Use integer value for font_size (10–200), opacity or stroke_opacity (1–100), stroke_width (1–64)
@@ -571,9 +571,12 @@ def dji_title_format(project_id: int, clip_id: str, setting: titles.Format,
     To move the title on the canvas choose align_left, center_x, align_right, align_top,
     center_y or align_bottom. Use reset_transform to restore position, scale and rotation.
     Canvas alignment is independent of left, center and right paragraph alignment.
+    For color or stroke_color supply rgb=[red, green, blue] with three integers from 0 to 255.
+    Use RGB mode and enable the stroke before setting its color. Channels are saved individually.
+    Check dji_read_project for partial changes on failure.
     """
     with gui.studio(launch=False) as st:
-        return _json(titles.format_title(st, project_id, clip_id, setting, enabled, value))
+        return _json(titles.format_title(st, project_id, clip_id, setting, enabled, value, rgb))
 
 
 @tool

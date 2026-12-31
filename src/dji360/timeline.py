@@ -35,6 +35,33 @@ def button(items, command):
     return points[-1][0] + gap, y
 
 
+def layer_rows(summary, kind):
+    """Project saved tracks onto one side of the video without changing their identities.
+
+    Studio appends tracks in creation order. Text stacks upwards, sound downwards.
+    Keep the complete summary for all comparisons and persisted edits.
+    """
+    rows = summary["tracks"]
+    if kind not in (2, 3):
+        raise ValueError("Choose audio or text rows")
+    opposite = 3 if kind == 2 else 2
+    if not any(t["type"] == opposite for t in rows):
+        return rows
+    if (not rows or rows[0]["type"] != 1 or not rows[0]["clips"]
+            or any(t["type"] not in (2, 3) or not t["clips"] for t in rows[1:])):
+        raise gui.StudioError("Use one video track with independent audio and native title layers")
+    ids = [c.get("clip_id") for t in rows for c in t["clips"]]
+    if not all(ids) or len(set(ids)) != len(ids):
+        raise gui.StudioError("Cannot identify unique clips across the timeline")
+    for t in rows[1:]:
+        for c in t["clips"]:
+            if (t["type"] == 3 and c.get("type") != "TextClip"
+                    or t["type"] == 2 and (c.get("type") != "AudioClip" or not c.get("audio")
+                                            or c["audio"].get("extracted") is not False)):
+                raise gui.StudioError("Expected native titles and independent local audio")
+    return [rows[0], *(t for t in rows[1:] if t["type"] == kind)]
+
+
 def tracks(summary):
     return [t["clips"] for t in summary["tracks"] if t["clips"]]
 

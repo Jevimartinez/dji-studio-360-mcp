@@ -741,7 +741,7 @@ def dji_select_clip(project_id: int, clip_id: str | None = None, clip_ids: list[
     groups, clearing and flat or mixed videos. List IDs in track order, consecutive within each row.
     Any row may be omitted if one rectangle can reach exactly the requested clips. With multiple audio
     rows show all tracks from timeline zero. Use dji_timeline_height to make space when needed.
-    With native titles above video, read, clear or select a single title or video by ID.
+    With native titles above video, read, clear or select one title, audio segment or video by ID.
     This checks that the playhead stays still.
     """
     if clip_id is not None and clip_ids is not None:

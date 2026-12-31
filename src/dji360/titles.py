@@ -24,7 +24,7 @@ def read(pid):
 
 
 def items(summary):
-    tracks = summary["tracks"]
+    tracks = timeline.layer_rows(summary, 3)
     if (len(tracks) < 2 or tracks[0]["type"] != 1
             or any(t["type"] != 3 or not t["clips"] for t in tracks[1:])):
         raise gui.StudioError("Use one video track with fully visible native titles above it")
@@ -56,7 +56,7 @@ def validate(action, clip_id, text, preset):
 
 
 def insertion(before, clip_id, fps, frame, layer):
-    tracks = before["tracks"]
+    tracks = timeline.layer_rows(before, 3)
     if not tracks or tracks[0]["type"] != 1:
         raise gui.StudioError("Use one video track with optional titles above it")
     if len(tracks) > 1:
@@ -90,7 +90,8 @@ def inserted(before, after, start, layer):
         extra = [c for c in items(after) if c["clip_id"] not in seen]
     except gui.StudioError:
         return None
-    if len(extra) != 1 or layer >= len(after["tracks"]) or extra[0] not in after["tracks"][layer]["clips"]:
+    rows = timeline.layer_rows(after, 3)
+    if len(extra) != 1 or not 1 <= layer < len(rows) or extra[0] not in rows[layer]["clips"]:
         return None
     item = extra[0]
     cid = item["clip_id"]
@@ -176,7 +177,7 @@ def top_field(st, player, before, cid=None):
 
 def selected_field(st, player, before, cid):
     """For duplicate captions the inspector alone cannot identify the selected clip."""
-    if len(items(before)) > 1:
+    if len(items(before)) > 1 or any(t["type"] == 2 for t in before["tracks"]):
         from . import title_range
 
         title_range.select(st, player, before, [cid])
@@ -271,8 +272,8 @@ def add(st, player, before, clip_id, backup, frame, layer):
         try:
             if not switches["snapping"]:
                 timeline.options(st, player.pid, "snapping", True)
-            if len(before["tracks"]) > 1:
-                _, cursor, _, _, current = title_range.locate(st, player, before)
+            if len(timeline.layer_rows(before, 3)) > 1:
+                _, cursor, _, _, current, _ = title_range.locate(st, player, before)
                 if current != boxes:
                     raise gui.StudioError(ui.STALE)
             else:
@@ -350,12 +351,12 @@ def remove(st, player, before, backup, cid):
                if c["timeline"][0] == item["timeline"][0]]
     if active or len(anchors) > 1 or control.HasKeyboardFocus:
         raise gui.StudioError("Select only the title on a fully visible timeline")
-    if anchors and len(items(before)) == 1:
+    if anchors and len(before["tracks"]) == 2:
         x, y = anchors[0][:2]
     else:
         from . import title_range
 
-        bounds, _, _, ids, _ = title_range.locate(st, player, before)
+        bounds, _, _, ids, _, _ = title_range.locate(st, player, before)
         if ids != [item["clip_id"]]:
             raise gui.StudioError("Select only the title before removal")
         x, y = bounds[cid][0]+22, bounds[cid][2][1]+25

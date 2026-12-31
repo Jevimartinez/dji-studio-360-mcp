@@ -144,12 +144,25 @@ def locate(st, player, before):
     if abs(boxes[0][0]-first) > 2:
         raise gui.StudioError("Show the complete title and video track from the start")
     rows = [[(c["clip_id"], a, z) for c, (a, z) in zip(t["clips"], timeline.ranges(t["clips"], player.fps))]
-            for t in before["tracks"][1:]]
+            for t in timeline.layer_rows(before, 3)[1:]]
     cursor = indicator(st, top, len(rows))
     im = st.shot()
     bounds, selected = strips(im, top, rows, player.frame(), cursor)
     ids = [clips[i]["clip_id"] for i in active]
-    return bounds, cursor, im.width, ids+selected, boxes
+    audio = timeline.layer_rows(before, 2)
+    points = {}
+    if len(audio) > 1:
+        from . import audio_layers
+
+        bands, _ = audio_layers.inspect(im, boxes, audio, player.scale)
+        sounds = [c for t in audio[1:] for c in t["clips"]]
+        for clip, (point, lit) in zip(sounds, bands, strict=True):
+            points[clip["clip_id"]] = point
+            if lit:
+                ids.append(clip["clip_id"])
+    selected_ids = set(ids+selected)
+    ordered = [c["clip_id"] for t in before["tracks"] for c in t["clips"] if c["clip_id"] in selected_ids]
+    return bounds, cursor, im.width, ordered, boxes, points
 
 
 def select(st, player, before, ids):
@@ -158,10 +171,12 @@ def select(st, player, before, ids):
     frame = player.frame()
     titles.check(player, before)
     state = locate(st, player, before)
-    bounds, cursor, _, active, boxes = state
+    bounds, cursor, _, active, boxes, sounds = state
     if ids is not None and ids != active:
         if len(ids) == 1 and ids[0] in names:
             point = bounds[ids[0]][2]
+        elif len(ids) == 1 and ids[0] in sounds:
+            point = sounds[ids[0]]
         elif len(ids) == 1:
             idx, = framing.selection_indices(clips, ids)
             x, _, right, bottom = boxes[idx]
@@ -176,7 +191,7 @@ def select(st, player, before, ids):
             if low < 15 or high > 49 or high-low > 3:
                 raise gui.StudioError("Show empty space above the text strip before clearing")
         else:
-            raise ValueError("Select one title or video clip on a timeline with text")
+            raise ValueError("Select one title, audio or video clip on a timeline with text")
         if locate(st, player, before) != state or player.frame() != frame:
             raise gui.StudioError(ui.STALE)
         titles.check(player, before)
@@ -306,7 +321,7 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
         if not verified(original, saved, clip_id, limits, player.fps):
             raise gui.StudioError(f"Unconfirmed title timing. Check both edges. Backup: {backup}")
         after = draft.summarize(saved)
-        bounds, cursor, _, active, _ = locate(st, player, after)
+        bounds, cursor, _, active, _, _ = locate(st, player, after)
         if active != [clip_id] or abs(bounds[clip_id][int(action == "end")]-cursor) > 3 or player.frame() != frame:
             raise gui.StudioError(f"Check the title outline and playhead. Backup: {backup}")
         titles.check(player, after)

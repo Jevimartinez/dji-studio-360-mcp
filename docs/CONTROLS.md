@@ -1954,6 +1954,10 @@ Studio can retain an unreferenced font asset in the project when switching back.
 
 In an eight-second OSV project at 30 fps the MCP placed identical captions at frames 0, 120, 60 and 150. The first two went to layer 1. The third overlapped both so the MCP dragged the default Studio tile to a new layer. The fourth explicitly targeted layer 2 and began exactly where the third ended. A request at frame 90 on layer 2 was rejected before moving the playhead. After each insertion the MCP checked the new clip ID, row, default caption and three-second interval before changing its text. A separate first title started at frame 45 inside the shot. Undo recovered the original project after both runs.
 
+### Titles over independent audio
+
+Studio stores new tracks in creation order. The video stayed at index 0, the first soundtrack had index −1 and two captions occupied indices 1 and 2. With the soundtrack in place, the MCP switched between audio, video and text, cleared the selection, changed the first caption and placed a second overlapping caption at frame 45. The saved audio and video clips stayed unchanged. Keep every waveform and title visible from the start of the ruler at 100% scaling. Increase `dji_timeline_height` if necessary.
+
 ### Layered title selection
 
 On a timeline with one video track and two text tracks, `dji_select_clip` distinguished four titles, including adjacent segments with identical captions and another identical caption on the lower row. The MCP read the initial selection, selected each clip individually, switched to the video and cleared the selection. The playhead stayed at frame 105 and the saved project was unchanged. Keep all strips visible from zero at 100% scaling, with at least one pixel per frame and 38 pixels per title. Use the title's own ID from `dji_read_project`.

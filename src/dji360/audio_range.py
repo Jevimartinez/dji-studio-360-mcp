@@ -10,8 +10,15 @@ from . import clip_audio, draft, framing, gui, local_audio, playback, studio_ui 
 Action = Literal["move", "start", "end", "split"]
 
 
+def row_of(summary, clip_id):
+    hits = [i for i, t in enumerate(summary["tracks"]) for c in t["clips"] if c.get("clip_id") == clip_id]
+    if len(hits) != 1 or hits[0] == 0:
+        raise ValueError("Confirm one independent audio clip ID")
+    return hits[0]
+
+
 def plan(before, clip_id, action, expected_start, expected_end, frame, fps, duration):
-    sound = clip_audio.target(before, clip_id, segments=True)
+    sound = clip_audio.target(before, clip_id, segments=True, layers=True)
     if (sound["type"] != "AudioClip" or sound["audio"]["extracted"] or before["markers"]
             or not duration or duration <= 0):
         raise ValueError("Use one independent local soundtrack without markers")
@@ -33,13 +40,14 @@ def plan(before, clip_id, action, expected_start, expected_end, frame, fps, dura
         raise ValueError("Cannot extend a trim beyond the original audio")
     if sound["audio"]["fade_in"] + sound["audio"]["fade_out"] > (right-left)/fps+.001:
         raise ValueError("Shorten the fades before trimming this interval")
-    sounds = before["tracks"][1]["clips"]
+    row = row_of(before, clip_id)
+    sounds = before["tracks"][row]["clips"]
     index = sounds.index(sound)
     for i, (a, b) in enumerate(timeline.ranges(sounds, fps)):
         if i != index and left < b and right > a:
             raise ValueError("Keep the requested interval clear of other audio segments")
     expected = deepcopy(before)
-    items = expected["tracks"][1]["clips"]
+    items = expected["tracks"][row]["clips"]
     clip = items[index]
     clip.update(timeline=[round(left/fps, 3), round(right/fps, 3)],
                 source_in=round(max(0, source_in), 3), source_out=round(min(duration, source_out), 3))
@@ -51,15 +59,15 @@ def same_frame(a, b, fps):
     return abs(a-b) <= .00101 and round(a*fps) == round(b*fps)
 
 
-def verified(expected, after, fps, index=0):
+def verified(expected, after, fps, index=0, row=1):
     """Allow a millisecond of readback rounding but never an adjacent frame."""
     actual = deepcopy(after)
-    sounds = expected["tracks"][1]["clips"]
-    if (len(actual["tracks"]) != 2 or len(actual["tracks"][1]["clips"]) != len(sounds)
+    sounds = expected["tracks"][row]["clips"]
+    if (len(actual["tracks"]) != len(expected["tracks"]) or len(actual["tracks"][row]["clips"]) != len(sounds)
             or not 0 <= index < len(sounds)):
         return False
     want = sounds[index]
-    clip = actual["tracks"][1]["clips"][index]
+    clip = actual["tracks"][row]["clips"][index]
     for key in ("timeline", "source_in", "source_out"):
         if key not in clip:
             return False
@@ -106,7 +114,7 @@ def drag_points(bounds, action, cursor, width):
     return (start, y), (start+shift, y)
 
 
-def locate(st, player, before, limits, frame):
+def locate(st, player, before, limits, frame, clip_id):
     videos = before["tracks"][0]["clips"]
     boxes, active = framing.selection(st, videos, player.scale, allow_flat=True)
     first = 92 if any(c["type"] == "VideoClip" for c in videos) else 106
@@ -117,26 +125,30 @@ def locate(st, player, before, limits, frame):
         raise gui.StudioError("Show the timeline from zero with only the soundtrack selected")
     x, y, r, bottom = indicators[0]
     top = boxes[0][1]
-    if r-x != 9 or not y < top < top+137 < bottom:
+    row = row_of(before, clip_id)
+    audio_top = top+81+68*(row-1)
+    if r-x != 9 or not y < top < audio_top+56 < bottom:
         raise gui.StudioError("Cannot locate Studio's timeline playhead")
     image = st.shot()
-    timeline.check_pair(image, top, 1, before["tracks"])
+    tracks = before["tracks"]
     cursor = (x+r)//2
-    sounds = before["tracks"][1]["clips"]
-    band = None
-    if len(sounds) > 1:
-        bands = framing.audio_bands(image, top+81, sounds)
-        selected = [i for i, (_, active) in enumerate(bands) if active]
-        if (len(bands) != len(sounds) or len(selected) != 1
-                or timeline.ranges(sounds, player.fps)[selected[0]] != limits):
-            raise gui.StudioError("Select just the requested audio segment")
-        band = bands[selected[0]]
-    bounds = geometry(image, top+81, *limits, frame, cursor, band)
+    if len(tracks) > 2:
+        from . import audio_layers
+        bands, _ = audio_layers.inspect(image, boxes, tracks, 1)
+    else:
+        timeline.check_pair(image, top, 1, tracks)
+        bands = framing.audio_bands(image, audio_top, tracks[1]["clips"])
+    sounds = [c for t in tracks[1:] for c in t["clips"]]
+    selected = [i for i, (_, active) in enumerate(bands) if active]
+    if (len(bands) != len(sounds) or len(selected) != 1 or sounds[selected[0]]["clip_id"] != clip_id
+            or timeline.ranges(sounds, player.fps)[selected[0]] != limits):
+        raise gui.StudioError("Select just the requested audio segment")
+    bounds = geometry(image, audio_top, *limits, frame, cursor, bands[selected[0]])
     return bounds, cursor, image.width
 
 
 def split_plan(before, clip_id, start, end, frame, fps):
-    item = clip_audio.target(before, clip_id, segments=True)
+    item = clip_audio.target(before, clip_id, segments=True, layers=True)
     if (item["type"] != "AudioClip" or item["audio"]["extracted"] or before["markers"]
             or item["audio"]["fade_in"] or item["audio"]["fade_out"]):
         raise ValueError("Use independent local audio without fades or markers")
@@ -148,7 +160,7 @@ def split_plan(before, clip_id, start, end, frame, fps):
     if not item["source_in"] < source < item["source_out"]:
         raise ValueError("Split inside the audio source")
     expected = deepcopy(before)
-    clips = expected["tracks"][1]["clips"]
+    clips = expected["tracks"][row_of(before, clip_id)]["clips"]
     index = clips.index(item)
     first = clips[index]
     second = deepcopy(first)
@@ -159,17 +171,18 @@ def split_plan(before, clip_id, start, end, frame, fps):
     return expected, index
 
 
-def split_verified(expected, after, index, fps):
-    if (len(after["tracks"]) != 2 or len(after["tracks"][1]["clips"]) != len(expected["tracks"][1]["clips"])):
+def split_verified(expected, after, index, fps, row=1):
+    if (len(after["tracks"]) != len(expected["tracks"])
+            or len(after["tracks"][row]["clips"]) != len(expected["tracks"][row]["clips"])):
         return False
     actual = deepcopy(after)
-    clips = actual["tracks"][1]["clips"]
+    clips = actual["tracks"][row]["clips"]
     new_id = clips[index+1].get("clip_id")
     if not new_id or any(c["clip_id"] == new_id for t in expected["tracks"] for c in t["clips"]):
         return False
     clips[index+1]["clip_id"] = None
     for i, key in ((index, "source_out"), (index+1, "source_in")):
-        want = expected["tracks"][1]["clips"][i]
+        want = expected["tracks"][row]["clips"][i]
         if not same_frame(clips[i][key], want[key], fps):
             return False
         clips[i][key] = want[key]
@@ -179,6 +192,7 @@ def split_verified(expected, after, index, fps):
 def split(st, player, before, clip_id, start, end, frame, preview):
     pid, fps = player.pid, player.fps
     expected, index = split_plan(before, clip_id, start, end, frame, fps)
+    row = row_of(before, clip_id)
     result = {"clip_id": clip_id, "action": "split", "frame": frame, "ranges": [[start, frame], [frame, end]]}
     if preview:
         return {**result, "status": "preview"}
@@ -188,8 +202,8 @@ def split(st, player, before, clip_id, start, end, frame, preview):
     player.move(frame)
     boxes, _ = framing.selection(st, before["tracks"][0]["clips"], player.scale, allow_flat=True)
     # Check that both resulting segments will be wide enough to identify individually.
-    _, columns = framing._audio_strip(st.shot(), boxes[0][1]+81, gaps=True)
-    ranges = timeline.ranges(expected["tracks"][1]["clips"], fps)
+    _, columns = framing._audio_strip(st.shot(), boxes[0][1]+81+68*(row-1), gaps=True)
+    ranges = timeline.ranges(expected["tracks"][row]["clips"], fps)
     density = (columns[-1]+1-columns[0])/(ranges[-1][1]-ranges[0][0])
     if any((b-a)*density < 40 for a, b in ranges):
         raise gui.StudioError("Zoom in to leave at least 40 pixels per audio segment")
@@ -199,8 +213,8 @@ def split(st, player, before, clip_id, start, end, frame, preview):
         raise gui.StudioError(ui.STALE)
     clip_audio.check(player, before)
     st.click(*point)
-    after = clip_audio.wait(player, before, lambda data: split_verified(expected, data, index, fps), backup)
-    ids = [c["clip_id"] for c in after["tracks"][1]["clips"][index:index+2]]
+    after = clip_audio.wait(player, before, lambda data: split_verified(expected, data, index, fps, row), backup)
+    ids = [c["clip_id"] for c in after["tracks"][row]["clips"][index:index+2]]
     selection = framing.select_ids(st, pid, None, soundtrack=True)
     if selection["clip_ids"] != ids[1:] or selection["frame"] != frame or clip_audio.read(pid) != after:
         raise gui.StudioError(f"Check the saved audio split and selected segment. Backup: {backup}")
@@ -211,15 +225,16 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     player = playback.Player(st, pid)
     before = clip_audio.read(pid)
     clip_audio.check(player, before)
-    item = clip_audio.target(before, clip_id, segments=True)
+    item = clip_audio.target(before, clip_id, segments=True, layers=True)
     matches = [a for a in local_audio.catalog() if item.get("file") and Path(a.path) == Path(item["file"])]
     if len(matches) != 1:
         raise gui.StudioError("Confirm a unique audio asset in Studio's local library")
     if action == "split":
         return split(st, player, before, clip_id, expected_start, expected_end, frame, preview)
+    row = row_of(before, clip_id)
     expected, limits = plan(before, clip_id, action, expected_start, expected_end, frame,
                             player.fps, matches[0].ticks/30000)
-    sounds = expected["tracks"][1]["clips"]
+    sounds = expected["tracks"][row]["clips"]
     index = next(i for i, c in enumerate(sounds) if c["clip_id"] == clip_id)
     planned = sounds[index]
     result = {"clip_id": clip_id, "action": action, "start": limits[0], "end": limits[1],
@@ -232,7 +247,7 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     clip_audio.check(player, before)
     player.move(frame)
     switches = timeline.switches(st, 1)[1]
-    state = locate(st, player, before, previous, frame)
+    state = locate(st, player, before, previous, frame, clip_id)
     points = drag_points(state[0], action, state[1], state[2])
     if len(sounds) > 1:
         scale = (state[0][1]-state[0][0])/(expected_end-expected_start)
@@ -243,16 +258,16 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
         if not switches["snapping"]:
             timeline.options(st, pid, "snapping", True)
         if (timeline.switches(st, 1)[1] != dict(switches, snapping=True)
-                or locate(st, player, before, previous, frame) != state):
+                or locate(st, player, before, previous, frame, clip_id) != state):
             raise gui.StudioError(ui.STALE)
         clip_audio.check(player, before)
         ui._drag(st, st.hwnd, *points)
         # Some Studio saves lag behind the visible waveform. Never repeat the gesture.
-        after = clip_audio.wait(player, before, lambda data: verified(expected, data, player.fps, index), backup)
-        bounds, cursor, _ = locate(st, player, after, limits, frame)
+        after = clip_audio.wait(player, before, lambda data: verified(expected, data, player.fps, index, row), backup)
+        bounds, cursor, _ = locate(st, player, after, limits, frame, clip_id)
         if abs(bounds[int(action == "end")]-cursor) > 3 or clip_audio.read(pid) != after:
             raise gui.StudioError(f"Audio edge does not match the playhead. Inspect the track. Backup: {backup}")
-        actual = after["tracks"][1]["clips"][index]
+        actual = after["tracks"][row]["clips"][index]
     finally:
         if not switches["snapping"]:
             player.check()

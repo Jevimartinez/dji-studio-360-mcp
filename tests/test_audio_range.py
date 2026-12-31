@@ -282,3 +282,38 @@ def test_trimmed_gap_accounts_for_the_verified_selected_edge():
     d.rectangle((390, 95, 391, 141), fill="black")
     with pytest.raises(gui.StudioError, match="gap"):
         ar.framing.audio_bands(im, 90, clips)
+
+
+def layered():
+    data = fixture()
+    second = deepcopy(data["tracks"][1])
+    second["clips"][0].update(clip_id="second")
+    data["tracks"].append(second)
+    return data
+
+
+@pytest.mark.parametrize("action,frame", [("move", 0), ("end", 210), ("start", 120)])
+def test_same_times_on_another_layer_do_not_block_a_single_audio_edit(action, frame):
+    before = layered()
+    after, limits = ar.plan(before, "second", action, 90, 240, frame, 30, 5)
+    assert ar.row_of(before, "second") == 2 and before == layered()
+    assert after["tracks"][:2] == before["tracks"][:2]
+    assert ar.timeline.ranges(after["tracks"][2]["clips"], 30) == [limits]
+    assert ar.verified(after, after, 30, row=2)
+    wrong = deepcopy(after)
+    wrong["tracks"][1]["clips"][0]["source_out"] -= .001
+    assert not ar.verified(after, wrong, 30, row=2)
+
+
+def test_split_on_lower_layer_checks_all_other_tracks_and_clip_ids():
+    before = layered()
+    expected, index = ar.split_plan(before, "second", 90, 240, 150, 30)
+    assert expected["tracks"][:2] == before["tracks"][:2]
+    saved = deepcopy(expected)
+    right = saved["tracks"][2]["clips"][1]
+    right["clip_id"] = "music"
+    assert not ar.split_verified(expected, saved, index, 30, 2)
+    right["clip_id"] = "new"
+    assert ar.split_verified(expected, saved, index, 30, 2)
+    saved["tracks"][1]["clips"][0]["audio"]["volume"] = 99
+    assert not ar.split_verified(expected, saved, index, 30, 2)

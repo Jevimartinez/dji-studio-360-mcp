@@ -467,6 +467,10 @@ At the first trimmed edge the violet waveform stopped five pixels before the est
 
 To reproduce the four checks, use a disposable InsertBench project with the three-shot track and the five-second local WAV split as above. Pause with both audio segments fully visible at one pixel per frame or more. Run `python tests/live_mixed.py --edit-scratch-project ID --audio-segments`.
 
+### Timing on overlapping audio tracks
+
+With five clips on three audio tracks, the client split the middle track at frame 375, shortened the bottom clip to [360, 474), moved the middle clip to [540, 690) and trimmed the second clip on the top audio track to [224, 340). Each test used a fresh preview and a single Undo. The other tracks stayed intact, even where the target overlapped another sound. The connector matches the active selection across every row to the requested clip ID before a drag and checks the expected row after the save.
+
 ### Split and mix adjacent audio segments
 
 The MCP client previewed a split of a local WAV at frame 150 inside [90, 240). The native Split button preserved both video shots and the soundtrack's original ID on the left. Studio selected the new segment on the right. Source times were 0–2 and 2–5 seconds. The client checked both selection outlines with the playhead at the cut and on the left edge. With the same name and volume on both segments, selecting either by ID changed only that segment's volume.

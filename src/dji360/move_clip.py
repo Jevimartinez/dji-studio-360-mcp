@@ -11,7 +11,7 @@ from .playback import Player
 
 def plan(summary, nodes, clip_id, before_clip_id, clip_ids=None):
     """Predict the exact track references and clip ranges without rounding to frames."""
-    tracks = summary["tracks"]
+    tracks = timeline.layer_rows(summary, 2)
     if [t["type"] for t in tracks] != [1]+[2]*(len(tracks)-1) or summary["markers"]:
         raise ValueError("Use one video track without markers and independent audio tracks")
     for track in tracks[1:]:
@@ -133,7 +133,13 @@ def change(st, pid, clip_id, before_clip_id, confirm, expected_revision, clip_id
         if active != list(range(source, source+count)):
             raise gui.StudioError("Select exactly the shots to move with dji_select_clip")
         tracks = summary["tracks"]
-        if len(tracks) >= 2:
+        if any(t["type"] == 3 for t in tracks):
+            from . import title_range
+
+            _, _, _, selected, current_boxes, _ = title_range.locate(st, player, summary)
+            if selected != moving or current_boxes != boxes:
+                raise gui.StudioError("Deselect all titles and sound segments before moving video")
+        elif len(tracks) >= 2:
             image = st.shot()
             if len(tracks) > 2:
                 from . import audio_layers

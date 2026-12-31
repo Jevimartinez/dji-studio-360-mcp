@@ -304,3 +304,21 @@ def test_verify_all_layers_on_video_reorder(editor, monkeypatch, fault):
     st.drag.side_effect = lambda *a: setattr(st, "nodes", expected)
     assert move.change(st, 7, "a", "c", True, token)["status"] == "verified"
     st.drag.assert_called_once()
+
+
+def test_reorder_with_titles_and_sounds_preserves_every_other_layer():
+    from tests.test_mixed_layers import project
+
+    summary, nodes = fixture()
+    layered = project()
+    summary["tracks"].extend(layered["tracks"][1:])
+    for track in summary["tracks"][1:]:
+        nodes[track["id"]] = dict(track)
+        for clip in track["clips"]:
+            nodes[clip["clip_id"]] = dict(clip, parent_id=track["id"])
+    expected, details = move.plan(summary, nodes, None, "a", ["b", "c"])
+    assert details["clip_ids"] == ["b", "c", "a"]
+    assert all(expected[k] == nodes[k] for k in nodes.keys()-{"a", "b", "c", "v"})
+    summary["tracks"][1]["clips"][0]["clip_id"] = "b"
+    with pytest.raises(gui.StudioError):
+        move.plan(summary, nodes, None, "a", ["b", "c"])

@@ -2049,7 +2049,8 @@ def dji_reset_tracking(project_id: int, clip_id: str, expected_frame: int,
     """Preview removal of ALL Smart Tracking paths on a selected Free View or Direction Lock OSV.
     The Manual Framing reset arrow clears even trimmed samples and manual keys. Check manual_frames
     and recorded_samples before confirming. Use dji_remove_tracking for one group on a keyless shot.
-    Pause on the shot at 100% Windows scaling. To apply, pass the preview's expected_revision
+    Select only the video at 100% Windows scaling. With titles and audio, show all tracks from zero.
+    Pause on the shot. To apply, pass the preview's expected_revision
     and confirm=true. Studio resets the shot to a static view and may re-enable Beauty.
     """
     with gui.studio(launch=False) as st:

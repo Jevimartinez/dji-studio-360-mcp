@@ -79,7 +79,7 @@ def camera_state(doc, clip, *, cleared=False, removing=False):
 
 
 def plan(pid, summary, nodes, clip_id, frame, fps, *, channel=None):
-    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True)
+    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True, titles=True)
     groups = clip.get("keyframe_groups", [])
     ids = [g.get("id") for g in groups]
     if (not clip_id or not ids or not all(ids) or len(set(ids)) != len(ids)
@@ -218,7 +218,7 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         _, clip = camera_target(before, expected_frame, player.fps)
     else:
         _, clip = native.tracking_target(before, expected_frame, player.fps, clip_id, expected_frame, False,
-                                         direction_lock=not movements)
+                                         direction_lock=not movements, titles=not movements)
     groups = clip.get("keyframe_groups", [])
     nodes = native.originals(doc, groups)
     if movements:
@@ -234,6 +234,9 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         protected = native.tracking_channels(doc, clip)
         retained = native.tracking_channels(doc, clip, nodes, keys=True, offset=True)
     tracking = not camera and not movements
+    layers = native.tracking_layers(doc, before) if tracking and any(t["type"] == 3 for t in before["tracks"]) else {}
+    if layers:
+        info["expected_revision"] = revision(pid, clip_id, expected_frame, doc, info["expected_revision"])
     if camera and not info["can_reset"] and (confirm or expected_revision is not None):
         raise gui.StudioError(info["reason"])
     if (confirm or expected_revision is not None) and expected_revision != info["expected_revision"]:
@@ -242,10 +245,10 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
     def guard():
         player.check()
         if (player.scale != 1 or player.running() or player.frame() != expected_frame
-                or framing.video_selection(st, before, 1)[1] != [idx]):
+                or framing.layer_selection(st, player, before)[1] != [idx]):
             raise gui.StudioError("Select the shot and pause on the expected frame at 100% Windows scaling")
         saved = draft.load(pid)[1]
-        if (draft.summarize(saved) != before or native.originals(saved, groups) != nodes
+        if ((layers and saved != doc) or draft.summarize(saved) != before or native.originals(saved, groups) != nodes
                 or camera and camera_state(saved, clip) != protected
                 or tracking and native.tracking_channels(saved, clip) != protected
                 or movements and native.free_channel(saved, clip_id) != channel):
@@ -284,6 +287,7 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         player.check()
         if (player.running() or player.frame() != expected_frame
                 or not verified(before, after, idx, saved, movements=movements)
+                or (layers and native.tracking_layers(saved, after) != layers)
                 or camera and camera_state(saved, clip, cleared=True) != retained
                 or tracking and native.tracking_channels(saved, clip, offset=True) != retained):
             break

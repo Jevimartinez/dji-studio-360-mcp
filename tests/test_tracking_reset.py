@@ -419,3 +419,27 @@ def test_selection_change_after_first_click_prevents_retry(monkeypatch):
         reset.change(st, 1, "test", 7, token, True)
     reset.draft.backup.assert_called_once()
     st._send.assert_called_once()
+
+
+def test_title_metadata_change_invalidates_reset_before_click(monkeypatch):
+    from dji360 import title_range
+
+    st, _, _ = editor(monkeypatch)
+    doc = reset.draft.load(1)[1]
+    summary = reset.draft.summarize(doc)
+    summary["tracks"].append(dict(id="text", type=3, clips=[dict(clip_id="caption", type="TextClip")]))
+    doc["data"]["nodes"].extend([
+        dict(id="audio", __type__="Track"), dict(id="sound", __type__="AudioClip", parent_id="audio"),
+        dict(id="text", __type__="Track"), dict(id="caption", __type__="TextClip", parent_id="text"),
+        dict(id="format", __type__="TextBasicFilter", parent_id="caption", opacity=1.),
+    ])
+    monkeypatch.setattr(reset.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(summary))
+    monkeypatch.setattr(title_range, "locate", lambda *_: (None, None, None, ["test"], [], None))
+    preview = reset.change(st, 1, "test", 7)
+    assert preview["recorded_samples"] == 6 and len(preview["groups"]) == 2
+    doc["data"]["nodes"][-1]["opacity"] -= .000001
+    with pytest.raises(ValueError, match="expected_revision"):
+        reset.change(st, 1, "test", 7, preview["expected_revision"], True)
+    reset.draft.backup.assert_not_called()
+    st._send.assert_not_called()

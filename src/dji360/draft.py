@@ -40,6 +40,7 @@ DATA_DB = DJI_ROOT / "media_db" / "data.db"
 OPEN_JSON = DJI_ROOT / "project_json.json"
 BACKUPS = Path(os.environ.get("DJI360_BACKUPS") or LOCAL_APP_DATA / "dji-avata360-mcp" / "backups")
 LUT_DLOGM = "LOG_Avata360_DLogM"
+TITLE_ALIGNMENT = ("align_left", "center_x", "align_right", "align_top", "center_y", "align_bottom")
 
 
 def new_id() -> str:
@@ -462,6 +463,11 @@ def summarize(doc: dict, *, include_tracking_indices: bool = False) -> dict:
                 style = filt.get("TextBasicFilter", {})
                 item["font"], item["file"] = item["file"], None
                 item["text"] = node.get("text", "")
+                meta = by.get(node.get("metadata_id"), {})
+                aligned = meta.get("entries", {}).get("clip.lastAlign")
+                if (meta.get("__type__") == "Metadata" and meta.get("parent_id") == c["id"]
+                        and type(aligned) is int and 0 <= aligned < len(TITLE_ALIGNMENT)):
+                    item["last_canvas_alignment"] = TITLE_ALIGNMENT[aligned]
                 item["text_style"] = {
                     k: v for k, v in style.items()
                     if k not in ("id", "__type__", "parent_id", "layer", "local_range", "resource_asset")

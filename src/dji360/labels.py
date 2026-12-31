@@ -103,6 +103,8 @@ LABELS = {
     "color recovery": ("Color recovery", "Color restoration", "Recuperación del color"),
     "log mode": ("Log mode", "Modo Log"),
     "basic correction": ("Basic correction", "Basic adjustments", "Corrección básica"),
+    "title position": ("Position and size", "Position & Size", "Posición y tamaño"),
+    "title rotation": ("Rotation", "Rotación"),
     "text settings": ("Text settings", "Configuración de texto"),
     "audio": ("Audio",),
     "music recommended": ("Recommended", "Recomendado"),

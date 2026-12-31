@@ -567,6 +567,10 @@ def dji_title_format(project_id: int, clip_id: str, setting: titles.Format,
     Use enabled for bold, italic or stroke. Select left, center or right without a value.
     Use integer value for font_size (10–200), opacity or stroke_opacity (1–100), stroke_width (1–64)
     or proportional scale (50–200). Enable stroke before changing its width or opacity.
+    Set x (-1920 to 1920), y (-1080 to 1080, positive up) or rotate (-180 to 180 degrees).
+    To move the title on the canvas choose align_left, center_x, align_right, align_top,
+    center_y or align_bottom. Use reset_transform to restore position, scale and rotation.
+    Canvas alignment is independent of left, center and right paragraph alignment.
     """
     with gui.studio(launch=False) as st:
         return _json(titles.format_title(st, project_id, clip_id, setting, enabled, value))

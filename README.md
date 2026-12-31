@@ -59,7 +59,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
 | Local soundtrack | `dji_import_audio`, `dji_add_audio`, `dji_audio_range` | Import a WAV or extract sound from a video, insert it, move it, trim either end and split it |
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
-| Title formatting | `dji_title_format` | Font size, bold, italic, alignment, opacity, outline and scale |
+| Title formatting | `dji_title_format` | Font size, bold, italic, paragraph and canvas alignment, opacity, outline, scale, position and rotation |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
 | Camera movements | `dji_camera_movement`, `dji_movement_range`, `dji_remove_movement`, `dji_reset_movements` | Browse, preview, insert, retime, replace, remove one movement or reset the shot |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
@@ -788,6 +788,8 @@ Finish the single-track edits first. Pause and fit the entire OSV track in the w
 For subsequent calls, select the title and use its **own** `clip_id` from the returned `title`. Use `edit` for text, `preset` with one of the eleven options, or `remove` to delete the title. Line breaks are supported. The first implementation supports a single title and verifies the video track after each change. If a change is unconfirmed, check `dji_read_project` before retrying. Studio may have saved the default title already.
 
 Format the selected title with `dji_title_format` and its own `clip_id`. Set `enabled` for `bold`, `italic` or `stroke`. Use `left`, `center` or `right` without a value. The numeric controls accept an integer `value` in the units shown in Studio. Choose `font_size`, `opacity`, `scale`, `stroke_width` or `stroke_opacity`. Enable the stroke before setting its width or opacity.
+
+Use the [Position and Size controls](docs/CONTROLS.md#position-and-size-for-titles) to move the entire title. Set `x` from −1920 to 1920, `y` from −1080 to 1080 (positive up), or `rotate` from −180 to 180 degrees. Choose `align_left`, `center_x`, `align_right`, `align_top`, `center_y` or `align_bottom` without a value. For example, use `align_right` then `align_bottom` to place the title in the lower right. The title's `last_canvas_alignment` identifies the most recent alignment button. Use `reset_transform` to restore scale, position and rotation together.
 
 ### Browse audio in Studio
 

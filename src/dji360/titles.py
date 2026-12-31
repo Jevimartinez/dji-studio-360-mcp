@@ -299,7 +299,8 @@ def change(st, pid, action, clip_id, text=None, preset=None):
 
 
 Format = Literal["bold", "italic", "left", "center", "right", "stroke", "font_size",
-                 "opacity", "stroke_width", "stroke_opacity", "scale"]
+                 "opacity", "stroke_width", "stroke_opacity", "scale", "x", "y", "rotate", "reset_transform",
+                 "align_left", "center_x", "align_right", "align_top", "center_y", "align_bottom"]
 ALIGN = ("left", "center", "right")
 POINTS = {"bold": (79, 359), "italic": (115, 359), "stroke": (7, 524),
           "left": (83, 435), "center": (115, 435), "right": (147, 435)}
@@ -319,7 +320,12 @@ def arguments(setting, enabled, value):
         raise ValueError("Choose a text formatting control")
     if (setting in ("bold", "italic", "stroke")) != (enabled is not None):
         raise ValueError("Only bold, italic and stroke take an enabled state")
-    if setting in NUMBERS:
+    if setting in ("x", "y", "rotate"):
+        from .image_controls import LIMITS
+        lo, hi = LIMITS[setting]
+        if type(value) is not int or not lo <= value <= hi:
+            raise ValueError(f"Use an integer from {lo} to {hi} for {setting}")
+    elif setting in NUMBERS:
         _, lo, hi = NUMBERS[setting]
         if type(value) is not int or not lo <= value <= hi:
             raise ValueError(f"Use an integer from {lo} to {hi} for {setting}")
@@ -398,6 +404,10 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None):
     if player.scale != 1 or player.running() or not clip_id or item["clip_id"] != clip_id:
         raise gui.StudioError("Pause and select the requested title at 100% Windows scaling")
     _, x, y = top_field(st, player, before)
+    from . import title_position
+
+    if setting in title_position.POINTS:
+        return title_position.change(st, player, before, setting, value)
     if not any(gui.matches("text settings", t) for t, _ in st.ocr((x-9, y+221, x+269, y+301), 3)):
         raise gui.StudioError("Cannot verify the title formatting section")
     if setting in ("stroke_width", "stroke_opacity") and not format_value(item, "stroke"):

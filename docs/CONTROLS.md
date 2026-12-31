@@ -1934,6 +1934,12 @@ On a 1032-pixel-high editor the visible inspector ended at y=672. Windows access
 
 Run `python tests/live_studio.py --edit-scratch-project ID --titles` on the two-shot fixture to repeat a title insertion, multi-line edit, style changes and removal. The tool checks the native slider or button state before acting. A numeric popup must be the expected size and show selected text. The readback compares the entire project summary with only the requested field allowed to change.
 
+### Position and Size for titles
+
+On a single three-second title, the MCP set X to 480, Y to −270 and rotation to 15°. Studio saved 0.25 for each translation and 15 for rotation. Reset restored both translations and rotation to zero. A separate test with X at −300 and Y at 310 confirmed both signs. The connector matches the section heading, rotation label, stroke switch and scale slider before sending input.
+
+The six buttons below Rotation align the title box to the canvas. Studio recorded the horizontal buttons as 0, 1 and 2 and the vertical buttons as 3, 4 and 5 in `clip.lastAlign`. On this title left and right produced offsets of ±0.66295, top and bottom ±0.78750. Text metrics affect these values. Verification checks the saved alignment code and protects all nodes except that metadata and the requested transform fields. A manual X or Y edit cleared the alignment record. Paragraph alignment kept its own setting.
+
 ### Clip audio and separation
 
 The test used a 4.5-second flat MP4 with stereo AAC. The available OSV samples had no audio streams. On the video clip the Audio tab offered a volume slider. The MCP client changed it from 100 to 60 and back. Extract audio muted the source clip and created an AudioClip with the same asset path, source range and timeline interval. Studio marked both clips as separated. Undo during the initial experiment restored the original one-track summary.

@@ -1,6 +1,7 @@
 """Operate the native Text inspector's RGB fields without using the clipboard."""
 from __future__ import annotations
 
+from copy import deepcopy
 import time
 
 from . import draft, gui, studio_ui as ui, titles
@@ -10,17 +11,17 @@ def channels(item, setting):
     return titles.rgb(item["text_style"][setting][:3])
 
 
-def accepted(before, after, setting, target):
+def accepted(before, after, setting, target, cid=None):
     """Match exactly one color, including Studio's float32 channel rounding."""
-    old, new = titles.title(before), titles.title(after)
+    after = deepcopy(after)
+    old, new = titles.title(before, cid), titles.title(after, cid)
     values = new["text_style"][setting]
     if (len(values) != len(old["text_style"][setting]) or len(values) < 3
             or not all(abs(v-byte/255) <= 1e-7 for v, byte in zip(values[:3], target))
             or values[3:] != old["text_style"][setting][3:]):
         return False
-    style = dict(new["text_style"], **{setting: old["text_style"][setting]})
-    track = dict(after["tracks"][1], clips=[dict(new, text_style=style)])
-    return dict(after, tracks=[after["tracks"][0], track]) == before
+    new["text_style"][setting] = old["text_style"][setting]
+    return after == before
 
 
 def fields(st, area, expected):
@@ -42,8 +43,8 @@ def fields(st, area, expected):
     return items
 
 
-def change(st, player, before, x, y, setting, target):
-    item = titles.title(before)
+def change(st, player, before, x, y, setting, target, cid):
+    item = titles.title(before, cid)
     stroke = setting == "stroke_color"
     if stroke and not titles.format_value(item, "stroke"):
         raise ValueError("Enable stroke before editing its color")
@@ -100,7 +101,7 @@ def change(st, player, before, x, y, setting, target):
             saved = titles.read(player.pid)
             if saved != state:
                 break
-        if not accepted(before, saved, setting, current):
+        if not accepted(before, saved, setting, current, cid):
             raise gui.StudioError(f"Unconfirmed title color. Check all three channels. Backup: {backup}")
         state = saved
     guard(state)
@@ -112,4 +113,4 @@ def change(st, player, before, x, y, setting, target):
     titles.check(player, state)
     if player.frame() != frame or st.shot().getpixel((x+100, sy))[:3] != target:
         raise gui.StudioError(f"Check the final title swatch. Backup: {backup}")
-    return {"status": "verified", "title": titles.title(state), "backup": backup}
+    return {"status": "verified", "title": titles.title(state, cid), "backup": backup}

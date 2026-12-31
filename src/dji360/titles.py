@@ -73,9 +73,9 @@ def rgb(values):
     return tuple(round(v*255) for v in values)
 
 
-def styled(before, after, preset):
+def styled(before, after, preset, cid=None):
     a, b = deepcopy(before), deepcopy(after)
-    old, new = title(a)["text_style"], title(b)["text_style"]
+    old, new = title(a, cid)["text_style"], title(b, cid)["text_style"]
     color, stroke = COLORS[get_args(Preset).index(preset)]
     if (rgb(new.get("color", [])) != color or rgb(new.get("stroke_color", [])) != (*stroke, 255 if preset != "none" else 0)
             or new.get("stroke_width", 0) != (64 if preset != "none" else 0)):
@@ -139,6 +139,32 @@ def top_field(st, player, before, cid=None):
     return field(st, item)
 
 
+def selected_field(st, player, before, cid):
+    """For duplicate captions the inspector alone cannot identify the selected clip."""
+    if len(items(before)) > 1:
+        from . import title_range
+
+        title_range.select(st, player, before, [cid])
+        return field(st, title(before, cid))
+    return top_field(st, player, before, cid)
+
+
+def without(summary, cid):
+    """Remove just this clip and compact an emptied text track."""
+    expected = deepcopy(summary)
+    item = title(expected, cid)
+    tracks = expected["tracks"]
+    for index, track in enumerate(tracks[1:], 1):
+        if item in track["clips"]:
+            track["clips"].remove(item)
+            if not track["clips"]:
+                tracks.pop(index)
+                for pos, row in enumerate(tracks[index:], index):
+                    if "track" in row:
+                        row["track"] = pos
+            return expected
+
+
 def lower_origin(st, item):
     """Recover the scrolled title origin using two independent accessible controls."""
     _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
@@ -163,7 +189,7 @@ def visible_row(st, y):
         raise gui.StudioError("Expand the title inspector to show the entire control")
 
 
-def format_origin(st, player, before, x, y, dy):
+def format_origin(st, player, before, x, y, dy, cid=None):
     from .image_controls import scroll_image
 
     # Qt exposes sliders even when they are clipped behind the timeline.
@@ -171,7 +197,7 @@ def format_origin(st, player, before, x, y, dy):
         check(player, before)
         scroll_image(st, player, bottom=True)
         check(player, before)
-        x, y = lower_origin(st, title(before))
+        x, y = lower_origin(st, title(before, cid))
     visible_row(st, y+dy)
     return x, y
 
@@ -203,8 +229,8 @@ def add(st, player, before, clip_id, backup):
     return wait(player, before, lambda after: added(before, after, start), backup)
 
 
-def edit(st, player, before, text, backup):
-    item = title(before)
+def edit(st, player, before, text, backup, cid):
+    item = title(before, cid)
     control, x, y = field(st, item)
     check(player, before)
     st.click(x+78, y+14)
@@ -214,7 +240,7 @@ def edit(st, player, before, text, backup):
     if not control.HasKeyboardFocus or pattern.Value != item["text"]:
         raise gui.StudioError("Cannot verify the focused title field")
     expected = deepcopy(before)
-    title(expected)["text"] = text
+    title(expected, cid)["text"] = text
     pattern.SetValue(text)
     return wait(player, before, lambda after: expected == after, backup)
 
@@ -224,8 +250,8 @@ def marked(image, x, y, idx):
     return r > 165 and g < 95 and b < 125
 
 
-def style(st, player, before, preset, backup):
-    item = title(before)
+def style(st, player, before, preset, backup, cid):
+    item = title(before, cid)
     idx = get_args(Preset).index(preset)
     for _ in range(3):
         _, x, y = field(st, item)
@@ -238,14 +264,14 @@ def style(st, player, before, preset, backup):
             break
     if not marked(st.shot(), x, y, idx):
         raise gui.StudioError(f"Unconfirmed style selection. Inspect the title. Backup: {backup}")
-    if styled(before, before, preset) and read(player.pid) == before:
+    if styled(before, before, preset, cid) and read(player.pid) == before:
         return before
-    return wait(player, before, lambda after: styled(before, after, preset), backup)
+    return wait(player, before, lambda after: styled(before, after, preset, cid), backup)
 
 
-def remove(st, player, before, backup):
+def remove(st, player, before, backup, cid):
     # The Delete key must reach the selected text clip alone, never an editor field or video shot.
-    item = title(before)
+    item = title(before, cid)
     field(st, item)
     if not gui._user32.PostMessageW(st.hwnd, 7, 0, 0):
         raise gui.StudioError("Cannot focus the Studio timeline")
@@ -256,7 +282,7 @@ def remove(st, player, before, backup):
                if c["timeline"][0] == item["timeline"][0]]
     if active or len(anchors) > 1 or control.HasKeyboardFocus:
         raise gui.StudioError("Select only the title on a fully visible timeline")
-    if anchors:
+    if anchors and len(items(before)) == 1:
         x, y = anchors[0][:2]
     else:
         from . import title_range
@@ -264,10 +290,10 @@ def remove(st, player, before, backup):
         bounds, _, _, ids, _ = title_range.locate(st, player, before)
         if ids != [item["clip_id"]]:
             raise gui.StudioError("Select only the title before removal")
-        x, y = bounds[item["clip_id"]][0]+22, boxes[0][1]
+        x, y = bounds[cid][0]+22, bounds[cid][2][1]+25
     if not title_outline(st.shot(), x, y):
         raise gui.StudioError("Cannot verify the selected text clip outline")
-    expected = dict(before, tracks=before["tracks"][:1])
+    expected = without(before, cid)
     check(player, before)
     if control.HasKeyboardFocus or st.overlay():
         raise gui.StudioError(ui.STALE)
@@ -295,25 +321,27 @@ def change(st, pid, action, clip_id, text=None, preset=None):
         raise gui.StudioError("Pause and use 100% Windows scaling")
     before = read(pid)
     if action != "add":
-        item = title(before)
+        item = title(before, clip_id)
         if item["clip_id"] != clip_id:
             raise ValueError("Confirm the exact title clip ID")
-        top_field(st, player, before)
+        selected_field(st, player, before, clip_id)
         if action == "edit" and item["text"] == text:
             return {"status": "unchanged", "title": item}
     backup = str(draft.backup(pid))
     if action in ("add", "edit"):
         current = add(st, player, before, clip_id, backup) if action == "add" else before
-        if title(current)["text"] == text:
+        if action == "add":
+            clip_id = title(current)["clip_id"]
+        if title(current, clip_id)["text"] == text:
             after = current
         else:
-            after = edit(st, player, current, text, backup)
+            after = edit(st, player, current, text, backup, clip_id)
     elif action == "preset":
-        after = style(st, player, before, preset, backup)
+        after = style(st, player, before, preset, backup, clip_id)
     else:
-        after = remove(st, player, before, backup)
+        after = remove(st, player, before, backup, clip_id)
     return {"status": "unchanged" if before == after else "verified", "backup": backup,
-            "title": title(after) if action != "remove" else None}
+            "title": title(after, clip_id) if action != "remove" else None}
 
 
 Format = Literal["bold", "italic", "left", "center", "right", "stroke", "font_size",
@@ -373,9 +401,9 @@ def format_value(item, setting):
     return style.get(setting, False)
 
 
-def formatted(before, after, setting, want):
+def formatted(before, after, setting, want, cid=None):
     old, new = deepcopy(before), deepcopy(after)
-    a, b = title(old), title(new)
+    a, b = title(old, cid), title(new, cid)
     if format_value(b, setting) != want:
         return False
     if setting == "scale":
@@ -394,8 +422,8 @@ def formatted(before, after, setting, want):
     return old == new
 
 
-def press(st, player, before, setting, want, origin):
-    item = title(before)
+def press(st, player, before, setting, want, origin, cid):
+    item = title(before, cid)
     dx, dy = POINTS[setting]
     for _ in range(3):
         x, y = origin
@@ -424,19 +452,19 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None, rgb_values
     arguments(setting, enabled, value, rgb_values)
     player = Player(st, pid)
     before = read(pid)
-    item = title(before)
+    item = title(before, clip_id)
     if player.scale != 1 or player.running() or not clip_id or item["clip_id"] != clip_id:
         raise gui.StudioError("Pause and select the requested title at 100% Windows scaling")
-    _, x, y = top_field(st, player, before)
+    _, x, y = selected_field(st, player, before, clip_id)
     from . import title_position
 
     if setting in title_position.POINTS:
-        return title_position.change(st, player, before, setting, value)
+        return title_position.change(st, player, before, setting, value, clip_id)
     if not any(gui.matches("text settings", t) for t, _ in st.ocr((x-9, y+221, x+269, y+301), 3)):
         raise gui.StudioError("Cannot verify the title formatting section")
     if setting in ("color", "stroke_color"):
         from . import title_color
-        return title_color.change(st, player, before, x, y, setting, tuple(rgb_values))
+        return title_color.change(st, player, before, x, y, setting, tuple(rgb_values), clip_id)
     if setting in ("stroke_width", "stroke_opacity") and not format_value(item, "stroke"):
         raise ValueError("Enable the stroke before adjusting it")
     if setting == "scale" and not item["transform"]["proportional"]:
@@ -444,7 +472,7 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None, rgb_values
     want = True if setting in ALIGN else value if setting in NUMBERS else enabled
     previous = format_value(item, setting)
     dy = NUMBERS[setting][0] if setting in NUMBERS else POINTS[setting][1]
-    x, y = format_origin(st, player, before, x, y, dy)
+    x, y = format_origin(st, player, before, x, y, dy, clip_id)
     if setting in NUMBERS:
         sy = y+NUMBERS[setting][0]
         sliders = [i for i, _ in ui.controls(st) if i["role"] == "Slider" and i["enabled"]
@@ -465,6 +493,6 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None, rgb_values
         visible_row(st, sy)
         enter_number(st, pid, (x+220, sy), value, 1)
     else:
-        press(st, player, before, setting, want, (x, y))
-    after = wait(player, before, lambda data: formatted(before, data, setting, want), backup)
-    return {"status": "verified", "title": title(after), "backup": backup}
+        press(st, player, before, setting, want, (x, y), clip_id)
+    after = wait(player, before, lambda data: formatted(before, data, setting, want, clip_id), backup)
+    return {"status": "verified", "title": title(after, clip_id), "backup": backup}

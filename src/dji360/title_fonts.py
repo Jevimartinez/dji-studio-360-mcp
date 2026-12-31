@@ -138,10 +138,10 @@ def change(st, pid, clip_id, action, family=None, scroll=0):
     frame = player.frame()
     original = draft.load(pid)[1]
     before = draft.summarize(original)
-    item = titles.title(before)
+    item = titles.title(before, clip_id)
     if player.scale != 1 or player.running() or clip_id != item["clip_id"]:
         raise gui.StudioError("Pause on the selected title at 100% Windows scaling")
-    _, x, y = titles.top_field(st, player, before)
+    _, x, y = titles.selected_field(st, player, before, clip_id)
     titles.visible_row(st, y+285)
     if not any(gui.matches("title font", t) for t, _ in st.ocr((x-5, y+266, x+260, y+303), 3)):
         raise gui.StudioError("Cannot verify the title font label")

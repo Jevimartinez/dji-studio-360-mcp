@@ -61,8 +61,8 @@ def layout(st, item, setting):
     return x+dx, y+dy
 
 
-def change(st, player, before, setting, value):
-    item = titles.title(before)
+def change(st, player, before, setting, value, clip_id):
+    item = titles.title(before, clip_id)
     cid, old = item["clip_id"], item["transform"]
     if not old["proportional"]:
         raise gui.StudioError("Use a proportional title transform")
@@ -98,7 +98,7 @@ def change(st, player, before, setting, value):
         if saved == original:
             continue
         after = draft.summarize(saved)
-        updated = titles.title(after)
+        updated = titles.title(after, cid)
         player.check()
         if (updated["clip_id"] == cid and matches(updated, setting, target)
                 and protected(saved, cid, setting) == keep and player.frame() == frame and not player.running()):

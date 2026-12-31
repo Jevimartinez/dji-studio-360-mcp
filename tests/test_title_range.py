@@ -75,8 +75,8 @@ def test_title_geometry_verifies_both_outlines_and_the_ruler(selected):
 def layered():
     project = data()
     track = project["tracks"][1]
-    track["clips"].append(dict(track["clips"][0], clip_id="later", timeline=[5, 7]))
-    project["tracks"].append(dict(type=3, clips=[dict(track["clips"][0], clip_id="above")]))
+    track["clips"].append(dict(deepcopy(track["clips"][0]), clip_id="later", timeline=[5, 7]))
+    project["tracks"].append(dict(type=3, clips=[dict(deepcopy(track["clips"][0]), clip_id="above")]))
     return project
 
 
@@ -115,3 +115,28 @@ def test_match_every_title_strip_before_selecting(fault):
         assert selected == ["c"]
         assert bounds["b"] == (204, 324, (264, 105))
         assert bounds["c"] == (144, 264, (204, 73))
+
+
+def test_scoped_inspector_edits_do_not_accept_sibling_changes():
+    from dji360 import title_color
+
+    before = layered()
+    after = deepcopy(before)
+    tr.titles.title(after, "above")["text_style"]["bold"] = True
+    assert tr.titles.formatted(before, after, "bold", True, "above")
+    assert not tr.titles.formatted(before, after, "bold", True, "later")
+    tr.titles.title(after, "later")["text"] = "changed"
+    assert not tr.titles.formatted(before, after, "bold", True, "above")
+    after = deepcopy(before)
+    tr.titles.title(after, "later")["text_style"]["color"] = [0, 1, 0]
+    assert title_color.accepted(before, after, "color", (0, 255, 0), "later")
+    tr.titles.title(after, "above")["text_style"]["color"] = [0, 1, 0]
+    assert not title_color.accepted(before, after, "color", (0, 255, 0), "later")
+
+
+def test_remove_one_segment_or_empty_track_preserves_siblings():
+    before = layered()
+    after = tr.titles.without(before, "later")
+    assert [c["clip_id"] for c in tr.titles.items(after)] == ["title", "above"]
+    assert tr.titles.without(after, "above") == data()
+    assert before == layered()

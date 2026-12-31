@@ -575,7 +575,7 @@ def dji_title_range(project_id: int, clip_id: str, action: title_range.Action, e
 @tool
 def dji_title_font(project_id: int, clip_id: str, action: title_fonts.Action = "list",
                    family: str | None = None, scroll: int = 0) -> str:
-    """List, select or favorite native title fonts. Pause with one title selected at 100% scaling.
+    """List, select or favorite native title fonts. Pause at 100% scaling and show the title tracks.
     List reports complete visible names recognized at two scales and matched to installed families.
     Omit family for list. Use scroll=0 for the top, then 1, 2 and so on for lower rows.
     Select, favorite and unfavorite require an exact family and the same offset. Studio may
@@ -589,7 +589,7 @@ def dji_title_font(project_id: int, clip_id: str, action: title_fonts.Action = "
 @tool
 def dji_title_format(project_id: int, clip_id: str, setting: titles.Format,
                      enabled: bool | None = None, value: int | None = None, rgb: list[int] | None = None) -> str:
-    """Format the selected single title. Confirm its title clip_id. Pause at 100% scaling.
+    """Format a native title by ID. Confirm its title clip_id. Pause at 100% scaling.
     Use enabled for bold, italic or stroke. Select left, center or right without a value.
     Use integer value for font_size (10–200), opacity or stroke_opacity (1–100), stroke_width (1–64)
     or proportional scale (50–200). Enable stroke before changing its width or opacity.
@@ -610,7 +610,7 @@ def dji_title(project_id: int, action: titles.Action, clip_id: str, text: str | 
               preset: titles.Preset | None = None) -> str:
     """Add, edit, style or remove a native title on a paused, fully visible OSV track at 100% scaling.
     Add takes a video clip_id and text. It creates a three-second title at that shot's start.
-    For edit, preset and remove, select the only title and pass its own clip_id. Edit takes text.
+    For edit, preset and remove, pass a title clip_id. With multiple titles the tool selects it by ID.
     Apply titles after video edits. Some tools require a single populated track.
     Check dji_read_project before retrying as Studio may have saved a default title.
     """

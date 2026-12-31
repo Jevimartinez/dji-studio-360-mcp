@@ -179,6 +179,41 @@ def without_audio(before, row, index):
     return expected
 
 
+def confirm_removal(st, player, before, frame, point):
+    """Retry once only while Studio still shows the same selected clip and menu."""
+    dialogs = st.dialogs()
+    state = ui.identity(st)
+    if (state[:-1] != player.state[:-1] or len(dialogs) != 1
+            or dialogs[0].ClassName != "QQuickPopupItem"):
+        raise gui.StudioError("Expected the audio clip context menu")
+    area = st.rel(dialogs[0])
+    x, y, r, b = area
+    if abs(r-x-211) > 3 or abs(b-y-100) > 3 or abs(x-point[0]) > 2 or not y <= point[1] <= b:
+        raise gui.StudioError("Unexpected soundtrack menu location or size")
+    # The popup can cover the right half of the selection. Compare the
+    # exposed left half including both horizontal outlines before retrying.
+    exposed = (84, point[1]-30, x-2, point[1]+30)
+    previous = None
+    for attempt in range(2):
+        image = st.shot()
+        box = removal_item(st.ocr(area, 3, image=image))
+        signature = box, image.crop(exposed).tobytes()
+        if (previous is not None and signature != previous
+                or image.crop(box).convert("L").getextrema()[1] < 155 or player.frame() != frame
+                or player.running() or read(player.pid) != before or ui.identity(st) != state):
+            raise gui.StudioError(ui.STALE)
+        current = st.dialogs()
+        if len(current) != 1 or current[0].ClassName != "QQuickPopupItem" or st.rel(current[0]) != area:
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *ui.center(box), hover=.19)
+        if attempt:
+            return
+        time.sleep(.8)
+        if not st.dialogs() or read(player.pid) != before:
+            return
+        previous = signature
+
+
 def remove(st, pid, track_id, clip_id, confirm=False):
     from . import timeline
 
@@ -212,21 +247,7 @@ def remove(st, pid, track_id, clip_id, confirm=False):
         raise gui.StudioError(ui.STALE)
     st.right_click(*point)
     time.sleep(.65)
-    dialogs = st.dialogs()
-    state = ui.identity(st)
-    if (state[:-1] != player.state[:-1] or len(dialogs) != 1
-            or dialogs[0].ClassName != "QQuickPopupItem"):
-        raise gui.StudioError("Expected the audio clip context menu")
-    area = st.rel(dialogs[0])
-    image = st.shot()
-    x, y, r, b = area
-    if abs(r-x-211) > 3 or abs(b-y-100) > 3 or abs(x-point[0]) > 2 or not y <= point[1] <= b:
-        raise gui.StudioError("Unexpected soundtrack menu location or size")
-    box = removal_item(st.ocr(area, 3, image=image))
-    if (image.crop(box).convert("L").getextrema()[1] < 155 or player.frame() != frame
-            or read(pid) != before or ui.identity(st) != state or st.rel(st.dialogs()[0]) != area):
-        raise gui.StudioError(ui.STALE)
-    st._send(st.hwnd, *ui.center(box), hover=.06)
+    confirm_removal(st, player, before, frame, point)
     expected = without_audio(before, row, index)
     wait(player, before, lambda data: data == expected, backup)
     return {**result, "status": "verified", "backup": backup}

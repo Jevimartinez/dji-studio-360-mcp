@@ -155,3 +155,38 @@ def test_layer_removal_closes_only_empty_row_and_preserves_surviving_id():
     assert data == layered()
     data["tracks"][1]["clips"].append(dict(data["tracks"][1]["clips"][0], clip_id="b"))
     assert audio.without_audio(data, 1, 1) == layered()
+
+
+@pytest.mark.parametrize("event", ["closed", "ignored", "saved", "moved", "outline", "frame", "playing", "menu"])
+def test_removal_retries_only_for_unchanged_popup_and_selection(monkeypatch, event):
+    from unittest.mock import Mock
+
+    from PIL import Image
+
+    st, player = Mock(), Mock()
+    area = (180, 400, 391, 500)
+    state = (1, 2, None, (1,), (0, 0, 800, 600), (area,))
+    player.state = (*state[:-1], ())
+    player.frame.side_effect = [5, 6 if event == "frame" else 5]
+    player.running.side_effect = [False, event == "playing"]
+    popup = Mock(ClassName="QQuickPopupItem")
+    st.dialogs.side_effect = [[popup], [popup], [] if event == "closed" else [popup], [popup]]
+    st.rel.side_effect = [area, area, (182, 400, 393, 500) if event == "moved" else area]
+    image = Image.new("RGB", (800, 600), "white")
+    second = image.copy()
+    if event == "outline":
+        second.putpixel((150, 372), (0, 0, 0))
+    st.shot.side_effect = [image, second]
+    lines = [("Copy properties", (190, 410, 300, 420)), ("Paste properties", (190, 440, 300, 450)),
+             ("Delete clip", (190, 474, 260, 484))]
+    st.ocr.side_effect = [lines, lines[:-1] if event == "menu" else lines]
+    monkeypatch.setattr(audio.ui, "identity", lambda st: state)
+    monkeypatch.setattr(audio, "read", Mock(side_effect=[{}, {"saved": True} if event == "saved" else {}, {}]))
+    monkeypatch.setattr(audio.time, "sleep", lambda _: None)
+    if event in ("closed", "ignored", "saved"):
+        audio.confirm_removal(st, player, {}, 5, (180, 400))
+    else:
+        with pytest.raises(gui.StudioError):
+            audio.confirm_removal(st, player, {}, 5, (180, 400))
+    assert st._send.call_count == (2 if event == "ignored" else 1)
+    assert all(call.args == (st.hwnd, 225, 479) for call in st._send.call_args_list)

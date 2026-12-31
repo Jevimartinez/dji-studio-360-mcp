@@ -461,6 +461,8 @@ On three audio rows the client set volume to 45% on the bottom clip, enabled a t
 
 Removing the only clip from the middle row removed that track. The lower track retained its ID at a new row index. Removing the middle segment from the first audio row left all three tracks intact. Both removals used the verified native context menu and each Undo restored the complete draft.
 
+During cleanup Studio left the bottom track's context menu open after a press on Delete clip. A second press on the verified row removed that clip alone. To reproduce the missed press, a local test withheld the first mouse event for the remaining overlapping clip. The connector checked the visible outline, menu labels, position, paused frame and saved project again before pressing once more. Both attempts targeted the same pixel and the saved nodes matched the earlier single-track mix. A closed menu or a changed project prevents another press.
+
 ### Move and trim split audio
 
 The mixed MOV, OSV and MP4 project had an independent WAV at frames [224, 374), split at 299. At zoom 31 the MCP moved the second half to [419, 494), then in a separate test ahead of the first half to [90, 165). Both moves kept its source interval of 2.5–5 seconds. The client also trimmed the first segment to [224, 269) and the second to [329, 374), keeping source times 0–1.5 and 3.5–5 seconds respectively. Each Undo restored the complete draft.

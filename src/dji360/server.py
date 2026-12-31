@@ -13,7 +13,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from . import draft, follow, gui, install, media, moments, previews, projection as P, render as R, telemetry, track
 from . import timeline_scroll
-from . import cache_policy, home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_presets, export_queue, export_runs, export_save, favorites, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, log_recovery, recovery_luts, luts, marker_menu, move_clip, movement, movement_range, movement_remove, multiview, multiview_angle, music_library, playback, player_drag, player_zoom, native, preferences, project_settings, properties, quality, replace_clip, shortcut_binding, shortcut_reset, shortcuts, snapshot, speed_graph, storage, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_handoff, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_seek, tracking_view, transitions, watermark, wheels
+from . import cache_policy, home, recycle_bin, recovery, regions, region_range, move_key, insert_clip, apply_color, audio_range, beauty, clip_audio, clip_menu, curves, dashboard, dashboard_activities, dashboard_alignment, dashboard_layout, dashboard_source, diagnostics, display, effects, export_catalog, export_controls, export_destination, export_history, export_presets, export_queue, export_runs, export_save, favorites, filter_library, filters, framing, fullscreen, guides, hsl, image_controls, library, library_options, local_audio, log_recovery, recovery_luts, luts, marker_menu, move_clip, movement, movement_range, movement_remove, multiview, multiview_angle, music_library, playback, player_drag, player_zoom, native, preferences, project_settings, properties, quality, replace_clip, shortcut_binding, shortcut_reset, shortcuts, snapshot, speed_graph, storage, studio_ui, compose, batch, finish, timing, timeline, titles, tracking_animation, tracking_handoff, tracking_join, tracking_key, tracking_range, tracking_reset, tracking_seek, tracking_view, transitions, watermark, wheels
 from .specs import Clip, Follow, Keyframe, Sighting, View, sequence
 
 INSTRUCTIONS = """\
@@ -2218,13 +2218,15 @@ def dji_export(project_id: int, name: str | None = None, panorama: bool = False,
 
 
 @tool
-def dji_export_queue(project_id: int, panel: Literal["active", "history", "close", "cancel"] = "active",
+def dji_export_queue(project_id: int, panel: Literal["active", "history", "close", "cancel", "reveal"] = "active",
                      scroll: Literal[-1, 0, 1] = 0, job: int | None = None,
                      expected_output: str | None = None, confirm: bool = False,
                      expected_outputs: list[str] | None = None) -> list:
     """Inspect Studio's export task panel or cancel an active job. Leave it open to view the returned crop.
     Scroll -1 for older or 1 for newer entries. At 100% Windows scaling the active tab includes
     visible_progress for readable rows, with a job ID when the output name matches uniquely.
+    History reports visible_history for recognizable completed rows. To show a local result in Explorer,
+    use panel="reveal" with a visible job ID and its exact expected_output from dji_export_status.
     Use panel="cancel" with the exact job ID and expected_output from dji_export_status.
     For a multi-file job, use output as expected_output and pass the entire ordered outputs list
     from dji_export_status(job=...) as expected_outputs. This cancels the whole batch. Check
@@ -2233,13 +2235,18 @@ def dji_export_queue(project_id: int, panel: Literal["active", "history", "close
     sole active export and discard its partial output. Never removes completed jobs or clears history.
     Close the panel before editing.
     """
+    if panel == "reveal":
+        if scroll or confirm or expected_outputs is not None:
+            raise ValueError("Use reveal with only project_id, job and expected_output")
+        with gui.studio(launch=False) as st:
+            return [_json(export_history.reveal(st, project_id, job, expected_output))]
     if panel == "cancel":
         if scroll:
             raise ValueError("Cannot scroll during cancellation")
         with gui.studio(launch=False) as st:
             return [_json(export_queue.cancel(st, project_id, job, expected_output, confirm, expected_outputs))]
     if job is not None or expected_output is not None or expected_outputs is not None or confirm:
-        raise ValueError("Only panel=cancel accepts job, expected_output, expected_outputs and confirm")
+        raise ValueError("Use job and expected_output only for reveal or cancel. Only cancel accepts expected_outputs and confirm")
     with gui.studio(launch=False) as st:
         result, image = export_queue.show(st, project_id, panel, scroll)
     return [_json(result), _img(image)] if image is not None else [_json(result)]

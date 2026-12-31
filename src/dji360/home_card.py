@@ -60,19 +60,24 @@ def show_menu(st, pid, checked):
     return choices
 
 
-def selected_folder(path):
+def selected_folder(path, *, opened=False):
     """Read only matching Explorer folder views. Never send input to Explorer."""
     from win32com.client import Dispatch
     from pywintypes import com_error
 
+    folder = path if opened else path.parent
+    name = folder.name.casefold()
     windows = {w.NativeWindowHandle for w in gui.uia.GetRootControl().GetChildren()
-               if w.ClassName == "CabinetWClass" and w.Name.casefold().split(" - ")[0] == path.parent.name.casefold()}
+               if w.ClassName == "CabinetWClass" and (w.Name.casefold() == name
+                                                      or w.Name.casefold().startswith(name + " - "))}
     if not windows:
         return False
     for view in Dispatch("Shell.Application").Windows():
         try:
-            if int(view.HWND) not in windows or Path(view.Document.Folder.Self.Path) != path.parent:
+            if int(view.HWND) not in windows or Path(view.Document.Folder.Self.Path) != folder:
                 continue
+            if opened:
+                return True
             selection = view.Document.SelectedItems()
             if selection.Count == 1 and Path(selection.Item(0).Path) == path:
                 return True

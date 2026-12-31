@@ -155,8 +155,11 @@ def show(st, pid, panel, scroll):
         image = next_image
     if panel == "active":
         report["visible_progress"] = progress(st, box, image)
-        if ui.identity(st) != state:
-            raise gui.StudioError(ui.STALE)
+    else:
+        from . import export_history
+        report["visible_history"] = export_history.visible(st, image)
+    if ui.identity(st) != state:
+        raise gui.StudioError(ui.STALE)
     return report, image
 
 

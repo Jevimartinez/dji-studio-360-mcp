@@ -61,7 +61,7 @@ def marker_plan(summary, command, scope, clip_id, frame, fps):
 
     if scope not in ("clip", "timeline") or (scope == "clip") != (clip_id is not None):
         raise ValueError("Provide clip_id for a clip marker and omit it for a timeline marker")
-    clips = framing.video_layer(summary)
+    clips = framing.video_layer(summary, layers=True)
     if clip_id is not None:
         candidates = [c for row in tracks(summary) for c in row if c["clip_id"] == clip_id]
         if not clip_id or len(candidates) != 1:

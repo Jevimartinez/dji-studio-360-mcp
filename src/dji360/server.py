@@ -1045,7 +1045,8 @@ def dji_marker_menu(project_id: int, marker_id: str, action: marker_menu.Action 
     """Preview removing one flag or clearing its owner's markers through Studio's context menu.
     Use a marker_id from dji_read_project. Clear affects only that clip or only timeline markers.
     Pause at 100% scaling. Show the timeline from zero with each flag distinct and the playhead
-    away from the target. Pass the preview's exact expected_ids with confirm=true to apply.
+    away from the target. For overlapping sounds show every audio track. The tool checks the
+    marker on its owner's row. Pass the preview's exact expected_ids with confirm=true to apply.
     """
     with gui.studio(launch=False) as st:
         return _json(marker_menu.change(st, project_id, marker_id, action, expected_ids, confirm))
@@ -1058,6 +1059,7 @@ def dji_move_marker(project_id: int, marker_id: str, expected_frame: int, frame:
     Supply its ID and current frame. Preview checks the saved positions without moving the playhead.
     Pause at 100% scaling, show the full timeline from zero and zoom to at least one pixel per frame.
     Applying seeks to the destination and temporarily enables snapping. Use normal-speed clips.
+    For overlapping sounds keep all tracks visible and the target within the original clip.
     """
     with gui.studio(launch=False) as st:
         return _json(marker_menu.move(st, project_id, marker_id, expected_frame, frame, preview))

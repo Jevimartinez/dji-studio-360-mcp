@@ -214,3 +214,28 @@ def test_interrupted_move_restores_snapping_without_retrying_gesture(monkeypatch
         mm.move(st, 1, "b1", 150, 180)
     assert options.call_args_list == [call(st, 1, "snapping", True), call(st, 1, "snapping", False)]
     drag.assert_called_once_with(st, st.hwnd, (234, 180), (264, 180))
+
+
+def test_same_frame_flags_on_different_audio_rows_are_independent():
+    data = fixture()
+    second = dict(data["tracks"][1]["clips"][0], clip_id="d")
+    data["tracks"].append(dict(id="other", type=2, clips=[second]))
+    added = [dict(id="d1", scope="clip", seconds=5, clip_id="d"),
+             dict(id="d2", scope="clip", seconds=6, clip_id="d")]
+    data["markers"].extend(added)
+    assert mm.row_markers(data, data["markers"][5], 30) == ("audio", [150], 0)
+    assert mm.row_markers(data, added[1], 30) == ("audio", [150, 180], 1)
+    assert mm.owner_row(data, added[1]) == 2
+    assert mm.plan(data, "d2", "clear", ["d1", "d2"], True)[1] == added
+
+
+def test_marker_coordinates_are_specific_to_the_verified_audio_track():
+    image = Image.new("RGB", (480, 420))
+    draw = ImageDraw.Draw(image)
+    flag(draw, 234, 251, mm.COLORS[0])
+    flag(draw, 264, 319, mm.COLORS[0])
+    args = ([(92, 175, 104, 189), (212, 175, 224, 189)], (380, 30, 389, 400),
+            fixture()["tracks"][0]["clips"], 30, 300, "audio")
+    assert mm.locate(image, *args, [180], 0, 2) == (264, 319)
+    with pytest.raises(gui.StudioError):
+        mm.locate(image, *args, [180], 0, 1)

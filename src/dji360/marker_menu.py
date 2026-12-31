@@ -30,9 +30,20 @@ def plan(summary, marker_id, action, expected_ids, confirm):
     return target, affected, dict(summary, markers=[m for m in markers if m["id"] not in wanted])
 
 
+def owner_row(summary, target):
+    """Zero for the video track, one or more for audio. Timeline flags have no clip."""
+    if target["scope"] == "timeline":
+        return None
+    matches = [i for i, t in enumerate(summary["tracks"]) for c in t["clips"]
+               if c["clip_id"] == target.get("clip_id")]
+    if len(matches) != 1:
+        raise gui.StudioError("Cannot identify the marker track")
+    return matches[0]
+
+
 def row_markers(summary, target, fps):
     """Match the whole physical row, including flags on neighboring clips."""
-    video = framing.video_layer(summary)
+    video = framing.video_layer(summary, layers=True)
     clips = {c["clip_id"]: c for row in timeline.tracks(summary) for c in row}
     if not all(clips) or len(clips) != sum(map(len, timeline.tracks(summary))):
         raise gui.StudioError("Expected distinct clip IDs")
@@ -46,7 +57,8 @@ def row_markers(summary, target, fps):
         return "audio" if clips[owner]["type"] == "AudioClip" else "video"
 
     kind = lane(target)
-    markers = [m for m in summary["markers"] if lane(m) == kind]
+    row = owner_row(summary, target)
+    markers = [m for m in summary["markers"] if lane(m) == kind and owner_row(summary, m) == row]
     if any(m["seconds"] is None for m in markers):
         raise gui.StudioError("Cannot locate markers on speed curves")
     markers.sort(key=lambda m: m["seconds"])
@@ -88,7 +100,7 @@ def flags(image, y):
     return centers
 
 
-def locate(image, boxes, indicator, video, fps, frame, kind, frames, index):
+def locate(image, boxes, indicator, video, fps, frame, kind, frames, index, audio_row=1):
     left, top, right, bottom = indicator
     cursor = (left+right)//2
     offset = 8 if any(c["type"] == "VideoClip" for c in video) else 22
@@ -96,7 +108,7 @@ def locate(image, boxes, indicator, video, fps, frame, kind, frames, index):
     if (right-left != 9 or not 82 <= cursor < image.width-8 or not top+22 < first < bottom-60
             or len(video) != len(boxes) or abs(boxes[0][0]-offset-84) > 2):
         raise gui.StudioError("Show the timeline origin, playhead and every clip header")
-    y = {"timeline": top+17, "video": first-6, "audio": first+76}[kind]
+    y = {"timeline": top+17, "video": first-6, "audio": first+76+68*(audio_row-1)}[kind]
     xs = flags(image, y)
     if len(xs) != len(frames) or any(b-a < 14 for a, b in zip(xs, xs[1:])):
         raise gui.StudioError("Zoom to separate the flags and show every marker on the requested row")
@@ -123,8 +135,8 @@ def menu(lines, area, point, scope, action):
     return ui.center(lines[int(action == "clear")][1])
 
 
-def position(st, pid, player, before, frame, kind, frames, index):
-    video = framing.video_layer(before)
+def position(st, pid, player, before, frame, kind, frames, index, target):
+    video = framing.video_layer(before, layers=True)
     player.check()
     boxes, _ = framing.selection(st, video, 1, allow_flat=True)
     cursors = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("FrameIndicator_")
@@ -134,8 +146,13 @@ def position(st, pid, player, before, frame, kind, frames, index):
         raise gui.StudioError(ui.STALE)
     image = st.shot()
     if kind == "audio":
-        timeline.check_pair(image, boxes[0][1], 1, before["tracks"])
-    point = locate(image, boxes, cursors[0], video, player.fps, frame, kind, frames, index)
+        if len(before["tracks"]) > 2:
+            from . import audio_layers
+            audio_layers.inspect(image, boxes, before["tracks"], 1)
+        else:
+            timeline.check_pair(image, boxes[0][1], 1, before["tracks"])
+    point = locate(image, boxes, cursors[0], video, player.fps, frame, kind, frames, index,
+                   owner_row(before, target) or 1)
     return point, (cursors[0][0]+cursors[0][2])//2
 
 
@@ -151,7 +168,7 @@ def change(st, pid, marker_id, action, expected_ids=None, confirm=False):
             "affected": affected, "expected_ids": [m["id"] for m in affected]}
 
     def guard():
-        return position(st, pid, player, before, frame, kind, frames, index)[0]
+        return position(st, pid, player, before, frame, kind, frames, index, target)[0]
 
     point = guard()
     if not confirm:
@@ -242,7 +259,7 @@ def move(st, pid, marker_id, expected_frame, frame, preview=False):
     player.move(frame)
 
     def geometry():
-        start, cursor = position(st, pid, player, before, frame, kind, frames, index)
+        start, cursor = position(st, pid, player, before, frame, kind, frames, index, target)
         scale = abs((cursor-start[0])/(frame-expected_frame))
         if (scale < 1 or abs(cursor-start[0]) < 12
                 or any(abs(frame-f)*scale < 14 for f in frames if f != expected_frame)):

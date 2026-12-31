@@ -266,6 +266,10 @@ The MCP client previewed and added three markers where an OSV overlapped an inde
 
 To repeat, use the three-shot InsertBench fixture with an independent WAV at [224, 374), no markers and both tracks fully visible. Run `python tests/live_mixed.py --edit-scratch-project ID --markers` on this disposable project.
 
+### Markers on overlapping audio rows
+
+The MCP added one marker to the bottom sound at frame 405 and one to the middle sound at 345. It moved the bottom marker to 444 with the middle marker unchanged. With the playhead at 840, the client opened each flag's context menu and removed it by ID. The saved project summary matched the state before adding the flags. Studio retained an empty Marks node on each affected audio clip. The tool checks the flag positions on the physical row of the owner, so another row's flags do not enter the count.
+
 ### Marker context menus
 
 Right-clicking a blue flag on the ruler opened a two-row menu. The lower row cleared all timeline markers. On either picture or audio, the lower row referred to the current clip. The connector matches each flag to the saved order and position on its own row, checks the popup location and reads both captions. Confirmation requires the exact marker IDs from the preview.

@@ -1168,15 +1168,15 @@ def perspective_choices(st, box, scale):
     raise gui.StudioError("Cannot verify all three Studio perspectives")
 
 
-def video_layer(summary):
+def video_layer(summary, *, layers=False):
     """Resolve the picture row without treating a soundtrack as a second video layer."""
     rows = timeline.tracks(summary)
     if len(rows) == 1 and rows[0] and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in rows[0]):
         return rows[0]
     tracks = summary["tracks"]
-    if len(tracks) == 2 and [t["type"] for t in tracks] == [1, 2]:
-        video = timeline.audio_track(summary, tracks[0]["id"])
-        if all(c.get("audio") and not c["audio"]["extracted"] for c in tracks[1]["clips"]):
+    if len(tracks) == 2 or layers and len(tracks) > 2:
+        video = timeline.audio_track(summary, tracks[0]["id"], layers=layers)
+        if all(c.get("audio") and not c["audio"]["extracted"] for t in tracks[1:] for c in t["clips"]):
             return video["clips"]
     raise gui.StudioError("Use one video track with at most one independent soundtrack")
 

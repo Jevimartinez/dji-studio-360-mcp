@@ -570,3 +570,19 @@ def test_isolated_abbreviation_needs_unique_caption_and_two_scales(fault):
     st = SimpleNamespace(ocr=ocr)
     assert effects.confirm_caption(st, None, name, 325, 257, items) == (fault is None)
     assert not effects.confirm_caption(st, None, name, 325, 257)
+
+
+@pytest.mark.parametrize("offset", [-3, 0, 3])
+def test_tick_on_dark_film_border_needs_the_full_stroke(offset):
+    image = Image.new("L", (80, 80), 90)
+    draw = ImageDraw.Draw(image)
+    draw.line([(8, 13), (12, 17), (19, 10)], fill=230, width=1)
+    image.putpixel((8, 13), 158)
+    assert not effects.checkmark(image, 0, offset)
+    image.putpixel((8, 14), 192)
+    assert effects.checkmark(image, 0, offset)
+    image.putpixel((8, 13), 90)
+    assert not effects.checkmark(image, 0, offset)
+    image.putpixel((8, 13), 158)
+    image.putpixel((17, 12), 100)
+    assert not effects.checkmark(image, 0, offset)

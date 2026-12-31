@@ -43,7 +43,11 @@ def checkmark(image, x, y):
     stroke = [(i, i+5) for i in range(4, 9)] + [(i, 21-i) for i in range(9, 16)]
     gaps = [(i, j) for i, v in stroke for j in (v-3, v+3)]
     for offset in range(7):
-        if (all(mark.getpixel((u, v+offset)) >= 175 for u, v in stroke)
+        # On dark film borders the first antialiased pixel can be dimmer
+        # than the rest of the tick. Require its bright continuation below.
+        tip = mark.getpixel((4, 9+offset))
+        if ((tip >= 175 or (tip >= 145 and mark.getpixel((4, 10+offset)) >= 175))
+                and all(mark.getpixel((u, v+offset)) >= 175 for u, v in stroke[1:])
                 and all(mark.getpixel((u, v+offset)) < 155 for u, v in gaps)):
             return True
     return False

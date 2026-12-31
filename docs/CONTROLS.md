@@ -2260,6 +2260,10 @@ Use `python tests/live_effects.py --edit-scratch-project ID --rows` on EffectBen
 
 On Film frame 04, typing 0.370 or .37 into the intensity field saved 0.30. A request for 0.06 using `values={"style_factor": 0.06}` previewed a slider adjustment to 0.07 and one down arrow press. Both matched the saved project and Undo returned to 0.07 and then 1.00. The reported count covers edits made by the connector. Manually submitting an unchanged value can leave an Undo step with no visible project difference.
 
+#### Library mark and applied effect
+
+On Rolling film 02 the dark left film strip softened the first pixel of the checkmark. The connector now accepts the dimmer tip only when the bright continuation, both strokes and surrounding gaps are present. A fresh client reported the mark on Rolling film 02 alone among nine visible Retro tiles. Clicking the checkmark started the library preview and left the effect attached. The timeline command returned to the original paused frame. The three-dot menu showed only General Dashboard on this shot. Right-clicking the tile did not open a removal menu.
+
 #### Inspector fields
 
 Snow 01 and Blur 01 displayed the Effects switch and name with no parameter slider. Fisheye reported zero sliders through MCP. Vignette and Noise also had no numeric parameters in the saved EffectFilter. Mosaic exposed a slider, a numeric field, two stepper buttons and a reset arrow. The switch and the name were verified separately from each numeric change.

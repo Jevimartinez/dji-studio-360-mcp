@@ -29,7 +29,7 @@ def copied_step(outgoing, incoming, index, fps):
 
 
 def boundary(summary, paths, clip_id, group_id, frame, fps, *, doc=None):
-    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True)
+    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, direction_lock=True, titles=True)
     local = {g["id"]: paths[g["id"]] for g in clip.get("keyframe_groups", []) if g["id"] in paths}
     clock = None
     if clip.get("speed", 1) != 1 and doc is not None:
@@ -211,7 +211,10 @@ def plan(pid, summary, paths, clip_id, group_id, frame, fps, box, method, *, doc
         action, goals = numeric_action(sample, paths[group_id], error)
         info.update(targets=goals, edits=len(goals))
     else:
-        action = gesture(sample, error, box, method)
+        visible_title = view.visible_title(summary, frame, fps)
+        if visible_title and method == "player":
+            raise gui.StudioError("Use the inspector while a title is visible")
+        action = gesture(sample, error, box, "inspector" if visible_title and method == "auto" else method)
     if method != "input" and action and ("drag" in action or action.get("setting") == "pitch"):
         margin = abs(error["pitch"])+1
         if any(abs(view.pose(k)["pitch"])+margin >= 90 for k in paths[group_id]["keyframes"]):

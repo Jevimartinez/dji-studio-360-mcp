@@ -18,12 +18,12 @@ class Target:
     active_samples: int = 1
 
 
-def resolve(doc, summary, clip_id, frame, group_id, fps):
-    clips = framing.video_layer(summary)
+def resolve(doc, summary, clip_id, frame, group_id, fps, *, layers=False):
+    clips = timeline.layer_video(summary) if layers else framing.video_layer(summary)
     idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)
     groups = clip.get("keyframe_groups", [])
     tracked = group_id is not None and groups and all(g["type"] == 2 for g in groups)
-    if (not clip_id or framing.video_index(summary, clip_id) != idx or clip["type"] != "PanoramaVideo"
+    if (not clip_id or framing.video_index(summary, clip_id, layers=layers) != idx or clip["type"] != "PanoramaVideo"
             or clip.get("speed_type") == 3 or (not tracked and clip.get("speed", 1) != 1)):
         raise gui.StudioError("Pause on the requested normal-speed OSV shot")
     view = clip.get("view_mode")
@@ -207,7 +207,11 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
     units = -inspector_pixels*24/200 if inspector_pixels else steps
     original = draft.load(pid)[1]
     summary = draft.summarize(original)
-    clip = framing.video_layer(summary)[framing.video_index(summary, clip_id)]
+    layered = tracking_view.layered_path(summary, clip_id, group_id)
+    clips = timeline.layer_video(summary) if layered else framing.video_layer(summary)
+    clip = clips[framing.video_index(summary, clip_id, layers=layered)]
+    if steps and tracking_view.visible_title(summary, frame, player.fps):
+        raise gui.StudioError("Use inspector_pixels while a title is visible")
     window = None
     if group_id and clip.get("speed_type") == 3:
         from . import tracking_curve
@@ -216,7 +220,7 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
         window = tracking_curve.locate(st, player, original, clip, group_id, frame)
         target = Target("tracking_group", group_id, None, window.group["active_samples"])
     else:
-        idx, target = resolve(original, summary, clip_id, frame, group_id, player.fps)
+        idx, target = resolve(original, summary, clip_id, frame, group_id, player.fps, layers=layered)
     before = snapshot(original, clip_id, target)
     settings(before[1])
     overlay = st.by_id("playerOverlay")
@@ -233,7 +237,7 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
                 or st.player()[0] != render
                 # Studio hides the globe switch when the clip is deselected.
                 or (selected and timeline.switch_state(st.shot(), point, player.scale) != globe)
-                or framing.video_selection(st, summary, player.scale)[1] != ([idx] if selected else [])
+                or framing.layer_selection(st, player, summary)[1] != ([idx] if selected else [])
                 or before_input and draft.load(pid)[1] != original):
             raise gui.StudioError("Pause at the expected frame and keep only the target shot selected")
 
@@ -259,9 +263,9 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
     if inspector_pixels and target.scope == "tracking_group":
         # After Undo the inspector can retain the previous path's pose. Scrubbing
         # Zoom then writes stale yaw and pitch along with the intended lens.
-        framing.select_ids(st, pid, [], soundtrack=True)
+        timeline.select_layer(st, player, summary, [])
         guard(selected=False)
-        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        timeline.select_layer(st, player, summary, [clip_id])
         guard()
     backup = str(draft.backup(pid))
     if inspector_pixels:

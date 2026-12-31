@@ -28,8 +28,49 @@ def displayed(sample):
     return {name: round(v, 2 if name == "distortion" else 1) for name, v in pose(sample).items()}
 
 
+def visible_title(summary, frame, fps):
+    # A title can intercept a gesture in the center of the viewer.
+    return any(round(c["timeline"][0]*fps) <= frame < round(c["timeline"][1]*fps)
+               for t in summary["tracks"] if t["type"] == 3 for c in t["clips"])
+
+
+def layer_snapshot(doc, clip_id, group_id, channels):
+    """Preserve all other nodes, including style, placement and audio metadata."""
+    from . import player_zoom
+
+    target = player_zoom.Target("tracking_group", group_id, 0)
+    axes = tuple(CHANNELS.index(k) for k in channels)
+    return player_zoom.snapshot(doc, clip_id, target, axes=axes)[1:]
+
+
+def layers_match(before, after, channels):
+    keep, mid, flag = before
+    current, saved_mid, saved_flag = after
+    if keep != current:
+        return False
+    if "fov" not in channels:
+        return (mid, flag) == (saved_mid, saved_flag)
+    # Studio can create clip.fovChanged on the first lens adjustment.
+    return ((not mid or mid == saved_mid) and (saved_flag == flag or saved_flag == "1")
+            and (mid == saved_mid or saved_flag == "1"))
+
+
+def layered_path(summary, clip_id, group_id):
+    """Only Smart Tracking has a verified layered selection and edit path here."""
+    if len(summary["tracks"]) <= 2 and not any(t["type"] == 3 for t in summary["tracks"]):
+        return False
+    clips = timeline.layer_video(summary)
+    idx, = framing.selection_indices(clips, [clip_id])
+    shot = clips[idx]
+    groups = shot.get("keyframe_groups", [])
+    if (not group_id or shot.get("speed_type") == 3 or not all(g["type"] == 2 for g in groups)
+            or sum(g["id"] == group_id for g in groups) != 1):
+        raise gui.StudioError("Use a constant-speed Smart Tracking group with these layers")
+    return True
+
+
 def target(before, nodes, clip_id, group_id, frame, fps, *, clock=None, interpolate=False):
-    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True, titles=True)
     groups = clip.get("keyframe_groups", [])
 
     def bounds(group):
@@ -227,7 +268,7 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         raise gui.StudioError("Pause on the expected tracking frame at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    _, shot = native.tracking_target(before, expected_frame, fps, clip_id, expected_frame, False, direction_lock=True)
+    _, shot = native.tracking_target(before, expected_frame, fps, clip_id, expected_frame, False, direction_lock=True, titles=True)
     groups = shot.get("keyframe_groups", [])
     from . import tracking_cut
 
@@ -242,6 +283,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
 
         if expected_state is not None:
             raise gui.StudioError("Join corrections need two exact source samples")
+        if any(t["type"] == 3 for t in before["tracks"]):
+            raise gui.StudioError("Use a constant-speed shot for tracking with title layers")
         window = tracking_curve.locate(st, player, doc, shot, group_id, expected_frame)
         idx, clip, group = framing.video_index(before, clip_id), shot, window.group
         sample = tracking_curve.read_pose(st, window, old[group_id]["keyframes"])
@@ -302,6 +345,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
         if not entry and (steps == 0 or setting in framing.PRESETS and preset_matches(sample, setting)):
             return {**result, "status": "unchanged"}
     else:
+        if visible_title(before, expected_frame, fps):
+            raise gui.StudioError("Use the inspector while a title is visible")
         dx, dy = drag
         channels = ("yaw", "pitch")
         result.update(mode="reframe", dx=dx, dy=dy)
@@ -312,23 +357,26 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
     if window:
         keep = window.protected(doc, clip_id, channels)
 
+    layered = any(t["type"] == 3 for t in before["tracks"])
+    originals = layer_snapshot(doc, clip_id, group_id, channels) if layered else None
+
     def guard(selected=True):
         player.check()
         saved = draft.load(pid)[1]
         if (player.running() or player.frame() != expected_frame or draft.summarize(saved) != before
-                or (window and saved != doc)
+                or ((window or layered) and saved != doc)
                 or native.originals(saved, protected) != old or tracking_range.manual_keys(saved, clip) != manual
                 or native.locked_channels(saved, clip) != locked
                 or selected and expected_state is not None and st.player()[0] != expected_state[2]
-                or selected and framing.video_selection(st, before, 1)[1] != [idx]):
+                or selected and framing.layer_selection(st, player, before)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
     # After Undo, Studio can display the previous pose even after a seek.
     # Clearing and reselecting the shot refreshes the inspector at the requested frame.
     guard()
-    framing.select_ids(st, pid, [], soundtrack=True)
+    timeline.select_layer(st, player, before, [])
     guard(False)
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     ui.inspector(st, pid, "video")
     guard()
     if window:
@@ -366,6 +414,8 @@ def change(st, pid, clip_id, group_id, expected_frame, setting=None, value=None,
             continue
         if before == after and new == old:
             continue
+        if layered and not layers_match(originals, layer_snapshot(saved, clip_id, group_id, channels), channels):
+            break
         changes = verified(before, after, idx, group_id, old, new, channels)
         if (not changes or tracking_range.manual_keys(saved, clip) != manual
                 or native.locked_channels(saved, clip, group_id) != retained

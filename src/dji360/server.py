@@ -1359,8 +1359,10 @@ def dji_player_zoom(project_id: int, clip_id: str, expected_frame: int, notches:
     This changes FOV and distortion, independent of the globe. Without keys it affects the entire shot.
     Pause on a manual key or pass group_id at a Camera View or movement diamond. On Smart Tracking,
     supply the active group_id. Both controls change the entire recorded path including hidden samples.
-    Smart Tracking supports constant rates including interpolation. On a speed curve, choose a frame
-    clearly inside a fixed-lens path at 100% scaling. Reading refreshes selection and opens Speed and Video.
+    For constant-rate tracking with native titles or multiple independent sounds, select only the OSV.
+    While a title is visible use inspector_pixels. Constant rates support interpolation.
+    On a speed curve, choose a frame clearly inside a fixed-lens path at 100% scaling.
+    Reading a curve refreshes selection and opens Speed and Video.
     """
     with gui.studio(launch=False) as st:
         return _json(player_zoom.change(st, project_id, clip_id, expected_frame, notches, group_id,
@@ -1377,6 +1379,7 @@ def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expec
     a linked movement or in a tracking gap. Move at least four pixels in a tracking gap. With group_id, use reframe and move
     at least four pixels. At an exact Camera View region key (type 3) or linked Free View movement
     key (type 1), only that key changes. On a Smart Tracking sample (type 2), the entire path moves.
+    With title layers or multiple sounds, use a constant-rate tracking group outside any visible title.
     Constant rates accept exact tracking samples or smooth or linear interpolation inside a path.
     Speed curves require a clear graph cursor inside a fixed-lens path at 100% scaling. See dji_tracking_view.
     Translate moves the whole image on 16:9, 9:16, 1:1, 4:3 or 3:4 and can expose black borders.
@@ -1919,6 +1922,7 @@ def dji_tracking_join(project_id: int, clip_id: str, group_id: str, expected_fra
     Use adjoining Free View or Direction Lock ranges in one perspective on continuous footage.
     Within one constant-speed shot, both adjacent frames must have exact recorded samples.
     Across a cut, use normal speed.
+    Constant-speed tracking accepts native titles and independent audio. During a title, auto uses the inspector.
     Auto chooses a measured player drag (1234 x 694, 949 x 534 or 868 x 488 at 60 degrees) or one inspector field.
     Use method="input" to correct one axis in tenths with the Video inspector. Check targets and edits
     for an intermediate value. Confirm the same arguments and expected_revision.
@@ -1938,6 +1942,7 @@ def dji_tracking_seek(project_id: int, clip_id: str, group_id: str, sample_index
     Select the OSV and pause at expected_frame at 100% Windows scaling. Use a zero-based sample_index
     in the full recorded group, inside both handles. Read visible_indices with dji_read_project and
     include_tracking_indices=true. Constant speeds require an exact timeline frame.
+    With native titles and independent audio, use a constant speed and select only the OSV.
     On a speed curve Studio seeks through its Speed graph and refreshes the Video inspector.
     Choose a sample well inside a continuous fixed-lens path. Check frame and source_cursor.sample_window
     (inclusive). Graph seeks are approximate and return exact_sample=false. A failed seek can move the playhead.
@@ -1956,6 +1961,7 @@ def dji_tracking_view(project_id: int, clip_id: str, group_id: str, expected_fra
     hidden samples of the selected group. Select a Free View or Direction Lock OSV and pause at 100% scaling.
     For constant rates other than 1x read source_time_us, visible_frames and sample_index. Between samples, smooth
     and linear fixed-lens poses return sample_indices and fraction. Keep both samples inside one path.
+    Constant rates allow native title and audio layers. For edits show the full timeline and select only the OSV.
     On speed curves even a read or preview refreshes the selected shot and opens Speed and Video.
     Choose a frame clearly inside one continuous fixed-lens path. Check source_cursor.seconds from the
     start of the trimmed source, margin_seconds, inclusive sample_window and the absolute source_range. Angles use the displayed

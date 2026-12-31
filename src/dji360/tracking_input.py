@@ -41,7 +41,8 @@ class Entry:
         self.doc, self.summary = doc, summary
         self.clip_id, self.frame = clip_id, frame
         self.setting, self.value = setting, value
-        self.idx, self.target = player_zoom.resolve(doc, summary, clip_id, frame, group_id, fps)
+        self.idx, self.target = player_zoom.resolve(doc, summary, clip_id, frame, group_id, fps,
+                                                    layers=group_id is not None)
         self.path = None
         if group_id is not None:
             if self.target.scope != "tracking_group":
@@ -73,7 +74,7 @@ class Entry:
             # The popup has its own identity checks. player.check requires no open dialog.
             if (player.running() or player.frame() != self.frame or framing.switches(st) != controls
                     or expected_box is not None and st.player()[0] != expected_box
-                    or framing.video_selection(st, self.summary, 1)[1] != [self.idx]
+                    or framing.layer_selection(st, player, self.summary)[1] != [self.idx]
                     or draft.load(player.pid)[1] != expected):
                 raise gui.StudioError(ui.STALE)
 

@@ -403,3 +403,25 @@ def test_medium_auto_preserves_smaller_offsets_and_prefers_exact_inspector():
     jump = dict(yaw=-2., pitch=.01)
     assert join.gesture(sample, jump, MEDIUM, "auto") == {"setting": "yaw", "value": 2.7}
     assert join.gesture(sample, jump, MEDIUM, "player") == {"drag": (7, 0)}
+
+
+@pytest.mark.parametrize("start,end,visible", [(0., .3, False), (.3, .4, True), (.4, .5, False)])
+def test_title_at_join_protects_the_player_and_keeps_numeric_input(start, end, visible):
+    summary, paths = fixture()
+    original = plan(summary, paths, box=MEDIUM)
+    summary["tracks"][0]["id"] = "v"
+    title = dict(type="TextClip", clip_id="caption", timeline=[start, end])
+    audio = dict(type="AudioClip", clip_id="sound", audio=dict(extracted=False))
+    summary["tracks"].extend([dict(type=3, id="t", clips=[title]), dict(type=2, id="a", clips=[audio])])
+    result = plan(summary, paths, box=MEDIUM)
+    assert result["expected_revision"] != original["expected_revision"]
+    assert plan(summary, paths, method="input")["action"]["via"] == "input"
+    if visible:
+        assert result["action"]["setting"] == "yaw"
+        with pytest.raises(gui.StudioError, match="title"):
+            plan(summary, paths, box=MEDIUM, method="player")
+    else:
+        assert result["action"] == original["action"]
+    audio["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError, match="independent"):
+        plan(summary, paths, box=MEDIUM)

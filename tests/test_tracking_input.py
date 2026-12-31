@@ -204,3 +204,45 @@ def test_verify_intermediate_curve_entry_before_the_final_drag(monkeypatch, bad)
     assert entry.verify_anchor(Mock(), saved, 10.8) == (bad is None)
     assert entry.intermediate == (saved if bad is None else None)
     assert not entry.check_saved(saved, sample=shown)
+
+
+def test_absolute_input_preserves_native_title_and_audio():
+    doc, summary = scene()
+    summary["tracks"].extend([
+        dict(id="t", type=3, clips=[dict(clip_id="title", type="TextClip")]),
+        dict(id="a", type=2, clips=[dict(clip_id="audio", type="AudioClip", audio=dict(extracted=False))]),
+    ])
+    doc["data"]["nodes"].append(dict(id="title", __type__="TextClip", text="Hello"))
+    entry = inp.Entry(doc, summary, "c", "g", 1, 30, "yaw", 2.7)
+    saved = deepcopy(doc)
+    for k in saved["data"]["nodes"][3]["keyframes"]:
+        k["v"][1] += math.radians(1.5)
+    assert entry.check_saved(saved)
+    saved["data"]["nodes"][-1]["text"] = "Changed"
+    assert not entry.check_saved(saved)
+
+
+@pytest.mark.parametrize("change", ["flag", "title", "gain", "hidden", "metadata", "pitch", "unexpected_flag"])
+def test_layered_fov_guard_only_allows_a_native_lens_flag(change):
+    doc, _ = scene()
+    doc["data"]["nodes"].append(dict(id="text", __type__="TextClip", text="Hello"))
+    axes = ("pitch",) if change == "pitch" else ("fov",)
+    saved = deepcopy(doc)
+    nodes = saved["data"]["nodes"]
+    nodes[0]["metadata_id"] = "md"
+    nodes.append(dict(__type__="Metadata", id="md", parent_id="c", entries={"clip.fovChanged": "1"}))
+    for k in nodes[3]["keyframes"]:
+        k["v"][0 if change == "pitch" else 3] += 1
+    if change == "title":
+        nodes[-2]["text"] = "Other"
+    if change == "gain":
+        nodes[4]["gain"] = .9
+    if change == "hidden":
+        nodes[3]["keyframes"][-1]["p"] += 1
+    if change == "metadata":
+        nodes[-1]["entries"]["other"] = "1"
+    if change == "unexpected_flag":
+        nodes[-1]["entries"]["clip.fovChanged"] = "0"
+    before = tracking_view.layer_snapshot(doc, "c", "g", axes)
+    after = tracking_view.layer_snapshot(saved, "c", "g", axes)
+    assert tracking_view.layers_match(before, after, axes) == (change == "flag")

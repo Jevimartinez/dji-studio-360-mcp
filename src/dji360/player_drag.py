@@ -241,6 +241,11 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     player = Player(st, pid)
     original = draft.load(pid)[1]
     old = draft.summarize(original)
+    if group_id is not None:
+        from . import tracking_view
+
+        if tracking_view.layered_path(old, clip_id, group_id):
+            return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
     clips = framing.video_layer(old)
     idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, player.fps)
     groups = clip.get("keyframe_groups", [])
@@ -249,8 +254,6 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
         if len(matches) != 1 or matches[0].get("type") not in (1, 2, 3):
             raise gui.StudioError("Confirm the group_id on the shot under the playhead")
         if matches[0]["type"] == 2:
-            from . import tracking_view
-
             return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
     elif action == "reframe" and groups:
         if all(g.get("type") == 2 for g in groups):

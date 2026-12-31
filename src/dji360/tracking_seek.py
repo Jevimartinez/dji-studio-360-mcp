@@ -1,7 +1,7 @@
 """Navigate Studio's timeline or Speed graph using a recorded Smart Tracking sample."""
 from __future__ import annotations
 
-from . import draft, framing, gui, native, speed_graph, studio_ui as ui, tracking_curve, tracking_view
+from . import draft, framing, gui, native, speed_graph, studio_ui as ui, timeline, tracking_curve, tracking_view
 from .playback import Player
 from .tracking_time import TrackingTime
 
@@ -51,7 +51,7 @@ def seek(st, pid, clip_id, group_id, sample_index, expected_frame):
     fps = player.fps
     doc = draft.load(pid)[1]
     summary = draft.summarize(doc)
-    clips = framing.video_layer(summary, layers=True)
+    clips = timeline.layer_video(summary)
     idx, = framing.selection_indices(clips, [clip_id])
     clip = clips[idx]
     if (player.scale != 1 or type(expected_frame) is not int or clip.get("type") != "PanoramaVideo"
@@ -64,12 +64,14 @@ def seek(st, pid, clip_id, group_id, sample_index, expected_frame):
     def guard(frame):
         player.check()
         if (player.running() or player.frame() != frame or draft.load(pid)[1] != doc
-                or framing.video_selection(st, summary, 1)[1] != [idx]):
+                or framing.layer_selection(st, player, summary)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
     guard(expected_frame)
     curve = clip.get("speed_type") == 3
     if curve:
+        if any(t["type"] == 3 for t in summary["tracks"]):
+            raise gui.StudioError("Use a constant-speed shot for tracking with title layers")
         seconds = (t-tracking_curve.curve_origin(doc, clip))/1e6
         # Reject samples near a join before clicking. Re-identify the actual
         # cursor after navigation and again after refreshing the inspector.

@@ -155,3 +155,25 @@ def test_sample_seek_over_two_audio_layers_checks_the_lower_row(monkeypatch, lin
         result = seek.seek(None, 1, "osv", "b", 60, 90)
         assert result["sample_index"] == 60 and result["exact_sample"]
         assert frame == [180]
+
+
+@pytest.mark.parametrize("selected", [["osv"], ["osv", "caption"], ["music"], []])
+def test_layered_seek_requires_only_the_osv(monkeypatch, selected):
+    from dji360 import title_range
+
+    player, frame, doc = setup_editor(monkeypatch)
+    summary = seek.draft.summarize(doc)
+    summary["tracks"].extend([
+        dict(id="t", type=3, clips=[dict(clip_id="caption", type="TextClip")]),
+        dict(id="a", type=2, clips=[dict(clip_id="music", type="AudioClip", audio=dict(extracted=False))]),
+    ])
+    locate = Mock(return_value=(None, None, None, selected, [], None))
+    monkeypatch.setattr(title_range, "locate", locate)
+    if selected == ["osv"]:
+        result = seek.seek(None, 1, "osv", "b", 60, 90)
+        assert result["sample_index"] == 60 and frame == [180]
+        assert locate.call_count >= 3
+    else:
+        with pytest.raises(gui.StudioError):
+            seek.seek(None, 1, "osv", "b", 60, 90)
+        player.move.assert_not_called()

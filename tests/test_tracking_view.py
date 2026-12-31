@@ -223,3 +223,35 @@ def test_reframe_with_a_manual_key_in_a_gap_only():
     clip["keyframes"] = [{"t": .3}]
     with pytest.raises(gui.StudioError, match="Manual keys"):
         view.target(before, nodes, "osv", "late", 34, 10)
+
+
+@pytest.mark.parametrize("problem", [None, "curve", "movement", "missing", "no_group", "duplicate"])
+def test_layered_player_drag_routes_only_constant_tracking_groups(monkeypatch, problem):
+    before, _ = fixture()
+    title = dict(clip_id="caption", type="TextClip", timeline=[3., 3.3])
+    before["tracks"].append(dict(id="text", type=3, clips=[title]))
+    assert view.visible_title(before, 30, 10)
+    assert not view.visible_title(before, 33, 10)
+    shot = before["tracks"][0]["clips"][1]
+    if problem == "curve":
+        shot["speed_type"] = 3
+    if problem == "movement":
+        shot["keyframe_groups"][0]["type"] = 1
+    if problem == "duplicate":
+        title["clip_id"] = "osv"
+    gid = "missing" if problem == "missing" else "late"
+    change = Mock()
+    monkeypatch.setattr(view, "change", change)
+    monkeypatch.setattr(player_drag, "Player", Mock())
+    monkeypatch.setattr(player_drag.draft, "load", Mock(return_value=(None, {})))
+    monkeypatch.setattr(player_drag.draft, "summarize", Mock(return_value=before))
+    if problem == "no_group":
+        with pytest.raises(gui.StudioError):
+            view.layered_path(before, "osv", None)
+    elif problem:
+        with pytest.raises(gui.StudioError):
+            player_drag.change(None, 1, "osv", "reframe", 33, 7, -4, gid)
+        change.assert_not_called()
+    else:
+        player_drag.change(None, 1, "osv", "reframe", 33, 7, -4, gid)
+        change.assert_called_once_with(None, 1, "osv", gid, 33, drag=(7, -4))

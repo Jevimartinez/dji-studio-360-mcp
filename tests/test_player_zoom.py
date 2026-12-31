@@ -146,8 +146,8 @@ def simulation(monkeypatch):
     doc, target = fixture("static")
     clip = dict(type="PanoramaVideo", clip_id="shot", view_mode="free view", speed=1,
                 keyframes=[], timeline=[0., 4.], static_view=dict(fov=60., distortion=1.))
-    summary = dict(tracks=[dict(clips=[clip])])
-    player = Mock(fps=30, scale=1)
+    summary = dict(tracks=[dict(type=1, id="video", clips=[clip])])
+    player = Mock(pid=1, fps=30, scale=1)
     player.running.return_value = False
     player.frame.return_value = 10
     st = Mock()
@@ -384,3 +384,16 @@ def test_tracked_inspector_refreshes_pose_before_scrubbing(inspector, monkeypatc
     assert result["status"] == "verified"
     assert choose.call_args_list == [call(st, 1, [], soundtrack=True), call(st, 1, ["shot"], soundtrack=True)]
     sent.assert_called_once()
+
+
+def test_layered_zoom_wheel_stops_before_touching_a_title(inspector, monkeypatch):
+    st, sent = inspector
+    doc, summary = tracked()
+    summary["tracks"].append(dict(id="t", type=3, clips=[
+        dict(type="TextClip", clip_id="caption", timeline=[0., .1])]))
+    monkeypatch.setattr(zoom.draft, "summarize", lambda _: summary)
+    monkeypatch.setattr(zoom.draft, "load", lambda _: (None, doc))
+    with pytest.raises(gui.StudioError, match="inspector_pixels"):
+        zoom.change(st, 1, "shot", 1, steps=1, group_id="group")
+    zoom.draft.backup.assert_not_called()
+    sent.assert_not_called()

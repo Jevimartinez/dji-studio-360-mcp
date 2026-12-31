@@ -288,8 +288,9 @@ def tracking_joins(clip, fps):
     return result
 
 
-def tracking_target(summary, position, fps, clip_id, expected_frame, editing, expected_groups=None, *, direction_lock=False):
-    clips = framing.video_layer(summary, layers=True)
+def tracking_target(summary, position, fps, clip_id, expected_frame, editing, expected_groups=None, *,
+                    direction_lock=False, titles=False):
+    clips = timeline.layer_video(summary) if titles else framing.video_layer(summary, layers=True)
     index, clip, _, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, position, fps)
     modes = ("free view", "direction lock") if direction_lock else ("free view",)
     if clip.get("view_mode") not in modes or clip["type"] != "PanoramaVideo":

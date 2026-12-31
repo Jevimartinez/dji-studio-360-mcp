@@ -77,7 +77,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Apply a video effect | `dji_effect` | Apply, inspect, replace or toggle an effect and adjust verified parameters on OSV, MP4 or MOV shots with an optional soundtrack |
 | Native transitions | `dji_transition` | Browse ten Basic presets and Favorites, retry, download, add, select, adjust duration, reset, apply to all or remove |
 | Library tabs | `dji_panel` | Media, music, filters, effects, motion, transitions, text and dashboard |
-| Selection | `dji_select_clip` | Read, clear or select consecutive video shots, audio segments or a group across both tracks |
+| Selection | `dji_select_clip` | Read, clear or select video shots, titles and audio segments together across rows |
 | Remove framing keys | `dji_clear_view_keys` | Clear the selected clip only after checking its ID and key count. Studio leaves a static view. |
 | Keyframe animation | `dji_animation` | Navigate between keys or set one interval's native animation curve |
 | Color inspector | `dji_color_panel` | Select Basic, Curves, Wheels, HSL or Filter |
@@ -203,6 +203,8 @@ Independent audio rows can stay below the video. Keep all audio segments visible
 ### Framing a shot in Studio
 
 To inspect the current selection, call `dji_select_clip` with just `project_id`. Supply `clip_ids` in timeline order for consecutive shots, or `clip_ids=[]` to clear the selection. For a single shot, use `clip_id`. Pause with one visible video track. Selecting a shot with Smart Tracking or Camera View regions, selecting a group and clearing the selection require 100% Windows scaling and empty space above the track. The connector checks the outlines, saved project and playhead after the gesture.
+
+With titles, list `clip_ids` in the order returned by `dji_read_project`, even when the tracks appear in a different order onscreen. Keep all rows visible from zero with at least one pixel per frame and 38 pixels per title. Studio can [select across title, video and audio tracks](docs/CONTROLS.md#select-across-title-video-and-audio-tracks) if a single rectangle touches exactly those clips. For example, two titles on separate layers can be selected together. Selecting text and a waveform across a continuous video also requires selecting the intervening shot.
 
 With an audio row below the video, list video IDs first and audio IDs second. Keep each row in timeline order with no skipped clips. For example, `clip_ids=["video2", "audio1", "audio2"]` selects one shot with two audio segments. One rectangle must be able to reach them without touching other clips. Show blank space below the audio for audio-only groups and when isolating a selected audio segment. For several audio rows, list the IDs in track order from `dji_read_project`. Show the entire timeline from zero and increase the timeline height to expose every audio row. A single rectangle must reach the requested clips without touching any others. Selection leaves the playhead in place.
 

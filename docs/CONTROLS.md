@@ -1954,6 +1954,12 @@ Studio can retain an unreferenced font asset in the project when switching back.
 
 In an eight-second OSV project at 30 fps the MCP placed identical captions at frames 0, 120, 60 and 150. The first two went to layer 1. The third overlapped both so the MCP dragged the default Studio tile to a new layer. The fourth explicitly targeted layer 2 and began exactly where the third ended. A request at frame 90 on layer 2 was rejected before moving the playhead. After each insertion the MCP checked the new clip ID, row, default caption and three-second interval before changing its text. A separate first title started at frame 45 inside the shot. Undo recovered the original project after both runs.
 
+### Select across title, video and audio tracks
+
+With the playhead at frame 30, the MCP selected two captions in one row, two different pairs across text rows, all five clips, just the video and sound, an empty selection, the upper caption with video and sound, and only the three titles. The upper caption spanned frames 60–150. A gap at frames 90–120 on the lower text row let the rectangle reach the video and sound without selecting either lower caption. All eight gestures preserved the playhead and the complete saved draft.
+
+The connector checks the empty starting area, playhead, strip outlines, video headers and waveform positions against a common time scale. It requires consecutive entries within each selected row and returns IDs in saved track order. Nonconsecutive clips within one row still cannot be selected by a single rectangle.
+
 ### Titles over independent audio
 
 Studio stores new tracks in creation order. The video stayed at index 0, the first soundtrack had index −1 and two captions occupied indices 1 and 2. With the soundtrack in place, the MCP switched between audio, video and text, cleared the selection, changed the first caption and placed a second overlapping caption at frame 45. The saved audio and video clips stayed unchanged. Keep every waveform and title visible from the start of the ruler at 100% scaling. Increase `dji_timeline_height` if necessary.

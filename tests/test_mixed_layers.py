@@ -165,3 +165,55 @@ def test_manual_diamond_keeps_both_title_and_audio_layers():
     assert timeline.key_plan(after, "remove_keyframe", "0", 60, 30) == (0, [])
     after["tracks"][3]["clips"][0]["text"] = "unrelated change"
     assert not timeline.keys_verified(before, after, 0, [60], 30)
+
+
+def gesture_scene():
+    from PIL import Image
+
+    d = project()
+    d["tracks"].pop()
+    lower = d["tracks"][1]["clips"]
+    lower.append(dict(lower[0], clip_id="later", timeline=[4, 7]))
+    d["tracks"][3]["clips"][0]["timeline"] = [2, 5]
+    d["tracks"][2]["clips"][0]["timeline"] = [1, 6]
+    d["tracks"][0]["clips"][0]["timeline"] = [0, 8]
+    image = Image.new("RGB", (620, 380), (30, 30, 30))
+    bounds = {"first": (84, 234, (159, 155)), "later": (284, 434, (359, 155)),
+              "second": (184, 334, (259, 123))}
+    return image, d, (bounds, 134, 620, [], [(106, 180, 164, 194)], {"id": (259, 289)})
+
+
+@pytest.mark.parametrize("ids", [
+    ["first", "later"], ["first", "second"], ["later", "second"], ["v", "id"],
+    ["v", "id", "second"], ["v", "first", "later", "id", "second"],
+])
+def test_rectangle_hits_only_requested_clips_across_visual_layers(ids):
+    from dji360 import title_range
+
+    image, d, state = gesture_scene()
+    start, end = title_range.marquee(image, d, state, ids, 30)
+    regions = dict(state[0], v=(84, 484, (284, 198)), id=(134, 384, (259, 289)))
+    assert abs(start[0]-134) > 5
+    assert {cid for cid, (a, b, (_, y)) in regions.items()
+            if start[1] < y <= end[1] and start[0] < b and end[0] > a} == set(ids)
+
+
+@pytest.mark.parametrize("ids", [[], ["id", "second"], ["second", "first"], ["first", "first"], ["bad"]])
+def test_refuse_intervening_video_or_bad_ids(ids):
+    from dji360 import title_range
+
+    image, d, state = gesture_scene()
+    with pytest.raises((ValueError, gui.StudioError)):
+        title_range.marquee(image, d, state, ids, 30)
+
+
+def test_refuse_covered_gap_or_inconsistent_scale():
+    from dji360 import title_range
+
+    image, d, state = gesture_scene()
+    image.paste("white", (0, 0, image.width, 145))
+    with pytest.raises(gui.StudioError):
+        title_range.marquee(image, d, state, ["v", "first", "second"], 30)
+    state[5]["id"] = (200, 289)
+    with pytest.raises(gui.StudioError):
+        title_range.marquee(image, d, state, ["v", "id"], 30)

@@ -165,6 +165,64 @@ def locate(st, player, before):
     return bounds, cursor, im.width, ordered, boxes, points
 
 
+def marquee(image, before, state, ids, fps):
+    """Match the saved order to physical lanes and find a rectangle touching exactly these clips."""
+    from . import audio_layers
+
+    rows = [t["clips"] for t in before["tracks"]]
+    if not ids:
+        raise ValueError("Choose clips for a selection rectangle")
+    audio_layers.indices(rows, ids)
+    bounds, cursor, _, _, boxes, sounds = state
+    top = boxes[0][1]
+    # Use the farthest title end as a ruler anchor to minimize rounding.
+    text = titles.items(before)
+    end, edge = max((round(c["timeline"][1]*fps), bounds[c["clip_id"]][1]) for c in text)
+    scale = (edge-84)/end
+    selected = set(ids)
+    spans = []
+    video_offset = 8 if any(c["type"] == "VideoClip" for c in rows[0]) else 22
+    for row in rows:
+        for i, clip in enumerate(row):
+            cid = clip["clip_id"]
+            a, b = [84+round(round(t*fps)*scale) for t in clip["timeline"]]
+            if cid in bounds:
+                a, b, (_, y) = bounds[cid]
+                gap = y-12
+            elif cid in sounds:
+                mid, y = sounds[cid]
+                if abs((a+b)/2-mid) > 5:
+                    raise gui.StudioError("Audio and text disagree on the timeline scale")
+                gap = y-30
+            else:
+                x = boxes[i][0]-video_offset
+                if abs(x-a) > 4:
+                    raise gui.StudioError("Video headers and title tracks disagree on the timeline scale")
+                a, y, gap = x, top+18, top-6
+            spans.append((cid in selected, a, b, y, gap))
+    targets = [s for s in spans if s[0]]
+    first = min(s[3] for s in targets)
+    last = max(s[3] for s in targets)
+    start_y = min(s[4] for s in targets)
+    if (start_y < 6 or last >= image.height-8 or any(b-a < 26 for _, a, b, _, _ in targets)):
+        raise gui.StudioError("Zoom in and show each selected clip with space above it")
+    # A rectangle inside the common overlap can be narrow. For separated
+    # clips it must cover the intervening space without touching neighbors.
+    left_limit = min(s[2] for s in targets)-10
+    right_limit = max(s[1] for s in targets)+10
+    for left in range(min(left_limit, image.width-22), 90, -1):
+        right = max(left+13, right_limit)
+        if right >= image.width-8 or abs(left-cursor) <= 5:
+            continue
+        if any(left < b+6 and right > a-6 for chosen, a, b, y, _ in spans
+               if not chosen and first <= y <= last):
+            continue
+        low, high = image.crop((left-3, start_y-1, left+4, start_y+2)).convert("L").getextrema()
+        if 15 <= low <= high <= 49 and high-low <= 3:
+            return (left, start_y), (right, last)
+    raise gui.StudioError("Select clips reachable with one rectangle and move the playhead away")
+
+
 def select(st, player, before, ids):
     names = {c["clip_id"] for c in titles.items(before)}
     clips = before["tracks"][0]["clips"]
@@ -173,15 +231,22 @@ def select(st, player, before, ids):
     state = locate(st, player, before)
     bounds, cursor, _, active, boxes, sounds = state
     if ids is not None and ids != active:
-        if len(ids) == 1 and ids[0] in names:
+        drag = len(ids) != 1
+        if len(ids) > 1:
+            start, end = marquee(st.shot(), before, state, ids, player.fps)
+        elif len(ids) == 1 and ids[0] in names:
             point = bounds[ids[0]][2]
         elif len(ids) == 1 and ids[0] in sounds:
             point = sounds[ids[0]]
         elif len(ids) == 1:
             idx, = framing.selection_indices(clips, ids)
-            x, _, right, bottom = boxes[idx]
-            point = (x+right)//2, bottom+21
-        elif not ids:
+            if clips[idx].get("keyframe_groups"):
+                drag = True
+                start, end = marquee(st.shot(), before, state, ids, player.fps)
+            else:
+                x, _, right, bottom = boxes[idx]
+                point = (x+right)//2, bottom+21
+        else:
             upper = min(bounds.values(), key=lambda b: b[2][1])
             x, y = upper[2]
             if abs(x-cursor) < 14:
@@ -190,19 +255,19 @@ def select(st, player, before, ids):
             low, high = st.shot().crop((x-3, y-42, x+8, y-15)).convert("L").getextrema()
             if low < 15 or high > 49 or high-low > 3:
                 raise gui.StudioError("Show empty space above the text strip before clearing")
-        else:
-            raise ValueError("Select one title, audio or video clip on a timeline with text")
         if locate(st, player, before) != state or player.frame() != frame:
             raise gui.StudioError(ui.STALE)
         titles.check(player, before)
-        if ids:
-            st.click(*point)
-        else:
+        if drag:
+            if ids and marquee(st.shot(), before, state, ids, player.fps) != (start, end):
+                raise gui.StudioError(ui.STALE)
             ui._drag(st, st.hwnd, start, end)
+        else:
+            st.click(*point)
         time.sleep(.8)
         active = locate(st, player, before)[3]
         if active != ids:
-            raise gui.StudioError("Check the selected title and video outlines")
+            raise gui.StudioError("Check the selected text, sound and video outlines")
     if len(active) == 1 and active[0] in names:
         titles.top_field(st, player, before, active[0])
     titles.check(player, before)

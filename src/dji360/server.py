@@ -1028,10 +1028,12 @@ def dji_animation(project_id: int, expected_frame: int, command: framing.Animati
 
 
 @tool
-def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
+def dji_view(project_id: int, expected_frame: int, setting: Literal[framing.Setting, "status"],
              value: bool | float | None = None, group_id: str | None = None,
              via: Literal["control", "input"] = "control") -> str:
-    """Operate Free View or Direction Lock on a selected paused shot. For a linked camera movement or Camera View
+    """Operate Free View or Direction Lock on a selected paused shot. Use status without value at 100% scaling
+    to read the inspector, including between manual keys. Check unreadable and saved_view before editing.
+    For a linked camera movement or Camera View
     region, pass its group_id and pause exactly on one of its visible keys. A movement edit
     returns movement_id and pose changes across adjacent movements in joins.
     With titles and independent sound, show all rows from the start and select only the video at
@@ -1048,6 +1050,12 @@ def dji_view(project_id: int, expected_frame: int, setting: framing.Setting,
     Omit value for a preset or the native zoom_plus and zoom_minus magnifiers. Check the returned values as some controls interact.
     """
     with gui.studio(launch=False) as st:
+        if setting == "status":
+            from . import view_status
+
+            if value is not None or via != "control":
+                raise ValueError("Omit value and via for framing status")
+            return _json(view_status.read(st, project_id, expected_frame, group_id))
         return _json(framing.change(st, project_id, expected_frame, setting, value, group_id, via=via))
 
 

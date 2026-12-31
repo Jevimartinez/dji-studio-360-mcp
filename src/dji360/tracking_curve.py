@@ -142,7 +142,7 @@ def number(text):
     return None
 
 
-def angle(st, image, anchor, key, low, high):
+def angle(st, image, anchor, key, low, high, *, parse=number):
     dx, dy = framing.FIELDS[key][:2]
     x, y = anchor[0]+dx, anchor[1]+dy
     votes = {}
@@ -152,7 +152,7 @@ def angle(st, image, anchor, key, low, high):
         lines = st.ocr((x-left, y-h, x+62, y+h), z, image=image)
         if len(lines) != 1:
             continue
-        value = number(lines[0][0])
+        value = parse(lines[0][0])
         if value is not None and low <= value <= high:
             votes[value] = votes.get(value, 0)+1
             if len(votes) > 1:
@@ -168,7 +168,7 @@ def angle(st, image, anchor, key, low, high):
                    if x-18 <= l < r <= x+53 and y-11 <= t < b <= y+11]
             if len(row) != 1:
                 continue
-            value = number(row[0])
+            value = parse(row[0])
             if value is not None and low <= value <= high:
                 votes[value] = votes.get(value, 0)+1
                 if len(votes) > 1:

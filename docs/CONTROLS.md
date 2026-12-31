@@ -702,6 +702,16 @@ At frame 45, a visible title blocked both wheel zoom and player drag before any 
 
 Adding a manual key at 45 kept this view. The inspector set yaw to 17.6° there. After adding another key at 120, a player drag and one outward wheel notch at 120 changed only that key. The first key kept its timing, angles and lens. Both controls reported `scope="manual_key"`.
 
+### Read the pose between keys
+
+Call `dji_view` with `setting="status"` for a normal-speed, untracked OSV in Free View or Direction Lock. In Camera View pass the region ID under the playhead. Keep only the video selected, pause at `expected_frame` and use 100% Windows scaling. Opening Video may change the active inspector tab. The connector checks the complete draft before and after the read.
+
+- `saved_view` is the stored static pose or exact diamond. At other frames it is null.
+- `displayed` contains the angles, FOV and distortion read from the same Studio screenshot. Each field needs two matching OCR readings. At a saved pose, readings must also agree with the stored value at the inspector's precision. A missing or ambiguous number is null and listed in `unreadable`.
+- `previous_frame` and `next_frame` identify visible neighboring keys. `switches` reports the state and availability of RockSteady and horizon leveling. `title_visible` indicates whether a title covers this time.
+
+On the eight-second Free View test clip, the initial static read showed zero angles, FOV 60° and distortion 1. Both switches were checked and enabled. A Smooth interval between yaw 0° at frame 30 and 14° at frame 90 displayed 6.7°, 7.0° and 7.3° at frames 59, 60 and 61. The other four values stayed fixed. All five reads (including the static view and frame 90) returned an empty `unreadable` list and left the saved shot unchanged.
+
 ### Manual Framing numeric entry
 
 The native popup opens with the caret after the current value. The connector checks the popup owner and position, clears the text, confirms the field is empty and enters a bounded number directly in Studio's window. It checks the project, player, selection and field again before pressing Enter.

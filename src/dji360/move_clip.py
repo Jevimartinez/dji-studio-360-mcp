@@ -1,4 +1,4 @@
-"""Reorder one selected video shot by dragging it to a cut in Studio."""
+"""Reorder a selection of adjacent video shots by dragging it to a cut in Studio."""
 from __future__ import annotations
 
 import hashlib
@@ -9,17 +9,23 @@ from . import draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 
-def plan(summary, nodes, clip_id, before_clip_id):
+def plan(summary, nodes, clip_id, before_clip_id, clip_ids=None):
     """Predict the exact track references and clip ranges without rounding to frames."""
     tracks = summary["tracks"]
     if len(tracks) != 1 or tracks[0]["type"] != 1 or summary["markers"]:
         raise ValueError("Use one video track without markers")
     clips = tracks[0]["clips"]
     order = [c["clip_id"] for c in clips]
+    if clip_ids is None:
+        moving = [clip_id]
+    elif clip_id is not None or not isinstance(clip_ids, list) or not clip_ids:
+        raise ValueError("Specify clip_id or a nonempty clip_ids list")
+    else:
+        moving = clip_ids
     if (len(order) < 2 or not all(order) or len(set(order)) != len(order)
-            or clip_id not in order or before_clip_id == clip_id
-            or before_clip_id is not None and before_clip_id not in order):
-        raise ValueError("Choose a shot and a different destination clip from dji_read_project")
+            or before_clip_id in moving or before_clip_id is not None and before_clip_id not in order):
+        raise ValueError("Choose shots and a destination outside the selection from dji_read_project")
+    indices = framing.selection_indices(clips, moving)
     if any(c.get("transition_out") for c in clips):
         raise ValueError("Remove transitions before moving shots")
     track_id = tracks[0]["id"]
@@ -42,9 +48,9 @@ def plan(summary, nodes, clip_id, before_clip_id):
         durations[key] = end-start
         cursor = end
 
-    result = order.copy()
-    result.remove(clip_id)
-    result.insert(result.index(before_clip_id) if before_clip_id else len(result), clip_id)
+    result = order[:indices[0]] + order[indices[-1]+1:]
+    destination = result.index(before_clip_id) if before_clip_id else len(result)
+    result[destination:destination] = moving
     expected = nodes.copy()
     updated = []
     cursor = 0
@@ -54,11 +60,11 @@ def plan(summary, nodes, clip_id, before_clip_id):
         expected[key] = dict(nodes[key], time_range=[cursor, end])
         cursor = end
     expected[track_id] = dict(track, clips=updated)
-    return expected, dict(previous_order=order, clip_ids=result,
+    return expected, dict(previous_order=order, moving_ids=moving, clip_ids=result,
                           ranges_us=[expected[key]["time_range"] for key in result])
 
 
-def geometry(image, boxes, clips, source, target, ranges):
+def geometry(image, boxes, clips, source, target, ranges, count=1):
     """Confirm both ends and each cut against the blue strip under the thumbnails."""
     offset = 8 if any(c["type"] == "VideoClip" for c in clips) else 22
     lefts = [box[0]-offset for box in boxes]
@@ -75,7 +81,7 @@ def geometry(image, boxes, clips, source, target, ranges):
     last = next((x for x in range(image.width-1, lefts[-1], -1) if blue(x)), None)
     if last is None or last+32 >= image.width:
         raise gui.StudioError("Fit the track with blank space after the last shot")
-    end = last+1+(2 if source == len(clips)-1 else 0)
+    end = last+1+(2 if source+count == len(clips) else 0)
     edges = lefts+[end]
     scale = (end-lefts[0])/ranges[-1][1]
     for (start, stop), left, right in zip(ranges, edges, edges[1:]):
@@ -89,23 +95,25 @@ def geometry(image, boxes, clips, source, target, ranges):
     # right shortens the preceding sequence by the width of the moving shot.
     dest = edges[target]+18
     if target > source:
-        dest -= edges[source+1]-edges[source]
+        dest -= edges[source+count]-edges[source]
     # Drag below the key diamonds and range handles on animated shots.
     shot = clips[source]
     y = top + (59 if shot.get("keyframes") or shot.get("keyframe_groups") else 35)
     return (x, y), (dest, y)
 
 
-def change(st, pid, clip_id, before_clip_id, confirm, expected_revision):
+def change(st, pid, clip_id, before_clip_id, confirm, expected_revision, clip_ids=None):
     player = Player(st, pid)
     doc = draft.load(pid)[1]
     nodes = timeline.history_nodes(doc)
     summary = draft.summarize(doc)
-    expected, details = plan(summary, nodes, clip_id, before_clip_id)
+    expected, details = plan(summary, nodes, clip_id, before_clip_id, clip_ids)
     frame = player.frame()
     clips = summary["tracks"][0]["clips"]
     order = details["previous_order"]
-    source = order.index(clip_id)
+    moving = details["moving_ids"]
+    source = order.index(moving[0])
+    count = len(moving)
     target = order.index(before_clip_id) if before_clip_id else len(order)
     ranges = [nodes[key]["time_range"] for key in order]
 
@@ -117,8 +125,8 @@ def change(st, pid, clip_id, before_clip_id, confirm, expected_revision):
         if not switches["magnet"] or switches["hover_preview"]:
             raise gui.StudioError("Enable the main track magnet and turn off hover preview")
         boxes, active = framing.selection(st, clips, player.scale, allow_flat=True)
-        if active != [source]:
-            raise gui.StudioError("Select just the shot to move with dji_select_clip")
+        if active != list(range(source, source+count)):
+            raise gui.StudioError("Select exactly the shots to move with dji_select_clip")
         if timeline.history_nodes(draft.load(pid)[1]) != nodes:
             raise gui.StudioError(ui.STALE)
         return switches, boxes
@@ -126,8 +134,8 @@ def change(st, pid, clip_id, before_clip_id, confirm, expected_revision):
     switches, boxes = inspect()
     if order == details["clip_ids"]:
         return dict(details, status="unchanged", frame=frame)
-    points = geometry(st.shot(), boxes, clips, source, target, ranges)
-    payload = json.dumps([pid, nodes, frame, switches, boxes, clip_id, before_clip_id],
+    points = geometry(st.shot(), boxes, clips, source, target, ranges, count)
+    payload = json.dumps([pid, nodes, frame, switches, boxes, moving, before_clip_id],
                          sort_keys=True, allow_nan=False)
     revision = hashlib.sha256(payload.encode()).hexdigest()
     if not confirm:
@@ -136,7 +144,7 @@ def change(st, pid, clip_id, before_clip_id, confirm, expected_revision):
         raise gui.StudioError("Preview the move again and supply its expected_revision")
     backup = str(draft.backup(pid))
     if (inspect() != (switches, boxes)
-            or geometry(st.shot(), boxes, clips, source, target, ranges) != points):
+            or geometry(st.shot(), boxes, clips, source, target, ranges, count) != points):
         raise gui.StudioError(ui.STALE)
     player.check()
     if player.running() or player.frame() != frame:

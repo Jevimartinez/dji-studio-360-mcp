@@ -194,3 +194,54 @@ def test_grab_below_animation_handles(field):
     image, boxes, clips, ranges = row()
     clips[1][field] = [{"t": 0}]
     assert move.geometry(image, boxes, clips, 1, 0, ranges) == ((153, 99), (102, 99))
+
+
+@pytest.mark.parametrize("moving,target,order,ranges", [
+    ("ab", None, "cab", [[0, 3000000], [3000000, 7000000], [7000000, 38733333]]),
+    ("bc", "a", "bca", [[0, 31733333], [31733333, 34733333], [34733333, 38733333]]),
+    ("ab", "c", "abc", [[0, 4000000], [4000000, 35733333], [35733333, 38733333]]),
+])
+def test_move_block_preserves_internal_order_and_precision(moving, target, order, ranges):
+    summary, nodes = fixture()
+    expected, details = move.plan(summary, nodes, None, target, list(moving))
+    assert details["moving_ids"] == list(moving)
+    assert details["clip_ids"] == list(order)
+    assert details["ranges_us"] == ranges
+    assert [expected[key]["time_range"] for key in order] == ranges
+    assert expected["grade"] == nodes["grade"]
+    assert fixture() == (summary, nodes)
+
+
+@pytest.mark.parametrize("source,moving,target", [
+    (None, [], None), (None, ["c", "b"], "a"), ("a", ["b", "c"], None),
+    (None, ["a", "c"], None), (None, ["b", "b"], "a"), (None, ["a", "b"], "b"),
+    (None, ["b", "missing"], "a"), (None, "ab", None), (None, None, None),
+])
+def test_reject_ambiguous_group(source, moving, target):
+    with pytest.raises(ValueError):
+        move.plan(*fixture(), source, target, moving)
+
+
+@pytest.mark.parametrize("first,point", [(0, ((102, 75), (140, 75))), (1, ((153, 75), (102, 75)))])
+def test_single_drag_for_consecutive_shots(editor, first, point):
+    st, _ = editor
+    st.active = [first, first+1]
+    ids = list("abc")[first:first+2]
+    target = "a" if first else None
+    preview = move.change(st, 7, None, target, False, None, ids)
+    st.drag.assert_not_called()
+    expected, _ = move.plan(*fixture(), None, target, ids)
+    st.drag.side_effect = lambda *a: setattr(st, "nodes", expected)
+    result = move.change(st, 7, None, target, True, preview["expected_revision"], ids)
+    assert result["status"] == "verified" and st.nodes == expected
+    st.drag.assert_called_once_with(st, 91, *point)
+
+
+def test_drag_revision_does_not_authorize_smaller_group(editor):
+    st, _ = editor
+    st.active = [0, 1]
+    preview = move.change(st, 7, None, None, False, None, ["a", "b"])
+    st.active = [0]
+    with pytest.raises(gui.StudioError):
+        move.change(st, 7, "a", None, True, preview["expected_revision"])
+    st.drag.assert_not_called()

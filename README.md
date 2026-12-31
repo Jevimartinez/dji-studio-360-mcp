@@ -45,7 +45,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Track audio | `dji_track_audio` | Read, mute or unmute the video track or its separate soundtrack and verify both speaker icons |
 | Timeline switches | `dji_timeline_options` | Read or set audio highlight, main track magnet, snapping and hover preview |
 | Timeline navigation | `dji_zoom`, `dji_timeline_scroll`, `dji_timeline_height` | Set zoom from 0 to 100, fit the whole sequence, pan across clips or tracks without seeking, and resize the timeline. |
-| Reorder shots | `dji_move_clip` | Preview a move before another clip or to the end. Confirm one native drag and verify the saved edit |
+| Reorder shots | `dji_move_clip` | Move one shot or a group of consecutive shots before another clip or to the end. Confirm one native drag and verify the saved edit |
 | Remove shots | `dji_delete_clip`, `dji_delete_clips` | Confirm the clip order and magnet setting. Preview or remove consecutive or separated shots while keeping at least one shot |
 | Timeline edits | `dji_timeline`, `dji_marker_menu`, `dji_move_marker` | Preview and cut video over a soundtrack, undo, redo, add or remove markers and Free View keyframes. |
 | Buttons and timeline | `dji_control` | Click, double-click, right-click, drag, scroll, edit a field, toggle a checkbox or position a slider |
@@ -193,8 +193,8 @@ Each command is verified against the saved nodes before the next selection. A fa
 ### Reorder shots in Studio
 
 1. Pause with one continuous video track starting at zero, free of markers and transitions. Use 100% Windows scaling. Show the entire row, at least 36 pixels per shot and some empty space at the right. Enable the main track magnet and turn off hover preview with `dji_timeline_options`.
-2. Select the moving shot with `dji_select_clip`. Call `dji_move_clip` with `project_id`, `clip_id` and the `before_clip_id` that should follow it. Omit `before_clip_id` to append. For example, moving A before C changes A, B, C to B, A, C.
-3. Review `previous_order`, `clip_ids` and `ranges_us` (start and exclusive end in microseconds). Repeat the call with `confirm=true` and the returned `expected_revision`. A shot already in place returns `unchanged`.
+2. Select one `clip_id` or consecutive `clip_ids` in timeline order with `dji_select_clip`. Call `dji_move_clip` with `project_id`, the same selection and the `before_clip_id` that should follow it. Omit `before_clip_id` to append. For example, moving B and C before A changes A, B, C to B, C, A.
+3. Review `moving_ids`, `previous_order`, `clip_ids` and `ranges_us` (start and exclusive end in microseconds). Repeat the call with `confirm=true` and the returned `expected_revision`. A shot already in place returns `unchanged`.
 
 The connector backs up the project and drags once. It checks every saved node and the paused playhead. If verification fails, inspect the timeline before retrying. An unexpected drop can still change the project. One Studio Undo reverses a successful move.
 

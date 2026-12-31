@@ -298,7 +298,7 @@ async def check_separate_removal(client, call, pid, original):
 
 
 async def check_moves(client, call, pid, original):
-    """Check all six single-shot moves, restoring the three-shot fixture after each."""
+    """Check all single and two-shot moves, restoring the three-shot fixture after each."""
     baseline = normalized(pid)
     clips = original["tracks"][0]["clips"]
     ids = [c["clip_id"] for c in clips]
@@ -311,12 +311,17 @@ async def check_moves(client, call, pid, original):
     initial = await call("select_clip")
     check(not initial["clip_ids"] and not (await call("player"))["playing"], "Pause and clear selection")
     await call("player", command="start")
-    for index, target in [(0, 2), (0, 3), (2, 1), (2, 0), (1, 0), (1, 3)]:
+    cases = [(0, 2, 1), (0, 3, 1), (2, 1, 1), (2, 0, 1), (1, 0, 1), (1, 3, 1), (0, 3, 2), (1, 0, 2)]
+    for index, target, count in cases:
         check(normalized(pid) == baseline and before == sources(), "The fixture changed")
-        await call("select_clip", clip_id=ids[index])
-        args = dict(clip_id=ids[index], before_clip_id=ids[target] if target < 3 else None)
+        selected = ids[index:index+count]
+        selection = dict(clip_id=ids[index]) if count == 1 else dict(clip_ids=selected)
+        await call("select_clip", **selection)
+        args = dict(**selection, before_clip_id=ids[target] if target < 3 else None)
         order = list(range(3))
-        order.insert(target-int(target > index), order.pop(index))
+        del order[index:index+count]
+        dest = target-count if target > index else target
+        order[dest:dest] = range(index, index+count)
         expected = deepcopy(original)
         shots = []
         cursor = 0
@@ -326,7 +331,8 @@ async def check_moves(client, call, pid, original):
             cursor = end
         expected["tracks"][0]["clips"] = shots
         preview = await call("move_clip", **args)
-        check(preview["status"] == "preview" and preview["clip_ids"] == [ids[i] for i in order]
+        check(preview["status"] == "preview" and preview["moving_ids"] == selected
+              and preview["clip_ids"] == [ids[i] for i in order]
               and normalized(pid) == baseline, "Check the move preview")
         if index == 0 and target == 2:
             for revision in (None, "invalid"):
@@ -657,7 +663,7 @@ if __name__ == "__main__":
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
     group.add_argument("--scroll", action="store_true", help="Resize, pan and fit the native timeline")
-    group.add_argument("--move", action="store_true", help="Move each shot to both new positions and undo")
+    group.add_argument("--move", action="store_true", help="Move each shot and each adjacent pair and undo")
     group.add_argument("--separate-removal", action="store_true", help="Remove only the first and last shots, then undo")
     group.add_argument("--region-drag", action="store_true", help="Create three Camera View keys, drag and undo")
     group.add_argument("--dashboard", choices=("mov", "osv", "mp4"), help="Add General, move an indicator and undo")

@@ -1469,6 +1469,8 @@ On one eight-second, 30 fps Free View OSV, the first two paths occupied frames 0
 
 The join at frame 60 changed yaw and pitch by −0.01° each. At frame 120 the changes were +3.03° and +0.31°. Check both joins even with full sample coverage. This workflow adds a separate tracking group. Editing the subject inside one stored group remains unverified.
 
+After startup recovery and reopening the project, all three paths matched. At frame 120 a fresh `dji_tracking_join` preview with `method="input"` proposed yaw −2.3°. A second preview after that correction proposed pitch −0.5°. Confirming both through the native inspector reduced the measured yaw and pitch changes to about +0.04° each. The join at 60 stayed unchanged. The two corrections affected the whole third path. Each used an intermediate field value, so four Undo commands were needed to recover the three original paths.
+
 ### Manual keys in an untracked interval
 
 At frame 105 in the gap [90, 120), the Manual Framing diamond added a Free View key at 3.5 seconds. The client read the displayed yaw of 0.9 degrees, adjusted it to 2.9 degrees and removed the key. Both 120-sample groups, including the 30 hidden samples, stayed identical to their preflight copies. The original trimmed timeline matched after removal.

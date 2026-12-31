@@ -688,8 +688,8 @@ def dji_move_clip(project_id: int, clip_id: str | None = None, before_clip_id: s
     """Preview moving selected shots before another, or to the end if before_clip_id is omitted.
     Select one clip_id or consecutive clip_ids in timeline order with dji_select_clip. The destination
     must be outside the selection. Pause, enable the magnet and disable hover preview. Use 100% scaling and
-    one fully visible video track without gaps, markers or transitions. An independent audio track
-    may stay below the video. Leave all its segments visible and unselected. Check moving_ids,
+    one fully visible video track without gaps, markers or transitions. Independent audio tracks
+    may stay below the video. Leave all audio visible and unselected. Check moving_ids,
     clip_ids and ranges_us in the preview. Repeat with confirm=true and its expected_revision for one native drag.
     """
     with gui.studio(launch=False) as st:
@@ -1014,7 +1014,8 @@ def dji_timeline(project_id: int, command: timeline.Edit, expected_frame: int,
     clip_id for a marker on that normal-speed clip. Preview either target without selecting it.
     Omitting both uses the current selection. Avoid overlapping markers.
     For split, trim_left, trim_right, add_keyframe or remove_keyframe, provide the video clip_id
-    to select that shot and check all tracks. Required over music. Preview returns planned ranges,
+    to select that shot and check all tracks. Required over music. Cuts support multiple independent
+    audio tracks with all rows fully visible. Preview returns planned ranges,
     magnet state and, for keyframe commands, absolute key_frames without changing the selection.
     Add or remove manual keys in normal-speed Free View or Direction Lock without linked groups.
     Targeted cuts require normal speed and no markers, fades or transitions. With a native effect or

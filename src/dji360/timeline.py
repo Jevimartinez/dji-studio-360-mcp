@@ -166,8 +166,8 @@ def video_plan(before, command, clip_id, frame, fps, magnet):
     rows = before["tracks"]
     if not rows or before["markers"]:
         raise ValueError("Use a video track without markers")
-    video = audio_track(before, rows[0]["id"])
-    if len(rows) == 2 and any(c.get("audio", {}).get("extracted", True) for c in rows[1]["clips"]):
+    video = audio_track(before, rows[0]["id"], layers=True)
+    if any(c.get("audio", {}).get("extracted", True) for t in rows[1:] for c in t["clips"]):
         raise ValueError("Use an independent soundtrack, not extracted audio")
     clips = video["clips"]
     ids = [c["clip_id"] for t in rows for c in t["clips"]]

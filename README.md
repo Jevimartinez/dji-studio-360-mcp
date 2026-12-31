@@ -164,7 +164,7 @@ Call `dji_player` with `command="pause"`, then `command="seek"` and either `seco
 
 For a video cut over music, pass the target video `clip_id`, `expected_frame` and `command` (`split`, `trim_left` or `trim_right`). Use `preview=true` to see the planned track ranges in frames and the main track magnet state without changing the selection. For a trim, pass that state as `expected_magnet` when applying it. With the magnet on, Studio closes the gap and shifts later shots. With it off, the remaining video stays in place. The independent soundtrack keeps its timing in either case.
 
-Keep one video track and optionally one independent audio track fully visible at 100% Windows scaling. Use a normal-speed shot without fades or transitions and a project without markers. Place the playhead strictly inside the shot. Studio selects the video by ID even if the music was previously selected. A verified split returns both video IDs in timeline order. Use `dji_audio_range` for a music cut.
+Keep one video track and any independent audio tracks fully visible at 100% Windows scaling. Use a normal-speed shot without fades or transitions and a project without markers. Place the playhead strictly inside the shot. Studio selects the video by ID even if the music was previously selected. A verified split returns both video IDs in timeline order. Use `dji_audio_range` for a music cut.
 
 For a shot with a video effect or color filter, the preview reports `effect_id` and `filter_id` when present. A split keeps these IDs on the left. To edit the right half independently, use `clip_ids[1]` with the returned `right_effect_id` for `dji_effect` or `right_filter_id` for `dji_filter`. The connector checks the complete saved parameters, enabled state and resource links on both sides. A trim retains the original IDs. Check the rendered frames around the cut for time-dependent effects. Matching settings do not guarantee identical pixels.
 
@@ -196,7 +196,7 @@ Each command is verified against the saved nodes before the next selection. A fa
 2. Select one `clip_id` or consecutive `clip_ids` in timeline order with `dji_select_clip`. Call `dji_move_clip` with `project_id`, the same selection and the `before_clip_id` that should follow it. Omit `before_clip_id` to append. For example, moving B and C before A changes A, B, C to B, C, A.
 3. Review `moving_ids`, `previous_order`, `clip_ids` and `ranges_us` (start and exclusive end in microseconds). Repeat the call with `confirm=true` and the returned `expected_revision`. A shot already in place returns `unchanged`.
 
-An independent audio row can stay below the video. Keep all its segments visible and unselected. The connector backs up the project and drags once. It checks every saved node, including the audio segments, and the paused playhead. If verification fails, inspect the timeline before retrying. An unexpected drop can still change the project. One Studio Undo reverses a successful move.
+Independent audio rows can stay below the video. Keep all audio segments visible and unselected. The connector backs up the project and drags once. It checks every saved node, including the audio segments, and the paused playhead. If verification fails, inspect the timeline before retrying. An unexpected drop can still change the project. One Studio Undo reverses a successful move.
 
 ### Framing a shot in Studio
 

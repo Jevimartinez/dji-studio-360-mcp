@@ -467,6 +467,10 @@ At the first trimmed edge the violet waveform stopped five pixels before the est
 
 To reproduce the four checks, use a disposable InsertBench project with the three-shot track and the five-second local WAV split as above. Pause with both audio segments fully visible at one pixel per frame or more. Run `python tests/live_mixed.py --edit-scratch-project ID --audio-segments`.
 
+### Video edits over layered sound
+
+At timeline zoom 31 and height 500, the MCP moved both adjacent video pairs in turn above five sounds on three tracks. Only the video references and ranges changed. The client also split the OSV at frame 345, trimmed its left edge at 345 and trimmed its right edge at 840 in three separate trials. The main track magnet shifted the following MP4 to frames 847 and 840 after the trims. All audio tracks remained in their original positions and each Undo restored every saved node.
+
 ### Timing on overlapping audio tracks
 
 With five clips on three audio tracks, the client split the middle track at frame 375, shortened the bottom clip to [360, 474), moved the middle clip to [540, 690) and trimmed the second clip on the top audio track to [224, 340). Each test used a fresh preview and a single Undo. The other tracks stayed intact, even where the target overlapped another sound. The connector matches the active selection across every row to the requested clip ID before a drag and checks the expected row after the save.

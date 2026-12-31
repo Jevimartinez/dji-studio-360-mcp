@@ -276,3 +276,31 @@ def test_verify_independent_audio_before_and_after_drag(editor, monkeypatch, rea
     else:
         assert move.change(st, 7, "a", "c", True, token)["status"] == "verified"
     st.drag.assert_called_once()
+
+
+@pytest.mark.parametrize("fault", [None, "missing_row", "selected", "embedded"])
+def test_verify_all_layers_on_video_reorder(editor, monkeypatch, fault):
+    from dji360 import audio_layers
+
+    st, _ = editor
+    summary, nodes = fixture()
+    for key in ("first", "second", "third"):
+        sound = dict(type="AudioClip", clip_id=key, audio={"extracted": fault == "embedded" and key == "third"})
+        summary["tracks"].append(dict(type=2, clips=[sound]))
+        nodes[key] = dict(id=key, time_range=[0, 1000000])
+    st.nodes = nodes
+    monkeypatch.setattr(move.draft, "summarize", lambda _: summary)
+    bands = [(0, False), (1, False), (2, fault == "selected")]
+    if fault == "missing_row":
+        bands.pop()
+    monkeypatch.setattr(audio_layers, "inspect", lambda *a: (bands, 30))
+    if fault:
+        with pytest.raises((gui.StudioError, ValueError)):
+            move.change(st, 7, "a", "c", False, None)
+        st.drag.assert_not_called()
+        return
+    token = move.change(st, 7, "a", "c", False, None)["expected_revision"]
+    expected, _ = move.plan(summary, nodes, "a", "c")
+    st.drag.side_effect = lambda *a: setattr(st, "nodes", expected)
+    assert move.change(st, 7, "a", "c", True, token)["status"] == "verified"
+    st.drag.assert_called_once()

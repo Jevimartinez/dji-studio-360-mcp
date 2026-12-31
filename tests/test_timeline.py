@@ -523,3 +523,23 @@ def test_layer_speakers_identify_each_visible_track(fault):
             tl.layer_speakers(image, 100, 1, rows)
     else:
         assert tl.layer_speakers(image, 100, 1, rows) == [(56, 133), (56, 209), (56, 277), (56, 345)]
+
+
+@pytest.mark.parametrize("command", ["split", "trim_left", "trim_right"])
+def test_cut_video_over_multiple_independent_sounds(command):
+    before = scored_project()
+    layer = deepcopy(before["tracks"][1])
+    layer["id"] = "effects"
+    layer["clips"][0]["clip_id"] = "second"
+    before["tracks"].append(layer)
+    expected, _ = tl.video_plan(before, command, "0", 120, 30, True)
+    assert expected["tracks"][1:] == before["tracks"][1:]
+    saved = deepcopy(expected)
+    if command == "split":
+        saved["tracks"][0]["clips"][1]["clip_id"] = "split"
+    assert tl.video_verified(expected, saved, 30)
+    saved["tracks"][2]["clips"][0]["timeline"][0] += .001
+    assert not tl.video_verified(expected, saved, 30)
+    layer["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(ValueError):
+        tl.video_plan(before, command, "0", 120, 30, True)

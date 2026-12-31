@@ -121,7 +121,7 @@ def _popup(st, selected, box, over):
         raise gui.StudioError(ui.STALE)
 
 
-def _personal(st, box, names, wanted, checked):
+def _personal(st, box, names, wanted, checked, *, scanning=False):
     """The menu opens scrolled to the active row. Locate a full visible name, away from row actions."""
     x, y, right, _ = box
     image = st.shot()
@@ -136,16 +136,44 @@ def _personal(st, box, names, wanted, checked):
             hits.append(rect)
         else:
             raise gui.StudioError("Saved preset name conflicts with a built-in caption")
+    if not hits and scanning:
+        return None
     if len(hits) != 1:
         raise gui.StudioError("Cannot locate one full saved preset name in My Presets")
     rect = hits[0]
     a, b = ui.center(rect)
+    if scanning and not y+46 <= b <= y+238:
+        return None
     if not (x+32 <= rect[0] < rect[2] <= right-10 and y+46 <= b <= y+238):
         raise gui.StudioError("The saved export preset is clipped")
     mark = image.crop((x+12, b-8, x+28, b+8)).convert("L")
     if (sum(mark.histogram()[160:]) >= 6) != checked:
         raise gui.StudioError("The saved preset selection changed")
     return a, b
+
+
+def _find_personal(st, selected, box, over, names, wanted, checked):
+    """Scan down from the verified official rows. Keep overlap across adjacent pages."""
+    x, y, right, _ = box
+    previous = None
+    # Studio moves 72 pixels per notch in this menu at 100% scaling. The
+    # useful height for complete rows is 192 pixels and each row is 32 high.
+    # Limit the scan even if a tooltip or animation prevents pixel agreement.
+    for index in range(len(names)+3):
+        _popup(st, selected, box, over)
+        st.wheel(x+73, y+108, -1 if index == 0 else -2)
+        time.sleep(.65)
+        _popup(st, selected, box, over)
+        point = _personal(st, box, names, wanted, checked, scanning=True)
+        if point is not None:
+            return point
+        # The accessibility scrollbar reports a zero range even when scrolled.
+        # Compare just the captions, excluding the thumb and the active tick.
+        current = st.shot().crop((x+30, y+33, right-12, y+251)).tobytes()
+        if current == previous:
+            break
+        previous = current
+    raise gui.StudioError("Cannot locate a full saved preset name. Check My Presets in Studio")
 
 
 def _navigate(st, selected, panorama, box, over, previous, preset, names):
@@ -156,7 +184,8 @@ def _navigate(st, selected, panorama, box, over, previous, preset, names):
         _personal(st, box, names, previous, True)
     if names:
         _popup(st, selected, box, over)
-        st.wheel(*scroll, 24)
+        # A long personal list can start more than 24 notches below Custom.
+        st.wheel(*scroll, min(260, 24+len(names)//2))
         time.sleep(.65)
     image = st.shot()
     rows = st.ocr((x-3, y+35, right+9, y+238), 3, image=image)
@@ -165,10 +194,7 @@ def _navigate(st, selected, panorama, box, over, previous, preset, names):
         raise gui.StudioError(ui.STALE)
     if preset in points:
         return points[preset]
-    _popup(st, selected, box, over)
-    st.wheel(*scroll, -24)
-    time.sleep(.65)
-    return _personal(st, box, names, preset, previous == preset)
+    return _find_personal(st, selected, box, over, names, preset, previous == preset)
 
 
 def choose(st, selected, panorama, preset):
@@ -186,8 +212,10 @@ def choose(st, selected, panorama, preset):
         _popup(st, selected, box, over)
         point = _navigate(st, selected, panorama, box, over, previous, preset, names)
         _popup(st, selected, box, over)
-        if catalog.read() != entries or caption(st, box, names) != previous:
+        if (catalog.read() != entries or caption(st, box, names) != previous
+                or preset in names.values() and _personal(st, box, names, preset, previous == preset) != point):
             raise gui.StudioError(ui.STALE)
+        _popup(st, selected, box, over)
         st._send(over, *point)
         time.sleep(.8)
     finally:

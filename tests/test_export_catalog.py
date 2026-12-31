@@ -95,3 +95,42 @@ def test_only_fully_visible_unique_personal_row():
         st.ocr.return_value = rows
         with pytest.raises(gui.StudioError):
             ep._personal(st, BOX, names, key, True)
+
+
+def pages(monkeypatch, rows):
+    st = Mock()
+    image = Image.new("RGB", (300, 300), "#43454a")
+    st.shot.return_value = image
+    st.ocr.side_effect = rows
+    monkeypatch.setattr(ep, "_popup", Mock())
+    monkeypatch.setattr(ep.time, "sleep", lambda _: None)
+    return st
+
+
+def test_scan_stops_on_intermediate_page_instead_of_skipping_to_end(monkeypatch):
+    item = ("TestHD", (85, 129, 142, 141))
+    st = pages(monkeypatch, [[("Other", (85, 174, 142, 186))], [item], []])
+    assert ep._find_personal(st, False, BOX, 1, {"TestHD": "saved"}, "saved", False) == (113, 135)
+    assert [call.args[-1] for call in st.wheel.call_args_list] == [-1, -2]
+    assert ep._popup.call_count == 4
+
+
+def test_clipped_row_can_become_visible_but_duplicates_stop_immediately(monkeypatch):
+    item = ("TestHD", (85, 109, 142, 121))
+    st = pages(monkeypatch, [[("TestHD", (85, 256, 142, 268))], [item]])
+    assert ep._find_personal(st, True, BOX, 1, {"TestHD": "saved"}, "saved", False) == (113, 115)
+    st = pages(monkeypatch, [[item, item], [item]])
+    with pytest.raises(gui.StudioError):
+        ep._find_personal(st, True, BOX, 1, {"TestHD": "saved"}, "saved", False)
+    assert st.wheel.call_count == 1
+
+
+def test_stalled_scroll_or_changed_checkmark_cannot_select_another_row(monkeypatch):
+    st = pages(monkeypatch, [[], []])
+    with pytest.raises(gui.StudioError, match="My Presets"):
+        ep._find_personal(st, False, BOX, 1, {"TestHD": "saved"}, "saved", False)
+    assert st.wheel.call_count == 2
+    st = pages(monkeypatch, [[("TestHD", (85, 129, 142, 141))]])
+    with pytest.raises(gui.StudioError, match="selection changed"):
+        ep._find_personal(st, False, BOX, 1, {"TestHD": "saved"}, "saved", True)
+    assert st.wheel.call_count == 1

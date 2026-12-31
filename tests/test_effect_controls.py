@@ -504,3 +504,74 @@ def test_preview_does_not_send_edit_or_create_backup(monkeypatch):
     st._send.assert_not_called()
     ctl.image_controls.enter_number.assert_not_called()
     ctl.draft.backup.assert_not_called()
+
+
+def test_individual_reset_does_not_press_the_group_arrow(installed):
+    installed("FT_OldVhs", speed=.33, horizon=.45, vertical=.4)
+    cfg = ctl.configuration("FT_OldVhs")
+    active = dict(film(), preset="FT_OldVhs", parameters=dict(speed=.5, horizon=.2, vertical=.6))
+    original = deepcopy(active)
+    for name in cfg:
+        previous, steps = ctl.plan(active, cfg, "reset_parameter", name, None, None)
+        assert previous == active["parameters"][name]
+        assert all(key == name and method != "reset" for key, method, _ in steps)
+        assert steps[-1][-1] == cfg[name]
+    assert active == original
+    assert ctl.plan(mosaic(0), {"blur": 0}, "reset_parameter", None, None, None) == (0, [])
+    for option in (None, "all", "strength"):
+        with pytest.raises(ValueError):
+            ctl.plan(active, cfg, "reset_parameter", option, None, None)
+    with pytest.raises(ValueError):
+        ctl.plan(active, cfg, "reset_parameter", "vertical", .5, None)
+    with pytest.raises(ValueError):
+        ctl.plan(active, cfg, "reset_parameter", "vertical", None, {"vertical": .4})
+
+
+@pytest.mark.parametrize("operation", ["apply", "replace", "enable", "disable"])
+def test_preview_application_and_switches_never_write(monkeypatch, operation):
+    from unittest.mock import Mock
+
+    st, player = Mock(), Mock(scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 30
+    clip = {"clip_id": "clip", "type": "PanoramaVideo"}
+    active = None if operation == "apply" else film()
+    if active:
+        clip["effect"] = active
+    summary = {"tracks": [{"type": 1, "clips": [clip]}]}
+    doc = {"summary": summary}
+    monkeypatch.setattr(effects.draft, "load", lambda _: (None, deepcopy(doc)))
+    monkeypatch.setattr(effects.draft, "summarize", lambda d: d["summary"])
+    monkeypatch.setattr(effects.draft, "backup", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(effects, "Player", lambda *a: player)
+    monkeypatch.setattr(effects, "protected_nodes", Mock())
+    monkeypatch.setattr(effects.timeline, "select_layer", Mock())
+    monkeypatch.setattr(effects.framing, "layer_selection", lambda *a: ([(106, 839)], [0]))
+    monkeypatch.setattr(effects.ui, "inspector", Mock())
+    monkeypatch.setattr(effects.ui, "_drag", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(effects, "switch", Mock(return_value=(123, 106)))
+    monkeypatch.setattr(effects, "locate", Mock(return_value=(175, 140, [])))
+    monkeypatch.setattr(effects, "check", Mock())
+    monkeypatch.setattr(effects, "source_page", Mock(return_value=(None, {}, {"FT_Mosaic": (135, 100)})))
+    applying = operation in ("apply", "replace")
+    params = dict(category="basic", preset="FT_Mosaic") if applying else {}
+    action = "apply" if applying else operation
+    result = effects.change(st, 1, "clip", action, effect_id="fx" if active else None, preview=True, **params)
+    assert result["status"] == "preview" and result["effect"] == active and result["operation"] == operation
+    assert result["edits"] == int(operation != "enable")
+    if applying:
+        assert result["target"] == {"preset": "FT_Mosaic", "enabled": True, "parameters": {"blur": 0}}
+        assert effects.locate.call_args.args[-1] is False
+        effects.source_page.return_value = None, {}, {"FT_Mosaic": (135, 105)}
+        with pytest.raises(gui.StudioError):
+            effects.change(st, 1, "clip", "apply", effect_id="fx" if active else None, preview=True, **params)
+    else:
+        assert result["target"] == dict(active, enabled=operation == "enable")
+        effects.locate.assert_not_called()
+    st._send.assert_not_called()
+    assert active is None or active == film()
+
+
+def test_preview_cannot_initiate_a_download():
+    with pytest.raises(ValueError, match="download"):
+        effects.change(None, 1, "clip", "apply", "basic", "FT_Mosaic", download=True, preview=True)

@@ -2226,6 +2226,8 @@ Variable-speed labels use the full preset names. On an eight-second OSV, opening
 
 Disabling Videotape hid its label and moved the dashboard label into its former position. The connector matches the full label to the saved clip and checks it again before clicking. Right-clicking the effect label opened the clip context menu, where Delete targets the entire shot.
 
+With Rolling film 02 at 0.50 and A01 at 80%, the client opened Adjust through the timeline filter label and through the three-dot menu. Both routes checked the selected shot, linked resource, A01 caption, switch and strength. Use `dji_inspector` with `via="timeline"`, the selected `clip_id` and `section="adjust"` when status lists that badge. If Studio clips the code, zoom in or check `via="more"`.
+
 ### Video inspectors with text and overlapping soundtracks
 
 At 100% Windows scaling the test timeline contained a Free View OSV, a three-second native title and two five-second independent sounds starting twelve frames apart. The client selected the video, changed Rolling film 02 intensity from 1.00 to 0.41, applied A01 at 80%, set strength to 37% and replaced the effect with Videotape. The dashboard reported six available or selected indicators out of sixteen. The client hid the date indicator, disabled Videotape and reset A01 to 80%. Each edit checked the saved project including the title, both soundtracks and their assets.
@@ -2251,6 +2253,12 @@ With an eight-second OSV and a five-second independent WAV, the client applied F
 On a three-second MP4 appended to the OSV, the client applied Film frame 04 at frame 250, set intensity to 0.60 and reset it to 1.00. Applying the same effect to the OSV gave one shared resource with two references. Replacing only the MP4 effect with Film scratches left Film frame 04 on the OSV. The MP4 inspector reported zero sliders for Film scratches. A second timeline had an MP4, a MOV and a separate five-second WAV starting at three seconds. At frame 158 the client applied Film frame 03 to the MOV and set intensity to 0.70. All 20 protected nodes matched, including the preceding MP4 and the soundtrack.
 
 Rolling film 02 used the same intensity control on an OSV. The field saved 0.70 and the arrow restored 1.00. Its first download populated Studio's cache before the library caption could be confirmed. The connector now checks the caption up to three times without another press. A missing caption still prevents the drag. When Windows split the shortened Rolling film 02 caption into two lines, isolated reads at 2× and 3× agreed on both ends of the label. The connector required a unique match in Retro, applied it to an OSV and read back the intensity of 1.00.
+
+#### Restore one effect parameter
+
+For a single row, use `dji_effect` with `action="reset_parameter"`, the current effect ID and the parameter key from status. On Rolling film 02 this restored `style_factor` from 0.50 to 1.00 with A01 still at 80%. The operation uses the numeric controls. The arrow belongs to the whole effect.
+
+Use `preview=true` to check a planned edit before committing it. For example, an application preview of cached Videotape returned Speed 0.33, Horizontal 0.45 and Vertical 0.40 and left the project unchanged. To watch a sample instead, use `dji_effect_library`.
 
 #### Edit several effect controls
 

@@ -324,7 +324,7 @@ def browse(st, pid, category, preset=None):
 
 
 Parameter = Literal["blur", "blurSize", "strength", "style_factor", "speed", "horizon", "vertical", "all"]
-Action = Literal["apply", "enable", "disable", "status", "set", "slider", "increase", "decrease", "reset"]
+Action = Literal["apply", "enable", "disable", "status", "set", "slider", "increase", "decrease", "reset", "reset_parameter"]
 
 
 def cached(preset):
@@ -695,17 +695,23 @@ def restore_frame(st, pid, state, before, origin, handle):
 
 def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None, download=False, value=None,
            parameter=None, *, values=None, preview=False):
-    if action in ("status", "set", "slider", "increase", "decrease", "reset"):
+    if action in ("status", "set", "slider", "increase", "decrease", "reset", "reset_parameter"):
         from . import effect_controls
 
         if category is not None or preset is not None or download:
             raise ValueError("Omit the library options when using the Effects inspector")
         if action == "status" and preview:
-            raise ValueError("Preview is for numeric edits and reset")
+            raise ValueError("Use status without preview")
         return effect_controls.change(st, pid, clip_id, action, effect_id, value, parameter,
                                       values=values, preview=preview)
-    if preview or values is not None:
-        raise ValueError("Use preview or values only for Effects inspector adjustments")
+    if values is not None:
+        raise ValueError("Use values only for Effects inspector adjustments")
+    if preview and download:
+        raise ValueError("Omit download when previewing an effect edit")
+    if preview and action in ("enable", "disable") and not effect_id:
+        raise ValueError("Supply the current effect ID before previewing a switch")
+    if preview and action == "apply" and not (category and preset):
+        raise ValueError("Supply a category and preset for an application preview")
     if value is not None or parameter is not None:
         raise ValueError("Supply parameter and value only for Effects inspector adjustments")
     doc = draft.load(pid)[1]
@@ -733,11 +739,28 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
         _, _, direct = source_page(st, category, items, preset)
         if direct.get(preset) != (x-40, y-40) or not cached(preset):
             raise gui.StudioError(ui.STALE)
+        if preview:
+            from .effect_controls import configuration
+
+            defaults = configuration(preset)
+            if guard() != (left, top):
+                raise gui.StudioError(ui.STALE)
+            return {"status": "preview", "clip_id": clip_id, "frame": frame, "effect": active,
+                    "operation": "replace" if active else "apply", "category": category,
+                    "target": {"preset": preset, "enabled": True, "parameters": defaults or None},
+                    "edits": 1}
     else:
         ui.inspector(st, pid, "effects")
         point = switch(st, active)
         guard()
-        if active["enabled"] == (action == "enable"):
+        want = action == "enable"
+        if preview:
+            if switch(st, active) != point:
+                raise gui.StudioError(ui.STALE)
+            return {"status": "preview", "clip_id": clip_id, "frame": frame, "effect": active,
+                    "operation": action, "target": dict(active, enabled=want),
+                    "edits": int(active["enabled"] != want)}
+        if active["enabled"] == want:
             return {"status": "unchanged", "clip_id": clip_id, "effect": active}
     backup = str(draft.backup(pid))
     position = guard()

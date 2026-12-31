@@ -52,7 +52,7 @@ def choose(config, action, parameter):
 
 
 def desired(active, action, value, parameter=None, *, config=None):
-    if action not in ("status", "set", "slider", "increase", "decrease", "reset"):
+    if action not in ("status", "set", "slider", "increase", "decrease", "reset", "reset_parameter"):
         raise ValueError("Unknown Effects inspector action")
     if (action in ("set", "slider")) != (value is not None):
         raise ValueError("Supply value only for set or slider")
@@ -72,6 +72,8 @@ def desired(active, action, value, parameter=None, *, config=None):
             raise gui.StudioError("Unexpected saved effect parameters")
     if action == "reset":
         return dict(config) if key == "all" else config[key]
+    if action == "reset_parameter":
+        value = config[key]
     if action in ("increase", "decrease"):
         value = round(params[key]+(.01 if action == "increase" else -.01), 2)
     low, high = bounds(active["preset"], key)
@@ -235,7 +237,10 @@ def plan(active, config, action, parameter, value, values):
         current = active["parameters"][key]
         previous[key] = current
         limits = bounds(active["preset"], key)
-        edits.extend((key, method, wanted) for method, wanted in steps(action, current, goal, limits))
+        # Studio's reset arrow resets the entire effect. Restore one row
+        # through the same verified numeric controls used for a manual edit.
+        operation = "set" if action == "reset_parameter" else action
+        edits.extend((key, method, wanted) for method, wanted in steps(operation, current, goal, limits))
     return (previous if values is not None else current), edits
 
 

@@ -175,3 +175,38 @@ def test_more_menu_never_chooses_an_unverified_row(monkeypatch, case):
         cb.MoreMenu.open(menu, "speed")
     assert st._send.call_count == (1 if case == "changed" else 2)
     assert all(c.args[1:] == (223, 60) for c in st._send.call_args_list)
+
+
+@pytest.mark.parametrize("word,resource,match", [
+    ("FiltroAOI", "FT_StyleAir08", True), ("Filter: A02", "FT_StyleAir06", True),
+    ("Filtro BW01", "FT_StyleStyle", True), ("Free A01", "FT_StyleAir08", False),
+    ("Filter A02", "FT_StyleAir08", False), ("Filtro A0...", "FT_StyleAir08", False),
+    ("Filter A01", "local.cube", False),
+])
+def test_filter_badge_requires_linked_enabled_matching_resource(monkeypatch, word, resource, match):
+    st, clip, buttons = scene(monkeypatch)
+    clip["filter"] = dict(enabled=True, linked=True, resource=resource)
+    for disabled in (None, "enabled", "linked"):
+        if disabled:
+            clip["filter"][disabled] = False
+        st.ocr.side_effect = [[], [(word, ())], [], []]
+        assert ("adjust" in read(st, clip, buttons)) == (match and disabled is None)
+        if disabled:
+            clip["filter"][disabled] = True
+
+
+def test_filter_badge_verifies_inspector_resource_strength_and_switch(monkeypatch):
+    from dji360 import filter_library, filters
+
+    clip = {"filter": dict(strength=80, enabled=True, linked=True, resource="FT_StyleAir08")}
+    preset = {"category": "aerial", "preset": "A01"}
+    st = Mock()
+    monkeypatch.setattr(filters, "controls", Mock(return_value=(123, True, 80)))
+    monkeypatch.setattr(filter_library, "inspector_caption", Mock(return_value=("AOI", preset)))
+    assert cb.verify_filter(st, clip) == {"filter": clip["filter"], "library_preset": preset}
+    for enabled, strength, choice in [(False, 80, preset), (True, 81, preset), (True, 80, None),
+                                     (True, 80, dict(preset, preset="A02"))]:
+        filters.controls.return_value = (123, enabled, strength)
+        filter_library.inspector_caption.return_value = ("AOI", choice)
+        with pytest.raises(gui.StudioError):
+            cb.verify_filter(st, clip)

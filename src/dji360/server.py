@@ -401,11 +401,14 @@ def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: 
     inspector, enable or disable to toggle. Choose a parameter from status.controls and use set or slider
     within that control's min and max, or increase/decrease by 0.01. Rolling film 01 speed uses 1..10.
     With set or slider use values instead of parameter and value to adjust several rows in inspector order.
-    Use preview=true on numeric edits or reset to inspect the steps and Undo count without editing the draft.
+    Use preview=true on edits to check the target and Undo count without editing the draft.
+    An apply preview checks an installed tile and reports apply or replace. Omit download.
+    For playback of a sample use dji_effect_library instead.
     A precise target may need up to five extra steps, each creating a separate Undo entry.
     If interrupted, read status before continuing. Verified earlier steps can remain saved.
     Reset restores all defaults without removing the effect. For multiple rows specify parameter="all"
-    to confirm every change. Omit parameter on status.
+    to confirm every change. Reset_parameter restores only one named control to the installed default
+    through the verified numeric controls. Omit parameter on status.
     """
     with gui.studio(launch=False) as st:
         return _json(effects.change(st, project_id, clip_id, action, category, preset, effect_id, download,
@@ -1531,7 +1534,8 @@ def dji_inspector(project_id: int,
     with those resources. Audio requires an audio stream.
     Keep any native titles and independent audio rows visible for timeline badges and the clip menu.
     For via="timeline" give the selected clip_id at 100% Windows scaling. Status reports visible_badges.
-    Open video, effects, dashboard or speed by its label without scrolling the inspector strip.
+    Open video, effects, dashboard, speed or adjust (a recognized filter badge) by its label.
+    Adjust checks the visible Filter inspector against the saved preset and strength.
     For via="more", select exactly one clip and pass its clip_id at 100% scaling. Status opens the
     three-dot menu, reports menu_sections and closes it. Choose speed, dashboard, effects or adjust
     (a recognized filter) only if listed. Show the complete right edge and leave room for the menu.

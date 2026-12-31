@@ -82,6 +82,8 @@ def locate(st, buttons, clips, idx, boxes):
         text = labels.key(lines[0][0])
         matches = [section for section, options in names.items()
                    if any(text == labels.key(name) for name in options)]
+        if filter_badge(clips[idx], text):
+            matches.append("adjust")
         if not matches:
             continue
         if len(matches) != 1 or matches[0] in found:
@@ -121,7 +123,7 @@ class Badges:
         return found
 
     def open(self, section):
-        if section not in ("status", "video", "effects", "dashboard", "speed"):
+        if section not in ("status", "video", "effects", "dashboard", "speed", "adjust"):
             raise ValueError("Use the inspector tabs for this section")
         found = self.read()
         if section != "status":
@@ -138,6 +140,8 @@ class Badges:
             result["highlighted_preset"] = check_graph(self.st, preset)
             result["preset"] = preset
             result["points"] = self.clip["curve_speeds"]
+        if section == "adjust":
+            result.update(verify_filter(self.st, self.clip))
         after = self.read()
         if section != "status" and (section != result["section"] or section not in after):
             raise gui.StudioError("Cannot verify the inspector opened by the timeline label")
@@ -170,20 +174,41 @@ def more_button(image, boxes, idx):
     raise gui.StudioError("Cannot verify the three dots on the selected shot")
 
 
+def filter_badge(clip, text):
+    """Match the full visible filter code against the shot's native resource."""
+    from . import filter_library
+
+    active = clip.get("filter", {})
+    if not active.get("enabled") or not active.get("linked"):
+        return False
+    for prefix in labels.LABELS["filter"]:
+        prefix = labels.key(prefix)
+        if text.startswith(prefix) and any(
+                resource == active.get("resource") and filter_library.match(code, text[len(prefix):])
+                for code, resource in filter_library.KNOWN_RESOURCES.items()):
+            return True
+    return False
+
+
+def verify_filter(st, clip):
+    from . import filter_library, filters
+
+    right, enabled, strength = filters.controls(st)
+    active = clip["filter"]
+    resource = active["resource"]
+    _, preset = filter_library.inspector_caption(st, right, resource)
+    if (not enabled or strength != active["strength"] or not preset
+            or filter_library.KNOWN_RESOURCES.get(preset["preset"]) != resource):
+        raise gui.StudioError("Check the active filter, name and strength")
+    return {"library_preset": preset, "filter": active}
+
+
 def menu_section(clip, text, names):
     text = labels.key(text)
     hits = [section for section in ("effects", "dashboard", "speed")
             if any(labels.key(t) == text for t in names.get(section, ()))]
-    active = clip.get("filter", {})
-    if active.get("enabled") and active.get("linked"):
-        from . import filter_library
-
-        for prefix in labels.LABELS["filter"]:
-            prefix = labels.key(prefix)
-            if text.startswith(prefix) and any(
-                    resource == active.get("resource") and filter_library.match(code, text[len(prefix):])
-                    for code, resource in filter_library.KNOWN_RESOURCES.items()):
-                hits.append("adjust")
+    if filter_badge(clip, text):
+        hits.append("adjust")
     return hits[0] if len(hits) == 1 else None
 
 
@@ -291,16 +316,7 @@ class MoreMenu(Badges):
         if section in ("effects", "dashboard") and result.get("enabled") is not True:
             raise gui.StudioError("The applied effect and inspector switch disagree")
         if section == "adjust":
-            from . import filter_library, filters
-
-            right, enabled, strength = filters.controls(st)
-            resource = self.clip["filter"]["resource"]
-            _, preset = filter_library.inspector_caption(st, right, resource)
-            if (not enabled or strength != self.clip["filter"]["strength"] or not preset
-                    or filter_library.KNOWN_RESOURCES.get(preset["preset"]) != resource):
-                raise gui.StudioError("Check the active filter, name and strength")
-            result["library_preset"] = preset
-            result["filter"] = self.clip["filter"]
+            result.update(verify_filter(st, self.clip))
         if section == "speed" and (preset := variable_preset(self.clip)):
             result.update(preset=preset, highlighted_preset=check_graph(st, preset),
                           points=self.clip["curve_speeds"])

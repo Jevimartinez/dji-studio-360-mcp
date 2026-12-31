@@ -329,13 +329,16 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
     player = Player(st, pid)
     original = draft.summarize(draft.load(pid)[1])
     rows = timeline.tracks(original)
-    paired = (soundtrack and len(rows) == 2
-              and [t["type"] for t in original["tracks"]] == [1, 2]
-              and all(c["type"] == "AudioClip" for c in rows[1]))
+    from . import audio_layers
+
+    paired = (soundtrack and len(rows) >= 2
+              and [t["type"] for t in original["tracks"]] == [1]+[2]*(len(rows)-1)
+              and all(c["type"] == "AudioClip" for row in rows[1:] for c in row))
+    layered = paired and len(rows) > 2
     if player.running() or (len(rows) != 1 and not paired):
         raise gui.StudioError("Pause and use one populated video track")
     clips = rows[0]
-    all_clips = clips+rows[1] if paired else clips
+    all_clips = [c for row in rows for c in row]
     frame = player.frame()
 
     def state():
@@ -343,8 +346,12 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
         points = []
         if paired:
             image = st.shot()
-            timeline.check_pair(image, boxes[0][1], player.scale, original["tracks"])
-            for i, (point, selected) in enumerate(audio_bands(image, boxes[0][1]+81, rows[1])):
+            if layered:
+                bands, _ = audio_layers.inspect(image, boxes, original["tracks"], player.scale)
+            else:
+                timeline.check_pair(image, boxes[0][1], player.scale, original["tracks"])
+                bands = audio_bands(image, boxes[0][1]+81, rows[1])
+            for i, (point, selected) in enumerate(bands):
                 points.append(point)
                 if selected:
                     active.append(len(clips)+i)
@@ -353,7 +360,10 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
     boxes, active, points = state()
     desired = active
     if ids is not None:
-        desired = paired_indices(clips, rows[1], ids) if paired else selection_indices(clips, ids)
+        if layered:
+            desired = audio_layers.indices(rows, ids)
+        else:
+            desired = paired_indices(clips, rows[1], ids) if paired else selection_indices(clips, ids)
     if active != desired:
         if (state() != (boxes, active, points)
                 or draft.summarize(draft.load(pid)[1]) != original):
@@ -365,7 +375,12 @@ def select_ids(st, pid, ids, *, allow_flat=True, soundtrack=False):
             if len(desired) == 1 and desired[0] not in active:
                 st.click(*points[desired[0]-len(clips)])
             else:
-                drag = paired_marquee(st.shot(), boxes, rows, desired)
+                if layered:
+                    image = st.shot()
+                    _, density = audio_layers.inspect(image, boxes, original["tracks"], player.scale)
+                    drag = audio_layers.marquee(image, boxes[0][1], rows, desired, density)
+                else:
+                    drag = paired_marquee(st.shot(), boxes, rows, desired)
                 player.check()
                 ui._drag(st, st.hwnd, *drag)
         # Clicking a movement, tracking or region bar also seeks. A marquee

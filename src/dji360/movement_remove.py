@@ -4,13 +4,13 @@ from __future__ import annotations
 import time
 from copy import deepcopy
 
-from . import clip_menu, draft, framing, gui, movement, native, studio_ui as ui, timeline, tracking_range, tracking_reset
+from . import draft, framing, gui, movement, native, studio_ui as ui, timeline, tracking_range, tracking_reset
 from .playback import Player
 
 
 def plan(pid, summary, nodes, clip_id, group_id, frame, fps):
-    idx = clip_menu.index_of(summary, clip_id)
-    shot = timeline.tracks(summary)[0][idx]
+    idx, clips = movement.picture_target(summary, clip_id)
+    shot = clips[idx]
     groups = shot.get("keyframe_groups", [])
     if (shot.get("view_mode") != "free view" or shot.get("speed_type") == 3 or shot.get("speed") != 1
             or not group_id or type(frame) is not int or set(nodes) != {g["id"] for g in groups}
@@ -45,7 +45,17 @@ def geometry(image, header, shot, info, fps):
         return sum(all(abs(c-d) <= 9 for c, d in zip(pixels[x, y+row][:3], color)) for x in xs) >= .9*len(xs)
 
     def diamond(x):
-        return all(min(pixels[x+dx, y+dy][:3]) > 200 for dx in (-5, 5) for dy in (33, 35))
+        # A pink connector between adjacent movements crosses the white
+        # diamond. Require its exact color and a white sample on both sides.
+        for u in (x-5, x+5):
+            if min(pixels[u, y+33][:3]) <= 200:
+                return False
+            middle = pixels[u, y+35][:3]
+            if min(middle) <= 200 and (
+                    min(pixels[u, y+37][:3]) <= 200
+                    or any(abs(c-d) > 9 for c, d in zip(middle, (248, 145, 161)))):
+                return False
+        return True
 
     selected = band(59, (161, 110, 73))
     orange = (255, 147, 51)
@@ -55,7 +65,7 @@ def geometry(image, header, shot, info, fps):
         outside = (x for x in range(left+4, right-3) if x < a-4 or x > b+4)
         if any(all(abs(c-d) < 10 for c, d in zip(pixels[x, y+59][:3], (161, 110, 73))) for x in outside):
             raise gui.StudioError("Selected movement extends past its saved limits")
-    elif not (band(25, orange) and band(43, orange)):
+    elif not any(band(25+dy, orange) and band(43+dy, orange) for dy in (0, 1)):
         raise gui.StudioError("Cannot verify the orange movement strip")
     start, end = timeline.ranges([shot], fps)[0]
     step = (right-left)/(end-start)
@@ -75,7 +85,7 @@ def removed(before, after, idx, group_id, doc, preserved):
     if len(keep) != len(groups)-1:
         return False
     rows = timeline.tracks(after)
-    if len(rows) != 1 or len(rows[0]) <= idx:
+    if len(rows) != len(timeline.tracks(before)) or len(rows[0]) <= idx:
         return False
     shot = rows[0][idx]
     if keep:
@@ -96,23 +106,26 @@ def change(st, pid, clip_id, group_id, expected_frame, expected_revision=None, c
     player = Player(st, pid)
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    idx = clip_menu.index_of(before, clip_id)
-    clips = timeline.tracks(before)[0]
+    idx, clips = movement.picture_target(before, clip_id)
     shot = clips[idx]
     groups = shot.get("keyframe_groups", [])
     snapshot = movement.saved_groups(doc, clip_id, groups)
     _, info = plan(pid, before, snapshot, clip_id, group_id, expected_frame, player.fps)
+    layers = native.tracking_layers(doc, before, movements=True)
+    if layers:
+        protected = native.tracking_channels(doc, shot, [group_id], movements=True)
+        info["expected_revision"] = tracking_reset.revision(pid, clip_id, expected_frame, doc, info["expected_revision"])
     if (confirm or expected_revision is not None) and expected_revision != info["expected_revision"]:
         raise ValueError("Confirm the expected_revision from a fresh movement removal preview")
 
     def selection():
         player.check()
-        boxes, selected = framing.selection(st, clips, player.scale)
+        boxes, selected = framing.layer_selection(st, player, before)
         current = draft.load(pid)[1]
         if (selected != [idx] or player.scale != 1 or player.running() or player.frame() != expected_frame
-                or draft.summarize(current) != before or movement.saved_groups(current, clip_id, groups) != snapshot):
+                or current != doc or draft.summarize(current) != before):
             raise gui.StudioError("Select the target shot and pause on the expected frame at 100% scaling")
-        return geometry(st.shot(), boxes[idx], shot, info, player.fps)
+        return geometry(st.shot(), framing.osv_header(boxes[idx], clips), shot, info, player.fps)
 
     shape, _ = selection()
     if not confirm:
@@ -151,7 +164,9 @@ def change(st, pid, clip_id, group_id, expected_frame, expected_revision=None, c
             continue
         player.check()
         if (player.running() or player.frame() != expected_frame
-                or not removed(before, after, idx, group_id, saved, keep)):
+                or not removed(before, after, idx, group_id, saved, keep)
+                or layers and (native.tracking_layers(saved, after, movements=True) != layers
+                               or native.tracking_channels(saved, shot) != protected)):
             break
         return dict(info, status="verified", backup=backup, removed_group=group_id,
                     static_view=timeline.tracks(after)[0][idx].get("static_view"))

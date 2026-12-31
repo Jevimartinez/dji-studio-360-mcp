@@ -95,7 +95,7 @@ def plan(pid, summary, nodes, clip_id, frame, fps, *, channel=None):
 
 
 def movement_plan(pid, summary, nodes, channel, clip_id, frame, fps):
-    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False)
+    idx, clip = native.tracking_target(summary, frame, fps, clip_id, frame, False, titles=True)
     spans = movement.group_ranges(clip, fps)
     refs = channel.get("group_refs", [])
     if (not clip_id or not spans or clip.get("speed_type") == 3 or clip.get("speed") != 1
@@ -199,7 +199,7 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         _, clip = camera_target(before, expected_frame, player.fps)
     else:
         _, clip = native.tracking_target(before, expected_frame, player.fps, clip_id, expected_frame, False,
-                                         direction_lock=not movements, titles=not movements)
+                                         direction_lock=not movements, titles=True)
     groups = clip.get("keyframe_groups", [])
     nodes = native.originals(doc, groups)
     if movements:
@@ -212,10 +212,10 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
     else:
         channel = native.tracking_channel(doc, clip)
         idx, info = plan(pid, before, nodes, clip_id, expected_frame, player.fps, channel=channel)
+    if not camera:
         protected = native.tracking_channels(doc, clip)
-        retained = native.tracking_channels(doc, clip, nodes, keys=True, offset=True)
-    tracking = not camera and not movements
-    layers = native.tracking_layers(doc, before) if camera or tracking else {}
+        retained = native.tracking_channels(doc, clip, nodes, keys=True, offset=True, movements=movements)
+    layers = native.tracking_layers(doc, before, movements=movements)
     if layers and (not camera or info["can_reset"]):
         info["expected_revision"] = revision(pid, clip_id, expected_frame, doc, info["expected_revision"])
     if camera and not info["can_reset"] and (confirm or expected_revision is not None):
@@ -231,7 +231,7 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         saved = draft.load(pid)[1]
         if ((layers and saved != doc) or draft.summarize(saved) != before or native.originals(saved, groups) != nodes
                 or camera and camera_state(saved, clip) != protected
-                or tracking and native.tracking_channels(saved, clip) != protected
+                or not camera and native.tracking_channels(saved, clip) != protected
                 or movements and native.free_channel(saved, clip_id) != channel):
             raise gui.StudioError(ui.STALE)
 
@@ -268,9 +268,9 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         player.check()
         if (player.running() or player.frame() != expected_frame
                 or not verified(before, after, idx, saved, movements=movements)
-                or (layers and native.tracking_layers(saved, after) != layers)
+                or (layers and native.tracking_layers(saved, after, movements=movements) != layers)
                 or camera and camera_state(saved, clip, cleared=True) != retained
-                or tracking and native.tracking_channels(saved, clip, offset=True) != retained):
+                or not camera and native.tracking_channels(saved, clip, offset=True) != retained):
             break
         if camera:
             return {**info, "status": "verified", "backup": backup, "removed_groups": len(groups)}

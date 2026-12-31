@@ -320,7 +320,14 @@ def test_movement_reset_checks_raw_manual_keys_before_click(monkeypatch):
     before, nodes, channel = movement_fixture()
     player.fps = 10
     player.frame.return_value = 28
-    monkeypatch.setattr(reset.draft, "load", lambda _: (None, {"data": {"nodes": list(nodes.values())}}))
+    for n in nodes.values():
+        n["parent_id"] = "active"
+    doc = {"data": {"nodes": [
+        {"id": "test", "__type__": "PanoramaVideo", "freedom_kfs_id": "active", "freedom_view_id": "view"},
+        {"id": "view", "__type__": "PanoramaViewData", "parent_id": "test"},
+        dict(channel, id="active", __type__="PanoramaViewKeyframes", parent_id="test"),
+        *nodes.values(), *audio_nodes()]}}
+    monkeypatch.setattr(reset.draft, "load", lambda _: (None, doc))
     monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(before))
     monkeypatch.setattr(reset.native, "free_channel", lambda *_: deepcopy(channel))
     preview = reset.change(st, 1, "test", 28, movements=True)

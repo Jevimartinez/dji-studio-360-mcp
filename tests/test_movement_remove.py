@@ -17,7 +17,7 @@ def fixture():
     shot = {"clip_id": "clip", "type": "PanoramaVideo", "view_mode": "free view", "speed": 1,
             "timeline": [8, 24], "source_in": 16, "keyframes": [],
             "keyframe_groups": [group("a", 1), group("b", 7)]}
-    doc = {"tracks": [{"clips": [shot]}]}
+    doc = {"tracks": [{"type": 1, "id": "video", "clips": [shot]}]}
     return doc, shot, {"a": {"p": 11}, "b": {"p": 12}}
 
 
@@ -73,7 +73,8 @@ def test_confirm_exact_removal_requires_unmodified_neighbors_and_no_stale_refere
     assert not rm.removed(before, after, 0, "a", saved, keep)
 
 
-def test_compact_strip_and_selected_block_are_distinct(monkeypatch):
+@pytest.mark.parametrize("dy", [0, 1])
+def test_compact_strip_and_selected_block_are_distinct(monkeypatch, dy):
     before, shot, nodes = fixture()
     _, info = rm.plan(1, before, nodes, "clip", "a", 330, 30)
     monkeypatch.setattr(rm.tracking_range, "shot_geometry", lambda *_: (100, 900, 150, 350))
@@ -85,8 +86,11 @@ def test_compact_strip_and_selected_block_are_distinct(monkeypatch):
 
     with pytest.raises(gui.StudioError):
         geometry()
-    for y in (225, 243):
-        draw.line((155, y, 345, y), fill=(255, 147, 51))
+    draw.line((155, 225+dy, 345, 225+dy), fill=(255, 147, 51))
+    draw.line((155, 244-dy, 345, 244-dy), fill=(255, 147, 51))
+    with pytest.raises(gui.StudioError, match="strip"):
+        geometry()
+    draw.line((155, 243+dy, 345, 243+dy), fill=(255, 147, 51))
     shape, selected = geometry()
     assert not selected and shape[-2:] == (300, 235)
     draw.line((150, 259, 349, 259), fill=(161, 110, 73))
@@ -95,6 +99,15 @@ def test_compact_strip_and_selected_block_are_distinct(monkeypatch):
     for x in (150, 350):
         draw.rectangle((x-6, 232, x+6, 236), fill="white")
     assert geometry() == (shape, True)
+    draw.line((145, 235, 149, 235), fill=(248, 145, 161))
+    with pytest.raises(gui.StudioError, match="diamonds"):
+        geometry()
+    draw.line((145, 237, 149, 237), fill="white")
+    assert geometry() == (shape, True)
+    draw.line((145, 235, 149, 235), fill=(255, 147, 51))
+    with pytest.raises(gui.StudioError, match="diamonds"):
+        geometry()
+    draw.line((145, 235, 149, 235), fill="white")
     draw.line((451, 259, 600, 259), fill=(161, 110, 73))
     with pytest.raises(gui.StudioError):
         geometry()
@@ -121,7 +134,7 @@ def test_remove_requires_preview_and_verified_range_before_one_delete(monkeypatc
     monkeypatch.setattr(rm.draft, "summarize", lambda doc: doc)
     monkeypatch.setattr(rm.draft, "backup", Mock(return_value="backup"))
     monkeypatch.setattr(rm.movement, "saved_groups", lambda *args: nodes)
-    monkeypatch.setattr(rm.framing, "selection", lambda *args: (["box"], [0]))
+    monkeypatch.setattr(rm.framing, "layer_selection", lambda *args: (["box"], [0]))
     monkeypatch.setattr(rm.ui, "controls", lambda st: [({"role": "Edit"}, Mock(HasKeyboardFocus=case == "focus"))])
     monkeypatch.setattr(rm, "geometry", lambda *args:
                         (("moved" if case == "wrong" and st._send.called else shape), case != "highlight"))
@@ -172,3 +185,22 @@ def test_separate_resource_history_step_requires_only_a_matching_asset_and_metad
         damaged["data"]["nodes"][pos].update(extra)
         assert not rm.timeline.movement_history(small, damaged)
     assert not rm.timeline.movement_history(small, small)
+
+
+def test_removing_one_movement_requires_unchanged_title_and_audio(monkeypatch):
+    before, _, nodes = fixture()
+    before["tracks"].extend([
+        dict(id="title", type=3, clips=[dict(clip_id="caption", type="TextClip", text="Hello")]),
+        dict(id="sound", type=2, clips=[dict(clip_id="wav", type="AudioClip", audio={"extracted": False})])])
+    idx, result = rm.plan(1, before, nodes, "clip", "a", 330, 30)
+    assert idx == 0 and result["preserved_groups"] == ["b"]
+    after = deepcopy(before)
+    after["tracks"][0]["clips"][0]["keyframe_groups"].pop(0)
+    monkeypatch.setattr(rm.native, "free_channel", lambda *_: {"group_refs": [{"g": "b"}]})
+    monkeypatch.setattr(rm.movement, "saved_groups", lambda *_: {"b": nodes["b"]})
+    args = before, after, idx, "a", {"data": {"nodes": []}}, {"b": nodes["b"]}
+    assert rm.removed(*args)
+    after["tracks"][1]["clips"][0]["text"] = "Changed"
+    assert not rm.removed(*args)
+    after["tracks"].pop()
+    assert not rm.removed(*args)

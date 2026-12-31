@@ -117,7 +117,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         raise gui.StudioError("Pause at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    clips = framing.video_layer(before)
+    clips = timeline.layer_video(before)
+    layers = native.tracking_layers(doc, before)
     idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
     clip = clips[idx]
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
@@ -134,14 +135,12 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
     def guard():
         player.check()
         current = draft.load(pid)[1]
-        boxes, selected = framing.video_selection(st, before, 1)
-        if (selected != [idx] or player.running() or draft.summarize(current) != before
-                or native.originals(current, groups) != old_nodes
-                or protected(current, clip, group_id, edge) != state):
+        boxes, selected = framing.layer_selection(st, player, before)
+        if selected != [idx] or player.running() or current != doc:
             raise gui.StudioError(ui.STALE)
         return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, visible, player.fps)
 
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     left, right, a, b, y, selected = guard()
     x, end = drag_points(left, right, a, b, first, last, edge, expected_frame, frame, target)
     if not selected:
@@ -168,7 +167,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
             player.check()
             current = timeline.tracks(after)[0][idx]
             updated = next(g for g in current["keyframe_groups"] if g["id"] == group_id)
-            if protected(saved, current, group_id, edge) != state:
+            if (protected(saved, current, group_id, edge) != state
+                    or native.tracking_layers(saved, after) != layers):
                 break
             return dict(result, status="verified", group=updated, backup=backup,
                         **regions.portion(current, updated, player.fps))

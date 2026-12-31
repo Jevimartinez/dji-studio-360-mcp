@@ -161,6 +161,10 @@ def test_locked_reset_rejects_mismatched_paths_and_keys(problem):
         reset.plan(1, before, paths, "test", 7, 3, channel=channel)
 
 
+def audio_nodes():
+    return [dict(id="audio", __type__="Track"), dict(id="sound", __type__="AudioClip", parent_id="audio")]
+
+
 def camera_fixture():
     before, nodes = fixture()
     clip = before["tracks"][0]["clips"][1]
@@ -240,7 +244,7 @@ def test_camera_preview_and_stale_confirmation_never_click(monkeypatch):
     doc = {"data": {"nodes": [
         dict(id="test", __type__="PanoramaVideo", view_type=2, viewing_kfs_id="key"),
         dict(id="key", parent_id="test", __type__="PanoramaViewKeyframes", view_type=2, group_refs=refs),
-        *nodes.values()]}}
+        *nodes.values(), *audio_nodes()]}}
     monkeypatch.setattr(reset.draft, "load", lambda _: (None, doc))
     monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(before))
     preview = reset.change(st, 1, "test", 35, camera=True)
@@ -363,7 +367,7 @@ def editor(monkeypatch):
         {"id": "test", "__type__": "PanoramaVideo", "freedom_kfs_id": "channel", "freedom_view_id": "view"},
         {"id": "view", "parent_id": "test", "__type__": "PanoramaViewData"},
         {"id": "channel", "__type__": "PanoramaViewKeyframes", "parent_id": "test",
-         "group_refs": [{"g": "left"}, {"g": "right"}]}, *nodes.values()]}}
+         "group_refs": [{"g": "left"}, {"g": "right"}]}, *nodes.values(), *audio_nodes()]}}
     st, player = Mock(), Mock(scale=1, fps=3)
     player.running.return_value = False
     player.frame.return_value = 7
@@ -383,6 +387,7 @@ def editor(monkeypatch):
 def test_manual_key_change_after_reset_preview_does_not_click(monkeypatch):
     st, _, _ = editor(monkeypatch)
     before, _, _, channel, doc = locked_paths()
+    doc["data"]["nodes"].extend(audio_nodes())
     monkeypatch.setattr(reset.draft, "load", lambda _: (None, deepcopy(doc)))
     monkeypatch.setattr(reset.draft, "summarize", lambda _: deepcopy(before))
     preview = reset.change(st, 1, "test", 7)
@@ -429,7 +434,6 @@ def test_title_metadata_change_invalidates_reset_before_click(monkeypatch):
     summary = reset.draft.summarize(doc)
     summary["tracks"].append(dict(id="text", type=3, clips=[dict(clip_id="caption", type="TextClip")]))
     doc["data"]["nodes"].extend([
-        dict(id="audio", __type__="Track"), dict(id="sound", __type__="AudioClip", parent_id="audio"),
         dict(id="text", __type__="Track"), dict(id="caption", __type__="TextClip", parent_id="text"),
         dict(id="format", __type__="TextBasicFilter", parent_id="caption", opacity=1.),
     ])
@@ -443,3 +447,17 @@ def test_title_metadata_change_invalidates_reset_before_click(monkeypatch):
         reset.change(st, 1, "test", 7, preview["expected_revision"], True)
     reset.draft.backup.assert_not_called()
     st._send.assert_not_called()
+
+
+def test_camera_reset_on_title_and_audio_timeline():
+    before, nodes = camera_fixture()
+    before["tracks"].append(dict(id="text", type=3, clips=[
+        dict(type="TextClip", clip_id="caption", timeline=[2., 4.])]))
+    idx, result = reset.region_plan(1, before, nodes, "test", 35, 10)
+    assert idx == 1 and result["can_reset"] and result["region_keys"] == 4
+    before["tracks"][-1]["clips"][0]["timeline"][1] = 3.8
+    changed = reset.region_plan(1, before, nodes, "test", 35, 10)[1]
+    assert changed["expected_revision"] != result["expected_revision"]
+    before["tracks"][1]["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError, match="independent"):
+        reset.region_plan(1, before, nodes, "test", 35, 10)

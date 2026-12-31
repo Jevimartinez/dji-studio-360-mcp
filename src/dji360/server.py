@@ -989,7 +989,8 @@ def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, va
 def dji_perspective(project_id: int, clip_id: str, mode: framing.Perspective, apply_all: bool = False,
                     via: Literal["inspector", "timeline"] = "inspector") -> str:
     """Set the selected OSV shot to Camera View, Direction Lock or Free View through Studio.
-    Pause inside the selected shot on one visible video track. It can sit between flat shots above multiple visible soundtracks.
+    Pause inside the selected shot. It can sit between flat shots with multiple independent soundtracks.
+    With titles, show every row from the start and select only the video at 100% scaling.
     Each perspective owns separate keys. Set via="timeline" for the shot label dropdown
     at 100% Windows scaling. Show the entire label. Apply all requires the inspector and OSV shots throughout.
     Only use apply_all on explicit request to propagate the already selected mode to all clips.
@@ -1873,7 +1874,8 @@ def dji_region_keyframe(project_id: int, clip_id: str, action: regions.Action, e
                         group_id: str | None = None) -> str:
     """Add or remove one native Camera View region key on a selected normal-speed OSV shot at 100%.
 
-    Pause at expected_frame. Supply the type 3 group_id inside an existing region.
+    Pause at expected_frame. With titles and sound, show all rows from zero and select only the video.
+    Supply the type 3 group_id inside an existing region.
     Omit it to create a new region outside the others. Removing the last key removes that region.
     """
     with gui.studio(launch=False) as st:
@@ -1886,6 +1888,7 @@ def dji_reset_regions(project_id: int, clip_id: str, expected_frame: int,
     """Preview removal of ALL Camera View regions and keys on a normal-speed OSV shot.
     Select the shot and pause on it at 100% scaling. The Manual Framing reset arrow clears
     even regions away from the playhead. Review key_frames including hidden keys after cuts.
+    With titles and sound, show all rows from zero and select only the video.
     If can_reset is false, all regions are hidden and Studio disables this button.
     Compare visible_range, visible_frames and hidden_count. Then repeat with expected_revision
     and confirm=true. To delete only one visible key, use dji_region_keyframe instead.
@@ -1913,6 +1916,7 @@ def dji_move_keyframe(project_id: int, clip_id: str, expected_frame: int, frame:
 def dji_region_range(project_id: int, clip_id: str, group_id: str, edge: tracking_range.Edge,
                      expected_frame: int, frame: int) -> str:
     """Drag one blue Camera View region handle. Pause at 100% scaling with the whole shot visible.
+    With titles or independent sound, show all rows from zero. The tool selects the video.
     Confirm the current edge in timeline frames. Start is inclusive and end exclusive. Keep all keys
     inside and avoid other regions. Only the handle being moved must be visible after a cut.
     Zoom to about two pixels per frame or more. Check the saved

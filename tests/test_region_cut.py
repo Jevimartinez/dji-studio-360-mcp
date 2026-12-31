@@ -242,3 +242,32 @@ def test_layered_animation_only_unlocks_easing_in_the_selected_region():
     nodes["two"]["parent_id"] = "free"
     with pytest.raises(gui.StudioError, match="Camera View"):
         protected()
+
+
+def test_region_key_guard_preserves_hidden_free_view_and_dashboard():
+    from dji360 import regions
+
+    summary, doc = camera()
+    shot = timeline.tracks(summary)[0][0]
+    state = regions.camera_state(doc, shot, removing=True)
+    saved = deepcopy(doc)
+    nodes = timeline.history_nodes(saved)
+    nodes["two"]["keyframes"].pop()
+    shot["keyframe_groups"][1]["keyframes"].pop()
+    shot["keyframe_groups"][1]["samples"] -= 1
+    assert regions.camera_state(saved, shot, removing=True) == state
+    for target, key in [("panel", "custom_data"), ("free", "keyframes")]:
+        changed = deepcopy(saved)
+        timeline.history_nodes(changed)[target].pop(key)
+        assert regions.camera_state(changed, shot, removing=True) != state
+
+
+def test_region_edit_rejects_changes_to_surviving_references():
+    from dji360 import regions
+
+    summary, doc = camera()
+    shot = timeline.tracks(summary)[0][0]
+    saved = deepcopy(doc)
+    timeline.history_nodes(saved)["key"]["group_refs"][0]["kt"] = 1
+    assert regions.key_state(doc, shot, {"one", "two"}) != regions.key_state(saved, shot, {"one", "two"})
+    assert regions.key_state(doc, shot, {"two"}) == regions.key_state(saved, shot, {"two"})

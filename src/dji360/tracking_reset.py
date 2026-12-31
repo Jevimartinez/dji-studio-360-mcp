@@ -8,6 +8,7 @@ import time
 
 from . import draft, framing, gui, movement, native, regions, studio_ui as ui, timeline, tracking_range
 from .playback import Player
+from .regions import camera_state
 
 
 def revision(pid, clip_id, frame, summary, nodes):
@@ -17,7 +18,7 @@ def revision(pid, clip_id, frame, summary, nodes):
 
 
 def camera_target(summary, frame, fps):
-    clips = framing.video_layer(summary)
+    clips = timeline.layer_video(summary)
     idx, clip, _, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)
     if (clip.get("view_mode") != "camera view" or clip["type"] != "PanoramaVideo"
             or clip.get("speed_type") == 3 or clip.get("speed") != 1 or clip["keyframes"]):
@@ -56,26 +57,6 @@ def region_plan(pid, summary, nodes, clip_id, frame, fps, *, protected=None):
     else:
         info["reason"] = "All regions are hidden by the cut. Studio disables the reset arrow on this shot."
     return idx, info
-
-
-def camera_state(doc, clip, *, cleared=False, removing=False):
-    """Keep inactive perspectives, neighboring regions and dashboard layouts exact."""
-    from .tracking_cut import framing_nodes
-
-    current = dict(clip, keyframe_groups=[]) if cleared else clip
-    channel = regions.channel(doc, current)
-    keep = framing_nodes(doc)
-    ids = {group["id"] for group in clip.get("keyframe_groups", [])}
-    if any(n.get("__type__") == "PanoramaViewKeyframes" and n.get("id") != channel["id"]
-           and any(r.get("g") in ids for r in n.get("group_refs", [])) for n in keep.values()):
-        raise gui.StudioError("Cannot clear a region shared with another view")
-    if not (cleared or removing):
-        return keep
-    if removing:
-        for gid in ids:
-            keep.pop(gid)
-    keep[channel["id"]] = {k: v for k, v in channel.items() if k != "group_refs"}
-    return keep
 
 
 def plan(pid, summary, nodes, clip_id, frame, fps, *, channel=None):
@@ -234,8 +215,8 @@ def change(st, pid, clip_id, expected_frame, expected_revision=None, confirm=Fal
         protected = native.tracking_channels(doc, clip)
         retained = native.tracking_channels(doc, clip, nodes, keys=True, offset=True)
     tracking = not camera and not movements
-    layers = native.tracking_layers(doc, before) if tracking and any(t["type"] == 3 for t in before["tracks"]) else {}
-    if layers:
+    layers = native.tracking_layers(doc, before) if camera or tracking else {}
+    if layers and (not camera or info["can_reset"]):
         info["expected_revision"] = revision(pid, clip_id, expected_frame, doc, info["expected_revision"])
     if camera and not info["can_reset"] and (confirm or expected_revision is not None):
         raise gui.StudioError(info["reason"])

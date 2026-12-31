@@ -664,6 +664,20 @@ The circular arrow on an unkeyed Free View shot is `dji_view` with `setting="res
 
 For a keyed Free View shot the circular arrow in Manual Framing is `dji_clear_view_keys`. It removed both keys of the selected shot, preserved the second shot and left a static view. Undo restored the keys. The tool requires the saved clip ID and expected count, and rejects tracking groups.
 
+### Camera View regions with titles and sound
+
+This check used the same eight-second shot and two Free View keys as the [perspective menu test](#perspective-menus-with-titles-and-sound). At timeline zoom 39, adding a Camera View key at 105 created a blue region from 15 through 194. The MCP inserted another key at 75, with the title still visible. Dragging the left edge from 15 to 36 and the exclusive right edge from 195 to 171 kept both keys at their exact times.
+
+| Control | Saved result |
+| --- | --- |
+| Pitch and Zoom at 75 | Numeric pitch −22°, then a six-pixel drag left from FOV 73.71° and distortion 0.30 to 69.81° and 0.27 |
+| Player drag at 105 | Yaw 191.85° and pitch −26.34°. The first key and both lenses stayed fixed. |
+| Linear at 90 | Only the outgoing curve on 75 changed from code 3 to 1. |
+| Remove key | Removing 75 kept the region and its key at 105. Removing 105 cleared the region. |
+| Clear Free View keys | After switching back to Free View, confirming the clip and two keys cleared them and restored a static 60° view. |
+
+After Undo restored both region keys, `dji_reset_regions` at 90 previewed one region and two keys. Confirming the revision cleared the region. Saved data checks covered inactive perspectives, remaining region references, title formatting, audio and image scale.
+
 ### Framing under a title
 
 At 100% Windows scaling the eight-second Free View shot had a title through frame 89 and a separate audio clip through frame 149. Only the video was selected. At frame 45 the MCP operated the Video inspector and checked the saved project after each change. The title, audio, timing and image transform stayed fixed, including 100% scale on both axes.

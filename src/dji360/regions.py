@@ -56,7 +56,7 @@ def portion(clip, group, fps):
 
 
 def target(summary, clip_id, fps, frame, action, group_id):
-    clips = framing.video_layer(summary)
+    clips = timeline.layer_video(summary)
     idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, fps)
     if (clip["clip_id"] != clip_id or clip.get("view_mode") != "camera view"
             or clip.get("speed_type") == 3 or clip.get("speed", 1) != 1 or clip["keyframes"]):
@@ -134,6 +134,33 @@ def verified(before, after, idx, old, new, group_id, mode, frame, fps):
                                 for g in groups))
 
 
+def camera_state(doc, clip, *, cleared=False, removing=False):
+    """Keep inactive perspectives, neighboring regions and dashboard layouts exact."""
+    from .tracking_cut import framing_nodes
+
+    current = dict(clip, keyframe_groups=[]) if cleared else clip
+    active = channel(doc, current)
+    keep = framing_nodes(doc)
+    ids = {group["id"] for group in clip.get("keyframe_groups", [])}
+    if any(n.get("__type__") == "PanoramaViewKeyframes" and n.get("id") != active["id"]
+           and any(r.get("g") in ids for r in n.get("group_refs", [])) for n in keep.values()):
+        raise gui.StudioError("Cannot edit a region shared with another view")
+    if not (cleared or removing):
+        return keep
+    if removing:
+        for gid in ids:
+            keep.pop(gid)
+    keep[active["id"]] = {k: v for k, v in active.items() if k != "group_refs"}
+    return keep
+
+
+def key_state(doc, clip, retained):
+    """Only creating or removing a complete region can change its channel reference."""
+    state = camera_state(doc, clip, removing=True)
+    links = channel(doc, clip).get("group_refs", [])
+    return state, [r for r in links if r["g"] in retained]
+
+
 def change(st, pid, clip_id, action, frame, group_id=None):
     player = Player(st, pid)
     if player.scale != 1 or player.running() or player.frame() != frame:
@@ -143,13 +170,18 @@ def change(st, pid, clip_id, action, frame, group_id=None):
     idx, clip, mode = target(before, clip_id, player.fps, frame, action, group_id)
     groups = clip.get("keyframe_groups", [])
     old = native.originals(doc, groups)
+    layers = native.tracking_layers(doc, before)
+    retained = set(old)
+    if mode == "remove" and len(old[group_id]["keyframes"]) == 1:
+        retained.remove(group_id)
+    state = key_state(doc, clip, retained) if layers else None
 
     def guard():
         player.check()
         point = timeline.button(ui.controls(st), "add_keyframe")
         saved = draft.load(pid)[1]
-        if (player.running() or player.frame() != frame or draft.summarize(saved) != before
-                or native.originals(saved, groups) != old or framing.video_selection(st, before, 1)[1] != [idx]
+        if (player.running() or player.frame() != frame or saved != doc
+                or framing.layer_selection(st, player, before)[1] != [idx]
                 or icon(st.shot(), point) != mode):
             raise gui.StudioError("Check the selected Camera View clip, playhead and region button")
         return point
@@ -171,7 +203,9 @@ def change(st, pid, clip_id, action, frame, group_id=None):
             break
         current = rows[0][idx].get("keyframe_groups", [])
         new = native.originals(saved, current)
-        if verified(before, after, idx, old, new, group_id, mode, frame, player.fps):
+        if (verified(before, after, idx, old, new, group_id, mode, frame, player.fps)
+                and native.tracking_layers(saved, after) == layers
+                and (state is None or key_state(saved, rows[0][idx], retained) == state)):
             player.check()
             return {"status": "verified", "frame": frame, "clip_id": clip_id, "action": action,
                     "regions": current, "backup": backup}

@@ -14,7 +14,7 @@ def fixture(times):
         clip["keyframe_groups"] = [{"id": "test", "source_in": 12, "source_out": 18, "type": 3,
                                     "keyframes": [{"t": t} for t in times]}]
         nodes["test"] = {"type": 3, "keyframes": [{"p": (5+t)*1000000, "v": [t]} for t in times]}
-    return {"tracks": [{"clips": [clip]}]}, nodes
+    return {"tracks": [{"id": "video", "type": 1, "clips": [clip]}]}, nodes
 
 
 def test_select_camera_region_with_source_offset():
@@ -114,3 +114,18 @@ def test_camera_keys_preserve_music_and_neighboring_flat_shots():
     assert regions.verified(before, after, 1, original, saved, "test", "add", 420, 30)
     after["tracks"][1]["clips"][0]["timeline"] = [3, 9]
     assert not regions.verified(before, after, 1, original, saved, "test", "add", 420, 30)
+
+
+def test_region_target_with_sound_and_titles_in_both_orders():
+    summary, _ = fixture([10, 11])
+    sound = dict(type="AudioClip", clip_id="wav", audio={"extracted": False})
+    title = dict(type="TextClip", clip_id="caption")
+    rows = summary["tracks"]
+    rows.extend([dict(id="music", type=2, clips=[sound]), dict(id="text", type=3, clips=[title])])
+    for _ in range(2):
+        assert regions.target(summary, "shot", 30, 390, "remove", "test")[2] == "remove"
+        assert regions.target(summary, "shot", 30, 120, "add", None)[2] == "create"
+        rows[1], rows[2] = rows[2], rows[1]
+    title["clip_id"] = "shot"
+    with pytest.raises(gui.StudioError, match="unique"):
+        regions.target(summary, "shot", 30, 390, "remove", "test")

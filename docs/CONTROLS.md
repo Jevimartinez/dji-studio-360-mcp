@@ -1954,6 +1954,10 @@ Studio can retain an unreferenced font asset in the project when switching back.
 
 In an eight-second OSV project at 30 fps the MCP placed identical captions at frames 0, 120, 60 and 150. The first two went to layer 1. The third overlapped both so the MCP dragged the default Studio tile to a new layer. The fourth explicitly targeted layer 2 and began exactly where the third ended. A request at frame 90 on layer 2 was rejected before moving the playhead. After each insertion the MCP checked the new clip ID, row, default caption and three-second interval before changing its text. A separate first title started at frame 45 inside the shot. Undo recovered the original project after both runs.
 
+### Slide a selection across layers
+
+The MCP moved two overlapping five-second sounds from frames 30 and 0 to frames 60 and 30. A stale preview revision was rejected before the gesture. With those waveforms in place, three selected titles on two tracks moved from starts 30, 150 and 90 to starts 0, 120 and 60. Moving them forward again recovered the same saved project. The tool checks the new clip and track intervals in microseconds, the other nodes, the selected IDs, the target frame and restoration of the timeline switches.
+
 ### Select across title, video and audio tracks
 
 With the playhead at frame 30, the MCP selected two captions in one row, two different pairs across text rows, all five clips, just the video and sound, an empty selection, the upper caption with video and sound, and only the three titles. The upper caption spanned frames 60–150. A gap at frames 90–120 on the lower text row let the rectangle reach the video and sound without selecting either lower caption. All eight gestures preserved the playhead and the complete saved draft.

@@ -1337,6 +1337,10 @@ The later group held 121 recorded keys. Its last two timestamps were 23,966,667 
 
 With the playhead at frame 45 the native Delete Smart Tracking control selected frame 59 inside the first range and removed only that group. The second group retained all 121 keys. Undo restored the complete layered draft. Select the video alone before starting or removing tracking and show the whole timeline from zero.
 
+At the same zoom the client dragged the second group's start from 120 to 150. In a separate trial it dragged the end from 240 to 210. Each saved change left 90 active samples and 121 recorded keys. Undo restored the complete path between trials.
+
+For a subject change the client shortened the first group at frame 60. The returned preview and a fresh preview matched. Studio tracked the solar panels on a roof from 60 through 119, preserving the original 241 keys including the 60 hidden by the trim. The three groups contributed 60, 60 and 120 playable frames. The title, WAV, transform, 60° FOV and distortion of 1 were unchanged. The combined yaw and pitch steps at frames 60 and 120 were 0.267° and 5.166°. Review **both** joins before accepting the new framing. A complete track can still introduce a visible jump.
+
 ### Smart Tracking above two overlapping sounds
 
 On the MOV, OSV and MP4 sequence the client selected Direction Lock from the timeline label at frame 345, undid the switch, then selected Free View in the inspector. Both actions modified only the OSV perspective. Two WAV clips overlapped at this frame. At a timeline height of 500 pixels the Smart Tracking button was below the visible Video inspector. When needed the MCP scrolls the inspector, rechecks the selection, player geometry, paused frame and project, and searches again for the exact label.

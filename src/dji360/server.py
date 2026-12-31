@@ -1983,7 +1983,8 @@ def dji_tracking_handoff(project_id: int, clip_id: str, group_id: str, expected_
                          snapshot_output: str | None = None) -> list:
     """Prepare a subject change on one OSV shot without splitting it. Pause at the first new frame.
 
-    Select the normal-speed tracked shot at 100% scaling. Preview the retained path and new range.
+    Select only the normal-speed tracked shot at 100% scaling. Show all rows from zero when using titles
+    or independent audio. Preview the retained path and new range.
     Repeat with expected_revision and confirm=true to shorten the green range and preview the
     new framing. Optionally supply a new local .jpg as snapshot_output for a native 1080P preview.
     Studio may remember its snapshot settings. The original samples remain on the shortened path.
@@ -2002,7 +2003,8 @@ def dji_tracking_handoff(project_id: int, clip_id: str, group_id: str, expected_
 def dji_tracking_range(project_id: int, clip_id: str, group_id: str, edge: tracking_range.Edge,
                        expected_frame: int, frame: int) -> str:
     """Drag one green Smart Tracking handle in Free View or Direction Lock on a paused, fully visible OSV at 100%.
-    Confirm the current edge in timeline frames, not the playhead. Start is inclusive and end exclusive.
+    With native titles and independent audio, show all rows from zero. Confirm the current edge in timeline
+    frames. Start is inclusive and end exclusive. The playhead can be elsewhere.
     Trim or restore samples without crossing another group or covering a manual key. Zoom in for small changes.
     Inspect the saved range before retrying if Studio snaps to a different frame.
     """

@@ -254,7 +254,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, *, expected_
     if expected_doc is not None and doc != expected_doc:
         raise gui.StudioError(ui.STALE)
     before = draft.summarize(doc)
-    clips = framing.video_layer(before, layers=True)
+    clips = timeline.layer_video(before)
+    layers = native.tracking_layers(doc, before)
     idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
     clip = clips[idx]
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
@@ -270,15 +271,15 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, *, expected_
     def guard():
         player.check()
         current = draft.load(pid)[1]
-        boxes, selected = framing.video_selection(st, before, 1)
+        boxes, selected = framing.layer_selection(st, player, before)
         if (selected != [idx] or player.running() or draft.summarize(current) != before
-                or (expected_doc is not None and current != expected_doc)
+                or ((layers or expected_doc is not None) and current != doc)
                 or native.originals(current, groups) != old_nodes or manual_keys(current, clip) != manual
                 or native.locked_channels(current, clip) != locked):
             raise gui.StudioError(ui.STALE)
         return geometry(st.shot(), framing.osv_header(boxes[idx], clips), clip, limits, player.fps)
 
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     initial = guard()
     left, right, a, b, y, selected = initial
     first, last = (round(t*player.fps) for t in clip["timeline"])
@@ -309,7 +310,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, *, expected_
         if after == before:
             continue
         nodes = native.originals(saved, groups)
-        if (manual_keys(saved, clip) == manual and native.locked_channels(saved, clip, group_id) == retained
+        if (native.tracking_layers(saved, after) == layers and manual_keys(saved, clip) == manual
+                and native.locked_channels(saved, clip, group_id) == retained
                 and verified(before, after, idx, group_id, edge, desired, player.fps, old_nodes, nodes,
                              backup=backup)):
             player.check()

@@ -11,7 +11,7 @@ def example(mode="free view"):
                "first": {"t": t-16}, "last": {"t": t-12.033}} for name, t in (("a", 16), ("b", 20))]
     clip = dict(clip_id="shot", type="PanoramaVideo", timeline=[3, 11], source_in=16,
                 view_mode=mode, keyframes=[], keyframe_groups=groups)
-    return {"tracks": [{"clips": [clip]}]}
+    return {"tracks": [{"type": 1, "id": "video", "clips": [clip]}]}
 
 
 @pytest.mark.parametrize("mode", ["free view", "direction lock"])
@@ -157,3 +157,17 @@ def test_report_moved_edge_even_when_preview_fails(editor, when):
     else:
         assert result["status"] == "prepared" and "restore_range" in result
     editor.change.assert_called_once()
+
+
+def test_handoff_preserves_title_and_sound_rows():
+    summary = example()
+    summary["tracks"].extend([
+        dict(id="t", type=3, clips=[dict(type="TextClip", clip_id="caption")]),
+        dict(id="a", type=2, clips=[dict(type="AudioClip", clip_id="voice", audio=dict(extracted=False))]),
+    ])
+    original = deepcopy(summary)
+    assert handoff.plan(summary, "shot", "a", 150, 30)[2]["end_frame"] == 210
+    assert summary == original
+    summary["tracks"][2]["clips"][0]["clip_id"] = "caption"
+    with pytest.raises(gui.StudioError, match="unique"):
+        handoff.plan(summary, "shot", "a", 150, 30)

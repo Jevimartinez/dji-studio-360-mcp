@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from . import draft, framing, gui, native, snapshot, studio_ui as ui
+from . import draft, framing, gui, native, snapshot, studio_ui as ui, timeline
 from . import tracking_range as ranges, tracking_reset
 from .playback import Player
 
 
 def plan(summary, clip_id, group_id, frame, fps):
     future = deepcopy(summary)
-    idx, clip = native.tracking_target(future, frame, fps, clip_id, frame, False, direction_lock=True)
+    idx, clip = native.tracking_target(future, frame, fps, clip_id, frame, False, direction_lock=True, titles=True)
     groups = clip.get("keyframe_groups", [])
     matches = [g for g in groups if g["id"] == group_id]
     if not clip_id or not group_id or len(matches) != 1 or clip["keyframes"]:
@@ -23,7 +23,7 @@ def plan(summary, clip_id, group_id, frame, fps):
     left = round(clip["timeline"][0]*fps)
     group["source_out"] = clip["source_in"] + (frame-left)/fps
     ids = [g["id"] for g in groups]
-    native.tracking_target(future, frame, fps, clip_id, frame, True, ids, direction_lock=True)
+    native.tracking_target(future, frame, fps, clip_id, frame, True, ids, direction_lock=True, titles=True)
     # The native tracker runs to the next active group or the shot end.
     # A previous trim may have left an extra gap that we must not fill.
     available = native.available_range(clip, frame, fps)
@@ -43,7 +43,7 @@ def verify_saved(doc, saved, group_id, clip_id, frame, fps, available, ids):
         raise gui.StudioError("Cannot verify the original tracking reference")
     link["se"] = target["source_end"] = actual["source_end"]
     _, clip = native.tracking_target(draft.summarize(saved), frame, fps, clip_id, frame, True, ids,
-                                     direction_lock=True)
+                                     direction_lock=True, titles=True)
     if (sorted(expected, key=lambda n: n["id"]) != sorted(changed, key=lambda n: n["id"])
             or native.available_range(clip, frame, fps) != available):
         raise gui.StudioError("Unexpected change to the saved shot or tracking interval")
@@ -63,11 +63,11 @@ def prepare(st, pid, clip_id, group_id, expected_frame, expected_revision=None, 
     doc = draft.load(pid)[1]
     summary = draft.summarize(doc)
     idx, limits, available, ids = plan(summary, clip_id, group_id, frame, fps)
-    clips = framing.video_layer(summary)
+    clips = timeline.layer_video(summary)
     clip = clips[idx]
     native.originals(doc, native.paths_on_track(summary))
     native.tracking_channels(doc, clip, [group_id])
-    boxes, selected = framing.video_selection(st, summary, 1)
+    boxes, selected = framing.layer_selection(st, player, summary)
     if selected != [idx]:
         raise gui.StudioError("Select the tracked shot with dji_select_clip")
     header = framing.osv_header(boxes[idx], clips)

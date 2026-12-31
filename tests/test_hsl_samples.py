@@ -207,3 +207,63 @@ def test_verify_hsl_ownership(role):
         rows[1]["filters"].append(link)
     with pytest.raises(gui.StudioError):
         hs.node(doc, "video")
+
+
+@pytest.mark.parametrize("color", hs.draft.HSL_COLORS)
+def test_preset_ranges_preserve_original_grade_and_customs(color):
+    first = hs.default_preset(color)
+    first["hsl"][1] = -.19
+    before = {"presets": [first], "customs": [sample()]}
+    after = deepcopy(before)
+    after["presets"][0]["selection"]["h"]["range"] = .104000002
+    after["metadata_id"] = "metadata"
+    assert hs.preset_verified(before, after, "range", color, "hue", "range", 10.4)
+    restored = dict(before, metadata_id="metadata")
+    assert hs.preset_verified(after, restored, "reset_range", color, None, None, None)
+    for part in ("presets", "customs"):
+        wrong = deepcopy(restored)
+        wrong[part][0]["hsl"][1] = .11
+        assert not hs.preset_verified(after, wrong, "reset_range", color, None, None, None)
+    assert hs.plan("range", [], None, "hue", "range", 10.4, None, None, color) is None
+    with pytest.raises(ValueError):
+        hs.plan("range", [sample()], "one", "hue", "range", 10.4, None, None, color)
+    with pytest.raises(ValueError):
+        hs.plan("delete", [], None, None, None, None, None, None, color)
+
+
+def test_preset_first_edit_checks_every_default_and_materialized_link():
+    applied = hs.default_preset("blue")
+    applied["selection"]["h"]["range"] = .095
+    new = {"__type__": "HslFilter", "id": "fx", "parent_id": "clip",
+           "metadata_id": "meta", "presets": [applied]}
+    assert hs.preset_verified({}, new, "range", "blue", "hue", "range", 9.5)
+    applied["selection"]["s"]["center"] = .49
+    assert not hs.preset_verified({}, new, "range", "blue", "hue", "range", 9.5)
+
+
+def test_analytics_filter_only_ignores_target_color_and_valid_rows():
+    item = effect()
+    item["metadata_id"] = "m"
+    entry = "pc.hsl.analytics.preset_ranges.blue"
+    doc = {"data": {"nodes": [item, {"id": "video", "__type__": "VideoClip",
+           "filters": [{"k": "HslFilter", "v": "fx"}]},
+           {"id": "m", "parent_id": "fx", "__type__": "Metadata",
+            "entries": {entry: "-1 34.2 -1 -1 -1 -1 -1 -1 -1 "}}]}}
+    assert "m" not in hs.ic.protected_nodes(doc, ["video"], "hsl_range_blue")
+    assert "m" in hs.ic.protected_nodes(doc, ["video"], "hsl_range_red")
+    meta = doc["data"]["nodes"][-1]
+    meta["entries"]["other"] = "preserved"
+    assert hs.ic.protected_nodes(doc, ["video"], "hsl_range_blue")["m"]["entries"] == {"other": "preserved"}
+    meta["entries"][entry] = "12"
+    with pytest.raises(gui.StudioError):
+        hs.ic.protected_nodes(doc, ["video"], "hsl_range_blue")
+
+
+def test_custom_range_reset_leaves_adjustment_intact():
+    goal = effect()
+    goal["customs"][0]["hsl"][2] = .33
+    old = deepcopy(goal)
+    old["customs"][0]["selection"]["h"]["center"] = .5
+    assert hs.verified(old, goal, "reset_range", 0)
+    goal["customs"][0]["hsl"][2] = 0
+    assert not hs.verified(old, goal, "reset_range", 0)

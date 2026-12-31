@@ -9,13 +9,98 @@ from typing import Literal, get_args
 from . import curves, draft, gui, hsl, image_controls as ic, labels, studio_ui as ui
 
 Action = Literal["status", "pick", "select", "set", "range", "reset", "delete",
-                 "expand", "collapse", "mask_on", "mask_off"]
+                 "expand", "collapse", "mask_on", "mask_off", "reset_range"]
 Axis = Literal["hue", "saturation", "lightness"]
 Field = Literal["center", "range", "softness"]
 FIELDS = get_args(Field)
 
 
-def plan(action, samples, sample_id, axis, field, value, x, y):
+# Native defaults measured after editing each preset on Studio 1.2.46.
+HUE = {
+    "red": (.9381018877029419, .029789239168167114),
+    "orange": (.03128402307629585, .03561514616012573),
+    "yellow": (.1464352309703827, .051758285611867905),
+    "green": (.2844111919403076, .05843989551067352),
+    "cyan": (.4445955455303192, .07396667450666428),
+    "blue": (.613598108291626, .0672580897808075),
+    "purple": (.749552309513092, .04091837257146835),
+    "magenta": (.8493916988372803, .031143181025981903),
+}
+
+
+def default_preset(color):
+    center, width = HUE[color]
+    return {"preset": draft.HSL_COLORS.index(color)+4, "hsl": [0., 0., 0.],
+            "selection": {"h": {"center": center, "range": width, "softness": .02777777798473835},
+                          "s": {"center": .5, "range": 1.}, "l": {"center": .5, "range": 1.}}}
+
+
+def preset(node, color):
+    default = default_preset(color)
+    rows = [r for r in node.get("presets", []) if r.get("preset") == default["preset"]]
+    if len(rows) > 1:
+        raise gui.StudioError("Ambiguous HSL preset")
+    return rows[0] if rows else default
+
+
+def range_changed(before, after, axis, field, value):
+    key = "hsl"[draft.HSL_FIELDS.index(axis)]
+    target = value/100
+    if key == "h" and field == "center":
+        target = (target-.25) % 1
+    actual = after["selection"][key]
+    if abs(actual.get(field, 0)-target) > 1e-6:
+        return False
+    expected = deepcopy(before)
+    row = expected["selection"][key]
+    row.pop(field, None)
+    if field in actual:
+        row[field] = actual[field]
+    return expected == after
+
+
+def preset_verified(old, new, action, color, axis, field, value):
+    before, after = preset(old, color), preset(new, color)
+    if action == "reset_range":
+        if dict(before, selection=default_preset(color)["selection"]) != after:
+            return False
+    elif action != "range" or not range_changed(before, after, axis, field, value):
+        return False
+    expected = deepcopy(old)
+    if not old:
+        expected = {k: new[k] for k in ("id", "__type__", "parent_id", "layer", "local_range") if k in new}
+    if "metadata_id" not in expected and new.get("metadata_id"):
+        expected["metadata_id"] = new["metadata_id"]
+    rows = expected.setdefault("presets", [])
+    if before in rows:
+        rows[rows.index(before)] = after
+    else:
+        rows.append(after)
+    return new == expected
+
+
+def visible_color(st, origin):
+    image = st.shot()
+    hits = [c for i, c in enumerate(draft.HSL_COLORS)
+            if min(image.getpixel((origin+12+i*33, 190))[:3]) > 215]
+    return hits[0] if len(hits) == 1 else None
+
+
+def reset_range(st, origin, guard, doc, pid):
+    from .tracking_reset import arrow
+
+    x, y = origin+245, 324
+    for _ in range(2):
+        guard()
+        if not arrow(st.shot().crop((x-9, y-9, x+10, y+10))):
+            raise gui.StudioError("Cannot verify the HSL selection reset arrow")
+        st._send(st.hwnd, x, y, hover=.15)
+        time.sleep(1)
+        if draft.load(pid)[1] != doc or not arrow(st.shot().crop((x-9, y-9, x+10, y+10))):
+            return
+
+
+def plan(action, samples, sample_id, axis, field, value, x, y, color=None):
     if action not in get_args(Action):
         raise ValueError("Unknown HSL selection action")
     ids = [row["id"] for row in samples]
@@ -28,7 +113,11 @@ def plan(action, samples, sample_id, axis, field, value, x, y):
             raise ValueError("Use normalized player coordinates from 0 to 1")
     elif x is not None or y is not None:
         raise ValueError("Only pick accepts x and y")
-    if action in ("pick", "status", "expand", "collapse"):
+    if color is not None:
+        if (sample_id is not None or color not in HUE
+                or action not in ("select", "range", "reset_range", "mask_on", "mask_off")):
+            raise ValueError("Choose one preset color for select, range, reset_range or mask controls")
+    elif action in ("pick", "status", "expand", "collapse"):
         if sample_id is not None:
             raise ValueError("Omit sample_id for this action")
     elif sample_id not in ids:
@@ -45,7 +134,7 @@ def plan(action, samples, sample_id, axis, field, value, x, y):
     elif any(v is not None for v in (axis, field, value)):
         raise ValueError("Only set and range take adjustment arguments")
     index = ids.index(sample_id) if sample_id is not None else None
-    if action == "range" and axis == "hue" and not samples[index].get("hue_available", True):
+    if index is not None and action == "range" and axis == "hue" and not samples[index].get("hue_available", True):
         raise ValueError("This neutral selection has no adjustable hue range")
     return index
 
@@ -110,17 +199,13 @@ def verified(old, new, action, index=None, axis=None, field=None, value=None):
                 return False
             before["hsl"][i] = after["hsl"][i]
         elif action == "range":
-            key = "hsl"[draft.HSL_FIELDS.index(axis)]
-            target = value/100
-            if key == "h" and field == "center":
-                target = (target-.25) % 1
-            actual = after["selection"][key]
-            if abs(actual.get(field, 0)-target) > 1e-6:
+            if not range_changed(before, after, axis, field, value):
                 return False
-            row = before["selection"][key]
-            row.pop(field, None)
-            if field in actual:
-                row[field] = actual[field]
+            before["selection"] = after["selection"]
+        elif action == "reset_range":
+            if not initial(dict(after, hsl=[0., 0., 0.])):
+                return False
+            before["selection"] = after["selection"]
         else:
             return False
     return expected == new
@@ -252,34 +337,38 @@ def pick(st, guard, origin, count, x, y):
 
 
 def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, field=None,
-           value=None, x=None, y=None):
+           value=None, x=None, y=None, color=None):
     player, old, clips, idx = ic.image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     clip = clips[idx]
     samples = clip["hsl"].get("samples", [])
-    index = plan(action, samples, sample_id, axis, field, value, x, y)
+    index = plan(action, samples, sample_id, axis, field, value, x, y, color)
     if (player.scale != 1 or type(expected_frame) is not int or player.frame() != expected_frame
             or not clip["hsl"]["enabled"]):
         raise gui.StudioError("Confirm the paused frame and enable HSL at 100% Windows scaling")
     if action == "pick":
+        if st.rel(st.by_id("playerOverlay"))[3]+58 < 621:
+            raise gui.StudioError("Make room for Studio to expand the selection settings after sampling")
         start, stop = (round(n*player.fps) for n in clip["timeline"])
         if not start <= expected_frame < stop:
             raise ValueError("Pause on the selected shot to pick a sample")
     doc = draft.load(pid)[1]
     before = node(doc, clip_id)
-    edit = ic.PictureEdit(st, player, old, idx, "hsl")
+    edit = ic.PictureEdit(st, player, old, idx, "hsl_range_"+color if color else "hsl")
     curves.tab(st, pid, "hsl")
     state = layout(st, samples)
+    chosen = None
 
     def guard():
         if (edit.check() != old or player.frame() != expected_frame or draft.load(pid)[1] != doc
-                or layout(st, samples) != state):
+                or layout(st, samples) != state or chosen and visible_color(st, origin) != chosen):
             raise gui.StudioError(ui.STALE)
 
-    def result(status, rows, current):
+    def result(status, rows, current, saved_filter=before):
         _, active, expanded, preview = current
         return {"status": status, "clip_id": clip_id, "frame": expected_frame, "samples": rows,
                 "selected_id": rows[active]["id"] if active is not None else None,
-                "expanded": expanded, "mask": preview}
+                "expanded": expanded, "mask": preview, "color": visible_color(st, origin),
+                "preset_ranges": {key: draft.hsl_selection(preset(saved_filter, key)) for key in HUE}}
 
     def press(px, py):
         guard()
@@ -291,6 +380,8 @@ def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, 
         nonlocal state
         if state[2] == want:
             return
+        if not want and state[3]:
+            raise ValueError("Turn the selection mask off before collapsing the ranges")
         if want and st.rel(st.by_id("playerOverlay"))[3]+58 < 621:
             raise gui.StudioError("Make the inspector taller before expanding selection settings")
         cy = 306 if want else 604
@@ -301,11 +392,17 @@ def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, 
             raise gui.StudioError("Cannot confirm the selection panel state")
 
     origin = state[0]
+    if color:
+        if visible_color(st, origin) != color:
+            state = press(origin+12+33*draft.HSL_COLORS.index(color), 202)
+            if state[1] is not None or visible_color(st, origin) != color:
+                raise gui.StudioError("Cannot verify the HSL preset selection")
+        chosen = color
     if index is not None and state[1] != index:
         state = press(origin+12+33*index, 269)
         if state[1] != index:
             raise gui.StudioError("Cannot confirm the requested custom swatch")
-    if action in ("expand", "range", "mask_on", "mask_off", "collapse", "set"):
+    if action in ("expand", "range", "reset_range", "mask_on", "mask_off", "collapse", "set"):
         expand(action not in ("collapse", "set"))
     if index is not None and state[1] != index:
         raise gui.StudioError(ui.STALE)
@@ -319,13 +416,22 @@ def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, 
         return result("verified", samples, state)
     if action == "pick" and state[3]:
         raise ValueError("Switch off the selection preview before sampling")
+    row = None
+    if color:
+        row = preset(before, color)
+    elif index is not None:
+        row = before["customs"][index]
     if (action == "set" and samples[index]["levels"][axis] == value
-            or action == "range" and samples[index]["selection"][axis][field] == value
+            or action == "range" and draft.hsl_selection(row)[axis][field] == value
+            or action == "reset_range" and (row["selection"] == default_preset(color)["selection"]
+                                            if color else initial(dict(row, hsl=[0., 0., 0.])))
             or action == "reset" and initial(before["customs"][index])):
         return result("unchanged", samples, state)
     backup = str(draft.backup(pid))
     if action == "pick":
         pick(st, guard, origin, len(samples), x, y)
+    elif action == "reset_range":
+        reset_range(st, origin, guard, doc, pid)
     elif action in ("reset", "delete"):
         guard()
         menu(st, player, doc, origin+12+33*index, action, expected_frame)
@@ -334,10 +440,11 @@ def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, 
         cy = 387+32*draft.HSL_FIELDS.index(axis)
         ic.enter_number(st, pid, (origin+219, cy), int(value), 1)
     elif action == "range":
-        row = draft.HSL_FIELDS.index(axis)
-        caption(st, origin, 355+74*row, (("huerange", "rangodetono"),
-                ("saturationrange", "rangodesaturacion"), ("lightnessrange", "rangodeluminosidad"))[row])
-        point = origin+(57, 143, 238)[FIELDS.index(field)], 400+74*row
+        line = draft.HSL_FIELDS.index(axis)
+        captions = (("huerange", "rangodetono"), ("saturationrange", "rangodesaturacion"),
+                    ("lightnessrange", "rangodeluminosidad"))
+        caption(st, origin, 355+74*line, captions[line])
+        point = origin+(57, 143, 238)[FIELDS.index(field)], 400+74*line
         guard()
         ic.enter_number(st, pid, point, value if axis == "hue" else int(value), 1, selection=True)
     else:
@@ -351,7 +458,8 @@ def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, 
             time.sleep(.35)
             continue
         after = node(saved, clip_id)
-        if not verified(before, after, action, index, axis, field, value):
+        if not (preset_verified(before, after, action, color, axis, field, value) if color
+                else verified(before, after, action, index, axis, field, value)):
             break
         updated = draft.hsl_values(after)
         clip["hsl"] = updated
@@ -361,5 +469,7 @@ def change(st, pid, clip_id, expected_frame, action, sample_id=None, axis=None, 
         if ((action != "delete" and current[1] != active) or edit.check() != old
                 or draft.load(pid)[1] != saved or player.frame() != expected_frame):
             break
-        return dict(result("verified", rows, current), backup=backup)
+        if color and visible_color(st, origin) != color:
+            break
+        return dict(result("verified", rows, current, after), backup=backup)
     raise gui.StudioError(f"Unconfirmed HSL edit. Check the saved samples before retrying. Backup: {backup}")

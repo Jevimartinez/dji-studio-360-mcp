@@ -322,9 +322,12 @@ Pause on the target clip, select it with `dji_select_clip` and enable HSL. At 10
 | `mask_on`, `mask_off` | Show or hide Studio's selection preview for a sample. Inspect the player with `dji_screenshot`. Switch the mask off before picking another color. |
 | `range` | Set a sample's `axis`, `field` and `value`. Choose `center`, `range` or `softness`. Hue accepts tenths. Saturation and lightness use whole numbers. |
 | `set` | Change the sample's color adjustment with `axis` and an integer `value` from −100 to 100. |
+| `reset_range` | Press the selection reset arrow, preserving the adjustment levels. |
 | `reset`, `delete` | Restore the sample's original ranges and zero its levels, or remove that sample. |
 
-Use `sample_id` for operations on a sample. The three axes are `hue`, `saturation` and `lightness`. Selection fields follow Studio's 0–100 scale. Neutral swatches with `hue_available=false` have a fixed hue range. Studio can limit an entry based on its neighboring handles. After an interrupted edit, read status before retrying. The eyedropper may already have saved the sample.
+Use `sample_id` for operations on a sample. For `select`, `range`, `reset_range`, `mask_on` and `mask_off` you can also target one of the eight standard colors by supplying `color` and omitting `sample_id`. For example, `action="range", color="yellow", axis="hue", field="range", value=10.4` changes the width of the yellow selection. Status returns `preset_ranges` using the saved settings or Studio 1.2.46 defaults for untouched colors.
+
+The three axes are `hue`, `saturation` and `lightness`. Selection fields follow Studio's 0–100 scale. Neutral swatches with `hue_available=false` have a fixed hue range. Studio can limit an entry based on its neighboring handles. After an interrupted edit, read status before retrying. The eyedropper may already have saved the sample.
 
 ### Check Basic correction before editing
 

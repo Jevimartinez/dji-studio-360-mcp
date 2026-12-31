@@ -914,6 +914,10 @@ A second pick produced a near-neutral color with an unavailable hue range. Studi
 
 ### Standard swatches
 
+The test stored a +7 hue adjustment on all eight swatches to read their native range defaults. Blue accepted a hue width of 9.5. The client set Yellow to 10.4, reset its range, switched its mask on and off and confirmed that +7 remained on all eight colors. The saved range metadata changed only for the target color. On a custom sample the client set lightness +14 and saturation softness 20. The selection reset arrow restored the original softness of 15 while leaving lightness at +14. This is separate from Reset Selection on the sample's context menu.
+
+Use `dji_hsl_sample` with `color` for standard ranges and `sample_id` for custom ones. The inspector must have room to show the preview switch. For colors without a saved selection the connector supplies measured Studio 1.2.46 defaults. Only the Spanish layout at 100% Windows scaling was exercised in this test.
+
 Use `dji_hsl` with the selected clip ID. Values are integers from -100 to 100. A selection checks the white ring around the swatch and compares all three live slider levels to the saved preset. Studio can reset a preset on a double click. The connector waits through the Windows double click interval before retrying a selection.
 
 | Swatch | Saved preset | Test hue |

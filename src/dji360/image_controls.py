@@ -43,6 +43,9 @@ def protected_nodes(doc, ids, field):
     if field == "both_wheels":
         primary = protected_nodes(doc, ids, "wheels")
         return protected_nodes({"data": {"nodes": list(primary.values())}}, ids, "log_wheels")
+    hsl_color = field.removeprefix("hsl_range_") if field.startswith("hsl_range_") else None
+    if hsl_color in draft.HSL_COLORS:
+        field = "hsl"
     position = field in ("translate_x", "translate_y")
     if position:
         kind = "TransformFilter"
@@ -98,6 +101,24 @@ def protected_nodes(doc, ids, field):
                 root = roots[0]
                 by[root["id"]] = dict(root, assets=[k for k in root["assets"] if k != aid])
                 del by[aid]
+        if hsl_color and node.get("metadata_id"):
+            mid = node["metadata_id"]
+            meta = by.get(mid, {})
+            if (meta.get("__type__") != "Metadata" or meta.get("parent_id") != refs[0]
+                    or set(meta) != {"__type__", "id", "parent_id", "entries"}
+                    or any(n.get("metadata_id") == mid and n["id"] != refs[0] for n in nodes)):
+                raise gui.StudioError("Cannot verify HSL selection metadata")
+            entries = meta["entries"].copy()
+            key = "pc.hsl.analytics.preset_ranges."+hsl_color
+            if key in entries:
+                raw = entries.pop(key)
+                if (not isinstance(raw, str) or len(raw) > 400 or len(raw.split()) != 9
+                        or any(not -360 <= float(v) <= 360 for v in raw.split())):
+                    raise gui.StudioError("Unexpected HSL selection metadata")
+            if entries:
+                by[mid] = dict(meta, entries=entries)
+            else:
+                del by[mid]
         if field == "curves" and node.get("metadata_id"):
             meta = by.get(node["metadata_id"], {})
             entries = meta.get("entries", {})

@@ -843,11 +843,13 @@ def dji_hsl(project_id: int, clip_id: str, action: hsl.Command, color: hsl.Color
 def dji_hsl_sample(project_id: int, clip_id: str, expected_frame: int, action: hsl_samples.Action = "status",
                    sample_id: str | None = None, axis: hsl_samples.Axis | None = None,
                    field: hsl_samples.Field | None = None, value: float | None = None,
-                   x: float | None = None, y: float | None = None) -> str:
+                   x: float | None = None, y: float | None = None, color: hsl.Color | None = None) -> str:
     """Control Studio's HSL eyedropper and custom selections on one selected video clip at 100% scaling.
     Pause first. Status lists sample IDs, colors, levels and ranges. Pick adds one of seven samples
     at normalized x,y in the visible picture, measured from its top left. Omit sample_id for pick,
-    status, expand or collapse. All other actions require sample_id. Select activates that swatch.
+    status, expand or collapse. For select, range, reset_range and mask_on/off choose a built-in
+    color or a custom sample_id. Reset_range keeps the adjustment levels. Set, reset and delete
+    require a custom sample_id. Use dji_hsl for standard preset levels with the ranges collapsed.
     Set one axis (hue, saturation or lightness) to an integer value from -100 to 100. Range edits
     center, range or softness on one axis in panel units (0..100, tenths for hue).
     Use mask_on or mask_off for the native selection preview. Reset restores both selection and
@@ -855,7 +857,7 @@ def dji_hsl_sample(project_id: int, clip_id: str, expected_frame: int, action: h
     """
     with gui.studio(launch=False) as st:
         return _json(hsl_samples.change(st, project_id, clip_id, expected_frame, action, sample_id,
-                                        axis, field, value, x, y))
+                                        axis, field, value, x, y, color))
 
 
 @tool

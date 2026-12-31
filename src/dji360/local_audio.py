@@ -111,14 +111,64 @@ def add_asset(st, pid, file):
     raise gui.StudioError("Import not confirmed. Inspect Studio's local audio list before retrying.")
 
 
-def inserted(before, after, asset, frame, fps):
+def placement(before, frame, fps, asset, allow_overlap):
+    """Report occupied rows without guessing which free row Studio will choose."""
+    if type(allow_overlap) is not bool:
+        raise ValueError("allow_overlap must be a boolean")
+    tracks = before["tracks"]
+    if (not tracks or tracks[0]["type"] != 1 or not tracks[0]["clips"]
+            or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])
+            or any(t["type"] != 2 or not t["clips"]
+                   or any(c["type"] != "AudioClip" or not c.get("audio") or c["audio"]["extracted"]
+                          for c in t["clips"]) for t in tracks[1:])):
+        raise gui.StudioError("Use one video track with independent local audio")
+    end = frame + round(asset.ticks*fps/30000)
+    if (end <= frame or frame/fps + asset.ticks/30000 > tracks[0]["clips"][-1]["timeline"][1] + .001):
+        raise ValueError("The complete soundtrack must fit inside the video")
+    occupied = [t["id"] for t in tracks[1:] if any(
+        round(c["timeline"][0]*fps) < end and round(c["timeline"][1]*fps) > frame for c in t["clips"])]
+    if occupied and not allow_overlap:
+        raise ValueError("Audio already occupies this interval. Set allow_overlap=true to layer the sound")
+    return end, occupied
+
+
+def addition(before, after):
+    """Find one new audio clip by ID and account for every previous track and clip."""
+    previous = before["tracks"]
     tracks = after["tracks"]
-    if len(tracks) != 2 or dict(after, tracks=tracks[:1]) != before:
+    if len(tracks) not in (len(previous), len(previous)+1):
+        return None
+    ids = {c.get("clip_id") for t in previous for c in t["clips"]}
+    added = [(i, j) for i, t in enumerate(tracks) for j, c in enumerate(t["clips"])
+             if c.get("clip_id") not in ids]
+    if len(added) != 1:
+        return None
+    i, j = added[0]
+    track = tracks[i]
+    if not i or track["type"] != 2:
+        return None
+    item = track["clips"][j]
+    remaining = list(tracks)
+    if len(tracks) > len(previous):
+        if (i != len(previous) or track["muted"] or track["volume"] != 1 or len(track["clips"]) != 1
+                or track.get("id") and any(t.get("id") == track["id"] for t in previous)):
+            return None
+        remaining.pop(i)
+    else:
+        clips = track["clips"]
+        if any(a["timeline"][1] > b["timeline"][0] for a, b in zip(clips, clips[1:])):
+            return None
+        remaining[i] = dict(track, clips=clips[:j]+clips[j+1:])
+    if dict(after, tracks=remaining) != before:
+        return None
+    return track, item
+
+
+def inserted(before, after, asset, frame, fps):
+    found = addition(before, after)
+    if not found:
         return False
-    track = tracks[1]
-    if track["type"] != 2 or track["muted"] or track["volume"] != 1 or len(track["clips"]) != 1:
-        return False
-    item = track["clips"][0]
+    _, item = found
     duration = asset.ticks / 30000
     return (item["type"] == "AudioClip" and bool(item["clip_id"]) and item.get("file")
             and Path(item["file"]) == Path(asset.path) and item["source_in"] == 0
@@ -129,14 +179,10 @@ def inserted(before, after, asset, frame, fps):
                                           fade_in=0, fade_out=0))
 
 
-def insert(st, pid, audio_id, expected_frame):
+def insert(st, pid, audio_id, expected_frame, allow_overlap=False, preview=False):
     if not audio_id or type(expected_frame) is not int or expected_frame < 0:
         raise ValueError("Confirm the visible audio ID and playhead frame")
     before = clip_audio.read(pid)
-    tracks = before["tracks"]
-    if (len(tracks) != 1 or tracks[0]["type"] != 1 or not tracks[0]["clips"]
-            or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])):
-        raise gui.StudioError("Use one video track without other layers")
     music.browse(st, pid, "local")
     player = Player(st, pid)
     matches = [(a, pt) for a, pt in visible(st, player.state).items() if a.audio_id == audio_id]
@@ -144,16 +190,23 @@ def insert(st, pid, audio_id, expected_frame):
         raise gui.StudioError("Check the visible local audio IDs with dji_music_library")
     asset, point = matches[0]
     media.source(asset.path, (".wav", ".m4a", ".mp3", ".flac", ".aac"))
-    if expected_frame/player.fps + asset.ticks/30000 > tracks[0]["clips"][-1]["timeline"][1] + .001:
-        raise ValueError("The complete soundtrack must fit inside the video")
+    end, occupied = placement(before, expected_frame, player.fps, asset, allow_overlap)
+    if player.frame() != expected_frame:
+        raise gui.StudioError(ui.STALE)
+    clip_audio.check(player, before)
+    result = dict(audio_id=audio_id, start=expected_frame, end=end, overlapping_track_ids=occupied)
+    if preview:
+        return dict(result, status="preview")
     backup = str(draft.backup(pid))
     if visible(st, player.state).get(asset) != point or player.frame() != expected_frame:
         raise gui.StudioError(ui.STALE)
     clip_audio.check(player, before)
     st._send(st.hwnd, *point, hover=.15)
+
     def verify(after):
         return inserted(before, after, asset, expected_frame, player.fps)
 
     after = clip_audio.wait(player, before, verify, backup)
-    return {"status": "verified", "audio_id": audio_id, "audio_clip": after["tracks"][1]["clips"][0],
-            "backup": backup}
+    track, item = addition(before, after)
+    return dict(result, status="verified", track_id=track["id"], audio_clip=item, backup=backup,
+                new_track=len(after["tracks"]) > len(before["tracks"]))

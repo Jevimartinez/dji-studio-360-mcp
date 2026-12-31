@@ -83,3 +83,64 @@ def test_separate_soundtrack_must_be_unique_and_long_enough(monkeypatch):
     data["tracks"].append(data["tracks"][1])
     with pytest.raises(gui.StudioError):
         clip_audio.target(data, "id")
+
+
+def layered():
+    _, data = example()
+    data["tracks"][0]["clips"] = [dict(type="PanoramaVideo", clip_id="v", timeline=[0, 30])]
+    data["tracks"][1]["id"] = "music"
+    return data
+
+
+@pytest.mark.parametrize("start,overlap", [(0, True), (90, True), (224, True), (225, False), (500, False)])
+def test_check_occupied_intervals_before_add(start, overlap):
+    before = layered()
+    if overlap:
+        with pytest.raises(ValueError, match="allow_overlap"):
+            audio.placement(before, start, 30, asset(), False)
+    end, occupied = audio.placement(before, start, 30, asset(), overlap)
+    assert end == start+135 and occupied == (["music"] if overlap else [])
+
+
+def test_refuse_extracted_audio_and_beyond_end():
+    before = layered()
+    with pytest.raises(ValueError, match="fit"):
+        audio.placement(before, 766, 30, asset(), True)
+    before["tracks"][1]["clips"][0]["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError, match="independent"):
+        audio.placement(before, 300, 30, asset(), True)
+
+
+@pytest.mark.parametrize("same_row", [True, False])
+@pytest.mark.parametrize("reason", ["ok", "changed", "duplicate", "moved", "muted", "extra"])
+def test_verify_one_new_clip_and_every_other_sound(same_row, reason):
+    before = layered()
+    data = deepcopy(before)
+    row = data["tracks"][1]
+    clip = dict(row["clips"][0], clip_id="second", timeline=[10, 14.5])
+    if same_row:
+        row["clips"].append(clip)
+    else:
+        data["tracks"].append(dict(row, id="effects", clips=[clip]))
+    if reason == "changed":
+        row["clips"][0]["timeline"] = [2, 6.5]
+    elif reason == "duplicate":
+        clip["clip_id"] = "v"
+    elif reason == "moved":
+        clip["timeline"] = [5, 9.5]
+    elif reason == "muted":
+        data["tracks"][-1]["muted"] = True
+    elif reason == "extra":
+        row["clips"].append(dict(clip, clip_id="third"))
+    assert audio.inserted(before, data, asset(), 300, 30) is (reason == "ok")
+
+
+def test_return_inserted_clip_when_placed_before_existing_one():
+    before = layered()
+    before["tracks"][1]["clips"][0]["timeline"] = [11, 15.5]
+    data = deepcopy(before)
+    row = data["tracks"][1]
+    added = dict(row["clips"][0], clip_id="earlier", timeline=[3, 7.5])
+    row["clips"].insert(0, added)
+    assert audio.inserted(before, data, asset(), 90, 30)
+    assert audio.addition(before, data) == (row, added)

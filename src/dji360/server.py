@@ -514,13 +514,16 @@ def dji_import_audio(project_id: int, file: str) -> str:
 
 
 @tool
-def dji_add_audio(project_id: int, audio_id: str, expected_frame: int) -> str:
+def dji_add_audio(project_id: int, audio_id: str, expected_frame: int,
+                  allow_overlap: bool = False, preview: bool = False) -> str:
     """Place a full local soundtrack with Studio's + button. Pause at expected_frame at 100% scaling.
-    Use an audio_id from dji_music_library.visible_local and a single video track with room for the audio.
-    Use dji_audio_range to place or trim it. Set volume and fades with dji_clip_audio.
+    Use an audio_id from dji_music_library.visible_local. Keep the full sound inside the video.
+    Studio can use a gap in an existing audio row or create a new one. Set allow_overlap=true to
+    layer sounds. Preview lists overlapping_track_ids without pressing +. Insertion returns the actual
+    track_id, new_track and audio_clip. Use independent local audio tracks.
     """
     with gui.studio(launch=False) as st:
-        return _json(local_audio.insert(st, project_id, audio_id, expected_frame))
+        return _json(local_audio.insert(st, project_id, audio_id, expected_frame, allow_overlap, preview))
 
 
 @tool

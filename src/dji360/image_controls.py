@@ -458,7 +458,7 @@ def transform(st, pid, clip_id, action, value):
     raise gui.StudioError(f"Unconfirmed transform. Check the saved clip. Backup: {backup}")
 
 
-Basic = Literal["set", "enable", "disable", "reset"]
+Basic = Literal["status", "set", "enable", "disable", "reset"]
 
 
 def correction(st, *, allow_hidden=False):
@@ -524,6 +524,8 @@ def basic_target(before, action, values):
         result.update(values)
     elif values is not None:
         raise ValueError("Only set accepts values")
+    elif action == "status":
+        return result
     elif action in ("enable", "disable"):
         result["enabled"] = action == "enable"
     elif action == "reset" and before["enabled"]:
@@ -538,8 +540,11 @@ def read_levels(st):
     return {"enabled": check["checked"] if check else sliders["exposure"]["enabled"], **{k: i["value"] for k, i in sliders.items()}}
 
 
-def adjust(st, pid, clip_id, action, values):
+def adjust(st, pid, clip_id, action, values, *, preview=False):
     from .curves import tab
+
+    if action == "status" and (values is not None or preview):
+        raise ValueError("Omit values and preview for Basic status")
     player, old, clips, idx = image_panel(st, pid, clip_id, "adjust", allow_flat=True)
     edit = PictureEdit(st, player, old, idx, "basic")
     tab(st, pid, "basic")
@@ -552,8 +557,15 @@ def adjust(st, pid, clip_id, action, values):
     goal = basic_target(before, action, values)
     if read_levels(st) != before:
         raise gui.StudioError("The live correction controls differ from the saved clip")
-    if goal == before:
-        return {"status": "unchanged", "clip_id": clip_id, "basic": before}
+    if preview or goal == before:
+        if edit.check() != old or read_levels(st) != before:
+            raise gui.StudioError(ui.STALE)
+        if preview:
+            changed = [key for key in ("enabled", *draft.BASIC_FIELDS) if before[key] != goal[key]]
+            return {"status": "preview", "clip_id": clip_id, "basic": before, "target": goal,
+                    "changed_fields": changed}
+        status = "verified" if action == "status" else "unchanged"
+        return {"status": status, "clip_id": clip_id, "basic": before}
     backup = str(draft.backup(pid))
     scale = player.scale
     current = before.copy()

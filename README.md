@@ -308,6 +308,12 @@ Select the OSV by ID with `dji_select_clip`. The same video track may contain MO
 | `deflicker` | `off`, `default` or `high` |
 | `flight_mode` | `fpv` or `follow` in Camera View |
 
+### Check Basic correction before editing
+
+Select one video clip and use `dji_adjust` with `action="status"` to verify the switch and all 13 levels in Adjust > Basic. Omit `values` for status.
+
+For a proposed edit, pass `preview=true` with `action="set"` and, for example, `values={"contrast": 12, "vignette": -8}`. Compare `basic` with `target`. The `changed_fields` list skips levels already at the requested value. Preview also works with enable, disable and reset. It opens the panel and leaves the saved levels unchanged. To apply, repeat the edit without preview. Studio saves fields sequentially, so read status again if an edit stops midway.
+
 ### Flight mode in Camera View
 
 Pause inside an OSV, select it with `dji_select_clip` and choose `camera_view` with `dji_perspective`. Call `dji_image` with `setting="flight_mode"` and `value="status"`. Read `active_flight_mode` for the switch Studio displays. The saved `image.flight_mode` can still be `auto`. Use `value="fpv"` or `value="follow"` to change the switch. Choosing the active switch leaves the saved value intact.

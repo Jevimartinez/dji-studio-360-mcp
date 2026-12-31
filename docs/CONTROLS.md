@@ -765,6 +765,8 @@ Use whole numbers. On 9:16, 1:1, 4:3 and 3:4, setting X to 324 and Y to −216 i
 
 ## Adjust > Basic
 
+On the timeline with a title and two overlapping sounds, `dji_adjust` status verified the switch and all 13 levels. With contrast already at 12, a preview of exposure 7, contrast 12 and vignette −12 reported only exposure and vignette. A reset preview reported only contrast. Both left the entire draft unchanged.
+
 Use `dji_adjust` with `action="set"` and a dictionary of integer values in Studio panel units. Example: `{"exposure": 11, "highlights": -14, "vignette": 23}`. The server compares all 13 live levels with the draft before starting and after saving. Changes are sequential and can partially apply. Inspect before retrying.
 
 | Panel | Fields | First test values, in order |

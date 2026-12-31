@@ -818,7 +818,7 @@ def dji_wheels(project_id: int, clip_id: str, action: wheels.Command, wheel: whe
 def dji_apply_color(project_id: int, clip_id: str, clip_ids: list[str], section: apply_color.Section,
                     preview: bool = False) -> str:
     """Apply one color or Beauty section from a selected video clip to the entire video track.
-    Include every video ID in timeline order. Omit IDs from the optional independent soundtrack.
+    Include every video ID in timeline order. Keep titles and audio visible and omit their IDs.
     Use preview=true to inspect the source and different_clip_ids without pressing Apply to all.
     Transfers the entire section including custom HSL samples or curve tangents.
     Use basic for Basic correction. Wheels copies both Primary and Log settings (preview source and source_log_wheels).
@@ -906,14 +906,16 @@ def dji_recovery_lut(project_id: int, action: recovery_luts.Action = "list", cli
 
 @tool
 def dji_adjust(project_id: int, clip_id: str, action: image_controls.Basic,
-               values: dict[str, int] | None = None) -> str:
+               values: dict[str, int] | None = None, preview: bool = False) -> str:
     """Operate Adjust > Basic for one selected video clip. Set one or more integer panel values (-100 to 100).
+    Use status without values to verify the switch and all 13 live levels against the saved clip.
+    For edits, preview=true returns basic, target and changed_fields without changing any levels.
     Fields: exposure, brightness, contrast, highlights, shadows, whites, blacks, temperature, tint,
     saturation, vibrance, sharpness, vignette. Enable/disable preserves values. Reset clears them.
     Multiple fields are edited sequentially. Check for partial changes after a failure.
     """
     with gui.studio(launch=False) as st:
-        return _json(image_controls.adjust(st, project_id, clip_id, action, values))
+        return _json(image_controls.adjust(st, project_id, clip_id, action, values, preview=preview))
 
 
 @tool
@@ -935,7 +937,7 @@ def dji_image(project_id: int, clip_id: str, setting: image_controls.Setting, va
     Use value=status to read and verify the requested setting without editing.
     For flight_mode, pause inside the selected Camera View shot. Use fpv or follow to select a switch.
     Check active_flight_mode when image.flight_mode is auto. The OSV may sit between MOV and MP4
-    clips above independent soundtracks. Keep all tracks fully visible.
+    clips with native titles and independent soundtracks. Keep all tracks fully visible.
     Verifies the inspector and saved filters, including unrelated camera and audio settings.
     """
     with gui.studio(launch=False) as st:

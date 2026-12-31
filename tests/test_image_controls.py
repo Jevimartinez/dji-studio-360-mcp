@@ -228,3 +228,54 @@ def test_position_preserves_other_transform_fields_at_saved_precision(axis, othe
     shot["filters"] = []
     with pytest.raises(gui.StudioError, match="transform"):
         checked()
+
+
+@pytest.mark.parametrize("action,values,changes", [
+    ("status", None, None),
+    ("set", {"vignette": -12, "contrast": 2, "exposure": 7}, ["exposure", "vignette"]),
+    ("set", {"contrast": 2}, []),
+    ("disable", None, ["enabled"]),
+    ("reset", None, list(image.draft.BASIC_FIELDS)[1:]),
+])
+def test_basic_status_and_preview_recheck_live_levels_without_writing(monkeypatch, action, values, changes):
+    from unittest.mock import Mock
+    from dji360 import curves
+
+    st, _ = basic_panel(monkeypatch, 0)
+    before = image.read_levels(st)
+    clips = [{"clip_id": "clip", "basic": before.copy()}]
+    summary = {"tracks": [{"type": 1, "clips": clips}]}
+    player = Mock(scale=1)
+    edit = Mock()
+    edit.check.return_value = summary
+    monkeypatch.setattr(image, "image_panel", Mock(return_value=(player, summary, clips, 0)))
+    monkeypatch.setattr(image, "PictureEdit", Mock(return_value=edit))
+    monkeypatch.setattr(curves, "tab", Mock())
+    monkeypatch.setattr(image, "scroll_image", Mock())
+    monkeypatch.setattr(image.draft, "backup", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(image, "enter_number", Mock(side_effect=AssertionError))
+
+    def read():
+        return image.adjust(st, 1, "clip", action, values, preview=changes is not None)
+
+    result = read()
+    assert result["basic"] == before == clips[0]["basic"]
+    if changes is None:
+        assert result == {"clip_id": "clip", "status": "verified", "basic": before}
+    else:
+        assert result["status"] == "preview"
+        assert result["changed_fields"] == changes
+        assert result["target"] == image.basic_target(before, action, values)
+    edit.check.return_value = {"tracks": []}
+    with pytest.raises(gui.StudioError):
+        read()
+    edit.check.return_value = summary
+    monkeypatch.setattr(image, "read_levels", Mock(side_effect=[before, dict(before, contrast=-7)]))
+    with pytest.raises(gui.StudioError):
+        read()
+
+
+@pytest.mark.parametrize("preview,values", [(True, None), (False, {}), (False, {"exposure": 1})])
+def test_basic_status_rejects_edit_requests_before_opening(preview, values):
+    with pytest.raises(ValueError):
+        image.adjust(None, 1, "clip", "status", values, preview=preview)

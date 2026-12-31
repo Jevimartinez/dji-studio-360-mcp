@@ -247,6 +247,8 @@ For [framing under a title](docs/CONTROLS.md#framing-under-a-title), show the ti
 
 **A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
+Use `dji_view` with `setting="status"` to [read the current framing](docs/CONTROLS.md#read-the-pose-between-keys). Select only the video, pause and provide `project_id` and `expected_frame`. Omit `value` and `via`. At 100% Windows scaling the connector opens Video and reads its controls without changing the saved shot. `saved_view` contains a stored pose at a key or on a static shot. Between manual keys use `displayed` and check `unreadable` for blank or conflicting readings.
+
 To enter an absolute number, call `dji_view` with `via="input"` at 100% Windows scaling. Select the paused shot and name an existing diamond with its exact frame and, for a movement or Camera View region, its `group_id`. An unkeyed shot changes throughout. The default `via="control"` still uses the inspector's switches, presets and field drags.
 
 ```json
@@ -1032,7 +1034,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.128.0 exposes 124 tools in the Studio profile and 138 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.129.0 exposes 124 tools in the Studio profile and 138 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.129.0 supports [framing under a title](docs/CONTROLS.md#framing-under-a-title), including the Video inspector, player gestures outside titles and perspective menus on a timeline with sound. Use `dji_view` with `setting="status"` to inspect the displayed pose between manual keys.
 
 Version 0.128.0 adds [two-axis tracking alignment](docs/CONTROLS.md#two-axis-correction-after-a-subject-change) with one confirmation and [manual keyframe and animation controls](docs/CONTROLS.md#manual-tracking-keys-with-titles-and-sound) on timelines with titles and independent sound. Removing a tracking group now preserves separate manual keys. After the last group, use `dji_animation` to navigate and adjust them.
 

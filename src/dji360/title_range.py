@@ -122,6 +122,17 @@ def band(image, top, start, end, frame, cursor):
     return bounds["title"], bool(selected)
 
 
+def indicator(st, top, layers):
+    inds = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("FrameIndicator_")
+            and i["role"] == "Button" and i["enabled"]]
+    if len(inds) != 1:
+        raise gui.StudioError("Show a single visible playhead")
+    x, y, r, b = inds[0]
+    if r-x != 9 or not y < top-40-32*(layers-1) < top < b:
+        raise gui.StudioError("Cannot verify the playhead above the titles")
+    return (x+r)//2
+
+
 def locate(st, player, before):
     titles.items(before)
     clips = before["tracks"][0]["clips"]
@@ -129,18 +140,13 @@ def locate(st, player, before):
         raise gui.StudioError("Use 100% scaling with the video track starting at zero")
     boxes, active = framing.selection(st, clips, 1, allow_flat=True)
     first = 92 if any(c["type"] == "VideoClip" for c in clips) else 106
-    inds = [i["box"] for i, c in ui.controls(st) if c.ClassName.startswith("FrameIndicator_")
-            and i["role"] == "Button" and i["enabled"]]
-    if abs(boxes[0][0]-first) > 2 or len(inds) != 1:
-        raise gui.StudioError("Show the complete title and video track from the start")
-    x, y, r, b = inds[0]
     top = boxes[0][1]
+    if abs(boxes[0][0]-first) > 2:
+        raise gui.StudioError("Show the complete title and video track from the start")
     rows = [[(c["clip_id"], a, z) for c, (a, z) in zip(t["clips"], timeline.ranges(t["clips"], player.fps))]
             for t in before["tracks"][1:]]
-    if r-x != 9 or not y < top-40-32*(len(rows)-1) < top < b:
-        raise gui.StudioError("Cannot verify the playhead above the titles")
+    cursor = indicator(st, top, len(rows))
     im = st.shot()
-    cursor = (x+r)//2
     bounds, selected = strips(im, top, rows, player.frame(), cursor)
     ids = [clips[i]["clip_id"] for i in active]
     return bounds, cursor, im.width, ids+selected, boxes

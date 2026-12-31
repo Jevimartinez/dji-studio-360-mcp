@@ -136,3 +136,37 @@ def test_title_control_must_clear_the_timeline_toolbar(y):
     else:
         with pytest.raises(titles.gui.StudioError):
             titles.visible_row(st, y)
+
+
+def test_add_chooses_first_free_track_and_honors_explicit_layer():
+    before = fixture()
+    before["tracks"][0]["clips"][0]["timeline"] = [0, 10]
+    assert titles.insertion(before, "video", 30, 90, None) == (0, 90, 1)
+    assert titles.insertion(before, "video", 30, 0, None) == (0, 0, 2)
+    assert titles.insertion(before, "video", 30, 120, 2) == (0, 120, 2)
+    assert titles.insertion(before, "video", 30, None, 2) == (0, 0, 2)
+    for frame, layer in [(89, 1), (-1, 2), (211, 2), (0, 3), (0, 0), (False, None), (120, True)]:
+        with pytest.raises(ValueError):
+            titles.insertion(before, "video", 30, frame, layer)
+    with pytest.raises(ValueError):
+        titles.insertion(before, "title", 30, 0, 2)
+    with pytest.raises(ValueError):
+        titles.change(None, 1, "edit", "title", text="test", layer=1)
+
+
+@pytest.mark.parametrize("layer", [1, 2])
+def test_added_title_matches_layer_interval_and_all_existing_clips(layer):
+    before = fixture()
+    before["tracks"][0]["clips"][0]["timeline"] = [0, 8]
+    after = deepcopy(before)
+    other = deepcopy(titles.title(before))
+    other.update(clip_id="next", timeline=[4, 7])
+    if layer == 1:
+        after["tracks"][1]["clips"].append(other)
+    else:
+        after["tracks"].append(dict(type=3, clips=[other]))
+    assert titles.inserted(before, after, 4, layer) == "next"
+    assert titles.inserted(before, after, 4, 3-layer) is None
+    assert titles.inserted(before, after, 3, layer) is None
+    after["tracks"][1]["clips"][0]["text"] = "Changed"
+    assert titles.inserted(before, after, 4, layer) is None

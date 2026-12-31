@@ -62,7 +62,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Title timing | `dji_title_range` | Preview, move, trim, extend or split a native title by frame |
 | Title fonts | `dji_title_font` | Browse recognized local font families, select a font and manage Studio favorites |
 | Title formatting | `dji_title_format` | Font size, bold, italic, paragraph and canvas alignment, RGB colors, opacity, outline, scale, position and rotation |
-| Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
+| Titles | `dji_title` | Add a three-second title at a shot or frame, stack titles, change text, apply a preset or remove one segment |
 | Camera movements | `dji_camera_movement`, `dji_movement_range`, `dji_remove_movement`, `dji_reset_movements` | Browse, preview, insert, retime, replace, remove one movement or reset the shot |
 | Time alignment | `dji_dashboard_alignment` | Select a time unit and shift activity data forward or back one step |
 | Activity list | `dji_dashboard_activities` | Inspect Studio's shared FIT list and preview or confirm removal of an unused registration |
@@ -785,7 +785,9 @@ Studio's native transitions are separate from the extended profile's camera move
 
 ### Add a native title
 
-Finish the single-track edits first. Pause and fit the entire OSV track in the window at 100% scaling. With no existing titles, call `dji_title` with `action="add"`, the **video** `clip_id` and your `text`. Studio adds a three-second title at that shot's start. Leave at least three seconds of video from that point.
+Finish the single-track edits first. Pause and fit the entire OSV track in the window at 100% scaling. Call `dji_title` with `action="add"`, the **video** `clip_id` and your `text`. Choose a timeline `frame` inside the shot or omit it to use the shot's start. Leave at least three seconds of video from that point.
+
+For example, at 30 fps add a caption at frame 0, another at 120 and a third at 60. The first two share the bottom text row. The third overlaps both, so Studio gets a second row. Set `layer=1` for the text row nearest the video, `layer=2` for the next one and so on. Omit `layer` to use the first available row. A specified row must be free for all three seconds. For frame placement and layered titles, clear markers, show the timeline from zero and leave room for the new row. The playhead moves to the requested frame.
 
 For subsequent calls, use the title’s **own** `clip_id` from the returned `title` or `dji_read_project`. Use `edit` for text, `preset` with one of the eleven options, or `remove` to delete the title. Line breaks are supported. With several titles, the MCP selects the requested segment by its track and interval, even if the captions match. Keep every title visible above one video track, from frame zero at one pixel per frame or more. Leave at least 38 pixels per title. If a change is unconfirmed, check `dji_read_project` before retrying. Studio may have saved the default title already.
 

@@ -608,15 +608,18 @@ def dji_title_format(project_id: int, clip_id: str, setting: titles.Format,
 
 @tool
 def dji_title(project_id: int, action: titles.Action, clip_id: str, text: str | None = None,
-              preset: titles.Preset | None = None) -> str:
+              preset: titles.Preset | None = None, frame: int | None = None, layer: int | None = None) -> str:
     """Add, edit, style or remove a native title on a paused, fully visible OSV track at 100% scaling.
-    Add takes a video clip_id and text. It creates a three-second title at that shot's start.
+    Add takes a video clip_id and text. Set frame inside that shot or omit it for the shot start.
+    Studio creates a three-second title. Set layer (1 nearest video) or use the first available row.
+    For frame placement and multiple titles show all tracks from zero without markers at one pixel
+    per frame or more. Leave space above the top row for an overlapping title.
     For edit, preset and remove, pass a title clip_id. With multiple titles the tool selects it by ID.
     Apply titles after video edits. Some tools require a single populated track.
     Check dji_read_project before retrying as Studio may have saved a default title.
     """
     with gui.studio(launch=False) as st:
-        return _json(titles.change(st, project_id, action, clip_id, text, preset))
+        return _json(titles.change(st, project_id, action, clip_id, text, preset, frame, layer))
 
 
 @tool

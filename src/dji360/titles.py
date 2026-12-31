@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from typing import Literal, get_args
 
-from . import draft, framing, gui, studio_ui as ui
+from . import draft, framing, gui, studio_ui as ui, timeline
 from .playback import Player
 
 Action = Literal["add", "edit", "preset", "remove"]
@@ -55,18 +55,53 @@ def validate(action, clip_id, text, preset):
         raise ValueError("Use text only to add or edit a title")
 
 
-def added(before, after, start):
-    if len(after["tracks"]) != 2:
-        return False
-    remaining = dict(after, tracks=after["tracks"][:1])
-    if remaining != before:
-        return False
+def insertion(before, clip_id, fps, frame, layer):
+    tracks = before["tracks"]
+    if not tracks or tracks[0]["type"] != 1:
+        raise gui.StudioError("Use one video track with optional titles above it")
+    if len(tracks) > 1:
+        items(before)
+    clips = tracks[0]["clips"]
+    indices = [i for i, c in enumerate(clips) if c["clip_id"] == clip_id]
+    if len(indices) != 1 or clips[0]["timeline"][0] != 0:
+        raise ValueError("Confirm the video clip on a timeline starting at zero")
+    idx = indices[0]
+    start, end = timeline.ranges([clips[idx]], fps)[0]
+    if frame is None:
+        frame = start
+    if type(frame) is not int or not start <= frame < end:
+        raise ValueError("Choose a frame inside the specified video clip")
+    if frame+round(3*fps) > round(clips[-1]["timeline"][1]*fps):
+        raise ValueError("Leave at least three seconds of video from the title start")
+    if layer is not None and (type(layer) is not int or not 1 <= layer <= len(tracks)):
+        raise ValueError("Use an existing title layer or the next layer above it")
+    for row in range(1, len(tracks)+1):
+        if layer is not None and layer != row:
+            continue
+        if row == len(tracks) or all(b <= frame or frame+round(3*fps) <= a
+                                     for a, b in timeline.ranges(tracks[row]["clips"], fps)):
+            return idx, frame, row
+    raise ValueError("The chosen title layer is occupied during that interval")
+
+
+def inserted(before, after, start, layer):
+    seen = {c["clip_id"] for t in before["tracks"] for c in t["clips"]}
     try:
-        item = title(after)
+        extra = [c for c in items(after) if c["clip_id"] not in seen]
     except gui.StudioError:
-        return False
-    return (item["timeline"] == [start, round(start+3, 3)] and bool(item.get("clip_id"))
-            and gui.matches("default text", item.get("text", "")) and bool(item.get("text_style")))
+        return None
+    if len(extra) != 1 or layer >= len(after["tracks"]) or extra[0] not in after["tracks"][layer]["clips"]:
+        return None
+    item = extra[0]
+    cid = item["clip_id"]
+    if (item["timeline"] != [start, round(start+3, 3)] or not gui.matches("default text", item.get("text", ""))
+            or not item.get("text_style") or without(after, cid) != before):
+        return None
+    return cid
+
+
+def added(before, after, start):
+    return inserted(before, after, start, 1) is not None
 
 
 def rgb(values):
@@ -202,19 +237,17 @@ def format_origin(st, player, before, x, y, dy, cid=None):
     return x, y
 
 
-def add(st, player, before, clip_id, backup):
-    tracks = before["tracks"]
-    if len(tracks) != 1 or tracks[0]["type"] != 1:
-        raise gui.StudioError("Add the first title on a single OSV video track")
-    clips = tracks[0]["clips"]
-    indices = [i for i, c in enumerate(clips) if c["clip_id"] == clip_id]
-    if len(indices) != 1 or clips[0]["timeline"][0] != 0:
-        raise ValueError("Confirm the video clip at which to start a title on a track starting at zero")
-    idx = indices[0]
-    start = clips[idx]["timeline"][0]
-    if clips[-1]["timeline"][1] - start < 3:
-        raise ValueError("Leave at least three seconds from the title start to the end of the video")
+def add(st, player, before, clip_id, backup, frame, layer):
+    from . import title_range
+
+    idx, target, row = insertion(before, clip_id, player.fps, frame, layer)
+    clips = before["tracks"][0]["clips"]
+    direct = len(before["tracks"]) == 1 and frame is None
+    if not direct and before["markers"]:
+        raise ValueError("Use a timeline without markers for frame placement")
     ui.panel(st, player.pid, "text")
+    if not direct:
+        player.move(target)
     lines = st.ocr((131, 88, 232, 218), 3)
     caption = "".join(t for t, r in sorted(lines, key=lambda a: a[1][1]) if 124 <= r[1] < 204)
     if (not gui.matches("default text", caption) or not any(gui.matches("basic transitions", t) for t, r in lines)
@@ -224,9 +257,44 @@ def add(st, player, before, clip_id, backup):
     x, y = boxes[idx][:2]
     if boxes[0][0] != 106 or y < 180:
         raise gui.StudioError("Fit the entire track and scroll to the start")
-    check(player, before)
-    ui._drag(st, st.hwnd, (181, 163), (x-21, y-25))
-    return wait(player, before, lambda after: added(before, after, start), backup)
+    start = clips[idx]["timeline"][0] if direct else round(target/player.fps, 3)
+
+    def place(point):
+        check(player, before)
+        ui._drag(st, st.hwnd, (181, 163), point)
+        return wait(player, before, lambda data: inserted(before, data, start, row), backup)
+
+    if direct:
+        after = place((x-21, y-25))
+    else:
+        switches = timeline.switches(st, 1)[1]
+        try:
+            if not switches["snapping"]:
+                timeline.options(st, player.pid, "snapping", True)
+            if len(before["tracks"]) > 1:
+                _, cursor, _, _, current = title_range.locate(st, player, before)
+                if current != boxes:
+                    raise gui.StudioError(ui.STALE)
+            else:
+                cursor = title_range.indicator(st, y, 1)
+                if cursor-84 < target-1:
+                    raise gui.StudioError("Zoom to at least one pixel per frame")
+            cy = y-25-32*(row-1)
+            if (title_range.indicator(st, y, row) != cursor or player.frame() != target
+                    or timeline.switches(st, 1)[1] != dict(switches, snapping=True)):
+                raise gui.StudioError(ui.STALE)
+            after = place((cursor+1, cy))
+        finally:
+            if not switches["snapping"]:
+                player.check()
+                if timeline.switches(st, 1)[1] == dict(switches, snapping=True):
+                    timeline.options(st, player.pid, "snapping", False)
+        if timeline.switches(st, 1)[1] != switches or player.frame() != target:
+            raise gui.StudioError(f"Check the title, timeline options and frame. Backup: {backup}")
+    cid = inserted(before, after, start, row)
+    if not direct and title_range.select(st, player, after, None)["clip_ids"] != [cid]:
+        raise gui.StudioError(f"Check the newly inserted title. Backup: {backup}")
+    return after, cid
 
 
 def edit(st, player, before, text, backup, cid):
@@ -314,7 +382,9 @@ def title_outline(image, x, y):
     return r < 65 and g > 100 and b > 90
 
 
-def change(st, pid, action, clip_id, text=None, preset=None):
+def change(st, pid, action, clip_id, text=None, preset=None, frame=None, layer=None):
+    if action != "add" and (frame is not None or layer is not None):
+        raise ValueError("Use frame and layer only when adding a title")
     validate(action, clip_id, text, preset)
     player = Player(st, pid)
     if player.running() or player.scale != 1:
@@ -329,9 +399,9 @@ def change(st, pid, action, clip_id, text=None, preset=None):
             return {"status": "unchanged", "title": item}
     backup = str(draft.backup(pid))
     if action in ("add", "edit"):
-        current = add(st, player, before, clip_id, backup) if action == "add" else before
+        current = before
         if action == "add":
-            clip_id = title(current)["clip_id"]
+            current, clip_id = add(st, player, before, clip_id, backup, frame, layer)
         if title(current, clip_id)["text"] == text:
             after = current
         else:

@@ -1950,6 +1950,12 @@ The MCP selected Arial, scrolled to Courier New and restored the System entry (S
 
 Studio can retain an unreferenced font asset in the project when switching back. The connector checks the original and new asset links, the title and every other node. Undo after selecting System restored the Courier New project. A second Undo recovered the original asset list and exact title formatting. Studio may retain recent font entries even after Undo.
 
+### Native title timing
+
+At 30 fps Studio moved a title from frames [0, 90) to [60, 150). At frame 60 the MCP read the selected video, selected the title, cleared selection and selected each clip individually. Every gesture preserved the playhead. The client then dragged the start to 90 and the end to 180, moved the three-second title to [30, 120), extended the left edge to 15 and shortened the right edge to 105.
+
+Each drag verified the teal strip, the selected borders, the ruler and the paused frame. The connector checks both saved microsecond intervals, all other project nodes and the original snapping switch. Removal worked at frame 15 without a corresponding video cut. Studio retained the unused font asset after removing the title. Undo restored the title, including the text, custom colors and timing.
+
 ### Clip audio and separation
 
 The test used a 4.5-second flat MP4 with stereo AAC. The available OSV samples had no audio streams. On the video clip the Audio tab offered a volume slider. The MCP client changed it from 100 to 60 and back. Extract audio muted the source clip and created an AudioClip with the same asset path, source range and timeline interval. Studio marked both clips as separated. Undo during the initial experiment restored the original one-track summary.

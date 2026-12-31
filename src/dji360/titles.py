@@ -243,11 +243,18 @@ def remove(st, player, before, backup):
     boxes, active = framing.selection(st, before["tracks"][0]["clips"], player.scale)
     anchors = [b for b, c in zip(boxes, before["tracks"][0]["clips"])
                if c["timeline"][0] == item["timeline"][0]]
-    if active or len(anchors) != 1 or control.HasKeyboardFocus:
-        raise gui.StudioError("Select just the title starting at a visible clip boundary")
-    x, y = anchors[0][:2]
-    image = st.shot()
-    if not title_outline(image, x, y):
+    if active or len(anchors) > 1 or control.HasKeyboardFocus:
+        raise gui.StudioError("Select only the title on a fully visible timeline")
+    if anchors:
+        x, y = anchors[0][:2]
+    else:
+        from . import title_range
+
+        bounds, _, _, ids, _ = title_range.locate(st, player, before)
+        if ids != [item["clip_id"]]:
+            raise gui.StudioError("Select only the title before removal")
+        x, y = bounds[0]+22, boxes[0][1]
+    if not title_outline(st.shot(), x, y):
         raise gui.StudioError("Cannot verify the selected text clip outline")
     expected = dict(before, tracks=before["tracks"][:1])
     check(player, before)

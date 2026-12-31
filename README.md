@@ -59,6 +59,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Music and sound effects | `dji_music_library` | Browse local audio or search Studio's song and sound effect collections |
 | Local soundtrack | `dji_import_audio`, `dji_add_audio`, `dji_audio_range` | Import a WAV or extract sound from a video, insert it, move it, trim either end and split it |
 | Clip audio | `dji_extract_audio`, `dji_clip_audio`, `dji_remove_audio` | Separate audio, mix a shot, toggle fades or remove an independent soundtrack |
+| Title timing | `dji_title_range` | Preview a move, reposition the title or drag either edge to a frame |
 | Title fonts | `dji_title_font` | Browse recognized local font families, select a font and manage Studio favorites |
 | Title formatting | `dji_title_format` | Font size, bold, italic, paragraph and canvas alignment, RGB colors, opacity, outline, scale, position and rotation |
 | Titles | `dji_title` | Add a three-second default title, edit its text, apply a preset or remove the selected title |
@@ -795,6 +796,8 @@ Use the [Position and Size controls](docs/CONTROLS.md#position-and-size-for-titl
 For custom lettering use `setting="color"` and `rgb=[244, 197, 75]`. Use `setting="stroke_color"` for the outline after enabling stroke. Leave the native color picker in RGB mode. Studio saves channels individually. After an interrupted edit, inspect the saved color before continuing.
 
 Use `dji_title_font` with the title ID to [browse installed fonts](docs/CONTROLS.md#native-title-fonts). The default action lists recognized visible families and their favorite status. Increase `scroll` from zero in small steps to see more. Set `action="select"` and pass the exact `family` and `scroll` from the list. Use `favorite` or `unfavorite` to change the Studio-wide list. Refresh after each change. Recently used rows and favorites can move, and stylized or truncated names can be omitted.
+
+Use `dji_select_clip` to reselect a single title, select a video instead, or clear with `clip_ids=[]`. To [move or resize the title in time](docs/CONTROLS.md#native-title-timing), use `dji_title_range` with its ID, current `expected_start` and exclusive `expected_end` in frames. Set `action="move"` and `frame` for the new start, or use `start` or `end` for one edge. Set `preview=true` to check the interval first. Use a single title above the video with no markers and zoom to at least one pixel per frame.
 
 ### Browse audio in Studio
 

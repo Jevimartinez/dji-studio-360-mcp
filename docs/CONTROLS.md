@@ -658,6 +658,24 @@ The circular arrow on an unkeyed Free View shot is `dji_view` with `setting="res
 
 For a keyed Free View shot the circular arrow in Manual Framing is `dji_clear_view_keys`. It removed both keys of the selected shot, preserved the second shot and left a static view. Undo restored the keys. The tool requires the saved clip ID and expected count, and rejects tracking groups.
 
+### Framing under a title
+
+At 100% Windows scaling the eight-second Free View shot had a title through frame 89 and a separate audio clip through frame 149. Only the video was selected. At frame 45 the MCP operated the Video inspector and checked the saved project after each change. The title, audio, timing and image transform stayed fixed, including 100% scale on both axes.
+
+| Control | Saved result |
+| --- | --- |
+| Yaw, pitch and roll | Numeric yaw 12.3°, then field drags to 6° pitch and 3° roll |
+| FOV and distortion | Numeric entries of 72.5° and 0.88 |
+| Manual Framing reset | Zero angles, FOV 60° and distortion 1 |
+| Asteroid | Pitch −90°, FOV 138° and distortion 1 |
+| Ultra Wide | Pitch 0°, FOV 78° and distortion 0.5 |
+| Wide | FOV 60° and distortion 0.6 |
+| Spherical Correction | FOV 80° and distortion 0.2 |
+| Zoom + and − | FOV 86.5° and distortion 0.25, then back to 80° and 0.2 |
+| Horizon leveling and RockSteady | Disabled leveling while RockSteady remained enabled, then disabled RockSteady. Undo restored both switches in reverse order. |
+
+The Spanish tooltip for Spherical Correction covered the magnifiers and the numeric Zoom value. Moving the pointer away left the tooltip on screen. If the number cannot be read, the connector clears and restores video selection once, verifies the same frame and draft, then checks the field again. A repeated Wide → Spherical Correction → Zoom + sequence succeeded with one relative click.
+
 ### Manual Framing numeric entry
 
 The native popup opens with the caret after the current value. The connector checks the popup owner and position, clears the text, confirms the field is empty and enters a bounded number directly in Studio's window. It checks the project, player, selection and field again before pressing Enter.

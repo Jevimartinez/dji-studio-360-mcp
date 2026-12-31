@@ -241,6 +241,8 @@ To reframe one grouped key, pause exactly on the diamond and pass its `group_id`
 
 For a separate manual key outside the linked movement, omit `group_id` and pause exactly on the manual diamond. The result reports `scope="manual_key"` on a shot containing movements. The connector checks both the saved key time and the adjacent movement references.
 
+For [framing under a title](docs/CONTROLS.md#framing-under-a-title), show the timeline from the start with every row visible and select only the video at 100% Windows scaling. Use `dji_view` for lens presets, magnifiers, individual angles, distortion, stabilization and horizon leveling. The inspector remains usable while a title covers the center of the player.
+
 **A static edit changes the entire shot.** With no keys or groups, pause anywhere inside the shot and use `dji_view` or drag the player using `dji_player_drag` with `mode="reframe"`. The result includes `scope="static"` and the previous pose. Check `static_view` in `dji_read_project`. Once a key exists, pause exactly on the key you want to edit.
 
 To enter an absolute number, call `dji_view` with `via="input"` at 100% Windows scaling. Select the paused shot and name an existing diamond with its exact frame and, for a movement or Camera View region, its `group_id`. An unkeyed shot changes throughout. The default `via="control"` still uses the inspector's switches, presets and field drags.

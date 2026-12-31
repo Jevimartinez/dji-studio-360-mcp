@@ -79,7 +79,7 @@ def test_save_retries_readback_without_toggling_twice(monkeypatch):
     monkeypatch.setattr(f.ui, "inspector", lambda *args: None)
     monkeypatch.setattr(f.ui, "editor", Mock(side_effect=[f.COMError(-2147220991, "stale", None), player.state]))
     monkeypatch.setattr(f.draft, "load", lambda pid: (None, updated if st.click.called else clip))
-    monkeypatch.setattr(f.draft, "summarize", lambda c: {"tracks": [{"clips": [c]}]})
+    monkeypatch.setattr(f.draft, "summarize", lambda c: {"tracks": [{"type": 1, "id": "video", "clips": [c]}]})
     monkeypatch.setattr(f.draft, "backup", lambda pid: "test")
     monkeypatch.setattr(f.time, "sleep", lambda _: None)
     result = f.change(st, 1, 0, "horizon", False)
@@ -339,3 +339,83 @@ def test_failed_clear_reports_frame_or_selection_without_retry(monkeypatch, fina
     with pytest.raises(gui.StudioError, match=message):
         f.select_ids(st, 1, [])
     drag.assert_called_once_with(st, st.hwnd, (98, 223), (102, 199))
+
+
+@pytest.mark.parametrize("case", ["ok", "stale", "caption", "audio", "selected_title"])
+def test_layered_stabilization_checks_selection_and_raw_data(monkeypatch, case):
+    from copy import deepcopy
+    from unittest.mock import Mock
+
+    clip = dict(clip_id="osv", type="PanoramaVideo", timeline=[0, 3], view_mode="free view",
+                stabilize=True, horizon_correct=True, keyframes=[])
+    summary = dict(tracks=[
+        dict(id="vid", type=1, clips=[clip]),
+        dict(id="text", type=3, clips=[dict(clip_id="caption", type="TextClip")]),
+        dict(id="sound", type=2, clips=[dict(clip_id="wav", type="AudioClip", audio={"extracted": False})]),
+    ])
+    original = dict(data=dict(nodes=[
+        dict(id="text", __type__="Track"), dict(id="sound", __type__="Track"),
+        dict(id="caption", __type__="TextClip", parent_id="text", opacity=1.),
+        dict(id="wav", __type__="AudioClip", parent_id="sound", gain=.7),
+    ]))
+    altered = deepcopy(original)
+    if case in ("stale", "caption"):
+        altered["data"]["nodes"][2]["opacity"] -= .00001
+    if case == "audio":
+        altered["data"]["nodes"][3]["gain"] += .00001
+    saved = deepcopy(summary)
+    saved["tracks"][0]["clips"][0]["horizon_correct"] = False
+    st, player = Mock(), Mock(fps=30, scale=1)
+    player.frame.return_value = 30
+    player.running.return_value = False
+    controls = {"rocksteady": {"box": (100, 10, 146, 30)},
+                "horizon": {"box": (100, 40, 146, 60), "enabled": True, "checked": True}}
+    monkeypatch.setattr(f, "Player", lambda *_: player)
+    monkeypatch.setattr(f, "switches", lambda *_: controls)
+    monkeypatch.setattr(f.ui, "inspector", Mock())
+    monkeypatch.setattr(f.ui, "editor", lambda *_: player.state)
+    monkeypatch.setattr(f, "layer_selection", lambda *_: ([], [] if case == "selected_title" else [0]))
+    monkeypatch.setattr(f.draft, "load", Mock(side_effect=[
+        (None, original), (None, original), (None, altered if case == "stale" else original), (None, altered)]))
+    monkeypatch.setattr(f.draft, "summarize", lambda _: saved if st.click.called else summary)
+    monkeypatch.setattr(f.draft, "backup", Mock(return_value="copy"))
+    monkeypatch.setattr(f.time, "sleep", Mock())
+    if case == "ok":
+        assert f.change(st, 1, 30, "horizon", False)["status"] == "verified"
+    else:
+        with pytest.raises(gui.StudioError):
+            f.change(st, 1, 30, "horizon", False)
+    assert st.click.call_count == int(case not in ("stale", "selected_title"))
+
+
+@pytest.mark.parametrize("case", ["visible", "tooltip", "stale", "blocked", "displaced"])
+def test_magnifier_refreshes_obscured_zoom_without_a_relative_click(monkeypatch, case):
+    from unittest.mock import Mock
+
+    clip = dict(clip_id="osv", type="PanoramaVideo")
+    summary = {"tracks": [dict(type=1, id="video", clips=[clip])]}
+    controls = {"rocksteady": {"box": (100, 25, 180, 43)}}
+    st, player = Mock(), Mock(pid=1, scale=1)
+    player.running.return_value = False
+    player.frame.return_value = 30
+    st.dialogs.return_value = []
+    st.overlay.return_value = None
+    digit = [("131.50", (295, 221, 330, 231))]
+    covered = [("Corrección", (290, 212, 330, 221))]
+    displaced = [("131.50", (295, 211, 330, 221))]
+    st.ocr.side_effect = [digit if case == "visible" else covered,
+                         covered if case == "blocked" else displaced if case == "displaced" else digit]
+    select = Mock()
+    monkeypatch.setattr(f.timeline, "select_layer", select)
+    monkeypatch.setattr(f, "layer_selection", Mock(side_effect=[([], [0]), ([], []), ([], [0])]))
+    monkeypatch.setattr(f, "switches", lambda *_: controls)
+    monkeypatch.setattr(f.ui, "inspector", Mock())
+    monkeypatch.setattr(f.draft, "load", lambda _: (None, {"changed": True} if case == "stale" else {}))
+    args = st, player, summary, 0, controls, 30, {}
+    if case in ("visible", "tooltip"):
+        f.reveal_zoom(*args)
+    else:
+        with pytest.raises(gui.StudioError):
+            f.reveal_zoom(*args)
+    assert [c.args[-1] for c in select.call_args_list] == ([] if case in ("visible", "stale") else [[], ["osv"]])
+    st._send.assert_not_called()

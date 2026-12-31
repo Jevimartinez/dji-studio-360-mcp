@@ -622,12 +622,12 @@ def view_change(before, after, idx, setting, offset, fps):
     return expected == after
 
 
-def active(st, pid, expected_frame, group_id=None, *, pose=False, layers=False):
+def active(st, pid, expected_frame, group_id=None, *, pose=False):
     player = Player(st, pid)
     if player.running() or player.frame() != expected_frame:
         raise gui.StudioError("Pause at the expected frame first")
     old = draft.summarize(draft.load(pid)[1])
-    clips = timeline.layer_video(old) if layers else video_layer(old)
+    clips = timeline.layer_video(old)
     idx, clip, start, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, expected_frame, player.fps)
     linked = pose and group_id is not None and clip.get("view_mode") == "free view"
     mode = "free view" if group_id is None or linked else "camera view"
@@ -635,7 +635,7 @@ def active(st, pid, expected_frame, group_id=None, *, pose=False, layers=False):
         if clip.get("keyframe_groups"):
             raise gui.StudioError("Use Direction Lock without tracking or linked groups")
         mode = "direction lock"
-    selected = layer_selection(st, player, old) if layers else video_selection(st, old, player.scale)
+    selected = layer_selection(st, player, old)
     if clip.get("view_mode") != mode or selected[1] != [idx]:
         raise gui.StudioError(f"Select the {mode} shot under the playhead with dji_select_clip")
     offset = expected_frame-start
@@ -648,12 +648,43 @@ def active(st, pid, expected_frame, group_id=None, *, pose=False, layers=False):
     return player, old, clips, idx, offset, controls
 
 
+def reveal_zoom(st, player, old, idx, controls, frame, original):
+    """Refresh a tooltip-covered Zoom row before a single relative click."""
+    x, y = controls["rocksteady"]["box"][:2]
+    scale = player.scale
+    area = x+round(189*scale), y+round(186*scale), x+round(232*scale), y+round(215*scale)
+
+    def verify(selection):
+        player.check()
+        if (player.running() or player.frame() != frame or st.overlay() or st.dialogs()
+                or layer_selection(st, player, old)[1] != selection or draft.load(player.pid)[1] != original):
+            raise gui.StudioError(ui.STALE)
+
+    for attempt in range(2):
+        if attempt:
+            verify([idx])
+            timeline.select_layer(st, player, old, [])
+            verify([])
+            timeline.select_layer(st, player, old, [timeline.layer_video(old)[idx]["clip_id"]])
+            ui.inspector(st, player.pid, "video")
+            verify([idx])
+            if switches(st) != controls:
+                raise gui.StudioError(ui.STALE)
+        for text, box in st.ocr(area, 4):
+            center = ui.center(box)[1]
+            if abs(center-y-201*scale) <= 4*scale and sum(c.isdigit() for c in text) >= 2:
+                return
+    raise gui.StudioError("Cannot verify the Zoom number between the magnifiers")
+
+
 def lens_changed(old, new, sign):
     return (all(old[k] == new[k] for k in ("t", "yaw", "pitch", "roll", "ease"))
             and sign*(new["fov"] - old["fov"]) > 0)
 
 
 def change(st, pid, expected_frame, setting, value, group_id=None, *, via="control"):
+    from . import native
+
     if via not in ("control", "input"):
         raise ValueError("Choose control or input")
     typed = via == "input"
@@ -730,11 +761,13 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
                 raise gui.StudioError("Cannot confirm the manual framing layout")
         point = x+round(dx*scale), y+round(dy*scale)
 
+    original = draft.load(pid)[1]
+    if draft.summarize(original) != old:
+        raise gui.StudioError(ui.STALE)
+    layers = native.tracking_layers(original, old)
     if typed:
-        original = draft.load(pid)[1]
-        if draft.summarize(original) != old:
-            raise gui.StudioError(ui.STALE)
-        _, target = player_zoom.resolve(original, old, clip["clip_id"], expected_frame, group_id, player.fps)
+        _, target = player_zoom.resolve(original, old, clip["clip_id"], expected_frame, group_id,
+                                        player.fps, layers=True)
         before_input = view_input.capture(original, clip["clip_id"], target, setting)
         unchanged = abs(before_input[0][setting]-value) < .00004
     else:
@@ -745,7 +778,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
     player.check()
     current_doc = draft.load(pid)[1]
     if (player.running() or player.frame() != expected_frame or switches(st) != controls
-            or video_selection(st, old, scale)[1] != [idx] or draft.summarize(current_doc) != old
+            or layer_selection(st, player, old)[1] != [idx] or current_doc != original
             or snapshot and move_key.nodes(current_doc) != snapshot[0]):
         raise gui.StudioError(ui.STALE)
     if static or locked:
@@ -753,7 +786,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
     if typed:
         def guard(expected=original):
             if (player.running() or player.frame() != expected_frame or switches(st) != controls
-                    or video_selection(st, old, scale)[1] != [idx] or draft.load(pid)[1] != expected):
+                    or layer_selection(st, player, old)[1] != [idx] or draft.load(pid)[1] != expected):
                 raise gui.StudioError(ui.STALE)
 
         guard()
@@ -775,9 +808,9 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
         a, b = point
         for _ in range(4):
             player.check()
-            if player.frame() != expected_frame or player.running() or video_selection(st, old, scale)[1] != [idx]:
+            if player.frame() != expected_frame or player.running() or layer_selection(st, player, old)[1] != [idx]:
                 raise gui.StudioError(ui.STALE)
-            if (static or locked) and draft.load(pid)[1] != current_doc:
+            if (static or locked or layers) and draft.load(pid)[1] != current_doc:
                 break
             if snapshot:
                 current_doc = draft.load(pid)[1]
@@ -790,7 +823,12 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
             if sum(n for n, (r, g, _) in colors if r > 170 and g < 100) > 5:
                 break
     elif magnifier:
-        st._send(st.hwnd, *point, hover=.03)
+        reveal_zoom(st, player, old, idx, controls, expected_frame, original)
+        player.check()
+        if (player.running() or player.frame() != expected_frame or switches(st) != controls
+                or layer_selection(st, player, old)[1] != [idx] or draft.load(pid)[1] != original):
+            raise gui.StudioError(ui.STALE)
+        st._send(st.hwnd, *point, hover=.18)
     else:
         st.click(*point)
     deadline = time.monotonic()+16
@@ -807,7 +845,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
         if len(rows) != len(timeline.tracks(old)) or len(rows[0]) != len(clips):
             break
         updated = pose_view(rows[0][idx], group_id, offset, player.fps)
-        if updated["clip_id"] != clip["clip_id"]:
+        if updated["clip_id"] != clip["clip_id"] or native.tracking_layers(saved_doc, saved) != layers:
             break
         if static and not updated.get("static_view"):
             break
@@ -942,7 +980,7 @@ def confirm_animation(st, pid, state, expected, result, backup, protected=None):
 def animation(st, pid, expected_frame, command, group_id=None):
     if group_id is not None and command == "apply_all":
         raise ValueError("Choose a single Camera View region interval")
-    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id, layers=True)
+    player, old, clips, idx, offset, controls = active(st, pid, expected_frame, group_id)
     clip, scale = region_view(clips[idx], group_id, offset, player.fps), player.scale
     owners = {}
     if command in ("previous", "next") and clip.get("keyframe_groups"):
@@ -1065,7 +1103,7 @@ def reset_arrow(st, player, old, idx, controls, expected_frame, original):
     for _ in range(4):
         player.check()
         if (player.running() or player.frame() != expected_frame or switches(st) != controls
-                or video_selection(st, old, scale)[1] != [idx]):
+                or layer_selection(st, player, old)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
         if draft.load(pid)[1] != original:
             break
@@ -1079,6 +1117,8 @@ def reset_arrow(st, player, old, idx, controls, expected_frame, original):
 
 
 def reset_static(st, pid, expected_frame):
+    from . import native
+
     player, old, clips, idx, offset, controls = active(st, pid, expected_frame)
     clip = clips[idx]
     if clip.get("keyframes") or clip.get("keyframe_groups") or not clip.get("static_view"):
@@ -1088,6 +1128,7 @@ def reset_static(st, pid, expected_frame):
     if draft.summarize(original) != old:
         raise gui.StudioError(ui.STALE)
     cid = clip["clip_id"]
+    layers = native.tracking_layers(original, old)
     channels = static_channels(original, cid)
     nodes, _ = channels
     ref = "dir_lock_view_id" if clip["view_mode"] == "direction lock" else "freedom_view_id"
@@ -1107,6 +1148,7 @@ def reset_static(st, pid, expected_frame):
         if saved == original:
             continue
         if (draft.summarize(saved) == old and static_channels(saved, cid) == channels
+                and native.tracking_layers(saved, old) == layers
                 and ui.editor(st, pid) == player.state and player.frame() == expected_frame):
             return {**result, "status": "verified", "view": neutral, "backup": backup}
         break
@@ -1115,6 +1157,8 @@ def reset_static(st, pid, expected_frame):
 
 def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
     """The circular arrow in Manual Framing deletes every key on the selected clip."""
+    from . import native
+
     player, old, clips, idx, _, controls = active(st, pid, expected_frame)
     clip = clips[idx]
     if (clip["clip_id"] != clip_id or expected_keys < 1 or len(clip["keyframes"]) != expected_keys
@@ -1123,8 +1167,9 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
     original = draft.load(pid)[1]
     if draft.summarize(original) != old:
         raise gui.StudioError(ui.STALE)
-    locked = clip["view_mode"] == "direction lock"
-    if locked:
+    layers = native.tracking_layers(original, old)
+    protect = bool(layers) or clip["view_mode"] == "direction lock"
+    if protect:
         channels = manual_channels(original, clip_id, keys=True, offset=True)
     backup = reset_arrow(st, player, old, idx, controls, expected_frame, original)
     deadline = time.monotonic()+15
@@ -1137,7 +1182,8 @@ def clear_keys(st, pid, expected_frame, clip_id, expected_keys):
             continue
         if new == old:
             continue
-        if locked and manual_channels(saved, clip_id, keys=True, offset=True) != channels:
+        if (native.tracking_layers(saved, new) != layers
+                or protect and manual_channels(saved, clip_id, keys=True, offset=True) != channels):
             break
         rows = timeline.tracks(new)
         if len(rows) != len(timeline.tracks(old)) or len(rows[0]) != len(clips):

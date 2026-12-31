@@ -246,11 +246,13 @@ def selected_geometry(before, after, at_clip_end):
     raise gui.StudioError("Select the green tracking range first")
 
 
-def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
+def change(st, pid, clip_id, group_id, edge, expected_frame, frame, *, expected_doc=None):
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause at 100% Windows scaling")
     doc = draft.load(pid)[1]
+    if expected_doc is not None and doc != expected_doc:
+        raise gui.StudioError(ui.STALE)
     before = draft.summarize(doc)
     clips = framing.video_layer(before)
     idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
@@ -270,6 +272,7 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame):
         current = draft.load(pid)[1]
         boxes, selected = framing.video_selection(st, before, 1)
         if (selected != [idx] or player.running() or draft.summarize(current) != before
+                or (expected_doc is not None and current != expected_doc)
                 or native.originals(current, groups) != old_nodes or manual_keys(current, clip) != manual
                 or native.locked_channels(current, clip) != locked):
             raise gui.StudioError(ui.STALE)

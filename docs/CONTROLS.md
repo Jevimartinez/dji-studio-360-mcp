@@ -1950,6 +1950,10 @@ The MCP selected Arial, scrolled to Courier New and restored the System entry (S
 
 Studio can retain an unreferenced font asset in the project when switching back. The connector checks the original and new asset links, the title and every other node. Undo after selecting System restored the Courier New project. A second Undo recovered the original asset list and exact title formatting. Studio may retain recent font entries even after Undo.
 
+### Layered title selection
+
+On a timeline with one video track and two text tracks, `dji_select_clip` distinguished four titles, including adjacent segments with identical captions and another identical caption on the lower row. The MCP read the initial selection, selected each clip individually, switched to the video and cleared the selection. The playhead stayed at frame 105 and the saved project was unchanged. Keep all strips visible from zero at 100% scaling, with at least one pixel per frame and 38 pixels per title. Use the title's own ID from `dji_read_project`.
+
 ### Native title timing
 
 At 30 fps Studio moved a title from frames [0, 90) to [60, 150). At frame 60 the MCP read the selected video, selected the title, cleared selection and selected each clip individually. Every gesture preserved the playhead. The client then dragged the start to 90 and the end to 180, moved the three-second title to [30, 120), extended the left edge to 15 and shortened the right edge to 105.

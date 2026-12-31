@@ -23,12 +23,23 @@ def read(pid):
     return draft.summarize(draft.load(pid)[1])
 
 
-def title(summary):
+def items(summary):
     tracks = summary["tracks"]
-    if (len(tracks) != 2 or tracks[0]["type"] != 1 or tracks[1]["type"] != 3
-            or len(tracks[1]["clips"]) != 1 or tracks[1]["clips"][0]["type"] != "TextClip"):
-        raise gui.StudioError("Use one video track and a single native title")
-    return tracks[1]["clips"][0]
+    if (len(tracks) < 2 or tracks[0]["type"] != 1
+            or any(t["type"] != 3 or not t["clips"] for t in tracks[1:])):
+        raise gui.StudioError("Use one video track with fully visible native titles above it")
+    clips = [c for t in tracks[1:] for c in t["clips"]]
+    ids = [c.get("clip_id") for c in tracks[0]["clips"]+clips]
+    if not all(ids) or len(set(ids)) != len(ids) or any(c["type"] != "TextClip" for c in clips):
+        raise gui.StudioError("Cannot identify unique title clips")
+    return clips
+
+
+def title(summary, cid=None):
+    found = [c for c in items(summary) if cid is None or c["clip_id"] == cid]
+    if len(found) != 1:
+        raise gui.StudioError("Confirm one exact native title ID")
+    return found[0]
 
 
 def validate(action, clip_id, text, preset):
@@ -109,9 +120,9 @@ def field(st, item):
     return c, x, y
 
 
-def top_field(st, player, before):
+def top_field(st, player, before, cid=None):
     """Bring the selected title back into view without scrolling another inspector."""
-    item = title(before)
+    item = title(before, cid)
     try:
         return field(st, item)
     except gui.StudioError:
@@ -253,7 +264,7 @@ def remove(st, player, before, backup):
         bounds, _, _, ids, _ = title_range.locate(st, player, before)
         if ids != [item["clip_id"]]:
             raise gui.StudioError("Select only the title before removal")
-        x, y = bounds[0]+22, boxes[0][1]
+        x, y = bounds[item["clip_id"]][0]+22, boxes[0][1]
     if not title_outline(st.shot(), x, y):
         raise gui.StudioError("Cannot verify the selected text clip outline")
     expected = dict(before, tracks=before["tracks"][:1])

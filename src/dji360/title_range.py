@@ -53,36 +53,67 @@ def verified(original, saved, cid, limits, fps):
     return expected == new
 
 
-def band(image, top, start, end, frame, cursor):
-    """Verify one teal strip, the selected borders and a common timeline scale."""
-    if top < 45 or start < 0 or end <= start or top >= image.height:
-        raise gui.StudioError("Show the full text track above the video")
+def strips(image, top, rows, frame, cursor):
+    """Match the visible title rows bottom-up against one common ruler."""
+    if not rows or top < 45+32*(len(rows)-1) or top >= image.height:
+        raise gui.StudioError("Show every text track above the video")
     pixels = image.load()
 
     def teal(x, y):
         r, g, b = pixels[x, y][:3]
         return r < 65 and g > 100 and b > 90 and g > b
 
-    cols = [i for i in range(84, image.width) if teal(i, top-31) and teal(i, top-20)]
-    if (len(cols) < 34 or cols[-1] >= image.width-8
-            or any(b-a > 1 and (b-a > 3 or not a < cursor <= b) for a, b in zip(cols, cols[1:]))):
-        raise gui.StudioError("Zoom to show one complete native title")
-    outlines = [sum(min(pixels[i, top+dy][:3]) > 200 for i in cols)/len(cols) for dy in (-35, -17)]
-    selected = min(outlines) > .85
-    if not selected and max(outlines) > .1:
-        raise gui.StudioError("Ambiguous title selection outline")
-    left = max(84, cols[0]-2) if selected else cols[0]
-    right = cols[-1]+(3 if selected else 1)
-    anchors = ((start, left), (end, right), (frame, cursor))
+    layers = []
+    anchors = [(frame, cursor)]
+    for index, row in enumerate(rows):
+        y = top-32*index
+        cols = {x for x in range(84, image.width) if teal(x, y-31) and teal(x, y-32)}
+        if not row or not cols or max(cols) >= image.width-8:
+            raise gui.StudioError("Zoom to show every complete native title")
+        edge = max(cols)
+        lit = sum(min(pixels[x, y-17][:3]) > 200 for x in range(edge-12, edge))
+        anchors.append((row[-1][2], edge+(3 if lit >= 10 else 1)))
+        layers.append((y, cols, row))
     f, x = max(anchors)
-    scale = (x-84)/f
+    scale = (x-84)/f if f > 0 else 0
     if scale < 1 or any(abs(84+f*scale-x) > 3 for f, x in anchors):
         raise gui.StudioError("Show the timeline from zero at one pixel per frame or more")
-    return (left, right, ((left+right)//2, top-25)), selected
+
+    bounds, selected = {}, []
+    for y, cols, row in layers:
+        remaining = cols.copy()
+        previous = 0
+        for cid, start, end in row:
+            left, right = (round(84+f*scale) for f in (start, end))
+            if (not cid or cid in bounds or start < previous or right-left < 38
+                    or right >= image.width-6):
+                raise gui.StudioError("Zoom to separate the titles and show both handles")
+            core = range(left+6, right-6)
+            if any(x not in cols and abs(x-cursor) > 1 for x in core):
+                raise gui.StudioError("Text strip and saved title disagree")
+            outlines = [sum(min(pixels[x, y+dy][:3]) > 200 for x in core)/len(core) for dy in (-35, -17)]
+            if min(outlines) > .85:
+                selected.append(cid)
+            elif max(outlines) > .1:
+                raise gui.StudioError("Ambiguous title selection outline")
+            if start == previous and start and not any(
+                    max(pixels[x, y-35][:3]) < 100 for x in range(left-4, left+5)):
+                raise gui.StudioError("Cannot verify the cut between adjacent titles")
+            remaining.difference_update(range(left-3, right+3))
+            bounds[cid] = left, right, ((left+right)//2, y-25)
+            previous = end
+        if remaining:
+            raise gui.StudioError("Unexpected text outside the saved title ranges")
+    return bounds, selected
+
+
+def band(image, top, start, end, frame, cursor):
+    bounds, selected = strips(image, top, [[("title", start, end)]], frame, cursor)
+    return bounds["title"], bool(selected)
 
 
 def locate(st, player, before):
-    item = titles.title(before)
+    titles.items(before)
     clips = before["tracks"][0]["clips"]
     if player.scale != 1 or not clips or clips[0]["timeline"][0] != 0:
         raise gui.StudioError("Use 100% scaling with the video track starting at zero")
@@ -94,37 +125,36 @@ def locate(st, player, before):
         raise gui.StudioError("Show the complete title and video track from the start")
     x, y, r, b = inds[0]
     top = boxes[0][1]
-    if r-x != 9 or not y < top-40 < top < b:
-        raise gui.StudioError("Cannot verify the playhead above the title")
+    rows = [[(c["clip_id"], a, z) for c, (a, z) in zip(t["clips"], timeline.ranges(t["clips"], player.fps))]
+            for t in before["tracks"][1:]]
+    if r-x != 9 or not y < top-40-32*(len(rows)-1) < top < b:
+        raise gui.StudioError("Cannot verify the playhead above the titles")
     im = st.shot()
     cursor = (x+r)//2
-    limits, = timeline.ranges([item], player.fps)
-    bounds, selected = band(im, top, *limits, player.frame(), cursor)
+    bounds, selected = strips(im, top, rows, player.frame(), cursor)
     ids = [clips[i]["clip_id"] for i in active]
-    if selected:
-        ids.append(item["clip_id"])
-    return bounds, cursor, im.width, ids, boxes
+    return bounds, cursor, im.width, ids+selected, boxes
 
 
 def select(st, player, before, ids):
-    item = titles.title(before)
-    cid = item["clip_id"]
+    names = {c["clip_id"] for c in titles.items(before)}
     clips = before["tracks"][0]["clips"]
     frame = player.frame()
     titles.check(player, before)
     state = locate(st, player, before)
     bounds, cursor, _, active, boxes = state
     if ids is not None and ids != active:
-        if ids == [cid]:
-            point = bounds[2]
+        if len(ids) == 1 and ids[0] in names:
+            point = bounds[ids[0]][2]
         elif len(ids) == 1:
             idx, = framing.selection_indices(clips, ids)
             x, _, right, bottom = boxes[idx]
             point = (x+right)//2, bottom+21
         elif not ids:
-            x, y = bounds[2]
+            upper = min(bounds.values(), key=lambda b: b[2][1])
+            x, y = upper[2]
             if abs(x-cursor) < 14:
-                x = bounds[0]+10
+                x = upper[0]+10 if x >= cursor else upper[1]-10
             start, end = (x, y-18), (x+4, y-39)
             low, high = st.shot().crop((x-3, y-42, x+8, y-15)).convert("L").getextrema()
             if low < 15 or high > 49 or high-low > 3:
@@ -142,8 +172,8 @@ def select(st, player, before, ids):
         active = locate(st, player, before)[3]
         if active != ids:
             raise gui.StudioError("Check the selected title and video outlines")
-    if active == [cid]:
-        titles.top_field(st, player, before)
+    if len(active) == 1 and active[0] in names:
+        titles.top_field(st, player, before, active[0])
     titles.check(player, before)
     if player.frame() != frame:
         raise gui.StudioError("The playhead moved while selecting the title")
@@ -166,7 +196,7 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     state = locate(st, player, before)
     if state[3] != [clip_id]:
         raise gui.StudioError(ui.STALE)
-    points = audio_range.drag_points(state[0], action, state[1], state[2])
+    points = audio_range.drag_points(state[0][clip_id], action, state[1], state[2])
     try:
         if not switches["snapping"]:
             timeline.options(st, pid, "snapping", True)
@@ -185,7 +215,7 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
             raise gui.StudioError(f"Unconfirmed title timing. Check both edges. Backup: {backup}")
         after = draft.summarize(saved)
         bounds, cursor, _, active, _ = locate(st, player, after)
-        if active != [clip_id] or abs(bounds[int(action == "end")]-cursor) > 3 or player.frame() != frame:
+        if active != [clip_id] or abs(bounds[clip_id][int(action == "end")]-cursor) > 3 or player.frame() != frame:
             raise gui.StudioError(f"Check the title outline and playhead. Backup: {backup}")
         titles.check(player, after)
     finally:

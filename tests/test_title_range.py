@@ -70,3 +70,48 @@ def test_title_geometry_verifies_both_outlines_and_the_ruler(selected):
     draw.line((184, 65, 333, 65), fill="black" if selected else "white")
     with pytest.raises(gui.StudioError):
         tr.band(image, 100, 60, 150, 100, 250)
+
+
+def layered():
+    project = data()
+    track = project["tracks"][1]
+    track["clips"].append(dict(track["clips"][0], clip_id="later", timeline=[5, 7]))
+    project["tracks"].append(dict(type=3, clips=[dict(track["clips"][0], clip_id="above")]))
+    return project
+
+
+def test_identical_text_needs_unique_id():
+    project = layered()
+    assert tr.titles.title(project, "above") is project["tracks"][2]["clips"][0]
+    for key in (None, "missing", "video"):
+        with pytest.raises(gui.StudioError):
+            tr.titles.title(project, key)
+    project["tracks"][2]["clips"][0]["clip_id"] = "later"
+    with pytest.raises(gui.StudioError):
+        tr.titles.title(project, "later")
+
+
+@pytest.mark.parametrize("fault", [None, "extra", "missing", "cut", "border", "ruler"])
+def test_match_every_title_strip_before_selecting(fault):
+    image = Image.new("RGB", (550, 210), (25, 25, 26))
+    draw = ImageDraw.Draw(image)
+    teal = (10, 155, 131)
+    rows = [[("a", 0, 60), ("b", 60, 120)], [("c", 30, 90)]]
+    draw.rectangle((84, 95, 203, 113), fill=teal)
+    draw.rectangle((204, 95, 323, 113), fill=teal)
+    draw.rectangle((202, 95, 206, 95), fill=teal if fault == "cut" else "black")
+    if fault != "missing":
+        draw.rectangle((144, 63, 263, 81), fill=teal, outline="white", width=2)
+    if fault == "extra":
+        draw.rectangle((360, 95, 420, 113), fill=teal)
+    if fault == "border":
+        draw.line((84, 95, 203, 95), fill="white")
+    draw.line((184, 20, 184, 150), fill=(223, 223, 223))
+    if fault:
+        with pytest.raises(gui.StudioError):
+            tr.strips(image, 130, rows, 55 if fault == "ruler" else 50, 184)
+    else:
+        bounds, selected = tr.strips(image, 130, rows, 50, 184)
+        assert selected == ["c"]
+        assert bounds["b"] == (204, 324, (264, 105))
+        assert bounds["c"] == (144, 264, (204, 73))

@@ -1944,6 +1944,12 @@ The six buttons below Rotation align the title box to the canvas. Studio recorde
 
 The native Text panel exposed separate RGB pickers for text and stroke. At 65% stroke opacity the MCP set the outline to RGB (30, 66, 156) and the text to (244, 197, 75). The saved outline alpha remained 166/255 within single-precision rounding. The connector checks the original swatch, picker location and RGB mode, requires three writable fields with matching values, confirms keyboard focus before each entry and verifies the entire saved summary after each channel. Clicking the swatch again reopened the popup, so the client closes it via the Text header.
 
+### Native title fonts
+
+The MCP selected Arial, scrolled to Courier New and restored the System entry (Segoe UI). The picker includes recent families and favorites above the system list. Arial appeared twice. Adding it to favorites, requesting that state again and removing it left the title and draft untouched. One scroll moved the System row from y=633 to y=557 after 0.9 seconds. The client waits for two matching reads, checks each name at two OCR scales against locally installed Windows families and verifies the adjacent heart. Only complete recognized names are offered.
+
+Studio can retain an unreferenced font asset in the project when switching back. The connector checks the original and new asset links, the title and every other node. Undo after selecting System restored the Courier New project. A second Undo recovered the original asset list and exact title formatting. Studio may retain recent font entries even after Undo.
+
 ### Clip audio and separation
 
 The test used a 4.5-second flat MP4 with stereo AAC. The available OSV samples had no audio streams. On the video clip the Audio tab offered a volume slider. The MCP client changed it from 100 to 60 and back. Extract audio muted the source clip and created an AudioClip with the same asset path, source range and timeline interval. Studio marked both clips as separated. Undo during the initial experiment restored the original one-track summary.

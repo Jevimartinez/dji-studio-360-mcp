@@ -210,6 +210,18 @@ def audio_bands(image, top, clips):
     scale = (columns[-1]+1-columns[0])/(end-start)
     spans = [tuple(columns[0]+round((t-start)*scale) for t in pair) for pair in times]
     cuts = {a[1] for a, b in zip(spans, spans[1:]) if a[1] == b[0]}
+
+    # A selected edge can hide up to three violet columns. Count the
+    # vertical border only when its segment has both selection outlines.
+    def edge(x, direction):
+        if not 5 <= x < strip.width-5:
+            return x
+        if not all(max(min(pixels[x+direction*5, y]) for y in pair) > 200
+                   for pair in ((0, 1), (54, 55))):
+            return x
+        return next((u for u in (x-direction*2, x-direction)
+                     if all(min(pixels[u, y]) > 200 for y in (4, 23, 45))), x)
+
     gaps = []
     for left, right in zip(columns, columns[1:]):
         if right-left <= 5:
@@ -219,7 +231,7 @@ def audio_bands(image, top, clips):
         if (right-left == 6 and any(abs(left+3-cut) <= 2 for cut in cuts)
                 and all(min(pixels[x, y]) > 200 for x in (left+1, right-2) for y in (4, 23))):
             continue
-        gaps.append((left+1, right))
+        gaps.append((edge(left, -1)+1, edge(right, 1)))
     expected = [(a[1], b[0]) for a, b in zip(spans, spans[1:]) if a[1] != b[0]]
     if (len(gaps) != len(expected) or any(b-a < 10 for a, b in expected)
             or any(abs(u-x) > 4 or abs(v-y) > 4 for (u, v), (x, y) in zip(gaps, expected))):

@@ -953,7 +953,8 @@ def dji_audio_range(project_id: int, clip_id: str, action: audio_range.Action, e
     """Move, trim or split independent local audio. Use integer timeline frames.
     Confirm the current start and exclusive end. For move, frame is the new start. For start
     or end, frame is the new edge. Split cuts the selected audio at frame and returns both IDs.
-    Split supports visible audio segments without fades. Move and trims require a single clip.
+    Split requires a target without fades. Move or trim one segment at a time, keeping the other
+    intervals clear. Moves can change clip order. Leave at least 14 pixels per gap after dragging.
     Preview computes the interval without a gesture.
     Pause with one local soundtrack and one video track, no markers, 100% Windows scaling.
     Show the entire soundtrack and timeline zero at one pixel per frame or more. The tool

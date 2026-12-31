@@ -352,6 +352,49 @@ async def check_moves(client, call, pid, original):
     check(await call("select_clip") == initial and normalized(pid) == baseline, "Check restored player")
 
 
+async def check_audio_segments(client, call, pid, original):
+    """Move and trim one half of a split WAV, then verify each Undo."""
+    baseline = normalized(pid)
+    sounds = original["tracks"][1]["clips"]
+    check(len(sounds) == 2 and all(c["type"] == "AudioClip" and not c["audio"]["extracted"] for c in sounds)
+          and [c["timeline"] for c in sounds] == [[7.467, 9.967], [9.967, 12.467]]
+          and [(c["source_in"], c["source_out"]) for c in sounds] == [(0, 2.5), (2.5, 5)],
+          "Use the five-second local WAV at frame 224 split at 299")
+    initial = await call("player")
+    selection = (await call("select_clip"))["clip_ids"]
+    settings = await call("timeline_options")
+    check(not initial["playing"], "Pause before the test")
+    bad = await client.call_tool("dji_audio_range", dict(project_id=pid, action="move", frame=285,
+                                 clip_id=sounds[1]["clip_id"], expected_start=299, expected_end=374, preview=True))
+    check(bad.is_error and "clear of other audio" in bad.content[0].text and normalized(pid) == baseline,
+          "Refuse overlapping audio before any gesture")
+    for idx, action, frame, interval, source in (
+            (1, "move", 419, [419, 494], [2.5, 5]),
+            (0, "end", 269, [224, 269], [0, 1.5]),
+            (1, "start", 329, [329, 374], [3.5, 5]),
+            (1, "move", 90, [90, 165], [2.5, 5])):
+        args = dict(clip_id=sounds[idx]["clip_id"], action=action, expected_start=224+75*idx,
+                    expected_end=299+75*idx, frame=frame)
+        preview = await call("audio_range", **args, preview=True)
+        check(preview["status"] == "preview" and [preview["start"], preview["end"]] == interval
+              and [preview["source_in"], preview["source_out"]] == source and normalized(pid) == baseline,
+              "Check the requested segment and source")
+        result = await call("audio_range", **args)
+        expected = deepcopy(original)
+        segments = expected["tracks"][1]["clips"]
+        segments[idx].update(timeline=[round(t/30, 3) for t in interval], source_in=source[0], source_out=source[1])
+        segments.sort(key=lambda c: c["timeline"][0])
+        check(result["status"] == "verified" and result["frame"] == frame
+              and draft.summarize(normalized(pid)) == expected and await call("timeline_options") == settings,
+              "Inspect the saved times, other clips and snapping state before Undo")
+        await call("timeline", command="undo", expected_frame=frame)
+        check(normalized(pid) == baseline, "Undo did not restore the complete draft")
+        print("Verified segment", idx+1, action, interval, flush=True)
+    await call("player", command="seek", frame=initial["frame"])
+    check((await call("select_clip", clip_ids=selection))["clip_ids"] == selection
+          and normalized(pid) == baseline, "Check the original selection and project")
+
+
 async def check_scroll(call, pid):
     """Check editor layout and timeline navigation without changing any saved node."""
     baseline = normalized(pid)
@@ -399,7 +442,7 @@ async def run(pid, options):
         original = draft.summarize(draft.load(pid)[1])
         tracks = original["tracks"]
         paired = options.image or options.recovery or options.dashboard or options.canvases or options.region_drag
-        counts = (1, 2) if paired else (2,) if options.markers else (1,)
+        counts = (1, 2) if paired else (2,) if options.markers or options.audio_segments else (1,)
         check(original["fps"] == [30, 1] and not original["markers"] and len(tracks) in counts
               and len(tracks[0]["clips"]) == 3, "Use three test videos on one track at 30 fps")
         clips = tracks[0]["clips"]
@@ -409,6 +452,9 @@ async def run(pid, options):
               "Use the normal-speed MOV, OSV and MP4 fixture")
         if options.scroll:
             await check_scroll(call, pid)
+            return
+        if options.audio_segments:
+            await check_audio_segments(client, call, pid, original)
             return
         if options.move:
             await check_moves(client, call, pid, original)
@@ -663,6 +709,7 @@ if __name__ == "__main__":
     group.add_argument("--speed-graph", action="store_true", help="Edit at 10x and leave Montage on the MOV")
     group.add_argument("--clip-menu", action="store_true", help="Reveal and remove each test shot, then undo")
     group.add_argument("--scroll", action="store_true", help="Resize, pan and fit the native timeline")
+    group.add_argument("--audio-segments", action="store_true", help="Move and trim split WAV segments and undo")
     group.add_argument("--move", action="store_true", help="Move each shot and each adjacent pair and undo")
     group.add_argument("--separate-removal", action="store_true", help="Remove only the first and last shots, then undo")
     group.add_argument("--region-drag", action="store_true", help="Create three Camera View keys, drag and undo")

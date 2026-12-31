@@ -11,7 +11,7 @@ Action = Literal["move", "start", "end", "split"]
 
 
 def plan(before, clip_id, action, expected_start, expected_end, frame, fps, duration):
-    sound = clip_audio.target(before, clip_id)
+    sound = clip_audio.target(before, clip_id, segments=True)
     if (sound["type"] != "AudioClip" or sound["audio"]["extracted"] or before["markers"]
             or not duration or duration <= 0):
         raise ValueError("Use one independent local soundtrack without markers")
@@ -33,10 +33,17 @@ def plan(before, clip_id, action, expected_start, expected_end, frame, fps, dura
         raise ValueError("Cannot extend a trim beyond the original audio")
     if sound["audio"]["fade_in"] + sound["audio"]["fade_out"] > (right-left)/fps+.001:
         raise ValueError("Shorten the fades before trimming this interval")
+    sounds = before["tracks"][1]["clips"]
+    index = sounds.index(sound)
+    for i, (a, b) in enumerate(timeline.ranges(sounds, fps)):
+        if i != index and left < b and right > a:
+            raise ValueError("Keep the requested interval clear of other audio segments")
     expected = deepcopy(before)
-    clip = expected["tracks"][1]["clips"][0]
+    items = expected["tracks"][1]["clips"]
+    clip = items[index]
     clip.update(timeline=[round(left/fps, 3), round(right/fps, 3)],
                 source_in=round(max(0, source_in), 3), source_out=round(min(duration, source_out), 3))
+    items.sort(key=lambda c: c["timeline"][0])
     return expected, (left, right)
 
 
@@ -44,13 +51,15 @@ def same_frame(a, b, fps):
     return abs(a-b) <= .00101 and round(a*fps) == round(b*fps)
 
 
-def verified(expected, after, fps):
+def verified(expected, after, fps, index=0):
     """Allow a millisecond of readback rounding but never an adjacent frame."""
     actual = deepcopy(after)
-    if len(actual["tracks"]) != 2 or len(actual["tracks"][1]["clips"]) != 1:
+    sounds = expected["tracks"][1]["clips"]
+    if (len(actual["tracks"]) != 2 or len(actual["tracks"][1]["clips"]) != len(sounds)
+            or not 0 <= index < len(sounds)):
         return False
-    want = expected["tracks"][1]["clips"][0]
-    clip = actual["tracks"][1]["clips"][0]
+    want = sounds[index]
+    clip = actual["tracks"][1]["clips"][index]
     for key in ("timeline", "source_in", "source_out"):
         if key not in clip:
             return False
@@ -61,9 +70,9 @@ def verified(expected, after, fps):
     return actual == expected
 
 
-def geometry(image, top, start, end, frame, cursor):
+def geometry(image, top, start, end, frame, cursor, selected_band=None):
     """Match the selected violet audio body and both full-height white edges to the ruler."""
-    point, selected = framing.soundtrack_band(image, top)
+    point, selected = selected_band or framing.soundtrack_band(image, top)
     if not selected or end <= start:
         raise gui.StudioError("Select the complete audio clip")
     pixels = image.load()
@@ -113,7 +122,16 @@ def locate(st, player, before, limits, frame):
     image = st.shot()
     timeline.check_pair(image, top, 1, before["tracks"])
     cursor = (x+r)//2
-    bounds = geometry(image, top+81, *limits, frame, cursor)
+    sounds = before["tracks"][1]["clips"]
+    band = None
+    if len(sounds) > 1:
+        bands = framing.audio_bands(image, top+81, sounds)
+        selected = [i for i, (_, active) in enumerate(bands) if active]
+        if (len(bands) != len(sounds) or len(selected) != 1
+                or timeline.ranges(sounds, player.fps)[selected[0]] != limits):
+            raise gui.StudioError("Select just the requested audio segment")
+        band = bands[selected[0]]
+    bounds = geometry(image, top+81, *limits, frame, cursor, band)
     return bounds, cursor, image.width
 
 
@@ -193,7 +211,7 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     player = playback.Player(st, pid)
     before = clip_audio.read(pid)
     clip_audio.check(player, before)
-    item = clip_audio.target(before, clip_id, segments=action == "split")
+    item = clip_audio.target(before, clip_id, segments=True)
     matches = [a for a in local_audio.catalog() if item.get("file") and Path(a.path) == Path(item["file"])]
     if len(matches) != 1:
         raise gui.StudioError("Confirm a unique audio asset in Studio's local library")
@@ -201,7 +219,9 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
         return split(st, player, before, clip_id, expected_start, expected_end, frame, preview)
     expected, limits = plan(before, clip_id, action, expected_start, expected_end, frame,
                             player.fps, matches[0].ticks/30000)
-    planned = expected["tracks"][1]["clips"][0]
+    sounds = expected["tracks"][1]["clips"]
+    index = next(i for i, c in enumerate(sounds) if c["clip_id"] == clip_id)
+    planned = sounds[index]
     result = {"clip_id": clip_id, "action": action, "start": limits[0], "end": limits[1],
               "timeline": planned["timeline"], "source_in": planned["source_in"], "source_out": planned["source_out"]}
     previous = expected_start, expected_end
@@ -214,6 +234,11 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     switches = timeline.switches(st, 1)[1]
     state = locate(st, player, before, previous, frame)
     points = drag_points(state[0], action, state[1], state[2])
+    if len(sounds) > 1:
+        scale = (state[0][1]-state[0][0])/(expected_end-expected_start)
+        ranges = timeline.ranges(sounds, player.fps)
+        if any(0 < (b[0]-a[1])*scale < 14 for a, b in zip(ranges, ranges[1:])):
+            raise gui.StudioError("Zoom in to leave clearly visible gaps between audio segments")
     try:
         if not switches["snapping"]:
             timeline.options(st, pid, "snapping", True)
@@ -223,11 +248,11 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
         clip_audio.check(player, before)
         ui._drag(st, st.hwnd, *points)
         # Some Studio saves lag behind the visible waveform. Never repeat the gesture.
-        after = clip_audio.wait(player, before, lambda data: verified(expected, data, player.fps), backup)
+        after = clip_audio.wait(player, before, lambda data: verified(expected, data, player.fps, index), backup)
         bounds, cursor, _ = locate(st, player, after, limits, frame)
         if abs(bounds[int(action == "end")]-cursor) > 3 or clip_audio.read(pid) != after:
             raise gui.StudioError(f"Audio edge does not match the playhead. Inspect the track. Backup: {backup}")
-        actual = after["tracks"][1]["clips"][0]
+        actual = after["tracks"][1]["clips"][index]
     finally:
         if not switches["snapping"]:
             player.check()

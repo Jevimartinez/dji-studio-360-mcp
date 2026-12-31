@@ -157,8 +157,9 @@ def test_split_preserves_timing_and_only_assigns_a_new_right_id():
     assert ar.split_verified(expected, actual, index, 30)
     more, pos = ar.split_plan(actual, "new", 180, 240, 210, 30)
     assert pos == 1 and more["tracks"][1]["clips"][2]["source_in"] == 4
-    with pytest.raises(gui.StudioError):
-        ar.plan(actual, "music", "move", 120, 180, 90, 30, 5)
+    moved, interval = ar.plan(actual, "music", "move", 120, 180, 90, 30, 5)
+    assert interval == (90, 150)
+    assert moved["tracks"][1]["clips"] == [dict(left, timeline=[3, 5]), right]
     saved = deepcopy(actual)
     right["audio"]["volume"] = 40
     assert ar.clip_audio.confirmed(saved, actual, "volume", 40, "new")
@@ -224,3 +225,60 @@ def test_removal_preview_identifies_just_the_requested_segment(monkeypatch):
         assert preview["status"] == "preview" and preview["timeline"] == times
         with pytest.raises(ValueError):
             ar.clip_audio.remove(None, 1, "main", key, True)
+
+
+def segmented():
+    before, _ = ar.split_plan(fixture(), "music", 90, 240, 150, 30)
+    before["tracks"][1]["clips"][1]["clip_id"] = "right"
+    return before
+
+
+@pytest.mark.parametrize("key,action,frame,source,times", [
+    ("right", "move", 165, (2, 5), (165, 255)),
+    ("right", "start", 180, (3, 5), (180, 240)),
+    ("right", "end", 210, (2, 4), (150, 210)),
+    ("music", "move", 0, (0, 2), (0, 60)),
+    ("music", "end", 120, (0, 1), (90, 120)),
+    ("music", "start", 120, (1, 2), (120, 150)),
+    ("right", "move", 0, (2, 5), (0, 90)),
+])
+def test_segment_range_changes_only_target(key, action, frame, source, times):
+    before = segmented()
+    start, end = (150, 240) if key == "right" else (90, 150)
+    after, limits = ar.plan(before, key, action, start, end, frame, 30, 5)
+    assert limits == times and before == segmented()
+    sounds = after["tracks"][1]["clips"]
+    index = next(i for i, c in enumerate(sounds) if c["clip_id"] == key)
+    assert sounds[0]["timeline"][1] <= sounds[1]["timeline"][0]
+    assert sounds[1-index] == before["tracks"][1]["clips"][int(key == "music")]
+    assert (sounds[index]["source_in"], sounds[index]["source_out"]) == source
+    saved = deepcopy(after)
+    saved["tracks"][1]["clips"][index]["source_out"] -= .001
+    assert ar.verified(after, saved, 30, index)
+    saved["tracks"][1]["clips"][1-index]["source_out"] -= .001
+    assert not ar.verified(after, saved, 30, index)
+
+
+@pytest.mark.parametrize("key,action,frame", [
+    ("music", "end", 151), ("music", "move", 91), ("right", "start", 149), ("right", "move", 135),
+])
+def test_refuse_segment_overlap(key, action, frame):
+    start, end = (150, 240) if key == "right" else (90, 150)
+    with pytest.raises(ValueError, match="clear"):
+        ar.plan(segmented(), key, action, start, end, frame, 30, 5)
+
+
+def test_trimmed_gap_accounts_for_the_verified_selected_edge():
+    im = Image.new("RGB", (850, 200), "#19191a")
+    d = ImageDraw.Draw(im)
+    d.rectangle((342, 90, 391, 145), fill=(46, 39, 109), outline="white", width=2)
+    d.rectangle((428, 90, 512, 145), fill=(46, 39, 109))
+    d.line((393, 0, 393, 199), fill="white")
+    clips = [{"timeline": [7.467, 8.967]}, {"timeline": [9.967, 12.467]}]
+    bands = ar.framing.audio_bands(im, 90, clips)
+    assert [b[1] for b in bands] == [True, False]
+    left, right, _ = ar.geometry(im, 90, 224, 269, 269, 393, bands[0])
+    assert (left, right) == (342, 393)
+    d.rectangle((390, 95, 391, 141), fill="black")
+    with pytest.raises(gui.StudioError, match="gap"):
+        ar.framing.audio_bands(im, 90, clips)

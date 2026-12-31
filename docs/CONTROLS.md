@@ -2286,6 +2286,9 @@ A disposable eight-second Free View shot at 30 fps carried a three-second native
 
 | Control | Saved result |
 |---|---|
+| Classic, drag to the shot start | Push In created keys at 0 and 120 with fields of view of 80° and 40°. |
+| Next and Previous | Navigation moved from 0 to 120 and back to 0 with the correct movement ID. |
+| Video inspector, numeric input | Entering 10° yaw at frame 0 changed one value in the saved project. The other four pose values, the second key and interpolation were unchanged. Repeating the request returned `unchanged` with zero edits. |
 | Forward, Add at frame 30 | `Camera_360_49` occupied frames 30–150 while the title and both sounds were present. |
 | Orange handles | The left handle moved from 30 to 16. The right edge reached 93. Both original poses and the template reference survived. |
 | Add another movement | `Camera_360_16` saved keys at 107, 167 and 227. The join reported 13 free frames and a 90° pitch change. |

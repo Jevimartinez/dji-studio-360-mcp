@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from . import draft, framing, gui, move_key, studio_ui as ui
+from . import draft, framing, gui, move_key, native, studio_ui as ui, timeline
 
 
 # The timeline puts Free View first. The inspector puts Camera View first.
@@ -20,6 +20,29 @@ def arrow(image, box):
             and not any(widths[:2]+widths[4:]))
 
 
+def read_label(st, image, box, mode):
+    """Retry an obscured label only across one full-height playhead column."""
+    lines = st.ocr(box, 3, image=image)
+    if any(gui.matches(name, text) for text, _ in lines for name in ORDER):
+        return framing.mode_label(lines, mode)
+    x, top, right, bottom = box
+    bars = [u for u in range(x+1, right-1)
+            if all(min(image.getpixel((u, v))[:3]) > 200 for v in range(top, bottom))]
+    if bottom-top != 14 or len(bars) != 1 or len(lines) > 1:
+        raise gui.StudioError("Cannot verify the timeline perspective label")
+    # Keep the original capture untouched. The mode still has to match the
+    # full saved name, and the menu has its own check mark and position checks.
+    u, = bars
+    for side in (-1, 1):
+        clean = image.copy()
+        for v in range(top, bottom):
+            clean.putpixel((u, v), image.getpixel((u+side, v)))
+        retry = st.ocr(box, 3, image=clean)
+        if any(gui.matches(name, text) for text, _ in retry for name in ORDER):
+            return framing.mode_label(retry, mode)
+    raise gui.StudioError("Cannot verify the timeline perspective label through the playhead")
+
+
 def badge(st, boxes, clips, idx, mode):
     x, top = framing.osv_header(boxes[idx], clips)[:2]
     image = st.shot()
@@ -32,7 +55,7 @@ def badge(st, boxes, clips, idx, mode):
     box = hits[0]
     expanded = arrow(image, box)
     label = (x, top, box[2]-12, box[3]) if expanded else box
-    framing.mode_label(st.ocr(label, 3, image=image), mode)
+    read_label(st, image, label, mode)
     return box, expanded
 
 
@@ -62,7 +85,7 @@ def choices(st, popup, box, current):
 
 def change(st, player, before, idx, target):
     pid = player.pid
-    clips = framing.video_layer(before, layers=True)
+    clips = timeline.layer_video(before)
     clip = clips[idx]
     current, cid = clip["view_mode"], clip["clip_id"]
     frame = player.frame()
@@ -72,13 +95,14 @@ def change(st, player, before, idx, target):
     if draft.summarize(original) != before:
         raise gui.StudioError(ui.STALE)
     channels = move_key.nodes(original)
+    layers = native.tracking_layers(original, before)
 
     def guard():
         player.check()
-        boxes, selected = framing.video_selection(st, before, 1)
+        boxes, selected = framing.layer_selection(st, player, before)
         doc = draft.load(pid)[1]
         if (selected != [idx] or player.running() or player.frame() != frame
-                or draft.summarize(doc) != before or move_key.nodes(doc) != channels):
+                or doc != original):
             raise gui.StudioError(ui.STALE)
         return badge(st, boxes, clips, idx, current)
 
@@ -106,7 +130,7 @@ def change(st, player, before, idx, target):
             raise gui.StudioError("Cannot verify Studio's timeline perspective dropdown")
         point = choices(st, state[-1][0], box, current)[target]
         doc = draft.load(pid)[1]
-        if ui.identity(st) != state or draft.summarize(doc) != before or move_key.nodes(doc) != channels:
+        if ui.identity(st) != state or doc != original:
             raise gui.StudioError(ui.STALE)
         return point
 
@@ -126,10 +150,11 @@ def change(st, player, before, idx, target):
         player.check()
         updated = move_key.nodes(saved)
         if (not framing.perspective_changed(before, after, [cid], target) or player.running()
-                or player.frame() != frame or any(updated.get(k) != v for k, v in channels.items())):
+                or player.frame() != frame or native.tracking_layers(saved, after) != layers
+                or any(updated.get(k) != v for k, v in channels.items())):
             break
-        boxes, selected = framing.video_selection(st, after, 1)
-        if selected == [idx] and badge(st, boxes, framing.video_layer(after, layers=True), idx, target)[1]:
+        boxes, selected = framing.layer_selection(st, player, after)
+        if selected == [idx] and badge(st, boxes, timeline.layer_video(after), idx, target)[1]:
             return {"status": "verified", "via": "timeline", "mode": target, "clip_ids": [cid],
                     "frame": frame, "backup": backup}
         break

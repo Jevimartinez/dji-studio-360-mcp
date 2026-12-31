@@ -1328,14 +1328,17 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     if via not in ("inspector", "timeline") or via == "timeline" and apply_all:
         raise ValueError("Choose inspector or timeline. Apply all requires the inspector")
     player = Player(st, pid)
+    from . import move_key, native
+
     target = mode.replace("_", " ")
-    old = draft.summarize(draft.load(pid)[1])
-    clips = video_layer(old, layers=True)
+    original = draft.load(pid)[1]
+    old = draft.summarize(original)
+    clips = timeline.layer_video(old)
     if target not in MODES or player.running():
         raise gui.StudioError("Pause and select a visible OSV shot on one track")
     if apply_all and any(c["type"] != "PanoramaVideo" for c in clips):
         raise ValueError("Apply all requires an OSV-only video track")
-    boxes, selected = video_selection(st, old, player.scale)
+    boxes, selected = layer_selection(st, player, old)
     if (len(selected) != 1 or clips[selected[0]]["clip_id"] != clip_id
             or clips[selected[0]]["type"] != "PanoramaVideo"):
         raise gui.StudioError("Select the specified clip with dji_select_clip")
@@ -1352,18 +1355,21 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     # Selecting a shot does not move the playhead. Studio can show the title
     # while leaving both the badge arrow and the inspector dropdown disabled.
     start, end = (round(t*player.fps) for t in clips[idx]["timeline"])
-    if not start <= player.frame() < end:
+    frame = player.frame()
+    if not start <= frame < end:
         raise gui.StudioError(f"Seek with dji_player to a frame from {start} through {end-1} "
                               "inside the selected shot before changing perspective")
     if via == "timeline":
         from . import perspective_badge
 
         return perspective_badge.change(st, player, old, idx, target)
+    layers = native.tracking_layers(original, old)
+    channels = move_key.nodes(original)
     ui.inspector(st, pid, "video")
     scale = player.scale
     # Opening Video can add a dropdown arrow to the timeline badge. Recheck
     # the selected shot and its anchor before recording the new width.
-    refreshed, active_ids = video_selection(st, old, scale)
+    refreshed, active_ids = layer_selection(st, player, old)
     if active_ids != selected or [b[:2] for b in boxes] != [b[:2] for b in refreshed]:
         raise gui.StudioError(ui.STALE)
     boxes = refreshed
@@ -1375,14 +1381,15 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     label = mode_label(st.ocr(area, 3), current)
     backup = str(draft.backup(pid))
     player.check()
-    if (player.running() or video_selection(st, old, scale) != (boxes, selected)
-            or draft.summarize(draft.load(pid)[1]) != old):
+    if (player.running() or player.frame() != frame or layer_selection(st, player, old) != (boxes, selected)
+            or draft.load(pid)[1] != original):
         raise gui.StudioError(ui.STALE)
     if apply_all:
         point = ui.center(mode_label(st.ocr(region(8, 44), 3), "apply all"))
         for _ in range(3):
             player.check()
-            if video_selection(st, old, scale)[1] != selected:
+            if (player.running() or player.frame() != frame or layer_selection(st, player, old)[1] != selected
+                    or draft.load(pid)[1] != original):
                 raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *point, hover=.03)
             # A toast appears in the main window on some versions and an overlay on others.
@@ -1396,6 +1403,8 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     else:
         for _ in range(3):
             player.check()
+            if player.running() or player.frame() != frame or draft.load(pid)[1] != original:
+                raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *ui.center(label), hover=.03)
             time.sleep(.4)
             if st.dialogs() or st.overlay():
@@ -1408,7 +1417,7 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
             choices = perspective_choices(st, region(81, 252), scale)
             if (st.overlay() or [c.ClassName for c in st.dialogs()] != ["QQuickPopupItem"]
                     or st.rect() != player.state[4] or draft.open_project_ids() != [pid]
-                    or draft.summarize(draft.load(pid)[1]) != old):
+                    or player.running() or player.frame() != frame or draft.load(pid)[1] != original):
                 raise gui.StudioError(ui.STALE)
             st._send(st.hwnd, *ui.center(choices[target]), hover=.03)
             time.sleep(.5)
@@ -1418,14 +1427,19 @@ def perspective(st, pid, clip_id, mode, apply_all, via="inspector"):
     while time.monotonic() < deadline:
         time.sleep(.35)
         try:
-            new = draft.summarize(draft.load(pid)[1])
+            saved = draft.load(pid)[1]
+            new = draft.summarize(saved)
             # The success notification can briefly remain as a Qt dialog after its overlay disappears.
             if st.dialogs():
                 continue
             if (perspective_changed(old, new, result["clip_ids"], target) and not st.overlay()
                     and ui.editor(st, pid) == player.state):
+                updated = move_key.nodes(saved)
+                if (player.running() or player.frame() != frame or native.tracking_layers(saved, new) != layers
+                        or any(updated.get(k) != v for k, v in channels.items())):
+                    break
                 mode_label(st.ocr(area, 3), target)
-                return {**result, "status": "verified", "backup": backup}
+                return {**result, "status": "verified", "frame": frame, "via": via, "backup": backup}
         except (ValueError, OSError, COMError, gui.StudioError):
             continue
     raise gui.StudioError(f"Unconfirmed perspective. Check the active mode. Backup: {backup}")

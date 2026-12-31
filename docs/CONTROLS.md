@@ -628,6 +628,12 @@ Opening the perspective badge from Effects expanded the label by 12 pixels and e
 
 With Mosaic and General applied, the stdio client switched from Free View to Camera View, Direction Lock and back to Free View using the timeline arrow. The playhead stayed at zero. The client verified the saved mode, all existing framing channels, the displayed label and the active Video panel after each change. The original summary and dashboard matched after returning to Free View. The connector refused Apply All through the timeline. A separate inspector test switched from Dashboard to Camera View and back to Free View, accounting for the changed width of the timeline label.
 
+### Perspective menus with titles and sound
+
+At frame 45 on an OSV with a visible title, a separate audio track and two Free View keys, the inspector changed Free View to Direction Lock. The dropdown on the clip changed Direction Lock to Camera View. The white playhead crossed a letter in each Spanish badge. OCR missed “de” in “Bloqueo de dirección” and misread “cámara”. The connector retries on a copy of the captured label only if a single white column spans its full height. The recovered name must match the saved mode. The menu still requires all three names in order and the matching check mark.
+
+After editing and removing a Camera View region, the timeline menu returned the shot to Free View. Both original keys reappeared at 45 and 120 with their exact saved poses. Code checks protect the existing keyframe channels as well as title and audio nodes.
+
 ## Free View inspector
 
 With one visible OSV track, `dji_select_clip` selected the second and then the first shot by ID. The visible selection outline moved while the playhead stayed at frame zero. The following controls use `dji_view`.

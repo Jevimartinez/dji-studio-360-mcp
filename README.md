@@ -108,6 +108,8 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 
 ### Start with an empty editor
 
+Project reads and backups follow the local storage folder registered for each project in Studio's catalog. An empty location uses Studio's default project directory. A missing catalog entry, network drive or redirected folder cannot silently select an old copy under the default location. Check `format` in `dji_list_projects` for unavailable storage before editing.
+
 With all project tabs closed at 100% Windows scaling, use `dji_home()` to list visible project cards. Only unambiguous labels that match the catalog after text normalization are returned. Use `dji_list_projects` for the full list. To rename a visible closed project, call `dji_home(action="rename", project_id=7, expected_name="Coast", name="CoastEdit")`. Studio must show the entire selected name in its inline editor. For long or unreadable names, open the project and use `dji_project_settings` instead.
 
 Use `dji_home(action="card_menu", project_id=7, expected_name="Coast")` to read and dismiss a closed project's menu. To open Windows File Explorer with that project's folder selected, use `action="directory"` with the same arguments. Both commands require a readable card with space below and to the right for the menu. The connector checks the selected folder and its parent through the Windows shell. It leaves Explorer open.

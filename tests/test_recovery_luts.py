@@ -184,6 +184,7 @@ def test_delete_needs_preview_digest(digest):
 
 def test_delete_checks_unicode_names_and_unexpected_files(tmp_path, monkeypatch):
     folder = installed(tmp_path, monkeypatch, "Día.cube")
+    monkeypatch.setattr(draft, "_db_rows", lambda sql, params: [(None,)])
     project = SimpleNamespace(id=1, path=str(draft.project_dir(1)), format="nova")
     monkeypatch.setattr(draft, "list_projects", lambda: [project])
     doc = {"data": {"nodes": [{"locator": "LOG_CUSTOM/DÍA.cube"}]}}

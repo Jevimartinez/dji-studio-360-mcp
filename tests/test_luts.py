@@ -151,6 +151,7 @@ def test_lut_selected_name_requires_light_band_in_focused_field():
 def test_custom_lut_references_are_checked_in_each_local_nova_draft(monkeypatch):
     from types import SimpleNamespace
 
+    monkeypatch.setattr(luts.draft, "_db_rows", lambda sql, params: [(None,)])
     projects = [SimpleNamespace(id=n, path=str(luts.draft.project_dir(n)), format="nova") for n in (1, 2)]
     monkeypatch.setattr(luts.draft, "list_projects", lambda: projects)
     key = "abcdefab-2222-3333-4444-555555555555"

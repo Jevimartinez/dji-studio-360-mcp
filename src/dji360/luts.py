@@ -381,6 +381,8 @@ def references(key):
     """Count active local Nova drafts whose latest saved data includes this LUT ID."""
     used = checked = 0
     for project in draft.list_projects():
+        if project.format == "unavailable":
+            raise gui.StudioError("Cannot check references in unavailable Studio project storage")
         if project.format != "nova":
             continue
         if Path(project.path) != draft.project_dir(project.id):

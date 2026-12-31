@@ -20,6 +20,7 @@ import math
 import os
 import shutil
 import sqlite3
+import stat
 import tempfile
 import time
 import uuid
@@ -89,11 +90,11 @@ def open_project_ids(*, require_explicit=False) -> list[int]:
         raise RuntimeError("Cannot verify Studio's open tabs. Wait for it to finish loading and retry.") from exc
 
 
-def _db_rows(sql: str) -> list[tuple]:
+def _db_rows(sql: str, parameters: tuple = ()) -> list[tuple]:
     # Copying a locked SQLite database can miss recent WAL changes.
     con = sqlite3.connect(DATA_DB.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
     try:
-        return con.execute(sql).fetchall()
+        return con.execute(sql, parameters).fetchall()
     finally:
         con.close()
 
@@ -117,12 +118,44 @@ def _fmt_ms(ms: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(ms / 1000)) if ms else ""
 
 
+def _local_storage_path(path: Path) -> Path:
+    """Reject remote or redirected storage before inspecting a project tree."""
+    import win32file
+
+    reserved = (os.path.isreserved(path) if hasattr(os.path, "isreserved")
+                else any(Path(p).is_reserved() for p in path.parts[1:]))
+    if (not path.is_absolute() or len(path.drive) != 2 or ".." in path.parts
+            or ":" in str(path)[2:] or reserved
+            or win32file.GetDriveType(path.anchor) not in (2, 3, 6)):
+        raise ValueError("Studio project storage must be on a local drive")
+    for parent in (*reversed(path.parents), path):
+        try:
+            attrs = parent.lstat().st_file_attributes
+        except FileNotFoundError:
+            break
+        if attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise RuntimeError("Refusing to follow redirected project storage")
+    return path
+
+
+def _project_path(pid: int, storage: str | None) -> Path:
+    if type(pid) is not int or pid <= 0 or storage is not None and not isinstance(storage, str):
+        raise ValueError("Invalid Studio project location")
+    return _local_storage_path(Path(storage or PROJECTS) / str(pid))
+
+
 def project_dir(pid: int) -> Path:
-    return PROJECTS / str(pid)
+    """Use the per-project catalog entry, including for a recycled draft."""
+    if type(pid) is not int or not 0 < pid < 2**63:
+        raise ValueError("Expected a positive Studio project ID")
+    rows = _db_rows("select projectPath from project_draft_v2 where id = ?", (pid,))
+    if len(rows) != 1:
+        raise FileNotFoundError("Cannot identify one project in Studio's catalog")
+    return _project_path(pid, rows[0][0])
 
 
 def draft_dir(pid: int) -> Path:
-    return project_dir(pid) / "nova" / "draft.proj"
+    return _local_storage_path(project_dir(pid) / "nova" / "draft.proj")
 
 
 def list_projects() -> list[ProjectInfo]:
@@ -131,8 +164,13 @@ def list_projects() -> list[ProjectInfo]:
     opened = set(open_project_ids()) if studio_running() else set()
     out = []
     for pid, name, suffix, dur, mtime, ctime, ppath in rows:
-        d = Path(ppath or PROJECTS) / str(pid)
-        fmt = "nova" if (d / "nova" / "draft.proj").is_dir() else ("legacy" if any(d.glob("*.proj")) else "missing")
+        try:
+            d = _project_path(pid, ppath)
+            nova = _local_storage_path(d / "nova" / "draft.proj")
+            fmt = "nova" if nova.is_dir() else ("legacy" if any(d.glob("*.proj")) else "missing")
+        except (ValueError, RuntimeError, OSError):
+            # One unavailable external drive must not hide other usable projects.
+            d, fmt = "", "unavailable"
         out.append(ProjectInfo(pid, f"{name} ({suffix})" if suffix else name, round((dur or 0) / 30000, 2),
                                _fmt_ms(mtime), _fmt_ms(ctime), str(d), fmt, pid in opened))
     return out
@@ -140,10 +178,11 @@ def list_projects() -> list[ProjectInfo]:
 
 def latest_generation(pid: int) -> Path:
     d = draft_dir(pid)
-    gens = [int(p.name) for p in d.iterdir() if p.is_dir() and p.name.isdigit()] if d.is_dir() else []
+    gens = [int(p.name) for p in d.iterdir()
+            if p.name.isascii() and p.name.isdigit() and _local_storage_path(p).is_dir()] if d.is_dir() else []
     if not gens:
         raise FileNotFoundError(f"project {pid} has no nova draft (legacy or empty project)")
-    return d / str(max(gens)) / "draft.json"
+    return _local_storage_path(d / str(max(gens)) / "draft.json")
 
 
 def load(pid: int) -> tuple[Path, dict]:

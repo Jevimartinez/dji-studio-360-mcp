@@ -8,6 +8,7 @@ from dji360 import draft, media, projection, telemetry
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
+    monkeypatch.setattr(draft, "_db_rows", lambda sql, params: [(None,)])
     monkeypatch.setattr(draft, "PROJECTS", tmp_path / "project")
     monkeypatch.setattr(draft, "BACKUPS", tmp_path / "backup")
     monkeypatch.setattr(draft, "OPEN_JSON", tmp_path / "state.json")

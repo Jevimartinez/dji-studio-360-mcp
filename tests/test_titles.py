@@ -102,3 +102,37 @@ def test_title_scale_requires_both_dimensions():
     assert not titles.formatted(old, new, "scale", 120)
     titles.title(new)["transform"]["scale_y"] = 120
     assert titles.formatted(old, new, "scale", 120)
+
+
+@pytest.mark.parametrize("event", ["ok", "clipped", "shifted", "wrong_value", "stroke", "duplicate"])
+def test_scrolled_title_requires_both_anchors_and_visible_slider(monkeypatch, event):
+    from unittest.mock import Mock
+
+    item = titles.title(fixture())
+    item["transform"] = {"scale_x": 100}
+    st = Mock()
+    st.rel.return_value = (435, 80, 1623, 480 if event == "clipped" else 614)
+    stroke = dict(id="strokeCheckBox", role="CheckBox", box=(1644, 330, 1707, 358),
+                  enabled=True, checked=event == "stroke")
+    slider = dict(role="Slider", enabled=True, value=101 if event == "wrong_value" else 100,
+                  box=(1711, 526 if event == "shifted" else 525, 1828, 549))
+    controls = [stroke, slider] + ([slider] if event == "duplicate" else [])
+    monkeypatch.setattr(titles.ui, "controls", lambda _: [(i, None) for i in controls])
+    if event == "ok":
+        assert titles.lower_origin(st, item) == (1644, -180)
+    else:
+        with pytest.raises(titles.gui.StudioError):
+            titles.lower_origin(st, item)
+
+
+@pytest.mark.parametrize("y", [90, 657, 658, 813])
+def test_title_control_must_clear_the_timeline_toolbar(y):
+    from unittest.mock import Mock
+
+    st = Mock()
+    st.rel.return_value = (435, 80, 1623, 614)
+    if y == 657:
+        titles.visible_row(st, y)
+    else:
+        with pytest.raises(titles.gui.StudioError):
+            titles.visible_row(st, y)

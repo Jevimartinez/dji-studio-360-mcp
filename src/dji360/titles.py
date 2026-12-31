@@ -109,6 +109,62 @@ def field(st, item):
     return c, x, y
 
 
+def top_field(st, player, before):
+    """Bring the selected title back into view without scrolling another inspector."""
+    item = title(before)
+    try:
+        return field(st, item)
+    except gui.StudioError:
+        right = st.rel(st.by_id("playerOverlay"))[2]
+        anchors = [i for i, _ in ui.controls(st) if i.get("id") == "strokeCheckBox"
+                   and i["role"] == "CheckBox" and i["box"][0] == right+21]
+        if len(anchors) != 1:
+            raise
+    from .image_controls import scroll_image
+
+    check(player, before)
+    scroll_image(st, player, bottom=False)
+    check(player, before)
+    return field(st, item)
+
+
+def lower_origin(st, item):
+    """Recover the scrolled title origin using two independent accessible controls."""
+    _, top, right, bottom = st.rel(st.by_id("playerOverlay"))
+    x = right+21
+    controls = [i for i, _ in ui.controls(st)]
+    stroke = [i for i in controls if i.get("id") == "strokeCheckBox" and i["role"] == "CheckBox"
+              and i["enabled"] and i["box"][0] == x and i.get("checked") == format_value(item, "stroke")]
+    if len(stroke) != 1:
+        raise gui.StudioError("Cannot verify the title stroke switch")
+    y = ui.center(stroke[0]["box"])[1]-524
+    sliders = [i for i in controls if i["role"] == "Slider" and i["enabled"]
+               and i["box"] == (x+67, y+705, x+184, y+729)]
+    if (len(sliders) != 1 or sliders[0].get("value") != format_value(item, "scale")
+            or y+510 < top or y+729 >= bottom+58):
+        raise gui.StudioError("Expand the title inspector to show stroke and scale")
+    return x, y
+
+
+def visible_row(st, y):
+    _, top, _, end = st.rel(st.by_id("playerOverlay"))
+    if not top+14 <= y < end+58-14:
+        raise gui.StudioError("Expand the title inspector to show the entire control")
+
+
+def format_origin(st, player, before, x, y, dy):
+    from .image_controls import scroll_image
+
+    # Qt exposes sliders even when they are clipped behind the timeline.
+    if y+dy+14 >= st.rel(st.by_id("playerOverlay"))[3]+58:
+        check(player, before)
+        scroll_image(st, player, bottom=True)
+        check(player, before)
+        x, y = lower_origin(st, title(before))
+    visible_row(st, y+dy)
+    return x, y
+
+
 def add(st, player, before, clip_id, backup):
     tracks = before["tracks"]
     if len(tracks) != 1 or tracks[0]["type"] != 1:
@@ -224,7 +280,7 @@ def change(st, pid, action, clip_id, text=None, preset=None):
         item = title(before)
         if item["clip_id"] != clip_id:
             raise ValueError("Confirm the exact title clip ID")
-        field(st, item)
+        top_field(st, player, before)
         if action == "edit" and item["text"] == text:
             return {"status": "unchanged", "title": item}
     backup = str(draft.backup(pid))
@@ -308,11 +364,15 @@ def formatted(before, after, setting, want):
     return old == new
 
 
-def press(st, player, before, setting, want):
+def press(st, player, before, setting, want, origin):
     item = title(before)
     dx, dy = POINTS[setting]
     for _ in range(3):
-        _, x, y = field(st, item)
+        x, y = origin
+        current = field(st, item)[1:] if y == 96 else lower_origin(st, item)
+        if current != origin:
+            raise gui.StudioError(ui.STALE)
+        visible_row(st, y+dy)
         image = st.shot()
         if lit(image, x+dx, y+dy) == want:
             return
@@ -337,7 +397,7 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None):
     item = title(before)
     if player.scale != 1 or player.running() or not clip_id or item["clip_id"] != clip_id:
         raise gui.StudioError("Pause and select the requested title at 100% Windows scaling")
-    _, x, y = field(st, item)
+    _, x, y = top_field(st, player, before)
     if not any(gui.matches("text settings", t) for t, _ in st.ocr((x-9, y+221, x+269, y+301), 3)):
         raise gui.StudioError("Cannot verify the title formatting section")
     if setting in ("stroke_width", "stroke_opacity") and not format_value(item, "stroke"):
@@ -346,6 +406,8 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None):
         raise ValueError("Use a proportional title scale")
     want = True if setting in ALIGN else value if setting in NUMBERS else enabled
     previous = format_value(item, setting)
+    dy = NUMBERS[setting][0] if setting in NUMBERS else POINTS[setting][1]
+    x, y = format_origin(st, player, before, x, y, dy)
     if setting in NUMBERS:
         sy = y+NUMBERS[setting][0]
         sliders = [i for i, _ in ui.controls(st) if i["role"] == "Slider" and i["enabled"]
@@ -361,8 +423,11 @@ def format_title(st, pid, clip_id, setting, enabled=None, value=None):
     backup = str(draft.backup(pid))
     check(player, before)
     if setting in NUMBERS:
+        if (field(st, item)[1:] if y == 96 else lower_origin(st, item)) != (x, y):
+            raise gui.StudioError(ui.STALE)
+        visible_row(st, sy)
         enter_number(st, pid, (x+220, sy), value, 1)
     else:
-        press(st, player, before, setting, want)
+        press(st, player, before, setting, want, (x, y))
     after = wait(player, before, lambda data: formatted(before, data, setting, want), backup)
     return {"status": "verified", "title": title(after), "backup": backup}

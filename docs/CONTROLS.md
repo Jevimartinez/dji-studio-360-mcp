@@ -1930,6 +1930,8 @@ The selected title inspector exposed the following controls on the same OSV fixt
 | Stroke opacity | 65% saved as 166/255. |
 | Scale | 120% changed both axes together. |
 
+On a 1032-pixel-high editor the visible inspector ended at y=672. Windows accessibility still reported a title scale slider at y=813, over the timeline. The connector checks the visible panel edge before interaction, scrolls the title panel when needed and recovers its position from the stroke checkbox and scale slider. The MCP changed scale from 100% to 120% and back, enabled stroke, changed its width from 32 to 18 and back and disabled it. All saved nodes matched afterwards.
+
 Run `python tests/live_studio.py --edit-scratch-project ID --titles` on the two-shot fixture to repeat a title insertion, multi-line edit, style changes and removal. The tool checks the native slider or button state before acting. A numeric popup must be the expected size and show selected text. The readback compares the entire project summary with only the requested field allowed to change.
 
 ### Clip audio and separation

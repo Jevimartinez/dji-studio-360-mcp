@@ -910,6 +910,8 @@ On a paused Free View OSV at 100% Windows scaling, a fresh MCP client previewed 
 
 On the same frame, Red already had a point at (0.55078, 0.66406). The eyedropper added (0.51758, 0.62988) on the existing cubic. The client selected index 2, previewed deletion of index 1 and right-clicked only index 1. The original point and the other channels survived. Moving the black input to 0.09 and the white output to 0.87 saved 0.08984 and 0.87207. Undo restored the complete draft after each sequence.
 
+The Blue sample landed at (0.12988, 0.12988) on the same picture. Moving it to (0.43, 0.47) saved (0.43066, 0.46875). The client lowered the white output, reselected the interior point, deleted it and switched Curves off and on. Both toggles preserved the white level. A channel reset restored the diagonal. After Undo, a separate HSL pick inserted one custom sample through the shared picker. Undo restored the original draft again.
+
 The first click on an inactive icon sometimes had no visible effect. The shared HSL and Curves picker checks the inactive icon again before a second activation attempt. It sends at most one sample click to Studio's player overlay, after checking the paused frame, selection, window ownership, rendered bounds and active icon. The sampled level comes from the saved curve. The connector checks that exactly one new point lies on the previous segment. If the player click does not insert a point, inspect status before trying again.
 
 ## Adjust > HSL

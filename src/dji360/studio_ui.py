@@ -869,6 +869,46 @@ def inspector_status(st, pid, state):
     return result
 
 
+def _recenter_speed(st, pid, state, image):
+    """Undo can leave only the tail of Dashboard visible above the Speed panel."""
+    from . import framing, timeline
+    from .playback import Player
+
+    left, top, right, bottom = area = _header(st)
+    if st.s != .4 or not speed_visible(st, image, left, right, bottom):
+        return False
+    player = Player(st, pid)
+    doc = draft.load(pid)[1]
+    summary = draft.summarize(doc)
+    frame = player.frame()
+    clips = timeline.layer_video(summary)
+
+    def verify():
+        player.check()
+        if (player.state != state or player.running() or player.frame() != frame
+                or draft.load(pid)[1] != doc):
+            raise gui.StudioError(STALE)
+        return framing.layer_selection(st, player, summary)[1]
+
+    selected = verify()
+    if len(selected) != 1 or not 0 <= selected[0] < len(clips):
+        return False
+    clip = clips[selected[0]]
+    if clip.get("keyframe_groups"):
+        return False
+    current = st.shot()
+    if (image.crop(area).tobytes() != current.crop(area).tobytes()
+            or not speed_visible(st, current, left, right, bottom) or verify() != selected):
+        raise gui.StudioError(STALE)
+    timeline.select_layer(st, player, summary, [])
+    if verify():
+        raise gui.StudioError(STALE)
+    timeline.select_layer(st, player, summary, [clip["clip_id"]])
+    if verify() != selected:
+        raise gui.StudioError(STALE)
+    return True
+
+
 def inspector(st, pid, section):
     """Follow stable neighboring tabs and stop on missing tabs or a repeated layout."""
     state = editor(st, pid)
@@ -877,6 +917,7 @@ def inspector(st, pid, section):
     if section not in SECTIONS:
         raise ValueError("Unknown inspector section")
     visited = set()
+    recentered = False
     for _ in range(len(SECTIONS)+1):
         image = st.shot()
         tabs = _sections(st, image)
@@ -884,6 +925,9 @@ def inspector(st, pid, section):
             if editor(st, pid) != state:
                 raise gui.StudioError(STALE)
             return {"section": section, "status": "verified"}
+        if not tabs and not recentered and _recenter_speed(st, pid, state, image):
+            recentered = True
+            continue
         step = _next_tab(tabs, section)
         if step is None:
             break

@@ -214,3 +214,54 @@ def test_do_not_click_a_tab_that_moved_during_editor_check(monkeypatch):
     st.shot.side_effect = [first, second, second, second, final, final, final]
     assert ui.inspector(st, 1, "video")["section"] == "video"
     st.click.assert_called_once_with(*ui.center(stable["video"]))
+
+
+@pytest.mark.parametrize("selection,grouped,changed,expected", [
+    ([0], False, False, True), ([], False, False, False), ([0, 1], False, False, False),
+    ([0], True, False, False), ([0], False, True, False)])
+def test_recenter_after_undo_checks_selection_and_saved_shot(monkeypatch, selection, grouped, changed, expected):
+    from dji360 import playback, framing, timeline
+
+    st = editor(monkeypatch, [])
+    st.s = .4
+    player = Mock(state=("fixed",))
+    player.frame.return_value = 15
+    player.running.return_value = False
+    monkeypatch.setattr(playback, "Player", lambda *a: player)
+    monkeypatch.setattr(ui, "speed_visible", Mock(return_value=True))
+    monkeypatch.setattr(ui.draft, "load", Mock(side_effect=[
+        (None, {}), (None, {}), (None, {"new": True} if changed else {}), (None, {}), (None, {})]))
+    monkeypatch.setattr(ui.draft, "summarize", lambda doc: {})
+    monkeypatch.setattr(timeline, "layer_video", lambda s: [{"clip_id": "video", "keyframe_groups": grouped}])
+    monkeypatch.setattr(framing, "layer_selection", Mock(side_effect=[
+        ([], selection), ([], selection), ([], []), ([], selection)]))
+    monkeypatch.setattr(timeline, "select_layer", Mock())
+    if changed:
+        with pytest.raises(gui.StudioError, match="Studio changed"):
+            ui._recenter_speed(st, 1, player.state, st.shot())
+    else:
+        assert ui._recenter_speed(st, 1, player.state, st.shot()) is expected
+    assert [a.args[-1] for a in timeline.select_layer.call_args_list] == ([[], ["video"]] if expected else [])
+    st.click.assert_not_called()
+
+
+def test_clipped_header_recovery_only_once_and_never_on_status(monkeypatch):
+    st = editor(monkeypatch, [{}, {}])
+    monkeypatch.setattr(ui, "_recenter_speed", Mock(return_value=True))
+    with pytest.raises(gui.StudioError):
+        ui.inspector(st, 1, "adjust")
+    ui._recenter_speed.assert_called_once()
+    st.click.assert_not_called()
+    monkeypatch.setattr(ui, "inspector_status", Mock(return_value={"section": "speed"}))
+    assert ui.inspector(st, 1, "status")["section"] == "speed"
+    ui._recenter_speed.assert_called_once()
+
+
+def test_clipped_header_after_intermediate_speed_step(monkeypatch):
+    end = tabs("video", "image", "adjust", "beauty")
+    st = editor(monkeypatch, [tabs("speed", "dashboard"), {}, end])
+    ImageDraw.Draw(st.shot.return_value).rectangle(end["adjust"], fill=235)
+    monkeypatch.setattr(ui, "_recenter_speed", Mock(return_value=True))
+    assert ui.inspector(st, 1, "adjust")["section"] == "adjust"
+    ui._recenter_speed.assert_called_once()
+    st.click.assert_called_once()

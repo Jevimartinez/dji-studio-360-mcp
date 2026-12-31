@@ -2218,6 +2218,12 @@ After undoing Mosaic, the Spanish Dashboard tab followed Speed directly. The fad
 
 Run `python tests/live_effects.py --edit-scratch-project ID --tabs` on EffectBench with Mosaic and General applied to its only shot. Select the shot and pause at zero. The test reads the active inspector after each switch and compares the timeline after each call.
 
+#### Recover a clipped strip after Undo
+
+On a paused eight-second Free View OSV at frame zero with General enabled, apply Videotape, inspect its controls and undo the application. Then apply A01. On the Spanish build, moving from Dashboard through Speed toward Adjust sometimes pushed every complete caption off the strip. Only the end of the Dashboard label remained. The filter was already saved.
+
+At 100% scaling, when no tab matches and both Speed mode captions are visible, the connector can clear and restore one video selection once. It checks the original project, frame, selection and editor state throughout, then reads the new tabs. It skips this recovery on grouped shots and multiple selections. Status never attempts recovery. If verification fails after a drag, check the saved clip before repeating the request.
+
 ### Timeline inspector shortcuts
 
 On an eight-second Free View OSV at 0.5×, the selected shot showed the perspective, Videotape, General dashboard and speed labels. With the visible tab strip still showing Video, Image, Adjust and Beauty, the client opened Effects, Dashboard, Video and Speed in sequence with `dji_inspector` and `via="timeline"`. Both switches were enabled. The two speed mode captions identified the active panel when its tab was hidden. The saved project matched the starting state after each call and the playhead stayed at frame zero.

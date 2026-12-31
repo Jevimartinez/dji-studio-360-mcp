@@ -121,6 +121,7 @@ def test_preview_only_and_refresh_stale_selection(monkeypatch, frames):
     clip = target(before)
     clip["type"] = "PanoramaVideo"
     before["tracks"] = before["tracks"][:1]
+    before["tracks"][0].update(type=1, id="video")
     doc = {"data": {"nodes": [
         {"id": "test", "__type__": "PanoramaVideo", "freedom_kfs_id": "channel"},
         {**old, "__type__": "PanoramaViewKeyframes"},
@@ -192,6 +193,7 @@ def test_drag_without_group_id_is_scoped_to_the_gap_key(monkeypatch):
     before, _ = timeline([3, 5])
     target(before)["type"] = "PanoramaVideo"
     before["tracks"] = before["tracks"][:1]
+    before["tracks"][0].update(type=1, id="video")
     monkeypatch.setattr(player_drag, "Player", lambda *_: Mock(fps=10))
     monkeypatch.setattr(player_drag.draft, "load", lambda _: (None, before))
     monkeypatch.setattr(player_drag.draft, "summarize", lambda doc: doc)
@@ -199,3 +201,29 @@ def test_drag_without_group_id_is_scoped_to_the_gap_key(monkeypatch):
     monkeypatch.setattr(key, "change", change)
     player_drag.change(None, 1, "test", "reframe", 33, 60, -20)
     change.assert_called_once_with(None, 1, "test", 33, action="drag", drag=(60, -20))
+
+
+def test_layered_gap_drag_requires_manual_keys_and_independent_sound(monkeypatch):
+    from dji360 import player_drag
+
+    before, _ = timeline([3, 5])
+    target(before)["type"] = "PanoramaVideo"
+    before["tracks"][0].update(type=1, id="video")
+    before["tracks"][1] = dict(id="text", type=3, clips=[dict(type="TextClip", clip_id="caption")])
+    audio = dict(type="AudioClip", clip_id="sound", audio=dict(extracted=False))
+    before["tracks"].append(dict(id="audio", type=2, clips=[audio]))
+    monkeypatch.setattr(player_drag, "Player", lambda *_: Mock(fps=10))
+    monkeypatch.setattr(player_drag.draft, "load", lambda _: (None, before))
+    monkeypatch.setattr(player_drag.draft, "summarize", lambda doc: doc)
+    change = Mock()
+    monkeypatch.setattr(key, "change", change)
+    player_drag.change(None, 1, "test", "reframe", 33, 60, -20)
+    change.assert_called_once_with(None, 1, "test", 33, action="drag", drag=(60, -20))
+    audio["audio"]["extracted"] = True
+    with pytest.raises(gui.StudioError, match="independent"):
+        player_drag.change(None, 1, "test", "reframe", 33, 60, -20)
+    audio["audio"]["extracted"] = False
+    target(before)["keyframes"] = []
+    with pytest.raises(gui.StudioError, match="group"):
+        player_drag.change(None, 1, "test", "reframe", 33, 60, -20)
+    assert change.call_count == 1

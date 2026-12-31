@@ -1006,18 +1006,16 @@ def animation(st, pid, expected_frame, command, group_id=None):
         origin, selected = read()
         if EASING_BY_INDEX[selected] != current:
             raise gui.StudioError("Studio's active curve differs from the saved outgoing key")
-        x, y = origin
         if apply_all:
-            area = (*point(183, 445), *point(257, 479))
-            if not any(gui.matches("apply all", label) for label, _ in st.ocr(area, 3)):
-                raise gui.StudioError("Cannot identify the animation Apply to all button")
-            target = point(222, 462)
+            target = animation_grid.apply_all_point(st, origin, scale)
         else:
             target = animation_grid.point(origin, scale, index)
         ui.check_point(target, st.shot().size)
         backup = str(draft.backup(pid))
         for _ in range(4):
             if read() != (origin, selected):
+                raise gui.StudioError(ui.STALE)
+            if apply_all and animation_grid.apply_all_point(st, origin, scale) != target:
                 raise gui.StudioError(ui.STALE)
             verify()
             st._send(st.hwnd, *target, hover=.06)

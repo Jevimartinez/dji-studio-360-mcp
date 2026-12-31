@@ -1360,7 +1360,8 @@ def dji_player_zoom(project_id: int, clip_id: str, expected_frame: int, notches:
     Pause on a manual key or pass group_id at a Camera View or movement diamond. On Smart Tracking,
     supply the active group_id. Both controls change the entire recorded path including hidden samples.
     For constant-rate tracking with native titles or multiple independent sounds, select only the OSV.
-    While a title is visible use inspector_pixels. Constant rates support interpolation.
+    Omit group_id on a normal-speed manual key in a tracking gap. While a title is visible use
+    inspector_pixels. Constant rates support interpolation on tracked paths.
     On a speed curve, choose a frame clearly inside a fixed-lens path at 100% scaling.
     Reading a curve refreshes selection and opens Speed and Video.
     """
@@ -1379,7 +1380,9 @@ def dji_player_drag(project_id: int, clip_id: str, mode: player_drag.Mode, expec
     a linked movement or in a tracking gap. Move at least four pixels in a tracking gap. With group_id, use reframe and move
     at least four pixels. At an exact Camera View region key (type 3) or linked Free View movement
     key (type 1), only that key changes. On a Smart Tracking sample (type 2), the entire path moves.
-    With title layers or multiple sounds, use a constant-rate tracking group outside any visible title.
+    With titles or multiple sounds, reframe a constant-rate tracking group or a normal-speed gap key
+    outside any visible title. For a visible title use the Video inspector through dji_tracking_view
+    or dji_tracking_keyframe.
     Constant rates accept exact tracking samples or smooth or linear interpolation inside a path.
     Speed curves require a clear graph cursor inside a fixed-lens path at 100% scaling. See dji_tracking_view.
     Translate moves the whole image on 16:9, 9:16, 1:1, 4:3 or 3:4 and can expose black borders.
@@ -1893,6 +1896,7 @@ def dji_move_keyframe(project_id: int, clip_id: str, expected_frame: int, frame:
     """Drag one framing diamond from expected_frame to frame, both in timeline frames.
     Direction Lock uses its own keys. For Camera View supply its region group_id.
     Free View and Direction Lock keys must stay in the same untracked interval.
+    With titles and sound, show all rows from zero. The tool selects only the target shot.
     Pause, show the full normal-speed shot at 100% scaling and zoom in to separate the keys.
     Keep both times inside the visible shot and region without crossing neighbors. The playhead moves.
     """
@@ -2023,7 +2027,8 @@ def dji_tracking_animation(project_id: int, clip_id: str, expected_frame: int, c
     or tracking boundaries to preview a curve. Inspect the scope, manual_keys and recorded_samples.
     The preceding group can own the curve. Apply_all affects every shot. To edit, pass the
     preview's expected_revision and confirm=true. Select a normal-speed Free View or Direction Lock
-    OSV shot. Apply_all requires a shared perspective across the video track.
+    OSV shot. With titles and independent audio, show all rows from zero and select only the video.
+    Apply_all requires a shared perspective across the video track.
     """
     with gui.studio(launch=False) as st:
         return _json(tracking_animation.change(st, project_id, clip_id, expected_frame,
@@ -2036,7 +2041,8 @@ def dji_tracking_keyframe(project_id: int, clip_id: str, expected_frame: int,
                           value: float | None = None, preview: bool = False,
                           via: Literal["control", "input"] = "control") -> str:
     """Read, add, adjust or remove one manual key outside the active Smart Tracking intervals.
-    Select a normal-speed Free View or Direction Lock OSV shot and pause in a gap at 100% Windows scaling.
+    Select only the normal-speed Free View or Direction Lock OSV and pause in a gap at 100% Windows scaling.
+    With titles and independent audio, show all rows from the start.
     Read returns the gap bounds and current key, if any. Use preview=true to check before editing.
     For adjust, use the same settings and displayed increments as dji_tracking_view. With via="input"
     target an absolute angle in tenths or distortion in hundredths. Check edits before Undo.

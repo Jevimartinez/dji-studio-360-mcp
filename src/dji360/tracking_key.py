@@ -123,11 +123,12 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     fps, frame = player.fps, expected_frame
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True, titles=True)
     start, stop = gap(clip, frame, fps)
     tracking_range.manual_frames(clip, fps, allow_hidden=True)
     groups = clip["keyframe_groups"]
     paths = native.originals(doc, groups)
+    layers = native.tracking_layers(doc, before)
     protected = native.locked_channels(doc, clip, keys=True)
     old = native.tracking_channel(doc, clip)
     key = at_frame(old, clip, frame, fps)
@@ -146,6 +147,8 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
             "setting": setting, "view": view.displayed(key) if key else None}
 
     if action == "drag":
+        if view.visible_title(before, frame, fps):
+            raise gui.StudioError("Use the inspector while a title is visible")
         if not drag or max(map(abs, drag)) < 4:
             raise ValueError("Move at least four pixels to engage the Studio player drag")
         player_drag.points(st.rel(st.by_id("playerOverlay")), st.player()[0], *drag)
@@ -154,10 +157,10 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     def guard(selected=True):
         player.check()
         if (player.scale != 1 or player.running() or player.frame() != frame
-                or selected and framing.video_selection(st, before, 1)[1] != [idx]):
+                or selected and framing.layer_selection(st, player, before)[1] != [idx]):
             raise gui.StudioError("Select the shot and pause on expected_frame at 100% Windows scaling")
         saved = draft.load(pid)[1]
-        if (draft.summarize(saved) != before or native.tracking_channel(saved, clip) != old
+        if ((layers and saved != doc) or draft.summarize(saved) != before or native.tracking_channel(saved, clip) != old
                 or native.originals(saved, groups) != paths
                 or native.locked_channels(saved, clip, keys=True) != protected):
             raise gui.StudioError(ui.STALE)
@@ -172,9 +175,9 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
     if not entry and (steps == 0 or setting in framing.PRESETS and view.preset_matches(key, setting)):
         return {**info, "status": "unchanged"}
     # Undo can leave the inspector showing a red minus after the saved key is gone.
-    framing.select_ids(st, pid, [], soundtrack=True)
+    timeline.select_layer(st, player, before, [])
     guard(False)
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     ui.inspector(st, pid, "video")
     guard()
     mode = "remove" if key else "add"
@@ -224,6 +227,7 @@ def change(st, pid, clip_id, expected_frame, action="read", setting=None, value=
         player.check()
         if (player.running() or player.frame() != frame or native.originals(saved, groups) != paths
                 or native.locked_channels(saved, clip, keys=True) != protected
+                or native.tracking_layers(saved, after) != layers
                 or not verified(before, after, idx, old, new, check_action, frame, fps, setting, goal, drag)):
             break
         updated = at_frame(new, timeline.tracks(after)[0][idx], frame, fps)

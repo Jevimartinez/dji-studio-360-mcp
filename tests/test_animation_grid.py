@@ -45,3 +45,22 @@ def test_restore_short_panel_after_failure_only_in_same_editor(monkeypatch, same
         with grid.reveal(st, player, (40, 186), lambda: events.append("check")) as read:
             read()
     assert events == (["check", True, False] if same else ["check", True])
+
+
+def test_apply_all_includes_last_spanish_letter():
+    st = panel()
+    def ocr(area, factor):
+        assert area == (223, 435, 310, 469) and factor == 3
+        return [("Aplicaratodo", (223, 447, 297, 460))]
+
+    st.ocr = ocr
+    assert grid.apply_all_point(st, (40, -10), 1) == (262, 452)
+
+
+@pytest.mark.parametrize("text,shift,count", [("Aplicaratod", 0, 1), ("Apply to all", 15, 1),
+                                             ("Apply to all", 0, 2)])
+def test_apply_all_rejects_clipped_displaced_and_ambiguous_labels(text, shift, count):
+    st = panel()
+    st.ocr = lambda *_: [(text, (223+shift, 447, 297+shift, 460))] * count
+    with pytest.raises(gui.StudioError, match="Apply to all"):
+        grid.apply_all_point(st, (40, -10), 1)

@@ -63,6 +63,10 @@ def layered_path(summary, clip_id, group_id):
     idx, = framing.selection_indices(clips, [clip_id])
     shot = clips[idx]
     groups = shot.get("keyframe_groups", [])
+    if (groups and group_id is None and shot.get("keyframes") and shot.get("speed") == 1
+            and shot.get("speed_type") != 3 and all(g["type"] == 2 for g in groups)):
+        # The caller still has to verify the gap and the key at the exact playhead frame.
+        return True
     if (not group_id or shot.get("speed_type") == 3 or not all(g["type"] == 2 for g in groups)
             or sum(g["id"] == group_id for g in groups) != 1):
         raise gui.StudioError("Use a constant-speed Smart Tracking group with these layers")

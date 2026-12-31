@@ -53,7 +53,7 @@ def channel(doc, clip_id, group_id):
     return target.get("freedom_kfs_id")
 
 
-def verified(doc, saved, channel_id, idx, source_start, offset, fps):
+def verified(doc, saved, channel_id, idx, source_start, offset, fps, *, layered=False):
     original = nodes(doc)
     current = nodes(saved)
     if set(original) != set(current) or channel_id not in current:
@@ -70,6 +70,9 @@ def verified(doc, saved, channel_id, idx, source_start, offset, fps):
         target["keyframes"][idx]["p"] = micros
     else:
         target["keyframes"][idx].pop("p", None)
+    if layered:
+        expected_nodes = timeline.history_nodes(expected)
+        return bool(expected_nodes) and expected_nodes == timeline.history_nodes(saved)
     return nodes(expected) == current and draft.summarize(expected) == draft.summarize(saved)
 
 
@@ -97,7 +100,8 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
         raise gui.StudioError("Pause at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    clips = framing.video_layer(before)
+    clips = timeline.layer_video(before)
+    layered = len(before["tracks"]) > 1
     index = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
     clip = clips[index]
     group, limits, idx, frames = plan(clip, group_id, expected_frame, frame, fps)
@@ -115,9 +119,9 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
     def guard():
         player.check()
         current = draft.load(pid)[1]
-        boxes, selected = framing.video_selection(st, before, 1)
+        boxes, selected = framing.layer_selection(st, player, before)
         if (selected != [index] or player.running() or draft.summarize(current) != before
-                or nodes(current) != nodes(doc) or locked and current != doc):
+                or nodes(current) != nodes(doc) or (locked or layered) and current != doc):
             raise gui.StudioError(ui.STALE)
         image = st.shot()
         header = framing.osv_header(boxes[index], clips)
@@ -125,7 +129,7 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
             return region_range.geometry(image, header, clip, limits, fps)
         return (*shot_geometry(image, header, clip, limits, fps), header[1]+32, True)
 
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     left, right, a, b, row, selected = guard()
     scale = (right-left)/(last-first)
     x = left+round((expected_frame-first)*scale)
@@ -166,7 +170,7 @@ def move(st, pid, clip_id, expected_frame, frame, group_id=None):
             continue
         if locked and framing.manual_channels(saved, clip_id, keys=True) != protected:
             break
-        if verified(doc, saved, channel_id, idx, clip["source_in"], frame-first, fps):
+        if verified(doc, saved, channel_id, idx, clip["source_in"], frame-first, fps, layered=layered):
             player.check()
             return dict(result, status="verified", backup=backup)
         break

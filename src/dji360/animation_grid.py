@@ -11,6 +11,18 @@ def point(origin, scale, index):
             origin[1]+round((500+67*(index//4))*scale))
 
 
+def apply_all_point(st, origin, scale):
+    """Keep the full Spanish label in the crop, excluding the adjacent heading."""
+    x, y = origin
+    area = (x+round(183*scale), y+round(445*scale),
+            min(st.shot().size[0], x+round(270*scale)), y+round(479*scale))
+    target = x+round(222*scale), y+round(462*scale)
+    hits = [box for label, box in st.ocr(area, 3) if gui.matches("apply all", label)]
+    if len(hits) != 1 or any(abs(a-b) > 8*scale for a, b in zip(ui.center(hits[0]), target)):
+        raise gui.StudioError("Cannot verify the Apply to all button")
+    return target
+
+
 def highlighted(image, origin, scale, index):
     x, y = point(origin, scale, index)
     d = round(17*scale)

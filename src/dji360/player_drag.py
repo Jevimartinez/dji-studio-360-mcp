@@ -241,10 +241,12 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
     player = Player(st, pid)
     original = draft.load(pid)[1]
     old = draft.summarize(original)
-    if group_id is not None:
-        from . import tracking_view
+    if action == "reframe":
+        from . import tracking_key, tracking_view
 
         if tracking_view.layered_path(old, clip_id, group_id):
+            if group_id is None:
+                return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
             return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
     clips = framing.video_layer(old)
     idx, clip, left, _ = timeline.clip_at({"tracks": [{"clips": clips}]}, frame, player.fps)
@@ -257,8 +259,6 @@ def change(st, pid, clip_id, action, frame, dx, dy, group_id=None):
             return tracking_view.change(st, pid, clip_id, group_id, frame, drag=(dx, dy))
     elif action == "reframe" and groups:
         if all(g.get("type") == 2 for g in groups):
-            from . import tracking_key
-
             return tracking_key.change(st, pid, clip_id, frame, action="drag", drag=(dx, dy))
         if any(g.get("type") != 1 for g in groups) or clip.get("static_view"):
             raise ValueError("Supply the Camera View region or movement group_id at its exact key")

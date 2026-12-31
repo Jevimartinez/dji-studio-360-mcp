@@ -115,3 +115,23 @@ def test_never_drag_key_on_top_of_an_active_tracking_sample():
         move_key.plan(clip, None, 135, 165, 30)
     with pytest.raises(gui.StudioError):
         move_key.plan(clip, None, 195, 185, 30)
+
+
+def test_layered_diamond_move_changes_only_one_timestamp():
+    original = {"data": {"nodes": [
+        dict(id="channel", __type__="PanoramaViewKeyframes", keyframes=[dict(p=17000000, v=[.1])]),
+        dict(id="title", __type__="TextBasicFilter", opacity=1.),
+        dict(id="wav", __type__="AudioBasicFilter", gain=.3),
+    ]}}
+    saved = deepcopy(original)
+    saved["data"]["nodes"][0]["keyframes"][0]["p"] = 17500000
+    args = original, saved, "channel", 0, 16., 45, 30
+    saved["data"]["nodes"].reverse()
+    assert move_key.verified(*args, layered=True)
+    for i, key in [(0, "gain"), (1, "opacity")]:
+        node = saved["data"]["nodes"][i]
+        node[key] -= .00001
+        assert not move_key.verified(*args, layered=True)
+        node[key] += .00001
+    saved["data"]["nodes"].append(saved["data"]["nodes"][0])
+    assert not move_key.verified(*args, layered=True)

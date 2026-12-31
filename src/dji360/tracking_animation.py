@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 
-from . import animation_grid, draft, framing, gui, move_key, native, studio_ui as ui, tracking_key, tracking_range
+from . import animation_grid, draft, framing, gui, move_key, native, studio_ui as ui, timeline, tracking_key, tracking_range
 from .playback import Player
 
 
@@ -46,7 +46,7 @@ def paths(doc, clip):
 
 
 def plan(doc, before, pid, clip_id, frame, fps, command):
-    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True)
+    idx, clip = native.tracking_target(before, frame, fps, clip_id, frame, False, direction_lock=True, titles=True)
     info = {"clip_id": clip_id, "frame": frame, "command": command, **interval(clip, frame, fps)}
     if command in ("previous", "next"):
         if info[command] is None:
@@ -78,7 +78,7 @@ def plan(doc, before, pid, clip_id, frame, fps, command):
     if command == "apply_all":
         targets, affected = [], []
         manual_count, recorded = 0, 0
-        for shot in framing.video_layer(before):
+        for shot in timeline.layer_video(before):
             if shot.get("view_mode") != clip["view_mode"]:
                 raise gui.StudioError("Apply all requires one shared perspective across the video track")
             saved = paths(expected, shot)
@@ -94,7 +94,8 @@ def plan(doc, before, pid, clip_id, frame, fps, command):
         info.update(scope="all_clips", clip_ids=affected)
     else:
         info["scope"] = "tracking_group" if group_id else "manual_key"
-    payload = json.dumps([pid, before, info, move_key.nodes(doc)], allow_nan=False, sort_keys=True)
+    payload = json.dumps([pid, before, info, move_key.nodes(doc), native.tracking_layers(doc, before)],
+                         allow_nan=False, sort_keys=True)
     info.update(current_ease=active, ease=code, manual_keys=manual_count, recorded_samples=recorded,
                 expected_revision=hashlib.sha256(payload.encode()).hexdigest())
     for key in targets:
@@ -109,7 +110,9 @@ def matches(expected, actual):
         return {n["id"]: n for n in doc["data"]["nodes"]
                 if n["__type__"] in ("PanoramaVideo", "PanoramaViewData", "CustomRenderFilter")}
 
-    if draft.summarize(expected) != draft.summarize(actual) or views(expected) != views(actual):
+    before, after = draft.summarize(expected), draft.summarize(actual)
+    if (before != after or views(expected) != views(actual)
+            or native.tracking_layers(expected, before) != native.tracking_layers(actual, after)):
         return False
     old, new = move_key.nodes(expected), move_key.nodes(actual)
     if old == new:
@@ -150,7 +153,7 @@ def change(st, pid, clip_id, expected_frame, command, expected_revision=None, co
     def guard(position=frame):
         player.check()
         if (player.scale != 1 or player.running() or player.frame() != position
-                or framing.video_selection(st, before, 1)[1] != [idx]
+                or framing.layer_selection(st, player, before)[1] != [idx]
                 or not matches(doc, draft.load(pid)[1])):
             raise gui.StudioError("Verify the paused frame, selected shot, saved paths and 100% Windows scaling")
 
@@ -168,7 +171,7 @@ def change(st, pid, clip_id, expected_frame, command, expected_revision=None, co
     if navigation:
         goal = result[command]
         point = x+(182 if command == "previous" else 222), y+93
-        frames = tracking_range.manual_frames(framing.video_layer(before)[idx], player.fps)
+        frames = tracking_range.manual_frames(timeline.layer_video(before)[idx], player.fps)
         # A first press can be consumed by hover. Only retry at a terminal key,
         # where another relative step cannot skip over the intended destination.
         terminal = goal == (frames[0] if command == "previous" else frames[-1])
@@ -197,11 +200,7 @@ def change(st, pid, clip_id, expected_frame, command, expected_revision=None, co
             if read() != (origin, selected):
                 raise gui.StudioError(ui.STALE)
             if command == "apply_all":
-                a, b = origin
-                labels = st.ocr((a+183, b+445, a+257, b+479), 3)
-                if not any(gui.matches("apply all", label) for label, _ in labels):
-                    raise gui.StudioError("Cannot verify the Apply to all button")
-                return a+222, b+462
+                return animation_grid.apply_all_point(st, origin, 1)
             return animation_grid.point(origin, 1, framing.EASING[command][0])
 
         point = ui.check_point(location(), st.shot().size)

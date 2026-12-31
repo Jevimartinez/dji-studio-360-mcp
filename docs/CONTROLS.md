@@ -1656,6 +1656,22 @@ At timeline zoom 46 the eight-second shot covered 1,866 pixels. The client moved
 
 Player drags at 100 and 110 moved just the targeted manual key. At 100 a drag of (+60, −20) pixels changed yaw from 1.1° to 14.7° and pitch from −0.8° to −6.4°. At 110 a drag of (−38, +22) changed yaw from 0.8° to −7.7° and pitch from −0.4° to 5.8°. Studio retained both paths and every other key. The connector refused the same operation at 105 without a key. At 60 a drag with the first group ID shifted that entire path uniformly while preserving the manual keys and second path. Undo after each gesture restored the original channels.
 
+### Manual tracking keys with titles and sound
+
+On an eight-second Free View OSV at 30 fps the first tracking group ended at frame 60 and the second started at 120. A title covered frames 0 through 89 and a separate audio clip ran through 149. Only the video was selected.
+
+| Studio control | Verified result |
+| --- | --- |
+| Manual Framing diamond | Added keys at 75 and 105. Entering 3.7° yaw at 75 worked while the title was visible. Removing 75 kept 105. |
+| Previous and Next | The arrows moved from 90 to 75 and then to 105. |
+| Linear | At 90, only the outgoing curve on 75 changed from code 3 to 1. |
+| Apply to all | The preview listed two manual keys and 241 recorded samples, including retained samples outside playback. Confirmation set all curves to linear. The Spanish button check includes the final letter of “Aplicar a todo”. |
+| Timeline diamond | At timeline zoom 39, a drag from 105 to 98 changed only that key's time. Level 18 left too little space for the drag. |
+| Zoom | Dragging the inspector six pixels left at 75 changed the field of view from 60° to 56.1° and distortion from 1 to 0.97. |
+| Player drag | Moving eight pixels right and five up at 105 saved yaw 2.7° and pitch −1.3° on that key. |
+
+The tests compared saved keyframes and title and audio data after each edit. When a title is visible use inspector controls. Omit `group_id` for manual keys. Supplying a tracking group ID targets the entire path.
+
 ### Animation in a tracking gap
 
 In the gap [90, 120), the Manual Framing arrows navigated from frame 105 to 100, then 110 and back to 100. Both keys and all 240 recorded tracking samples stayed intact. The response identifies whether the arrow or the absolute player seek reached the destination. A disabled arrow at an end of the sequence cannot be used to step into a tracking path.

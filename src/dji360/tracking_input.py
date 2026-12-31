@@ -41,8 +41,7 @@ class Entry:
         self.doc, self.summary = doc, summary
         self.clip_id, self.frame = clip_id, frame
         self.setting, self.value = setting, value
-        self.idx, self.target = player_zoom.resolve(doc, summary, clip_id, frame, group_id, fps,
-                                                    layers=group_id is not None)
+        self.idx, self.target = player_zoom.resolve(doc, summary, clip_id, frame, group_id, fps, layers=True)
         self.path = None
         if group_id is not None:
             if self.target.scope != "tracking_group":

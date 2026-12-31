@@ -159,7 +159,7 @@ def test_apply_all_waits_for_studio_notification_before_scrolling_back(monkeypat
     player.running.return_value = False
     player.frame.return_value = 195
     st.shot.return_value.size = (1706, 960)
-    st.ocr.return_value = [("Apply to all", (0, 0, 1, 1))]
+    st.ocr.return_value = [("Apply to all", (1619, 446, 1684, 459))]
     st.overlay.side_effect = [True, True, False]
     st.dialogs.return_value = []
 
@@ -264,3 +264,28 @@ def test_apply_all_checks_the_selected_grid_tile(index, code):
     assert animation.framing.EASING_BY_INDEX[index] == code
     assert animation.animation_grid.highlighted(image, (50, 35), 1, index)
     assert not animation.animation_grid.highlighted(image, (50, 35), 1, (index+1) % 7)
+
+
+@pytest.mark.parametrize("command", ["linear", "apply_all"])
+def test_layered_animation_binds_title_format_and_raw_audio_gain(monkeypatch, command):
+    doc, before = fixture()
+    before["tracks"].extend([
+        dict(id="text", type=3, clips=[dict(clip_id="caption", type="TextClip")]),
+        dict(id="sound", type=2, clips=[dict(clip_id="music", type="AudioClip", audio=dict(extracted=False))]),
+    ])
+    doc["data"]["nodes"].extend([
+        dict(id="text", __type__="Track"), dict(id="sound", __type__="Track"),
+        dict(id="caption", __type__="TextClip", parent_id="text"),
+        dict(id="music", __type__="AudioClip", parent_id="sound"),
+        dict(id="font", __type__="TextBasicFilter", parent_id="caption", opacity=1.),
+        dict(id="gain", __type__="AudioBasicFilter", parent_id="music", gain=.7),
+    ])
+    monkeypatch.setattr(animation.draft, "summarize", lambda _: before)
+    info, expected = plan(doc, before, command=command)
+    assert info["scope"] == ("all_clips" if command == "apply_all" else "manual_key")
+    assert animation.matches(expected, deepcopy(expected))
+    for index, field in [(-2, "opacity"), (-1, "gain")]:
+        changed = deepcopy(doc)
+        changed["data"]["nodes"][index][field] -= .00001
+        assert plan(changed, before, command=command)[0]["expected_revision"] != info["expected_revision"]
+        assert not animation.matches(doc, changed)

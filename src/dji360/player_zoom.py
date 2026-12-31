@@ -260,7 +260,7 @@ def change(st, pid, clip_id, frame, steps=0, group_id=None, *, inspector_pixels=
         return dict(result, status="read")
     if all(matches_lens(a, a, units) for a in values):
         return dict(result, status="unchanged", saved=result["previous"])
-    if inspector_pixels and target.scope == "tracking_group":
+    if inspector_pixels and (target.scope == "tracking_group" or layered):
         # After Undo the inspector can retain the previous path's pose. Scrubbing
         # Zoom then writes stale yaw and pitch along with the intended lens.
         timeline.select_layer(st, player, summary, [])

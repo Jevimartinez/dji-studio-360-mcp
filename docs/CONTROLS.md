@@ -1341,6 +1341,8 @@ At the same zoom the client dragged the second group's start from 120 to 150. In
 
 For a subject change the client shortened the first group at frame 60. The returned preview and a fresh preview matched. Studio tracked the solar panels on a roof from 60 through 119, preserving the original 241 keys including the 60 hidden by the trim. The three groups contributed 60, 60 and 120 playable frames. The title, WAV, transform, 60° FOV and distortion of 1 were unchanged. The combined yaw and pitch steps at frames 60 and 120 were 0.267° and 5.166°. Review **both** joins before accepting the new framing. A complete track can still introduce a visible jump.
 
+On the original two paths, separate confirmed numeric entries of 1.4° yaw and 0.5° pitch at frame 120 reduced the combined jump from 1.78558° to 0.04379°. The two preceding steps stayed at 0.03977° and 0.03658°. The two following steps stayed at 0.14426° and 0.05915°. All 121 recorded keys on the incoming path shifted uniformly, including the end pose. The first 120 keys and both scale factors were unchanged. Two Undo operations restored the initial two paths.
+
 At frame 45 the Manual Framing reset preview listed both original groups and 241 recorded samples. Confirming the revision cleared the two groups and returned the OSV to its neutral static view. The reset verification compared the other layers, including their raw filters and assets. Undo restored the complete draft with both paths. A stale title format change invalidates a reset preview before a click.
 
 ### Smart Tracking above two overlapping sounds

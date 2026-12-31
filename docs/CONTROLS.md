@@ -1958,6 +1958,10 @@ In an eight-second OSV project at 30 fps the MCP placed identical captions at fr
 
 Studio stores new tracks in creation order. The video stayed at index 0, the first soundtrack had index −1 and two captions occupied indices 1 and 2. With the soundtrack in place, the MCP switched between audio, video and text, cleared the selection, changed the first caption and placed a second overlapping caption at frame 45. The saved audio and video clips stayed unchanged. Keep every waveform and title visible from the start of the ruler at 100% scaling. Increase `dji_timeline_height` if necessary.
 
+The reverse insertion order also worked. With one soundtrack and both titles already present, Studio placed a second copy of the sound at frame 45 below the first. The timeline was 490 pixels tall. The MCP switched between the upper title and the two waveforms, muted and unmuted the lower audio track, set its volume to 62% and enabled fade out on the upper sound. Each change matched the intended track or filter in the saved project.
+
+The MCP moved the second sound from frame 45 to 60, shortened it to end at frame 180 and split it at frame 120. After previewing removal it deleted just the new right segment through the native context menu. The other sound retained its fade and both titles stayed intact.
+
 ### Layered title selection
 
 On a timeline with one video track and two text tracks, `dji_select_clip` distinguished four titles, including adjacent segments with identical captions and another identical caption on the lower row. The MCP read the initial selection, selected each clip individually, switched to the video and cleared the selection. The playhead stayed at frame 105 and the saved project was unchanged. Keep all strips visible from zero at 100% scaling, with at least one pixel per frame and 38 pixels per title. Use the title's own ID from `dji_read_project`.

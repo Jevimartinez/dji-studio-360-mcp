@@ -60,3 +60,56 @@ def test_mixed_layers_reject_ambiguous_clips(fault):
     for kind in (2, 3):
         with pytest.raises(gui.StudioError):
             timeline.layer_rows(d, kind)
+
+
+def test_audio_insertion_counts_only_overlapping_sounds():
+    from dji360 import local_audio
+    from tests.test_local_audio import asset
+
+    before = project()
+    assert local_audio.placement(before, 90, 30, asset(), True) == (225, ["music", "effects"])
+    assert local_audio.placement(before, 225, 30, asset(), False) == (360, [])
+    after = deepcopy(before)
+    extra = deepcopy(before["tracks"][-1])
+    extra.update(id="new", track=5, muted=False, volume=1)
+    extra["clips"][0]["clip_id"] = "new_sound"
+    after["tracks"].append(extra)
+    assert local_audio.inserted(before, after, asset(), 90, 30)
+    after["tracks"][1]["clips"][0]["text"] = "unexpected"
+    assert not local_audio.inserted(before, after, asset(), 90, 30)
+
+
+def test_audio_track_and_clip_selection_keep_original_references():
+    from dji360 import clip_audio
+
+    d = project()
+    assert timeline.audio_track(d, "effects", layers=True) is d["tracks"][4]
+    assert clip_audio.target(d, "sound", layers=True) is d["tracks"][4]["clips"][0]
+    with pytest.raises(gui.StudioError):
+        timeline.audio_track(d, "upper", layers=True)
+    with pytest.raises(ValueError):
+        clip_audio.target(d, "first", layers=True)
+    expected = clip_audio.without_audio(d, 2, 0)
+    assert [t["id"] for t in expected["tracks"]] == ["video", "lower", "upper", "effects"]
+    assert d == project()
+
+
+def test_audio_move_and_split_use_saved_index_and_protect_text():
+    from dji360 import audio_range as ar
+
+    before = project()
+    row = ar.row_of(before, "sound")
+    assert row == 4 and timeline.layer_rows(before, 2).index(before["tracks"][row]) == 2
+    expected, limits = ar.plan(before, "sound", "move", 90, 225, 0, 30, 4.5)
+    assert limits == (0, 135)
+    assert expected["tracks"][:4] == before["tracks"][:4]
+    assert ar.verified(expected, expected, 30, row=row)
+    after = deepcopy(expected)
+    after["tracks"][3]["clips"][0]["text"] = "changed"
+    assert not ar.verified(expected, after, 30, row=row)
+    split, index = ar.split_plan(before, "sound", 90, 225, 150, 30)
+    after = deepcopy(split)
+    after["tracks"][row]["clips"][1]["clip_id"] = "right"
+    assert ar.split_verified(split, after, index, 30, row)
+    after["tracks"][1]["clips"][0]["text"] = "wrong"
+    assert not ar.split_verified(split, after, index, 30, row)

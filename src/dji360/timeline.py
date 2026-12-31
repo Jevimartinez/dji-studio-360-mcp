@@ -678,7 +678,7 @@ def zoom(st, pid, command, level, *, expected=None):
 
 
 def audio_track(summary, track_id, *, layers=False):
-    rows = summary["tracks"]
+    rows = layer_rows(summary, 2) if layers else summary["tracks"]
     if (not rows or (not layers and len(rows) > 2) or rows[0]["type"] != 1 or not rows[0]["clips"]
             or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in rows[0]["clips"])
             or any(t["type"] != 2 or not t["clips"] or any(c["type"] != "AudioClip" for c in t["clips"])
@@ -755,8 +755,9 @@ def mute(st, pid, track_id, muted):
     old = draft.summarize(draft.load(pid)[1])
     track = audio_track(old, track_id, layers=True)
     result = {"track_id": track_id, "muted": track["muted"] if muted is None else muted, "volume": track["volume"]}
-    paired = len(old["tracks"]) >= 2
-    index = old["tracks"].index(track)
+    rows = layer_rows(old, 2)
+    paired = len(rows) >= 2
+    index = rows.index(track)
     if not paired and muted == track["muted"]:
         return {**result, "status": "unchanged"}
     video = old["tracks"][0]["clips"]
@@ -768,7 +769,7 @@ def mute(st, pid, track_id, muted):
         raise gui.StudioError("Scroll to the first clip in the timeline")
     image = st.shot()
     if paired:
-        x, y = layer_speakers(image, box[1], scale, old["tracks"])[index]
+        x, y = layer_speakers(image, box[1], scale, rows)[index]
     else:
         x, y = round(56*scale), box[1]+round(32*scale)
     d = round(8*scale)
@@ -785,7 +786,7 @@ def mute(st, pid, track_id, muted):
     player.check()
     if (player.running() or draft.summarize(draft.load(pid)[1]) != old
             or framing.selection(st, video, scale, allow_flat=True)[0] != headers
-            or paired and layer_speakers(st.shot(), box[1], scale, old["tracks"])[index] != (x, y)):
+            or paired and layer_speakers(st.shot(), box[1], scale, rows)[index] != (x, y)):
         raise gui.StudioError(ui.STALE)
     st._send(st.hwnd, x, y, hover=.04)
     track["muted"] = muted
@@ -802,7 +803,7 @@ def mute(st, pid, track_id, muted):
         player.check()
         after = st.shot()
         if paired:
-            layer_speakers(after, box[1], scale, old["tracks"])
+            layer_speakers(after, box[1], scale, rows)
         if after.crop(area).convert("L").tobytes() != icon.tobytes():
             return {**result, "status": "verified", "backup": backup}
     raise gui.StudioError(f"Unconfirmed mute switch. Read the track before retrying. Backup: {backup}")

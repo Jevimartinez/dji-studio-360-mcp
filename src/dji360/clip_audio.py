@@ -16,7 +16,9 @@ def read(pid):
 
 
 def target(summary, clip_id, extract=False, *, segments=False, layers=False):
-    tracks = summary["tracks"]
+    from . import timeline
+
+    tracks = timeline.layer_rows(summary, 2) if layers and not extract else summary["tracks"]
     if (not extract and tracks and (len(tracks) <= 2 or layers)
             and [t["type"] for t in tracks] == [1]+[2]*(len(tracks)-1) and tracks[0]["clips"]
             and all(c["type"] in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])
@@ -214,6 +216,14 @@ def confirm_removal(st, player, before, frame, point):
         previous = signature
 
 
+def selection(st, player, before, ids):
+    if any(t["type"] == 3 for t in before["tracks"]):
+        from . import title_range
+
+        return title_range.select(st, player, before, ids)
+    return framing.select_ids(st, player.pid, ids, soundtrack=True)
+
+
 def remove(st, pid, track_id, clip_id, confirm=False):
     from . import timeline
 
@@ -229,11 +239,11 @@ def remove(st, pid, track_id, clip_id, confirm=False):
     if not confirm:
         return {**result, "status": "preview"}
     backup = str(draft.backup(pid))
-    frame = framing.select_ids(st, pid, [clip_id], soundtrack=True)["frame"]
+    frame = selection(st, player, before, [clip_id])["frame"]
     controls(st, item)
     check(player, before)
     boxes, active = framing.selection(st, before["tracks"][0]["clips"], 1, allow_flat=True)
-    tracks = before["tracks"]
+    tracks = timeline.layer_rows(before, 2)
     row = tracks.index(track)
     index = track["clips"].index(item)
     if len(tracks) > 2:
@@ -248,7 +258,7 @@ def remove(st, pid, track_id, clip_id, confirm=False):
     st.right_click(*point)
     time.sleep(.65)
     confirm_removal(st, player, before, frame, point)
-    expected = without_audio(before, row, index)
+    expected = without_audio(before, before["tracks"].index(track), index)
     wait(player, before, lambda data: data == expected, backup)
     return {**result, "status": "verified", "backup": backup}
 
@@ -317,7 +327,7 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     player = Player(st, pid)
     segmented = separate and (len(before["tracks"]) > 2 or len(before["tracks"][1]["clips"]) > 1)
     if segmented:
-        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        selection(st, player, before, [clip_id])
         check(player, before)
     elif separate and not item["audio"]["extracted"]:
         # Keep supporting an already selected soundtrack when its row is scrolled out.
@@ -325,12 +335,12 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
         try:
             controls(st, item)
         except gui.StudioError:
-            framing.select_ids(st, pid, [clip_id], soundtrack=True)
+            selection(st, player, before, [clip_id])
             check(player, before)
     elif separate:
         select(st, player, before, True)
     else:
-        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        selection(st, player, before, [clip_id])
         check(player, before)
         ui.inspector(st, pid, "audio")
     boxes = controls(st, item)
@@ -344,8 +354,8 @@ def mix(st, pid, clip_id, setting=None, value=None, enabled=None):
     for _ in range(3):
         check(player, before)
         if segmented:
-            selection = framing.select_ids(st, pid, None, soundtrack=True)
-            if selection["clip_ids"] != [clip_id]:
+            selected_ids = selection(st, player, before, None)
+            if selected_ids["clip_ids"] != [clip_id]:
                 raise gui.StudioError(ui.STALE)
             check(player, before)
         elif not separate:

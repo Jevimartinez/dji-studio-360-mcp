@@ -520,7 +520,7 @@ def dji_add_audio(project_id: int, audio_id: str, expected_frame: int,
     Use an audio_id from dji_music_library.visible_local. Keep the full sound inside the video.
     Studio can use a gap in an existing audio row or create a new one. Set allow_overlap=true to
     layer sounds. Preview lists overlapping_track_ids without pressing +. Insertion returns the actual
-    track_id, new_track and audio_clip. Use independent local audio tracks.
+    track_id, new_track and audio_clip. Native titles can stay above the independent audio mix.
     """
     with gui.studio(launch=False) as st:
         return _json(local_audio.insert(st, project_id, audio_id, expected_frame, allow_overlap, preview))
@@ -1002,7 +1002,7 @@ def dji_audio_range(project_id: int, clip_id: str, action: audio_range.Action, e
     Split requires a target without fades. Move or trim one segment at a time. Avoid overlapping
     clips on the same row. Other audio rows can overlap. Moves can change the order within a row.
     Leave 14 pixels per gap after dragging. Preview computes the interval without a gesture.
-    Pause with one video track and all local audio rows visible, no markers, 100% Windows scaling.
+    Pause with one video track, all local audio and title rows visible, no markers, 100% Windows scaling.
     Show the entire soundtrack and timeline zero at one pixel per frame or more. The tool
     seeks to frame and checks the saved edits. Drags temporarily enable snapping.
     """
@@ -1026,7 +1026,7 @@ def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | 
                    value: int | None = None, enabled: bool | None = None) -> str:
     """Mix a normal-speed shot with embedded audio on a visible video track, its extracted audio,
     or one independent segment on a local audio track. Show all rows when sounds overlap.
-    Video shots must expose Studio's Audio tab.
+    Show all native titles and soundtracks from frame zero. Video shots must expose Studio's Audio tab.
     Set volume with integer value 0–100. For audio clips at least four seconds long, use enabled
     with fade_in or fade_out. Return the actual fade durations in seconds. Pause at 100% scaling.
     """
@@ -1037,7 +1037,7 @@ def dji_clip_audio(project_id: int, clip_id: str, setting: clip_audio.Setting | 
 @tool
 def dji_track_audio(project_id: int, track_id: str, muted: bool | None = None) -> str:
     """Mute or unmute a video track or its separate soundtrack with Studio's speaker button.
-    Pause at 100% scaling. Show the video row and all audio rows. Increase dji_timeline_height
+    Pause at 100% scaling. Show the video and audio rows. Titles can stay. Increase dji_timeline_height
     if needed. Use the track's id from dji_read_project. Omit muted to read. Setting it affects
     the entire track.
     """

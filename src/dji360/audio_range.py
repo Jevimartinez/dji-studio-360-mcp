@@ -125,12 +125,12 @@ def locate(st, player, before, limits, frame, clip_id):
         raise gui.StudioError("Show the timeline from zero with only the soundtrack selected")
     x, y, r, bottom = indicators[0]
     top = boxes[0][1]
-    row = row_of(before, clip_id)
+    tracks = timeline.layer_rows(before, 2)
+    row = tracks.index(before["tracks"][row_of(before, clip_id)])
     audio_top = top+81+68*(row-1)
     if r-x != 9 or not y < top < audio_top+56 < bottom:
         raise gui.StudioError("Cannot locate Studio's timeline playhead")
     image = st.shot()
-    tracks = before["tracks"]
     cursor = (x+r)//2
     if len(tracks) > 2:
         from . import audio_layers
@@ -197,25 +197,26 @@ def split(st, player, before, clip_id, start, end, frame, preview):
     if preview:
         return {**result, "status": "preview"}
     backup = str(draft.backup(pid))
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    clip_audio.selection(st, player, before, [clip_id])
     clip_audio.check(player, before)
     player.move(frame)
     boxes, _ = framing.selection(st, before["tracks"][0]["clips"], player.scale, allow_flat=True)
     # Check that both resulting segments will be wide enough to identify individually.
-    _, columns = framing._audio_strip(st.shot(), boxes[0][1]+81+68*(row-1), gaps=True)
+    physical = timeline.layer_rows(before, 2).index(before["tracks"][row])
+    _, columns = framing._audio_strip(st.shot(), boxes[0][1]+81+68*(physical-1), gaps=True)
     ranges = timeline.ranges(expected["tracks"][row]["clips"], fps)
     density = (columns[-1]+1-columns[0])/(ranges[-1][1]-ranges[0][0])
     if any((b-a)*density < 40 for a, b in ranges):
         raise gui.StudioError("Zoom in to leave at least 40 pixels per audio segment")
     point = timeline.button(ui.controls(st), "split")
-    if (framing.select_ids(st, pid, None, soundtrack=True)["clip_ids"] != [clip_id]
+    if (clip_audio.selection(st, player, before, None)["clip_ids"] != [clip_id]
             or timeline.button(ui.controls(st), "split") != point or player.frame() != frame):
         raise gui.StudioError(ui.STALE)
     clip_audio.check(player, before)
     st.click(*point)
     after = clip_audio.wait(player, before, lambda data: split_verified(expected, data, index, fps, row), backup)
     ids = [c["clip_id"] for c in after["tracks"][row]["clips"][index:index+2]]
-    selection = framing.select_ids(st, pid, None, soundtrack=True)
+    selection = clip_audio.selection(st, player, after, None)
     if selection["clip_ids"] != ids[1:] or selection["frame"] != frame or clip_audio.read(pid) != after:
         raise gui.StudioError(f"Check the saved audio split and selected segment. Backup: {backup}")
     return {**result, "status": "verified", "clip_ids": ids, "backup": backup}
@@ -243,7 +244,7 @@ def edit(st, pid, clip_id, action, expected_start, expected_end, frame, preview=
     if preview or previous == limits:
         return {**result, "status": "preview" if preview else "unchanged"}
     backup = str(draft.backup(pid))
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    clip_audio.selection(st, player, before, [clip_id])
     clip_audio.check(player, before)
     player.move(frame)
     switches = timeline.switches(st, 1)[1]

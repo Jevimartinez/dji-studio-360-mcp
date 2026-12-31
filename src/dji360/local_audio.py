@@ -115,7 +115,9 @@ def placement(before, frame, fps, asset, allow_overlap):
     """Report occupied rows without guessing which free row Studio will choose."""
     if type(allow_overlap) is not bool:
         raise ValueError("allow_overlap must be a boolean")
-    tracks = before["tracks"]
+    from . import timeline
+
+    tracks = timeline.layer_rows(before, 2)
     if (not tracks or tracks[0]["type"] != 1 or not tracks[0]["clips"]
             or any(c["type"] not in ("VideoClip", "PanoramaVideo") for c in tracks[0]["clips"])
             or any(t["type"] != 2 or not t["clips"]

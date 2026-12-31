@@ -101,7 +101,7 @@ def test_one_gesture_and_restore_snapping(monkeypatch, initial, failure):
     after, _ = plan("move", 60)
     values = {"snapping": initial, "magnet": True}
     changes, gestures = [], []
-    player = SimpleNamespace(fps=30, move=lambda f: None, frame=lambda: 60, check=lambda: None)
+    player = SimpleNamespace(pid=1, fps=30, move=lambda f: None, frame=lambda: 60, check=lambda: None)
 
     def toggle(st, pid, option, value):
         assert option == "snapping"

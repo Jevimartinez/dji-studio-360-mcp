@@ -12,8 +12,13 @@ from .playback import Player
 def plan(summary, nodes, clip_id, before_clip_id, clip_ids=None):
     """Predict the exact track references and clip ranges without rounding to frames."""
     tracks = summary["tracks"]
-    if len(tracks) != 1 or tracks[0]["type"] != 1 or summary["markers"]:
-        raise ValueError("Use one video track without markers")
+    if [t["type"] for t in tracks] not in ([1], [1, 2]) or summary["markers"]:
+        raise ValueError("Use one video track without markers and at most one audio track")
+    if len(tracks) == 2:
+        audio = tracks[1].get("clips")
+        if not audio or any(c["type"] != "AudioClip" or not c.get("audio")
+                            or c["audio"].get("extracted") is not False for c in audio):
+            raise ValueError("Use an independent audio track with visible audio segments")
     clips = tracks[0]["clips"]
     order = [c["clip_id"] for c in clips]
     if clip_ids is None:
@@ -127,6 +132,14 @@ def change(st, pid, clip_id, before_clip_id, confirm, expected_revision, clip_id
         boxes, active = framing.selection(st, clips, player.scale, allow_flat=True)
         if active != list(range(source, source+count)):
             raise gui.StudioError("Select exactly the shots to move with dji_select_clip")
+        if len(summary["tracks"]) == 2:
+            image = st.shot()
+            top = boxes[0][1]
+            timeline.check_pair(image, top, player.scale, summary["tracks"])
+            audio = summary["tracks"][1]["clips"]
+            bands = framing.audio_bands(image, top+81, audio)
+            if len(bands) != len(audio) or any(selected for _, selected in bands):
+                raise gui.StudioError("Deselect every audio segment before moving video")
         if timeline.history_nodes(draft.load(pid)[1]) != nodes:
             raise gui.StudioError(ui.STALE)
         return switches, boxes

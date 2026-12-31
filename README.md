@@ -196,7 +196,7 @@ Each command is verified against the saved nodes before the next selection. A fa
 2. Select one `clip_id` or consecutive `clip_ids` in timeline order with `dji_select_clip`. Call `dji_move_clip` with `project_id`, the same selection and the `before_clip_id` that should follow it. Omit `before_clip_id` to append. For example, moving B and C before A changes A, B, C to B, C, A.
 3. Review `moving_ids`, `previous_order`, `clip_ids` and `ranges_us` (start and exclusive end in microseconds). Repeat the call with `confirm=true` and the returned `expected_revision`. A shot already in place returns `unchanged`.
 
-The connector backs up the project and drags once. It checks every saved node and the paused playhead. If verification fails, inspect the timeline before retrying. An unexpected drop can still change the project. One Studio Undo reverses a successful move.
+An independent audio row can stay below the video. Keep all its segments visible and unselected. The connector backs up the project and drags once. It checks every saved node, including the audio segments, and the paused playhead. If verification fails, inspect the timeline before retrying. An unexpected drop can still change the project. One Studio Undo reverses a successful move.
 
 ### Framing a shot in Studio
 

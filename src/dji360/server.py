@@ -685,8 +685,9 @@ def dji_move_clip(project_id: int, clip_id: str | None = None, before_clip_id: s
     """Preview moving selected shots before another, or to the end if before_clip_id is omitted.
     Select one clip_id or consecutive clip_ids in timeline order with dji_select_clip. The destination
     must be outside the selection. Pause, enable the magnet and disable hover preview. Use 100% scaling and
-    one fully visible video track without gaps, markers or transitions. Check clip_ids and ranges_us
-    in the preview. Repeat with confirm=true and its expected_revision for one native drag.
+    one fully visible video track without gaps, markers or transitions. An independent audio track
+    may stay below the video. Leave all its segments visible and unselected. Check moving_ids,
+    clip_ids and ranges_us in the preview. Repeat with confirm=true and its expected_revision for one native drag.
     """
     with gui.studio(launch=False) as st:
         return _json(move_clip.change(st, project_id, clip_id, before_clip_id, confirm, expected_revision, clip_ids))

@@ -406,9 +406,7 @@ On the mixed track the connector located all three source tiles by filename and 
 | MOV | OSV 0–31.733, MP4 31.733–34.733 |
 | OSV | MOV 0–4, MP4 4–7 |
 
-Undo restored the full summary after each removal. All three source sizes and modification times matched. At zoom 27 the client selected the OSV and MP4 together and dragged them before the MOV. Their saved end times were 31,733,333 and 34,733,333 microseconds. The reverse test appended the MOV and OSV together after the MP4. Their new starts were 3,000,000 and 7,000,000 microseconds. Each drag changed only the video track references and the three timeline ranges. Both duplicate requests returned `unchanged`. One Undo per drag restored every original node and the sources retained their sizes and modification times.
-
-On two OSV shots of three and six seconds, the second included a linked camera movement. Each shot had a manual key. To avoid moving a key or a range handle, the connector dragged from the lower blue strip. Both moving the second shot to the front and appending the first shot resulted in intervals of 0–6 and 6–9 seconds. Only the track references and two clip ranges changed. The playhead stayed at frame 91. Repeating each move returned `unchanged`, and each Undo restored every original node.
+Undo restored the full summary after each removal. All three source sizes and modification times matched.
 
 To repeat on the disposable InsertBench project described below, use `python tests/live_mixed.py --edit-scratch-project ID --clip-menu` with the media grid visible.
 
@@ -495,6 +493,8 @@ Use a continuous video track starting at zero, no markers or transitions, magnet
 With the MOV, OSV and MP4 at frame zero, the stdio client tested all six moves to a different position. Both missing and invalid confirmation revisions were rejected. In each case the saved times matched the predicted order and the three durations remained 4,000,000, 31,733,333 and 3,000,000 microseconds. A duplicate request returned `unchanged`. One Undo restored all original nodes. Source sizes and modification times matched after each trial. The client restored frame 165 and the empty selection.
 
 At zoom 27 the client selected the OSV and MP4 together and dragged them before the MOV. Their saved end times were 31,733,333 and 34,733,333 microseconds. The reverse test appended the MOV and OSV together after the MP4. Their new starts were 3,000,000 and 7,000,000 microseconds. Each drag changed only the video track references and the three timeline ranges. Both duplicate requests returned `unchanged`. One Undo per drag restored every original node and the sources retained their sizes and modification times.
+
+At frame 224 an independent WAV occupied frames [224, 374). Moving each adjacent video pair preserved the WAV and its timing. After splitting the WAV at 299 the client moved the last two video shots to the front with the playhead at the audio cut. The connector checks both speakers and rejects selected audio segments before the drag. The two audio segments and all their filters matched the original nodes after the move. One Undo restored the complete draft.
 
 On two OSV shots of three and six seconds, the second included a linked camera movement. Each shot had a manual key. To avoid moving a key or a range handle, the connector dragged from the lower blue strip. Both moving the second shot to the front and appending the first shot resulted in intervals of 0–6 and 6–9 seconds. Only the track references and two clip ranges changed. The playhead stayed at frame 91. Repeating each move returned `unchanged`, and each Undo restored every original node.
 

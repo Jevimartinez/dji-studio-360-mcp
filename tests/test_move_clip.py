@@ -245,3 +245,34 @@ def test_drag_revision_does_not_authorize_smaller_group(editor):
     with pytest.raises(gui.StudioError):
         move.change(st, 7, "a", None, True, preview["expected_revision"])
     st.drag.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["ok", "missing", "selected", "both", "extracted", "saved_change"])
+def test_verify_independent_audio_before_and_after_drag(editor, monkeypatch, reason):
+    st, _ = editor
+    summary, nodes = fixture()
+    audio = [dict(type="AudioClip", clip_id=k, audio={"extracted": reason == "extracted"}) for k in ("u", "w")]
+    summary["tracks"].append(dict(type=2, clips=audio))
+    nodes["u"] = dict(id="u", time_range=[0, 1000000])
+    nodes["w"] = dict(id="w", time_range=[1000000, 2000000])
+    st.nodes = nodes
+    monkeypatch.setattr(move.draft, "summarize", lambda _: summary)
+    monkeypatch.setattr(move.timeline, "check_pair", lambda *a: {})
+    bands = [] if reason == "missing" else [(0, reason == "both"), (1, reason in ("both", "selected"))]
+    monkeypatch.setattr(move.framing, "audio_bands", lambda *a: bands)
+    if reason not in ("ok", "saved_change"):
+        with pytest.raises((gui.StudioError, ValueError)):
+            move.change(st, 7, "a", "c", False, None)
+        st.drag.assert_not_called()
+        return
+    token = move.change(st, 7, "a", "c", False, None)["expected_revision"]
+    expected, _ = move.plan(summary, nodes, "a", "c")
+    if reason == "saved_change":
+        expected["w"] = dict(expected["w"], time_range=[1200000, 2200000])
+    st.drag.side_effect = lambda *a: setattr(st, "nodes", expected)
+    if reason == "saved_change":
+        with pytest.raises(gui.StudioError, match="Backup"):
+            move.change(st, 7, "a", "c", True, token)
+    else:
+        assert move.change(st, 7, "a", "c", True, token)["status"] == "verified"
+    st.drag.assert_called_once()

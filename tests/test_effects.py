@@ -124,7 +124,7 @@ def clip_state(active=True):
     clip = {"clip_id": "clip", "type": "PanoramaVideo", "timeline": [0, 8]}
     if active:
         clip["effect"] = {"id": "fx", "preset": "FT_Snow1", "linked": True, "enabled": True}
-    return {"tracks": [{"clips": [clip]}], "markers": []}
+    return {"tracks": [{"type": 1, "clips": [clip]}], "markers": []}
 
 
 @pytest.mark.parametrize("action,identifier,category,preset,download", [

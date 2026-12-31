@@ -216,7 +216,7 @@ def dji_dashboard(project_id: int, clip_id: str, action: dashboard.Action = "sta
                   dashboard_id: str | None = None, metric: dashboard.Metric | None = None,
                   download: bool = False) -> str:
     """Inspect or add Studio's General dashboard on a paused MOV, MP4 or OSV at 100% scaling.
-    Show the entire video track and any independent soundtrack. Check available metrics per clip.
+    Show the video track, native titles and all independent audio rows. Check available metrics per clip.
     For add, allow download=true only with permission to fetch the template. Can expose recording data.
     Confirm dashboard_id for enable, disable, show, hide and reset. Show and hide require a metric.
     Reset uses Studio defaults and can reset layout. No external activity file is imported.
@@ -316,7 +316,7 @@ def dji_filter_library(project_id: int, category: filter_library.Category = "aer
 def dji_apply_filter(project_id: int, clip_id: str, category: filter_library.Category,
                      preset: str, filter_id: str | None = None, download: bool = False) -> str:
     """Drag one identified Studio filter onto a visible OSV, MP4 or MOV shot at 100% Windows scaling.
-    Pause with the whole video track and at most one independent soundtrack visible.
+    Pause with one video track and all native titles and independent audio rows visible from zero.
     Use a code from dji_filter_library. To replace a filter, pass its exact enabled filter ID.
     Set download=true only with permission to fetch the selected asset through Studio.
     Verifies the inspector caption, switch, strength and saved filter link. Does not import LUTs.
@@ -335,6 +335,7 @@ def dji_lut(project_id: int, action: luts.Action = "list", file: str | None = No
     Rename changes the shared library label. Supply lut_id, exact expected_name and a new .cube name.
     Delete previews shared-library removal with lut_id and expected_name. Check references first.
     Pass confirm=true only with permission. A backed-up table can be reimported with a different ID.
+    Show the video, titles and all independent audio rows from zero for application.
     Apply requires a visible, uniquely identified tile, lut_id, clip_id and the existing enabled filter_id
     if replacing a filter. Use dji_filter afterward to set strength or disable it.
     """
@@ -347,7 +348,7 @@ def dji_lut(project_id: int, action: luts.Action = "list", file: str | None = No
 def dji_filter(project_id: int, clip_id: str, action: filters.Action = "status",
                filter_id: str | None = None, value: int | None = None) -> str:
     """Inspect or change the current Studio filter on an OSV, MP4 or MOV shot at 100% Windows scaling.
-    Show the entire video track and at most one independent soundtrack.
+    Show one video track, all native titles and independent audio rows from zero.
     Pause first. Use the returned filter.id as filter_id for enable, disable, reset or strength.
     Strength uses an integer value from 0 to 100. Reset uses Studio's own default.
     library_preset contains the recognized category and preset or null for a LUT or an uncertain caption.
@@ -393,7 +394,7 @@ def dji_effect(project_id: int, clip_id: str, action: effects.Action, category: 
                value: float | None = None, parameter: effects.Parameter | None = None,
                values: dict[str, float] | None = None, preview: bool = False) -> str:
     """Inspect or edit a Studio effect on an OSV, MP4 or MOV shot. Pause at 100% Windows scaling.
-    Show the entire video track and at most one independent soundtrack. Only the target shot is selected.
+    Show one video track, all native titles and independent audio rows from zero. Only the target shot is selected.
     For apply, specify category and preset from dji_effect_library. Use download=true only with permission.
     Use category="favorites" for a visible installed favorite without downloading.
     For an existing effect include its effect_id from dji_read_project. Use status to read the
@@ -1493,6 +1494,7 @@ def dji_inspector(project_id: int,
     Use status to read the current section and visible_tabs without changing tabs. The active
     section may be outside the visible strip. Studio shows effects and dashboard for shots
     with those resources. Audio requires an audio stream.
+    Keep any native titles and independent audio rows visible for timeline badges and the clip menu.
     For via="timeline" give the selected clip_id at 100% Windows scaling. Status reports visible_badges.
     Open video, effects, dashboard or speed by its label without scrolling the inspector strip.
     For via="more", select exactly one clip and pass its clip_id at 100% scaling. Status opens the

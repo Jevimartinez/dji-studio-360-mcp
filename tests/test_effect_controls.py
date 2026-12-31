@@ -141,7 +141,7 @@ def test_double_reset_is_explicit_and_preserves_every_other_field():
             ctl.desired(film(), "reset", None, parameter)
     defaults = ctl.desired(film(), "reset", None, "all")
     assert defaults == {"strength": 1, "speed": .3}
-    before = {"tracks": [{"clips": [{"effect": film()}]}]}
+    before = {"tracks": [{"type": 1, "clips": [{"effect": film()}]}]}
     node = {"id": "fx", "effect_params": film()["parameters"]}
     after = deepcopy(before)
     after["tracks"][0]["clips"][0]["effect"]["parameters"] = defaults
@@ -183,7 +183,7 @@ def test_stop_before_stepper_when_project_changes_after_slider(monkeypatch):
     st, player = Mock(), Mock(scale=1)
     player.running.return_value = False
     player.frame.return_value = 0
-    before = {"tracks": [{"clips": [{"clip_id": "clip", "type": "PanoramaVideo", "effect": mosaic()}]}]}
+    before = {"tracks": [{"type": 1, "clips": [{"clip_id": "clip", "type": "PanoramaVideo", "effect": mosaic()}]}]}
     node = {"id": "fx", "__type__": "EffectFilter", "effect_params": {"blur": .5}}
     node["parent_id"] = "clip"
     shot = {"id": "clip", "filters": [{"k": "EffectFilter", "v": "fx"}]}
@@ -216,7 +216,7 @@ def test_stop_before_stepper_when_project_changes_after_slider(monkeypatch):
 
 
 def test_verify_only_blur_changed():
-    old = {"tracks": [{"clips": [{"effect": mosaic(), "dashboard": {"id": "dash"}}]}]}
+    old = {"tracks": [{"type": 1, "clips": [{"effect": mosaic(), "dashboard": {"id": "dash"}}]}]}
     node = {"id": "fx", "effect_params": {"blur": .5}, "layer": -1}
     new = deepcopy(old)
     new["tracks"][0]["clips"][0]["effect"] = mosaic(.4)
@@ -292,7 +292,7 @@ def test_even_one_strength_label_must_match():
 
 
 def test_only_requested_value_allows_numeric_roundoff():
-    before = {"tracks": [{"clips": [{"effect": film()}]}]}
+    before = {"tracks": [{"type": 1, "clips": [{"effect": film()}]}]}
     node = {"id": "fx", "effect_params": film()["parameters"]}
     updated = {"strength": .4, "speed": .7000000000000001}
     after = deepcopy(before)
@@ -478,7 +478,7 @@ def test_preview_does_not_send_edit_or_create_backup(monkeypatch):
     st, player = Mock(), Mock(scale=1)
     player.running.return_value = False
     player.frame.return_value = 0
-    before = {"tracks": [{"clips": [{"clip_id": "clip", "type": "PanoramaVideo", "effect": film()}]}]}
+    before = {"tracks": [{"type": 1, "clips": [{"clip_id": "clip", "type": "PanoramaVideo", "effect": film()}]}]}
     node = {"id": "fx", "__type__": "EffectFilter", "effect_params": film()["parameters"], "parent_id": "clip"}
     shot = {"id": "clip", "filters": [{"k": "EffectFilter", "v": "fx"}]}
     doc = {"summary": before, "data": {"nodes": [node, shot]}}

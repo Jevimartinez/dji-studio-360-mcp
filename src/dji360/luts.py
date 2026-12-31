@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Literal
 
-from . import draft, filter_library as library, filters, framing, gui, labels, media, studio_ui as ui
+from . import draft, filter_library as library, filters, gui, labels, media, studio_ui as ui, timeline
 from .playback import Player
 
 Action = Literal["list", "import", "apply", "rename", "delete"]
@@ -479,7 +479,7 @@ def change(st, pid, action="list", file=None, lut_id=None, clip_id=None, filter_
             if not caption(current["name_ocr"], entries, lut_id):
                 raise gui.StudioError(ui.STALE)
             return dict(current, status="unchanged", lut_id=lut_id)
-        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        timeline.select_layer(st, player, old, [clip_id])
         filters.guard(st, player, old, idx)
     library.browse(st, pid, "lut")
     library.check(st, player, old)

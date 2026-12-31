@@ -259,7 +259,7 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None, *, values
 
     def guard():
         player.check()
-        if (player.running() or player.frame() != frame or framing.video_selection(st, before, 1)[1] != [idx]):
+        if (player.running() or player.frame() != frame or framing.layer_selection(st, player, before)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
     def unchanged():
@@ -270,7 +270,7 @@ def change(st, pid, clip_id, action, effect_id, value, parameter=None, *, values
                 or list(configuration(active["preset"]).items()) != list(config.items())):
             raise gui.StudioError(ui.STALE)
 
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     unchanged()
     ui.inspector(st, pid, "effects")
     right, rows = inspector(st, active, name)

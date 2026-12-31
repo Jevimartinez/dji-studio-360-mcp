@@ -2192,7 +2192,15 @@ Variable-speed labels use the full preset names. On an eight-second OSV, opening
 
 Disabling Videotape hid its label and moved the dashboard label into its former position. The connector matches the full label to the saved clip and checks it again before clicking. Right-clicking the effect label opened the clip context menu, where Delete targets the entire shot.
 
+### Video inspectors with text and overlapping soundtracks
+
+At 100% Windows scaling the test timeline contained a Free View OSV, a three-second native title and two five-second independent sounds starting twelve frames apart. The client selected the video, changed Rolling film 02 intensity from 1.00 to 0.41, applied A01 at 80%, set strength to 37% and replaced the effect with Videotape. The dashboard reported six available or selected indicators out of sixteen. Each edit checked the saved project including the title, both sound tracks and their assets.
+
+Show all rows from frame zero. With titles, keep at least one pixel per frame and enough room for both title handles. Selection checks reject extra outlines on text and sound clips. The same selection checks cover custom LUT application and the dashboard source selector. This run used a built-in filter and video data.
+
 ### Applied effects menu
+
+With a title and two soundtracks, Studio drew the three dots one pixel higher and softened the popup borders. The connector checks the surrounding margins and both rules in that case. Status identified Adjust and Dashboard for the OSV with A01 and Videotape. Selecting Adjust from the menu opened the filter inspector and confirmed A01 at 37%.
 
 At 100% Windows scaling the three dots sit inside the right outline of the selected shot. The MCP checks both features before pressing the button. The popup covers the editor in the accessibility tree. The connector identifies its heading and row spacing visually, compares the captions with the selected shot and checks the requested row twice. Status closes the popup without navigating. The menu and the timeline badges can show different sets of controls.
 

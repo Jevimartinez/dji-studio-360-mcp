@@ -77,7 +77,7 @@ def project(resource=None):
     clip = {"clip_id": "c", "type": "PanoramaVideo", "timeline": [0, 8]}
     if resource:
         clip["filter"] = {"id": "style", "resource": resource, "strength": 80, "enabled": True, "linked": True}
-    return {"tracks": [{"clips": [clip]}], "markers": []}
+    return {"tracks": [{"type": 1, "clips": [clip]}], "markers": []}
 
 
 def test_filter_replacement_requires_exact_enabled_link():

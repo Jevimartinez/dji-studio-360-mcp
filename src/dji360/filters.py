@@ -16,7 +16,7 @@ def read(pid):
 
 
 def target(before, clip_id, action, filter_id, value):
-    idx = framing.video_index(before, clip_id)
+    idx = framing.video_index(before, clip_id, layers=True)
     active = timeline.tracks(before)[0][idx].get("filter")
     if not active or not active["linked"] or not active.get("id"):
         raise gui.StudioError("Choose a shot with a linked Studio filter")
@@ -57,7 +57,7 @@ def verify(before, after, idx, action, want):
 def guard(st, player, before, idx):
     player.check()
     if (player.running() or player.scale != 1 or read(player.pid) != before
-            or framing.video_selection(st, before, player.scale)[1] != [idx]):
+            or framing.layer_selection(st, player, before)[1] != [idx]):
         raise gui.StudioError(ui.STALE)
 
 
@@ -70,7 +70,7 @@ def change(st, pid, clip_id, action="status", filter_id=None, value=None):
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause and use 100% Windows scaling")
     frame = player.frame()
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     curves.tab(st, pid, "filter")
     guard(st, player, before, idx)
     if draft.load(pid)[1] != doc or player.frame() != frame:

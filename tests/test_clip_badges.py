@@ -88,7 +88,7 @@ def test_saved_preset_is_distinct_from_highlighted_tile(monkeypatch, choices, ex
         assert speed_graph.highlighted_preset(None, [], "jump", .4) == expected
 
 
-@pytest.mark.parametrize("reason", ["ok", "missing", "ambiguous", "next_clip", "no_dots", "solid"])
+@pytest.mark.parametrize("reason", ["ok", "raised", "too_high", "partial", "missing", "ambiguous", "next_clip", "no_dots", "solid"])
 def test_more_button_requires_three_dots_inside_exactly_one_edge(reason):
     image = Image.new("RGB", (440, 200), "#16376a")
     boxes = [(106, 53, 164, 67)]
@@ -101,28 +101,34 @@ def test_more_button_requires_three_dots_inside_exactly_one_edge(reason):
             image.putpixel((197, y), (238,)*3)
     if reason != "no_dots":
         for x in range(265, 278) if reason == "solid" else (268, 271, 274):
-            image.putpixel((x, 60), (190,)*3)
-    if reason == "ok":
+            y = {"raised": 59, "too_high": 58, "partial": 59 if x == 271 else 60}.get(reason, 60)
+            image.putpixel((x, y), (190,)*3)
+    if reason in ("ok", "raised"):
         assert cb.more_button(image, boxes, 0) == (271, 60)
     else:
         with pytest.raises(gui.StudioError):
             cb.more_button(image, boxes, 0)
 
 
-@pytest.mark.parametrize("case", ["ok", "duplicate", "wrong_rate", "wrong_filter", "missing_title", "no_border"])
+@pytest.mark.parametrize("case", ["ok", "duplicate", "wrong_rate", "wrong_filter", "missing_title", "no_border", "fractional", "soft", "dim"])
 def test_overflow_rows_require_heading_spacing_and_saved_resources(monkeypatch, case):
     st, clip, _ = scene(monkeypatch, speed=2)
     clip["filter"] = dict(enabled=True, linked=True, resource="FT_StyleAir08")
     image = Image.new("RGB", (640, 320), "#141414")
     if case != "no_border":
         for x in range(266, 420):
-            image.putpixel((x, 175), (68,)*3)
+            value = {"soft": 49, "fractional": 55, "dim": 55}.get(case, 68)
+            image.putpixel((x, 175), (value,)*3)
+            if case in ("fractional", "soft"):
+                image.putpixel((x, 50), (52,)*3)
+            if case == "fractional":
+                image.putpixel((x, 174), (35,)*3)
     info = [("Other" if case == "missing_title" else "Efecto ya aplicado", (246, 60, 333, 71))]
     st.ocr.side_effect = [info,
         [("Filtro:A02" if case == "wrong_filter" else "Filtro:AOI", (266, 89, 310, 99))],
         [("Velocidad:4x" if case == "wrong_rate" else "Velocidad:2x", (266, 121, 332, 131))],
         [("Velocidad:2x" if case == "duplicate" else "Panel de instrumentos: General", (266, 153, 418, 163))]]
-    if case in ("duplicate", "missing_title", "no_border"):
+    if case in ("duplicate", "missing_title", "no_border", "dim"):
         with pytest.raises(gui.StudioError):
             cb.more_rows(st, image, (223, 60), clip)
     else:

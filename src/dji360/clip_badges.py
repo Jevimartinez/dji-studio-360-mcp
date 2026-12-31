@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from . import draft, effects, framing, gui, labels, perspective_badge, studio_ui as ui
+from . import draft, effects, framing, gui, labels, perspective_badge, studio_ui as ui, timeline
 from .playback import Player
 
 
@@ -101,14 +101,14 @@ class Badges:
         self.frame = self.player.frame()
         self.doc = draft.load(pid)[1]
         self.summary = draft.summarize(self.doc)
-        self.clips = framing.video_layer(self.summary)
-        self.idx = framing.video_index(self.summary, clip_id)
+        self.clips = timeline.layer_video(self.summary)
+        self.idx = framing.video_index(self.summary, clip_id, layers=True)
         self.clip = self.clips[self.idx]
 
     def read(self):
         st = self.st
         self.player.check()
-        boxes, selected = framing.video_selection(st, self.summary, 1)
+        boxes, selected = framing.layer_selection(st, self.player, self.summary)
         if selected != [self.idx]:
             raise gui.StudioError("Select just the requested shot with dji_select_clip")
         bottom = st.rel(st.by_id("playerOverlay"))[3]
@@ -159,12 +159,14 @@ def more_button(image, boxes, idx):
              if all(gray.getpixel((x, top+i)) > 185 for i in (6, 14, 25, 48, 66))]
     if not 1 <= len(edges) <= 2 or edges[-1]-edges[0] > 1:
         raise gui.StudioError("Show the complete right edge of the selected shot")
-    y = top+10
-    for x in (edges[-1]-9, edges[-1]-10, edges[-1]-8):
-        if (all(gray.getpixel((x+i, y)) >= 155 for i in (-3, 0, 3))
-                and all(gray.getpixel((x+i, y)) < 135 for i in (-6, -1, 2, 6))
-                and all(gray.getpixel((x+i, y+j)) < 120 for i in (-3, 0, 3) for j in (-3, 3))):
-            return x, y
+    # A fractional row offset can put the bright dot centers one pixel higher.
+    # The popup stays aligned to the clip top, independent of the rasterization.
+    for y in (top+10, top+9):
+        for x in (edges[-1]-9, edges[-1]-10, edges[-1]-8):
+            if (all(gray.getpixel((x+i, y)) >= 155 for i in (-3, 0, 3))
+                    and all(gray.getpixel((x+i, y)) < 135 for i in (-6, -1, 2, 6))
+                    and all(gray.getpixel((x+i, y+j)) < 120 for i in (-3, 0, 3) for j in (-3, 3))):
+                return x, top+10
     raise gui.StudioError("Cannot verify the three dots on the selected shot")
 
 
@@ -195,8 +197,21 @@ def more_rows(st, image, point, clip):
             or abs(title[0][1][0]-x-23) > 3):
         raise gui.StudioError("Cannot verify the applied effects menu heading")
     gray = image.convert("L")
-    edges = [n for n in range(1, 7) if top+29+n*32 < image.height
-             and all(62 <= gray.getpixel((left+i, top+29+n*32)) <= 74 for i in range(10, 124, 9))]
+
+    def border(bottom):
+        columns = range(left+10, left+124, 9)
+
+        def band(row, low, high):
+            return all(low <= gray.getpixel((col, row)) <= high for col in columns)
+
+        if band(bottom, 62, 74):
+            return True
+        # A fractional clip position can soften both horizontal rules. Check
+        # the matching top rule and dark inner margins before accepting it.
+        return (band(top, 48, 61) and band(top+2, 18, 23)
+                and band(bottom, 48, 61) and band(bottom-1, 18, 40) and band(bottom-2, 18, 23))
+
+    edges = [n for n in range(1, 7) if top+29+n*32 < image.height and border(top+29+n*32)]
     if len(edges) != 1:
         raise gui.StudioError("Cannot verify the applied effects menu height")
     names = captions(clip)
@@ -222,7 +237,7 @@ class MoreMenu(Badges):
 
     def anchor(self):
         self.player.check()
-        boxes, selected = framing.video_selection(self.st, self.summary, 1)
+        boxes, selected = framing.layer_selection(self.st, self.player, self.summary)
         if selected != [self.idx]:
             raise gui.StudioError("Select just the requested shot with dji_select_clip")
         point = more_button(self.st.shot(), boxes, self.idx)

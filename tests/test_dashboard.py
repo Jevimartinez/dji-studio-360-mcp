@@ -41,7 +41,7 @@ def project(active=True):
     shot = {"type": "PanoramaVideo", "clip_id": "clip", "timeline": [0, 8]}
     if active:
         shot["dashboard"] = draft.dashboard_summary(sample(), "clip")
-    return {"tracks": [{"clips": [shot]}], "markers": []}
+    return {"tracks": [{"type": 1, "clips": [shot]}], "markers": []}
 
 
 def test_read_back_without_disclosing_activity_file_or_overlay_content():
@@ -231,7 +231,7 @@ def test_reset_rechecks_selection_and_layout_before_retry(monkeypatch, selection
 
     view = View()
     saved = project()
-    player = SimpleNamespace(scale=1, running=lambda: False, state="editor")
+    player = SimpleNamespace(pid=1, scale=1, running=lambda: False, state="editor")
     monkeypatch.setattr(dashboard, "Player", lambda st, pid: player)
     monkeypatch.setattr(dashboard.framing, "select_ids", lambda *args, **kwargs: None)
     monkeypatch.setattr(dashboard.filters, "guard", lambda *args: None)
@@ -260,7 +260,7 @@ def test_obscured_badge_uses_guarded_inspector(monkeypatch, case):
     item = SimpleNamespace(ClassName="IconTextButton_QMLTYPE")
     buttons = [({"role": "Button", "enabled": True, "box": box}, item)
                for box in ((167, 1043, 324, 1057), (327, 1043, 484, 1057))]
-    player = SimpleNamespace(pid=1, frame=lambda: 301 if case == "stale" and tabs else 300)
+    player = SimpleNamespace(pid=1, scale=1, frame=lambda: 301 if case == "stale" and tabs else 300)
     view = SimpleNamespace(shot=lambda: SimpleNamespace(width=960),
                            ocr=lambda *args: [("Dashboard General" if case == "ambiguous" else "anel", None)])
     monkeypatch.setattr(dashboard.ui, "controls", lambda st: buttons)

@@ -7,7 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Literal
 
-from . import dashboard, draft, filters, framing, gui, labels, media, studio_ui as ui, timeline
+from . import dashboard, draft, filters, gui, labels, media, studio_ui as ui, timeline
 from .playback import Player
 
 Action = Literal["import", "video", "select"]
@@ -37,7 +37,7 @@ def prepare(st, pid, clip_id, dashboard_id):
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause at 100% Windows scaling")
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     filters.guard(st, player, before, idx)
     dashboard.open_panel(st, player, before, idx)
     right, _ = dashboard.controls(st, active)
@@ -237,7 +237,7 @@ def change(st, pid, clip_id, dashboard_id, action, file=None):
         current = timeline.tracks(after)[0][idx]["dashboard"]
         if dashboard.protected_nodes(doc, clip_id, current, action) != protected:
             break
-        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        timeline.select_layer(st, player, after, [clip_id])
         dashboard.open_panel(st, player, after, idx)
         _, grid = dashboard.controls(st, current)
         filters.guard(st, player, after, idx)

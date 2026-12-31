@@ -217,7 +217,7 @@ def browse(st, pid, category, preset=None):
 
 
 def target(before, clip_id, filter_id):
-    idx = framing.video_index(before, clip_id)
+    idx = framing.video_index(before, clip_id, layers=True)
     active = timeline.tracks(before)[0][idx].get("filter")
     if active:
         if not active["linked"] or not active["enabled"] or not filter_id or active["id"] != filter_id:
@@ -449,7 +449,7 @@ def apply(st, pid, clip_id, category, preset, filter_id=None, download=False):
         if current["library_preset"] == {"category": category, "preset": preset}:
             return dict(current, status="unchanged", preset=preset, category=category)
     else:
-        framing.select_ids(st, pid, [clip_id], soundtrack=True)
+        timeline.select_layer(st, player, before, [clip_id])
     filters.guard(st, player, before, idx)
     point, resources = locate(st, player, before, category, preset, download)
     if preset in KNOWN_RESOURCES:
@@ -473,11 +473,11 @@ def drag(st, player, before, idx, point, resources, backup):
     doc = draft.load(pid)[1]
     effects.protected_nodes(doc, clip_id, "apply", style=True)
     filters.guard(st, player, before, idx)
-    boxes, selected = framing.video_selection(st, before, 1)
+    boxes, selected = framing.layer_selection(st, player, before)
     if (selected != [idx] or player.frame() != frame or draft.load(pid)[1] != doc
             or draft.summarize(doc) != before):
         raise gui.StudioError(ui.STALE)
-    ui._drag(st, st.hwnd, point, framing.video_drop(before, boxes[idx][:2]))
+    ui._drag(st, st.hwnd, point, framing.video_drop(before, boxes[idx][:2], layers=True))
     error = f"Unconfirmed filter. Check the saved clip before retrying. Backup: {backup}"
     deadline = time.monotonic()+20
     while time.monotonic() < deadline:

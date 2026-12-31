@@ -377,7 +377,7 @@ def parameter_info(preset):
 
 
 def target(before, action, clip_id, effect_id, category, preset, download):
-    idx = framing.video_index(before, clip_id)
+    idx = framing.video_index(before, clip_id, layers=True)
     active = timeline.tracks(before)[0][idx].get("effect")
     if active and (not active.get("linked") or not effect_id or active["id"] != effect_id):
         raise ValueError("Confirm the exact current effect ID from dji_read_project")
@@ -715,12 +715,12 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
 
     def guard():
         player.check()
-        boxes, selected = framing.video_selection(st, before, 1)
+        boxes, selected = framing.layer_selection(st, player, before)
         if (player.running() or player.frame() != frame or draft.load(pid)[1] != doc or selected != [idx]):
             raise gui.StudioError(ui.STALE)
         return boxes[idx][:2]
 
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     guard()
     if action == "apply":
         x, y, items = locate(st, player, before, category, preset, download)
@@ -740,7 +740,7 @@ def change(st, pid, clip_id, action, category=None, preset=None, effect_id=None,
     if action == "apply":
         if position != (left, top):
             raise gui.StudioError(ui.STALE)
-        ui._drag(st, st.hwnd, (x, y), framing.video_drop(before, position))
+        ui._drag(st, st.hwnd, (x, y), framing.video_drop(before, position, layers=True))
     else:
         if switch(st, active) != point:
             raise gui.StudioError(ui.STALE)

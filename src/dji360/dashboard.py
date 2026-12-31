@@ -16,7 +16,7 @@ GRID = get_args(Metric)
 
 
 def target(before, clip_id, action, dashboard_id, metric, download):
-    idx = framing.video_index(before, clip_id)
+    idx = framing.video_index(before, clip_id, layers=True)
     active = timeline.tracks(before)[0][idx].get("dashboard")
     if action not in get_args(Action) or (action in ("show", "hide")) != (metric is not None):
         raise ValueError("Supply a metric only for show or hide")
@@ -79,7 +79,7 @@ def open_panel(st, player, before, idx):
     if switch(st):
         return
     clips = timeline.tracks(before)[0]
-    boxes, selected = framing.video_selection(st, before, 1)
+    boxes, selected = framing.layer_selection(st, player, before)
     if selected != [idx]:
         raise gui.StudioError(ui.STALE)
 
@@ -98,7 +98,7 @@ def open_panel(st, player, before, idx):
 
     point = locate()
     filters.guard(st, player, before, idx)
-    if framing.video_selection(st, before, 1) != (boxes, selected) or locate() != point:
+    if framing.layer_selection(st, player, before) != (boxes, selected) or locate() != point:
         raise gui.StudioError(ui.STALE)
     if point is None:
         # The playhead can cross the badge. Keep it on the requested frame and use
@@ -205,11 +205,11 @@ def add(st, player, before, idx, download):
     if not cached() or tile(st, player, before) == "download":
         raise gui.StudioError("Cannot confirm dashboard availability")
     filters.guard(st, player, before, idx)
-    boxes, selected = framing.video_selection(st, before, 1)
+    boxes, selected = framing.layer_selection(st, player, before)
     if selected != [idx]:
         raise gui.StudioError(ui.STALE)
-    point = framing.video_drop(before, boxes[idx][:2])
-    if tile(st, player, before) == "download" or framing.video_selection(st, before, 1) != (boxes, selected):
+    point = framing.video_drop(before, boxes[idx][:2], layers=True)
+    if tile(st, player, before) == "download" or framing.layer_selection(st, player, before) != (boxes, selected):
         raise gui.StudioError(ui.STALE)
     ui._drag(st, st.hwnd, (205, 161), point)
 
@@ -306,7 +306,7 @@ def change(st, pid, clip_id, action="status", dashboard_id=None, metric=None, do
     player = Player(st, pid)
     if player.scale != 1 or player.running():
         raise gui.StudioError("Pause at 100% Windows scaling")
-    framing.select_ids(st, pid, [clip_id], soundtrack=True)
+    timeline.select_layer(st, player, before, [clip_id])
     filters.guard(st, player, before, idx)
     if action == "add":
         backup = str(draft.backup(pid))

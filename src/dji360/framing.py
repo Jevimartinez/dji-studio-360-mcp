@@ -1185,18 +1185,32 @@ def video_layer(summary, *, layers=False):
     raise gui.StudioError("Use one video track with at most one independent soundtrack")
 
 
-def video_index(summary, clip_id):
+def video_index(summary, clip_id, *, layers=False):
     """Match one named video target without selecting or editing the soundtrack."""
-    clips = video_layer(summary)
+    clips = timeline.layer_video(summary) if layers else video_layer(summary)
     index, = selection_indices(clips, [clip_id])
     return index
 
 
-def video_drop(summary, position):
+def video_drop(summary, position, *, layers=False):
     """Use the leading icon on mixed tracks, even on a 22-pixel band."""
     left, top = position
-    mixed = any(c["type"] == "VideoClip" for c in video_layer(summary))
+    clips = timeline.layer_video(summary) if layers else video_layer(summary)
+    mixed = any(c["type"] == "VideoClip" for c in clips)
     return left+(10 if mixed else 30), top+35
+
+
+def layer_selection(st, player, summary):
+    """Report video headers only when no title or audio strip is selected."""
+    if not any(t["type"] == 3 for t in summary["tracks"]):
+        return video_selection(st, summary, player.scale)
+    from . import title_range
+
+    clips = timeline.layer_video(summary)
+    _, _, _, ids, boxes, _ = title_range.locate(st, player, summary)
+    if set(ids).difference(c["clip_id"] for c in clips):
+        raise gui.StudioError("Select only the video clip and deselect all titles and audio")
+    return boxes, selection_indices(clips, ids)
 
 
 def video_selection(st, summary, scale, *, overlay_bottom=None):

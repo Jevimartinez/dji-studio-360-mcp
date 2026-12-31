@@ -1755,7 +1755,7 @@ All six pages were opened and identified by the selected row and the title. Stud
 | Section | Live checks |
 |---|---|
 | Advanced | Read the disabled usage data checkbox and enabled QuickLook checkbox. Both are read-only in this tool. |
-| Paths | Opened the draft and download folder page. Neither location changed. |
+| Paths | Opened both native [folder pickers](#global-folder-settings) and checked preview and Cancel. |
 | Cache | Opened and closed both cache menus, checked the active rows and read the size limit and usage. No content deleted. |
 | Media | Toggled Log recovery for preview, Log recovery on insertion and suppression of the loop recording merge prompt individually. Restored all three. |
 | Codecs | Toggled hardware decode and encode separately and restored both. |
@@ -1766,6 +1766,16 @@ The resource and system cache menus each exposed three choices. Studio marked au
 The environment check preview verified both buttons against the Spanish save-and-restart notice, then canceled and returned to the editor. A separate call backed up the sole paused project and confirmed the restart once with no pending exports. Studio restarted through its own launcher. Home displayed a recovery prompt. The client verified the saved timeline, previewed recovery, pressed Restore and reopened the unregistered tab. The saved project matched its initial state after each step.
 
 A new editor process confirms the restart. The result also requires the detection flags, a recognized result and a change to the recorded date or run time. The date alone stayed the same across two runs on the same day. A repeat through MCP returned `check_result=success`, `recovery_pending=true` and `timeline_matches=true`. Restore and reopen again preserved the timeline. If both values repeat, the connector reports `unverified` even if an earlier successful result is still present.
+
+### Global folder settings
+
+The Paths page has two Edit buttons. On the Spanish interface the upper one controls draft storage and the lower one controls the default download folder. Each opened a Windows picker owned by the Global settings window. The folder field initially contained no text. The address bar identified the current location. For the localized Downloads shortcut, the connector resolves the Windows known folder and checks it against the visible path.
+
+The client previewed both settings with a separate local folder, typed the path in each picker and used Cancel. The existing project locations, selected timeline and both original settings stayed intact. The draft location was tested through preview and cancellation only. Confirming a different draft root has not been tested with live projects.
+
+For downloads, Studio saved the selected test folder. Reopening its picker within the same settings window produced a mismatch on the first attempt. The connector now closes Global settings, opens it again and waits for a stable matching address. A fresh client previewed and confirmed the return to Downloads. The reopened picker and Studio's saved download setting agreed. The temporary folder remained empty. No draft was relocated.
+
+The Studio catalog stored a folder for all 29 entries on this machine. A client checked each location and loaded five test projects. A separate local database fixture had one project ID with two copies of the same draft in different locations. Project listing, loading and backup used the registered location. Invalid and redirected storage prevented access.
 
 ### Cache policies
 
@@ -2261,7 +2271,7 @@ During a Camera View test, the editor window stopped responding after a Windows 
 | Area | Live checks so far | Still to check |
 |---|---|---|
 | Projects | Postpone an update, restore and reopen a single recovered tab, create an empty project from Home, set its name and ratio, duplicate a full project, rename a copy, list readable cards, manage multi-selection, inspect the card menu, reveal the selected folder, recycle and recover a single draft, inspect the USB guide and rename a closed project, open, close, project readback | Home sorting if available, multiple deleted cards, bulk actions and connected-camera controls |
-| Preferences | Project settings, global pages, both cache menus, system size changes, the environment check and five persistent switches, three shortcut tabs, four profiles, confirmed custom bindings and native profile reset | Resource limits, numeric age changes, confirmed mode changes through MCP, path changes and assigning modifier combinations |
+| Preferences | Project settings, global pages, both cache menus, system size changes, the environment check and five persistent switches, [global path controls](#global-folder-settings) and download destination changes, three shortcut tabs, four profiles, confirmed custom bindings and native profile reset | Resource limits, numeric age changes, confirmed mode changes through MCP, a live draft storage change and assigning modifier combinations |
 | Library | Music and sound effect categories and search, local audio import and insertion, titles and styles, camera movement previews and application, native favorites for movements, effects and transitions, effect browsing, application, replacement and enable switch, ten Basic transitions, filter library, application, replacement, strength and local LUT import, preview, application, rename and removal, General dashboard, indicator placement, unit switch, close button, FIT sources, shared activity list and time alignment, open all eight tabs, local OSV import, first-clip placement and insertion at cuts for OSV, MP4 and MOV, filtering, sorting, layout and favorites | Online asset insertion, remaining filter presets, additional effect parameters, longer activity lists, other dashboard layouts and unit options |
 | Player | Commands above, [native 360° wheel zoom](#native-360-player-wheel) on static views, manual and grouped keys and tracking paths, composition guides, multiple views, snapshots, full screen, all five ratios and three preview qualities, four auxiliary angles on tracking, linked movements, manual keys and static shots, Camera View region previews and navigation between keys | Additional layouts where available, GPU preview capture when the native window returns black |
 | Timeline | [Horizontal and vertical scrolling, zoom to fit and divider height](#scroll-and-resize-the-timeline), playback, video splits and trims over music, switches, separate video and audio speakers, flat clip audio extraction, volume, fades, soundtrack movement, edge trims, audio splits, segment mixing and removal across gaps, consecutive selection across video and audio, [moving a shot](#move-a-shot-to-a-different-cut), removal of separated video groups, clearing, scoped video, timeline and music markers | Other track headers and simultaneous nonconsecutive selection |

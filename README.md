@@ -29,7 +29,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Saved state | `dji_read_project` | Source ranges, timeline, speed mode, curve points, view keys and tracking groups |
 | Window | `dji_screenshot`, `dji_inspect` | Visible controls, values, boxes, screenshot and one-use references |
 | Project settings | `dji_project_settings` | Read or change the current name and aspect ratio in the editor |
-| Global settings | `dji_global_settings` | Open six sections, inspect both cache menus, check system compatibility and change media and hardware codec preferences |
+| Global settings | `dji_global_settings`, `dji_storage_folder` | Open six sections, inspect cache menus, check compatibility and manage local folders, media and codec preferences |
 | Keyboard shortcuts | `dji_shortcuts`, `dji_shortcut_binding`, `dji_reset_shortcuts` | Inspect 45 slots, switch between four profiles, assign single keys or restore a custom profile |
 | Cache policies | `dji_cache_policy` | Preview a global cleanup mode or active limit and verify the saved policy after confirmation |
 | Preferences | `dji_settings` | Open global settings, project settings or keyboard shortcuts. Inspect before changing a value. |
@@ -479,13 +479,19 @@ Pause the editor and call `dji_project_settings` with the open project ID. The t
 
 ### Inspect global preferences
 
-Call `dji_global_settings` with the open project ID and a `section` of `advanced`, `paths`, `cache`, `media`, `codecs` or `environment`. The tool reads checkboxes on the advanced, media and codecs pages. For `section="cache"`, the connector opens and closes both management menus. The response includes each selected mode, the menu labels in `options_ocr`, the estimated `usage_ocr` (null if readings disagree) and `limit_gb` or `age_days` when a whole-number field and its unit are visible and recognized. Reading these controls leaves both policies in place. For paths, pass `keep_open=true` and inspect the dialog with `dji_inspect`. Close it before calling another editor tool.
+Call `dji_global_settings` with the open project ID and a `section` of `advanced`, `paths`, `cache`, `media`, `codecs` or `environment`. The tool reads checkboxes on the advanced, media and codecs pages. For `section="cache"`, the connector opens and closes both management menus. The response includes each selected mode, the menu labels in `options_ocr`, the estimated `usage_ocr` (null if readings disagree) and `limit_gb` or `age_days` when a whole-number field and its unit are visible and recognized. Reading these controls leaves both policies in place. To inspect the complete path, use `dji_storage_folder` with Global settings closed.
 
 Use `section="environment"` to read Studio's historical `last_result`. For the Spanish interface, add `environment_check="preview"` to check and cancel the automatic save and restart warning. With permission, use `environment_check="restart"` to run Studio's own compatibility test. This requires a single paused project at 100% Windows scaling and an export queue with no unfinished jobs. Studio saves the project and restarts. The connector backs up the project first.
 
 Check `check_result`, `timeline_matches` and `recovery_pending`. A successful restart can still have an unverified test result. When recovery is pending, use `dji_recovery` to preview and restore the same project. Verify the timeline before continuing. If Studio reports `needs_reopen`, use the recovery tool's `reopen` action with the confirmed name.
 
 Changes affect **all projects**. With permission, supply a `setting` and an explicit `enabled` value. The media settings are `log_preview`, `log_add_to_track` and `hide_loop_merge_prompt`. The codec settings are `hardware_decode` and `hardware_encode`. Keep the returned `previous` value to restore it later. The tool checks the native checkbox and the saved preference.
+
+### Draft storage and default downloads
+
+Pause a single saved project at 100% Windows scaling, with no pending exports. On the Spanish interface, call `dji_storage_folder` with `project_id` and `kind="drafts"` or `kind="downloads"`. This opens Edit, reads the native address and cancels. The full path comes from the Windows folder picker even when Studio shortens the label. Use `dji_export_folder` for render destinations.
+
+Supply an existing local directory as `folder` to stage it in the picker and cancel. Check the returned `configured_folder` and `folder`. **Confirm only an authorized global preference change.** Repeat with `confirm=true` and the preview's `expected_folder`. The connector reopens the picker to verify the result and checks the existing catalog locations and saved timeline. A changed address or an unexpected prompt requires inspection before retrying. Project Undo does not revert these preferences.
 
 ### Global cache policies
 
@@ -911,7 +917,9 @@ The server runs locally with your account's permissions. Only connect trusted cl
 
 ## Coverage and limits
 
-Version 0.109.0 exposes 118 tools in the Studio profile and 132 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+Version 0.110.0 exposes 119 tools in the Studio profile and 133 in the extended profile. The [live checklist](docs/CONTROLS.md) records Home selection and rename, native project creation, insertion at cuts, Camera View region handles and keyframe timing, verified timeline operations, camera movement templates, video effects, native filters, custom LUTs, sports dashboards, FIT alignment, local soundtracks, clip volume and fades, native titles, transitions, keyboard profiles, project and global preferences, three perspectives, manual framing controls, seven animation curves, image transforms, stitching, basic corrections, tone curves, HSL, color grading, Beauty, variable speed, composition guides, multiple views, startup recovery, tracking across consecutive shots, multiple tracked intervals and native tracking handles, clip replacement and selected-clip export.
+
+Version 0.110.0 adds [global folder controls](#draft-storage-and-default-downloads) and uses each project's registered storage location for reads and backups.
 
 Version 0.109.0 adds [subject changes on a continuous shot](docs/CONTROLS.md#change-subjects-without-a-cut) with a preview, a reversible native trim and a new target image.
 

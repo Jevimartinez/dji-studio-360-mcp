@@ -921,7 +921,7 @@ Red also stored saturation -13 and lightness 14. Reset on Orange left all other 
 
 ## Adjust > Apply to all
 
-`dji_apply_color` takes the selected source `clip_id`, a `section` and the complete ordered list `clip_ids` including the source. It uses Studio's own button. The list confirms the full scope and cannot be used to select a subset. Show one video track and optionally one independent soundtrack. Include video IDs only. The operation overwrites that section on every destination, including advanced settings. A backup precedes the click.
+`dji_apply_color` takes the selected source `clip_id`, a `section` and the complete ordered list `clip_ids` including the source. It uses Studio's own button. The list confirms the full scope and cannot be used to select a subset. Show one video track and all native titles and independent soundtracks. Include video IDs only. The operation overwrites that section on every destination, including advanced settings. A backup precedes the click.
 
 With `preview=true`, the tool opens the section and returns a source summary and `different_clip_ids` without clicking Apply to all. It compares saved settings including curve tangents, custom HSL samples and both grading modes. A preview is a snapshot. Check the selection and source again if the project changes before the actual call.
 
@@ -2194,7 +2194,9 @@ Disabling Videotape hid its label and moved the dashboard label into its former 
 
 ### Video inspectors with text and overlapping soundtracks
 
-At 100% Windows scaling the test timeline contained a Free View OSV, a three-second native title and two five-second independent sounds starting twelve frames apart. The client selected the video, changed Rolling film 02 intensity from 1.00 to 0.41, applied A01 at 80%, set strength to 37% and replaced the effect with Videotape. The dashboard reported six available or selected indicators out of sixteen. Each edit checked the saved project including the title, both sound tracks and their assets.
+At 100% Windows scaling the test timeline contained a Free View OSV, a three-second native title and two five-second independent sounds starting twelve frames apart. The client selected the video, changed Rolling film 02 intensity from 1.00 to 0.41, applied A01 at 80%, set strength to 37% and replaced the effect with Videotape. The dashboard reported six available or selected indicators out of sixteen. The client hid the date indicator, disabled Videotape and reset A01 to 80%. Each edit checked the saved project including the title, both soundtracks and their assets.
+
+On the same layered timeline, the client verified optical flow stitching, set proportional scale to 108%, contrast to 12 and blue HSL saturation to 17. It then read both color wheel modes and the Color Recovery switch and profile. Each edit changed only the requested video settings. The layered test did not apply a recovery profile or a project watermark.
 
 Show all rows from frame zero. With titles, keep at least one pixel per frame and enough room for both title handles. Selection checks reject extra outlines on text and sound clips. The same selection checks cover custom LUT application and the dashboard source selector. This run used a built-in filter and video data.
 

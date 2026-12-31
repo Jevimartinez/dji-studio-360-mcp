@@ -56,7 +56,7 @@ def test_panel_requires_opt_in_and_matching_selection_on_mixed_video(monkeypatch
     player = SimpleNamespace(scale=1, running=lambda: False)
     monkeypatch.setattr(image, "Player", lambda *args: player)
     monkeypatch.setattr(image.draft, "load", lambda pid: (None, None))
-    monkeypatch.setattr(image.draft, "summarize", lambda doc: {"tracks": [{"clips": clips}]})
+    monkeypatch.setattr(image.draft, "summarize", lambda doc: {"tracks": [{"type": 1, "clips": clips}]})
     opened = []
     monkeypatch.setattr(image.ui, "inspector", lambda st, pid, section: opened.append(section))
 

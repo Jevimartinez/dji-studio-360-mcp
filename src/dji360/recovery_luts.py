@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from . import curves, draft, framing, gui, image_controls, labels, log_recovery, luts, recovery_tables as tables
-from . import studio_ui as ui
+from . import studio_ui as ui, timeline
 
 Action = Literal["list", "import", "apply", "delete"]
 Route = Literal["plus", "menu"]
@@ -96,7 +96,7 @@ def verified(old, new, idx, custom_id):
     """Studio must link the requested table to this shot without changing any other shot."""
     expected = deepcopy(old)
     try:
-        original, clips = framing.video_layer(expected), framing.video_layer(new)
+        original, clips = timeline.layer_video(expected), timeline.layer_video(new)
     except gui.StudioError:
         return False
     if not 0 <= idx < len(original) or len(clips) != len(original):
@@ -145,7 +145,7 @@ class Panel:
         else:
             self.player.check()
         if (self.player.running() or self.player.frame() != self.frame
-                or framing.video_selection(self.st, self.old if applied is None else applied, 1)[1] != [self.idx]
+                or framing.layer_selection(self.st, self.player, self.old if applied is None else applied)[1] != [self.idx]
                 or tables.catalog() != (self.names if names is None else names)
                 or applied is None and draft.load(self.pid)[1]["data"] != self.document["data"]
                 or not popup and applied is None and log_recovery.read_panel(self.st) != self.initial):

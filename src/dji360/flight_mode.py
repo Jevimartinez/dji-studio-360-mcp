@@ -87,7 +87,7 @@ def change(st, player, old, clips, idx, value):
     def guard():
         player.check()
         if (player.running() or player.frame() != frame
-                or framing.video_selection(st, old, player.scale)[1] != [idx]):
+                or framing.layer_selection(st, player, old)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
 
     guard()

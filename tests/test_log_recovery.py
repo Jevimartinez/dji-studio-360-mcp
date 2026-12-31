@@ -421,7 +421,8 @@ def test_none_and_auto_are_distinct_even_if_the_draft_does_not_change():
 
 @pytest.mark.parametrize("kind", ["VideoClip", "PanoramaVideo"])
 @pytest.mark.parametrize("custom", [True, False])
-def test_color_recovery_targets_one_video_above_a_soundtrack(kind, custom):
+@pytest.mark.parametrize("layered", [True, False])
+def test_color_recovery_targets_one_video_above_a_soundtrack(kind, custom, layered):
     from dji360 import recovery_luts
 
     doc = project()
@@ -436,6 +437,15 @@ def test_color_recovery_targets_one_video_above_a_soundtrack(kind, custom):
         dict(id="bed", __type__="AudioClip", filters=[dict(k="AudioBasicFilter", v="audio")]),
         dict(id="audio", __type__="AudioBasicFilter", volume=.61, parent_id="bed"),
     ])
+    if layered:
+        nodes[0]["tracks"].extend(["title", "music2"])
+        nodes.extend([
+            dict(id="title", __type__="Track", type=3, clips=[dict(id="text", e=2000000)]),
+            dict(id="text", __type__="TextClip", text="Caption"),
+            dict(id="music2", __type__="Track", type=2, clips=[dict(id="voice", e=2000000)]),
+            dict(id="voice", __type__="AudioClip", filters=[dict(k="AudioBasicFilter", v="audio2")]),
+            dict(id="audio2", __type__="AudioBasicFilter", volume=.31, parent_id="voice"),
+        ])
     if custom:
         nodes[4]["recovery_type"] = 3
         nodes[5].update(scheme=3, locator="LOG_CUSTOM/Peak.cube")
@@ -453,6 +463,10 @@ def test_color_recovery_targets_one_video_above_a_soundtrack(kind, custom):
 
     assert verify(new)
     assert not verify(new, 0)
+    if layered:
+        other = deepcopy(new)
+        other["tracks"][2]["clips"][0]["text"] = "Changed"
+        assert not verify(other)
     assert recovery.verified(new, old, 1, "disable", None, False, "off")
     for idx, field, value in ((0, "neighbor", True), (1, "volume", 62), (1, "extracted", True)):
         other = deepcopy(new)

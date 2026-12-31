@@ -181,7 +181,7 @@ def verified(old, new, idx, action, profile, enabled, mode):
     """Automatic detection may leave the switch on without attaching a LUT."""
     expected = deepcopy(old)
     try:
-        original, clips = framing.video_layer(expected), framing.video_layer(new)
+        original, clips = timeline.layer_video(expected), timeline.layer_video(new)
     except gui.StudioError:
         return False
     if not 0 <= idx < len(original) or len(clips) != len(original):
@@ -484,7 +484,7 @@ def change(st, pid, clip_id, action, profile):
     def guard(*, popup=False):
         if not popup:
             player.check()
-        if (player.running() or player.frame() != frame or framing.video_selection(st, old, 1)[1] != [idx]
+        if (player.running() or player.frame() != frame or framing.layer_selection(st, player, old)[1] != [idx]
                 or draft.load(pid)[1]["data"] != document["data"]
                 or (not popup and read_panel(st) != (initial, style, disclosure))):
             raise gui.StudioError(ui.STALE)
@@ -508,7 +508,7 @@ def change(st, pid, clip_id, action, profile):
             current, info, _ = read_panel(st)
             if (current != initial or not info or info["label"] != style["label"] or player.running()
                     or player.frame() != frame or draft.load(pid)[1]["data"] != document["data"]
-                    or framing.video_selection(st, old, 1)[1] != [idx]):
+                    or framing.layer_selection(st, player, old)[1] != [idx]):
                 raise gui.StudioError(ui.STALE)
             if info["expanded"] == expanded:
                 return {**result, "status": "verified", "style": info}
@@ -558,7 +558,7 @@ def change(st, pid, clip_id, action, profile):
                         or not equivalent_osmo(st, profile, timeline.tracks(new)[0][idx].get("log_recovery"))):
                     continue
                 status = "equivalent"
-            if (not preserved(document, updated, clip_id) or framing.video_selection(st, new, 1)[1] != [idx]
+            if (not preserved(document, updated, clip_id) or framing.layer_selection(st, player, new)[1] != [idx]
                     or draft.load(pid)[1]["data"] != updated["data"]):
                 raise gui.StudioError(ui.STALE)
             return {"status": status, "clip_id": clip_id, "enabled": current[1],

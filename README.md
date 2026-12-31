@@ -299,7 +299,7 @@ All positions are pixels relative to the reported surface. Global settings may a
 
 ### Image controls on a mixed timeline
 
-Select the OSV by ID with `dji_select_clip`. The same video track may contain MOV and MP4 clips. Keep the video and all independent audio rows fully visible. Select only the video. Call `dji_image` with `value="status"` to check a setting against the inspector before editing it. The response includes the saved `image` settings.
+Select the OSV by ID with `dji_select_clip`. The same video track may contain MOV and MP4 clips. Keep the video, titles and all independent audio rows fully visible. With native titles, show the timeline from frame zero at one pixel per frame or more. Select only the video. Call `dji_image` with `value="status"` to check a setting against the inspector before editing it. The response includes the saved `image` settings.
 
 | Setting | Values to apply |
 |---|---|
@@ -656,7 +656,7 @@ For an active FIT source, read `dashboard.offset_ms` and pass that value as `exp
 
 ### Position a project watermark
 
-Select one OSV, MOV or MP4 and call `dji_watermark` with `project_id` and `clip_id`. Keep the video track and any independent soundtrack visible. The selection opens Adjust > Basic. **The watermark affects the entire project.** Changes preview by default. To enable it, call `action="enable"` and repeat with `confirm=true`. Use `action="position"` with `position="top_left"`, `"top"`, `"top_right"`, `"bottom_left"`, `"bottom"` or `"bottom_right"`. Choose `action="disable"` to hide it. Check the mark against any dashboard or title at the same edge. Use a single regular timeline export for a watermarked video.
+Select one OSV, MOV or MP4 and call `dji_watermark` with `project_id` and `clip_id`. Keep the video, title and independent audio tracks visible. The selection opens Adjust > Basic. **The watermark affects the entire project.** Changes preview by default. To enable it, call `action="enable"` and repeat with `confirm=true`. Use `action="position"` with `position="top_left"`, `"top"`, `"top_right"`, `"bottom_left"`, `"bottom"` or `"bottom_right"`. Choose `action="disable"` to hide it. Check the mark against any dashboard or title at the same edge. Use a single regular timeline export for a watermarked video.
 
 For another logo, preview `action="design", design="osmo_360_2"`. Repeat with `confirm=true` to apply the change. Studio replaces the project resource and can record several Undo steps for a single design change. Inspect `history_change` and `dji_read_project` after each Undo. See [the verified design list](docs/CONTROLS.md#project-watermark) for the available names.
 
@@ -664,7 +664,7 @@ For another logo, preview `action="design", design="osmo_360_2"`. Repeat with `c
 
 Select a MOV, MP4 or OSV with `dji_select_clip` and call `dji_log_recovery` with its `project_id` and `clip_id`. The response separates the live `enabled` switch and `mode` from the saved `filter`. Automatic detection can show `enabled=true`, `mode="auto"` and `filter=null` on a shot with no recovery filter.
 
-Keep the video track and any independent soundtrack fully visible at 100% Windows scaling. Studio can add a Log badge wider than a short clip. The connector checks the updated clip headers after applying or removing a profile. It verifies the other clips, camera settings and saved audio levels too.
+Keep the video, title and independent audio tracks fully visible at 100% Windows scaling. Studio can add a Log badge wider than a short clip. The connector checks the updated clip headers after applying or removing a profile. It verifies the other clips, camera settings and saved audio levels too.
 
 Use `action="enable"` if necessary. For footage recorded in Avata 360 D-Log M, use `action="apply", profile="avata_360"`. See the [camera and mode table](docs/CONTROLS.md#log-color-recovery) for all 37 choices. Some models have two modes. Choose `mavic_3_pro_dlog` or `mavic_3_pro_dlogm` to match the recording. For Pocket 4P choose `osmo_pocket_4p_dlog` or `osmo_pocket_4p_dlog2`. For Osmo 360 II, Studio can save the Osmo 360 resource. The tool reports `equivalent` only after checking the installed filter settings and comparing both LUT files byte for byte. Check the recording mode first. A matching camera name alone does not establish that the source is Log footage.
 
@@ -721,7 +721,7 @@ Use `action="reset"` with a mode and wheel to clear one control. **Enable, Disab
 
 ### Preview and copy an adjustment to all shots
 
-Pause with one visible video track (OSV, MP4 or MOV) and at most one independent soundtrack. Select a shot with an enabled, saved adjustment using `dji_select_clip`.
+Pause with one visible video track (OSV, MP4 or MOV) and all native titles and independent soundtracks in view. Select a shot with an enabled, saved adjustment using `dji_select_clip`.
 
 1. Call `dji_apply_color` with `preview=true`, the `project_id`, the source `clip_id` and every video ID in timeline order as `clip_ids`. Include the source and omit audio IDs.
 2. Choose one `section` from `basic`, `curves`, `hsl`, `wheels`, `beauty` or `filter`. Review the source summary and `different_clip_ids`. Studio overwrites the entire section on every destination, including hidden settings. Wheels includes both Primary and Log. Filter includes its strength.

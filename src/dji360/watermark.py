@@ -209,7 +209,7 @@ def change(st, pid, clip_id, action, position, confirm, design=None):
     def guard(*, popup=False):
         if not popup:
             player.check()
-        if (player.running() or player.frame() != frame or framing.video_selection(st, old, 1)[1] != [idx]
+        if (player.running() or player.frame() != frame or framing.layer_selection(st, player, old)[1] != [idx]
                 or draft.load(pid)[1]["data"] != document["data"] or (not popup and panel(st) != initial)):
             raise gui.StudioError(ui.STALE)
 
@@ -241,7 +241,7 @@ def change(st, pid, clip_id, action, position, confirm, design=None):
                 raise gui.StudioError(ui.STALE)
             if (mark and matches(mark, expected) and preserved(document, saved, action)
                     and panel(st) == (anchor, mark["enabled"], mark["position"])
-                    and framing.video_selection(st, old, 1)[1] == [idx]):
+                    and framing.layer_selection(st, player, old)[1] == [idx]):
                 return {"scope": "project", "status": "verified", "watermark": mark, "backup": backup}
         raise gui.StudioError("Unconfirmed project watermark")
     except Exception as exc:

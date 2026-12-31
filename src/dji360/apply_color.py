@@ -152,7 +152,7 @@ def apply(st, pid, clip_id, ids, section, preview=False):
     if preview:
         player.check()
         if (player.running() or player.frame() != frame or draft.load(pid)[1] != doc
-                or framing.video_selection(st, old, player.scale)[1] != [idx]):
+                or framing.layer_selection(st, player, old)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
         changed = [key for key, current in zip(ids, before) if current != before[idx]]
         if section == "wheels":
@@ -173,7 +173,7 @@ def apply(st, pid, clip_id, ids, section, preview=False):
                 break
             raise gui.StudioError(ui.STALE)
         if (player.running() or player.frame() != frame
-                or framing.video_selection(st, old, player.scale)[1] != [idx]):
+                or framing.layer_selection(st, player, old)[1] != [idx]):
             raise gui.StudioError(ui.STALE)
         st._send(st.hwnd, *point, hover=.06)
         time.sleep(.65)

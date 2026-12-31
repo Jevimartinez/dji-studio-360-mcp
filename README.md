@@ -87,6 +87,7 @@ See the [live control checklist](docs/CONTROLS.md) for individual results and re
 | Apply to all | `dji_apply_color` | Preview or copy Basic, Curves, Wheels, HSL, Filter or Beauty across a confirmed video track |
 | Color grading | `dji_wheels` | Select Primary or Log, set RGB, drag tint, saturation and luminance, reset a wheel, toggle or reset the group |
 | HSL | `dji_hsl` | Select one of eight colors, edit hue, saturation or lightness, toggle HSL and reset |
+| HSL eyedropper | `dji_hsl_sample` | [Pick and edit custom samples](#custom-hsl-samples), change selection ranges and preview the mask |
 | Tone curves | `dji_curves` | Select linked or individual channels, add and move points, enable, disable or reset |
 | Project watermark | `dji_watermark` | Read, enable, disable, position or choose a built-in watermark in the Basic inspector |
 | Recovery LUTs | `dji_recovery_lut` | List, import, apply and remove custom .cube and .3dl tables in Color Recovery |
@@ -307,6 +308,23 @@ Select the OSV by ID with `dji_select_clip`. The same video track may contain MO
 | `stitching` | `optical_flow` or `high_precision` |
 | `deflicker` | `off`, `default` or `high` |
 | `flight_mode` | `fpv` or `follow` in Camera View |
+
+### Custom HSL samples
+
+Pause on the target clip, select it with `dji_select_clip` and enable HSL. At 100% Windows scaling, leave enough room for the selection settings. Pass `project_id`, `clip_id` and the current timeline frame as `expected_frame` to `dji_hsl_sample`.
+
+| Action | How to use it |
+|---|---|
+| `status` | Read custom sample IDs, RGB, levels and ranges. An empty list means no custom samples. |
+| `pick` | Supply `x` and `y` from 0 to 1 relative to the picture, with the origin at top left. This adds a sample through the player. Studio allows seven. |
+| `select` | Activate a swatch by `sample_id`. Use the saved ID even if its color matches another sample. |
+| `expand`, `collapse` | Open or close the selection settings. Collapse before returning to the eight presets with `dji_hsl`. |
+| `mask_on`, `mask_off` | Show or hide Studio's selection preview for a sample. Inspect the player with `dji_screenshot`. Switch the mask off before picking another color. |
+| `range` | Set a sample's `axis`, `field` and `value`. Choose `center`, `range` or `softness`. Hue accepts tenths. Saturation and lightness use whole numbers. |
+| `set` | Change the sample's color adjustment with `axis` and an integer `value` from −100 to 100. |
+| `reset`, `delete` | Restore the sample's original ranges and zero its levels, or remove that sample. |
+
+Use `sample_id` for operations on a sample. The three axes are `hue`, `saturation` and `lightness`. Selection fields follow Studio's 0–100 scale. Neutral swatches with `hue_available=false` have a fixed hue range. Studio can limit an entry based on its neighboring handles. After an interrupted edit, read status before retrying. The eyedropper may already have saved the sample.
 
 ### Check Basic correction before editing
 

@@ -317,6 +317,7 @@ def hsl_sample(item):
             or not -1 <= v <= 1 for v in levels)):
         raise ValueError("Invalid custom HSL sample")
     return {"id": item["id"], "rgb": [(rgba >> shift) & 255 for shift in (24, 16, 8)],
+            "hue_available": not item.get("hue_invalid", False),
             "levels": {k: round(v*100, 3) for k, v in zip(HSL_FIELDS, levels)},
             "selection": hsl_selection(item)}
 

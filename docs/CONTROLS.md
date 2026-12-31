@@ -906,6 +906,14 @@ Read actual points from `dji_read_project` before using a zero-based index. Use 
 
 ## Adjust > HSL
 
+### Custom selection and eyedropper
+
+A fresh client called `dji_hsl_sample` on a paused Free View OSV. It read zero samples, armed the eyedropper and clicked inside the rendered picture using Studio's own overlay. The new ID and visible swatch agreed with the saved filter. The client turned the mask on and off without changing the saved draft, set hue center to 42.5 and lightness range to 33, then set the saturation adjustment to +23. Expanding the selection controls moves the adjustment sliders lower in the inspector. The connector checks both layouts and the exact numeric popup before typing.
+
+A second pick produced a near-neutral color with an unavailable hue range. Studio stored a 50% hue range without softness and a 1% saturation range. The first verification did not recognize those defaults. The connector now checks the neutral state and distinguishes a pale fill from the light selection border. The client switched between both samples by ID, restored the first through Reset Selection and removed the second through Delete Selection. Reset affected both the adjustments and the selection ranges. Removing the last sample can leave an empty HSL filter.
+
+### Standard swatches
+
 Use `dji_hsl` with the selected clip ID. Values are integers from -100 to 100. A selection checks the white ring around the swatch and compares all three live slider levels to the saved preset. Studio can reset a preset on a double click. The connector waits through the Windows double click interval before retrying a selection.
 
 | Swatch | Saved preset | Test hue |

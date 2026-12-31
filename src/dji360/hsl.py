@@ -21,7 +21,7 @@ def panel(st):
     return checks[0], levels
 
 
-def swatch(st, player, check, color):
+def swatch(st, player, check, color, samples=()):
     x, y = check["box"][0], ui.center(check["box"])[1]
     scale = player.scale
     positions = [x+round((12+33*i)*scale) for i in range(8)]
@@ -32,7 +32,14 @@ def swatch(st, player, check, color):
                     if min(image.getpixel((px, row-round(12*scale)))) > 215]
         if selected == [color]:
             return
-        if len(selected) != 1 or attempt == 3:
+        if not selected and samples and scale == 1:
+            from .hsl_samples import swatches
+
+            if swatches(image, x, samples) is None:
+                break
+        elif len(selected) != 1:
+            break
+        if attempt == 3:
             break
         player.check()
         st._send(st.hwnd, positions[draft.HSL_COLORS.index(color)], row, hover=.03)
@@ -81,12 +88,14 @@ def change(st, pid, clip_id, command, color, values):
         raise gui.StudioError("HSL toggle and saved state disagree")
     backup = str(draft.backup(pid))
     if color:
-        swatch(st, player, check, color)
+        swatch(st, player, check, color, before.get("samples", []))
         check, sliders = panel(st)
         if levels(sliders) != before["colors"][color]:
             raise gui.StudioError(f"Selected HSL levels and saved values disagree. Backup: {backup}")
     result = {"clip_id": clip_id, "color": color, "hsl": goal}
     if goal == before:
+        if edit.check() != old:
+            raise gui.StudioError(ui.STALE)
         return {**result, "status": "verified" if command == "select" else "unchanged"}
 
     def guard():
@@ -105,7 +114,7 @@ def change(st, pid, clip_id, command, color, values):
             if current[name] == goal["colors"][color][name]:
                 continue
             guard()
-            swatch(st, player, check, color)
+            swatch(st, player, check, color, before.get("samples", []))
             box = item["box"]
             if levels(panel(st)[1]) != current:
                 raise gui.StudioError(f"HSL levels changed during edit. Backup: {backup}")

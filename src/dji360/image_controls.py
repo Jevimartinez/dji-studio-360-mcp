@@ -359,7 +359,7 @@ def same_transform(target, saved):
     return all(k in saved and abs(saved[k]-v) < 1e-5 for k, v in target.items())
 
 
-def enter_number(st, pid, point, number, scale, *, compact=False):
+def enter_number(st, pid, point, number, scale, *, compact=False, selection=False):
     """Studio selects numeric text in a QQuickPopupItem without exposing an Edit control."""
     st.click(*point)
     time.sleep(.35)
@@ -368,7 +368,9 @@ def enter_number(st, pid, point, number, scale, *, compact=False):
         raise gui.StudioError("Expected a single Studio numeric popup")
     a, b, r, d = st.rel(dialogs[0])
     x, y = point
-    if compact:
+    if selection:
+        fits = scale == 1 and (a, b, r, d) == (x-18, y-8, x+18, y+8)
+    elif compact:
         fits = 13*scale <= d-b <= 19*scale and 24*scale <= r-a <= 34*scale
     else:
         fits = 19*scale <= d-b <= 30*scale and 40*scale <= r-a <= 100*scale

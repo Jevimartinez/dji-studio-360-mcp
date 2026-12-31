@@ -659,7 +659,9 @@ Call `dji_camera_movement` with a project ID and a category. Choose `recommended
 
 To watch Studio's sample without applying the movement, pause at 100% Windows scaling with the playhead visible. Send `category="classic"`, `preset="Camera_360_05"` and `preview=true`. Omit `clip_id`. The response contains an image from the sample, its frame number and the original timeline frame. The connector checks the paused position and saved project after returning.
 
-Pause a single OSV track, fit the entire track in the window from zero and use 100% Windows scaling. For example, pass `category="classic"`, `preset="Camera_360_05"` and the target `clip_id` for Push In. For the first movement, use Free View at normal speed with no adjacent transitions or existing groups. The connector drags the preset onto the start of the shot. Leave room for the entire preset. An existing first-frame key needs an extra frame.
+Use one video track and fit it in the window from zero at 100% Windows scaling. Native titles and independent soundtracks can stay in place. Keep their strips visible and select only the Free View OSV for handle drags, removal or reset. The connector checks the saved title and audio nodes, including their assets, after each edit.
+
+For example, pass `category="classic"`, `preset="Camera_360_05"` and the target `clip_id` for Push In. For the first movement, use Free View at normal speed with no adjacent transitions or existing groups. The connector drags the preset onto the start of the shot. Leave room for the entire preset. An existing first-frame key needs an extra frame.
 
 To insert at the playhead, also supply `expected_frame` from `dji_player`. Studio starts the movement at this absolute timeline frame. For example, on an eight-second shot starting at zero at 30 fps, seek to frame 45 and pass `expected_frame=45` with the Push In preset and clip ID. The connector opens the sample, checks its red **+** button and presses it once. The movement runs from 1.5 to 5.5 seconds. The playhead must be past any first-frame key with enough room left on the same shot.
 
@@ -687,11 +689,13 @@ Select the normal-speed Free View OSV shot. Pause with the entire shot visible a
 
 Review `previous_keys` and the proposed start and end. Repeat with `preview=false` to drag the orange handle. Studio redistributes the keys inside the new interval. The connector checks the original timing proportions, raw poses, interpolation and template reference. Read `key_frames`, `playhead` and `joins` before proceeding. Zoom in if the connector cannot distinguish the handles or the requested move is too small.
 
+Studio can save a neighboring frame on mouse release even when its playhead showed the requested time. The tool reports the actual frame as an error only after checking every retimed key and the rest of the draft. Read the updated range and use the saved frame as the next `expected_frame`. For an interior handle, one-frame adjustments require at least five pixels of travel. A short drag can also leave the range unchanged. Check the saved project before any further edit.
+
 ### Remove one camera movement
 
 Select the normal-speed Free View OSV shot. Pause strictly between the target movement's first and last keys. Keep the entire shot visible at 100% Windows scaling, with enough space between the key diamonds. Call `dji_remove_movement` with `project_id`, `clip_id`, the target `group_id` from `keyframe_groups` and `expected_frame`. Check the preset, key frames, other group IDs and any manual keys in the preview.
 
-To remove that movement, repeat the call with `expected_revision` from the preview and `confirm=true`. The connector backs up the project, selects the orange strip, checks the highlight and both endpoint diamonds, then directs Delete to Studio once. It checks the entire saved sequence and the original data of surviving movements. Use one OSV track with no active Beauty levels. **Delete clip** in the context menu removes the whole shot.
+To remove that movement, repeat the call with `expected_revision` from the preview and `confirm=true`. The connector backs up the project, selects the orange strip, checks the highlight and both endpoint diamonds, then directs Delete to Studio once. It checks the entire saved sequence and the original data of surviving movements. Use one video track with no active Beauty levels on the target shot. **Delete clip** in the context menu removes the whole shot.
 
 Studio can record removal as two history entries. If `dji_timeline` reports `history_change="movement_asset"` and `track_changed=false`, only the template resource changed. Read the shot before deciding whether to take another history step. Never assume that two Undo commands are always necessary.
 

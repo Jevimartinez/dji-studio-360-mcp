@@ -432,7 +432,8 @@ def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "r
     after checking the original timeline frame. To apply at the start, include preset and clip_id.
     To press Add at the playhead instead, also pass expected_frame from dji_player. Leave room
     for the complete preset after that frame and move past any existing first-frame key.
-    Pause at 100% Windows scaling, show the whole OSV track from zero and leave room for the full motion.
+    Pause at 100% Windows scaling, show the whole video track from zero and leave room for the full motion.
+    Native titles and independent audio tracks can stay visible. Target only a Free View OSV.
     Use a normal-speed shot without transitions or tracking. A single manual key at zero is preserved.
     For additional movements include expected_frame and all existing movement IDs in saved order as
     expected_groups. Keep both endpoints clear. To replace a movement, pause within its range and
@@ -459,10 +460,13 @@ def dji_camera_movement(project_id: int, category: movement.LibraryCategory = "r
 def dji_movement_range(project_id: int, clip_id: str, group_id: str, edge: tracking_range.Edge,
                        expected_frame: int, frame: int, preview: bool = False) -> str:
     """Resize a linked Free View camera movement by dragging one orange handle. Select the
-    normal-speed shot and pause at 100% scaling with the whole shot visible. Pass its movement
-    ID and the existing start or end in timeline frames as expected_frame. Both endpoints
-    count as occupied. Use preview=true to inspect affected keys. Studio retimes every key
+    normal-speed shot alone, keeping titles and independent audio visible. Pause at 100% scaling
+    with the whole shot visible. Pass its movement ID and the existing start or end in timeline
+    frames as expected_frame. Both endpoints count as occupied. Use preview=true to inspect
+    affected keys. Studio retimes every key
     proportionally. Check the returned key_frames, playhead and neighboring joins.
+    If Studio saves an adjacent frame, read the new range before making a one-frame adjustment
+    at higher zoom. Keep at least five pixels per frame and avoid the shot boundaries.
     """
     with gui.studio(launch=False) as st:
         return _json(movement_range.change(st, project_id, clip_id, group_id, edge,
@@ -474,7 +478,8 @@ def dji_remove_movement(project_id: int, clip_id: str, group_id: str, expected_f
                         expected_revision: str | None = None, confirm: bool = False) -> str:
     """Preview removal of one linked camera movement on a selected Free View OSV shot.
     Read its group_id from keyframe_groups in dji_read_project. Pause strictly between its
-    first and last keys. Use 100% Windows scaling, one OSV track and the whole shot in view.
+    first and last keys. Use 100% Windows scaling and show the whole shot. Select only the video
+    clip, leaving any titles and independent audio unselected.
     Review the preset, key frames and surviving IDs. Repeat with expected_revision and confirm=true
     to delete the selected movement and verify all surviving movements and the rest of the track.
     """
@@ -487,9 +492,10 @@ def dji_remove_movement(project_id: int, clip_id: str, group_id: str, expected_f
 def dji_reset_movements(project_id: int, clip_id: str, expected_frame: int,
                         expected_revision: str | None = None, confirm: bool = False) -> str:
     """Preview clearing ALL camera movements and manual keys on a normal-speed Free View OSV shot.
-    Select the shot and pause on it at 100% Windows scaling. Review every preset, key_frames and
-    manual_frames. Repeat with expected_revision and confirm=true to press the Manual Framing reset
-    arrow. To remove just one movement use dji_remove_movement instead.
+    Select only the shot and pause on it at 100% Windows scaling. Native titles and independent
+    audio may remain on the timeline. Review every preset, key_frames and manual_frames.
+    Repeat with expected_revision and confirm=true to press the Manual Framing reset arrow.
+    To remove just one movement use dji_remove_movement instead.
     """
     with gui.studio(launch=False) as st:
         return _json(tracking_reset.change(st, project_id, clip_id, expected_frame,

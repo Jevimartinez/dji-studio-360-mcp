@@ -235,3 +235,26 @@ def test_remeasure_the_selected_path_when_playhead_leaves_the_right_edge():
                   (84, 486, 84, 285, 870, False)]:
         with pytest.raises(gui.StudioError):
             ranges.selected_geometry(before, wrong, True)
+
+
+def test_one_pixel_header_rounding_still_needs_one_continuous_outline():
+    image = Image.new("RGB", (550, 350), "#19191a")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((85, 215, 482, 285), outline="#eeeeee")
+    args = image, (106, 217), shot(), (90, 180), 30
+    assert ranges.shot_geometry(*args)[:2] == (84, 484)
+    draw.line((200, 215, 240, 215), fill="#19191a")
+    draw.line((200, 214, 240, 214), fill="#eeeeee")
+    with pytest.raises(gui.StudioError, match="whole selected clip"):
+        ranges.shot_geometry(*args)
+
+
+def test_only_interior_motion_handles_allow_a_five_pixel_single_frame_move():
+    args = (84, 1355, 677, 1117, 0, 240, "end", 195, 196, (112, 196))
+    assert ranges.drag_points(*args, movement=True) == (1115, 1120)
+    with pytest.raises(gui.StudioError):
+        ranges.drag_points(*args)
+    with pytest.raises(gui.StudioError):
+        ranges.drag_points(84, 1044, 532, 864, *args[4:], movement=True)
+    with pytest.raises(gui.StudioError):
+        ranges.drag_points(84, 1355, 677, 1355, 0, 240, "end", 240, 239, (112, 239), movement=True)

@@ -2280,6 +2280,24 @@ The endpoint was stored one microsecond before the displayed time. The connector
 
 A second template, Out & In, had keys at frames 30, 105 and 180. Next moved from the first to the middle key. The stdio client turned that key from 0° to 10° yaw. The saved first and last poses stayed identical. Undo restored all raw channel data.
 
+### Camera movements with titles and sound
+
+A disposable eight-second Free View shot at 30 fps carried a three-second native title and two five-second WAV clips on independent tracks starting at frames 0 and 30. The Windows client used Studio's Motion library, timeline handles and Video inspector at 100% scaling. It checked the saved title, audio filters, linked media and picture transform after each edit.
+
+| Control | Saved result |
+|---|---|
+| Forward, Add at frame 30 | `Camera_360_49` occupied frames 30–150 while the title and both sounds were present. |
+| Orange handles | The left handle moved from 30 to 16. The right edge reached 93. Both original poses and the template reference survived. |
+| Add another movement | `Camera_360_16` saved keys at 107, 167 and 227. The join reported 13 free frames and a 90° pitch change. |
+| Replace at frame 112 | Classic Push In occupied 112–232 with a new group ID. The first movement kept its original key data. |
+| Delete one orange strip | A preview inside the first movement followed by confirmation removed just that group. The second remained at 112–195. |
+| Manual Framing reset | Preview and confirmation at frame 137 cleared the remaining group and restored the default static view. Undo restored the exact group. Undoing the earlier deletion took separate steps for its asset and its keys. |
+| Single-frame adjustment | After restoring both movements, moving the second end from 195 to 196 at zoom 39 changed only the template timing and its range reference. |
+
+The title shifted the clip outline and compact orange borders by one pixel. A pink line between two templates also crossed one endpoint diamond. The connector checks both orange edges together, the white selection outline and the two diamonds before using Delete.
+
+Studio sometimes rounded a handle to an adjacent frame on release. In one test it saved frame 92 despite showing 93 during the drag. The MCP returned the observed and requested frames in an error. A second attempt at zoom 40 left the range unchanged and also failed verification. Inspect the saved range before deciding whether to adjust it or use Undo. The MCP never repeats the drag automatically.
+
 ### Retime a movement with its orange handles
 
 Dragging the middle diamond selected that key without changing the saved time. Dragging the center of the highlighted strip did not move the template. The lower corners of the orange highlight changed its duration. A drag of 25 pixels at the left edge landed one frame early. The connector reads the playhead before releasing the handle to refine the position.

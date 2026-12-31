@@ -2,7 +2,7 @@
 from copy import deepcopy
 import time
 
-from . import clip_menu, draft, framing, gui, move_key, movement, movement_remove, native
+from . import draft, framing, gui, move_key, movement, movement_remove, native
 from . import studio_ui as ui, timeline, tracking_range
 from .playback import Player
 
@@ -74,7 +74,7 @@ def verified(doc, saved, clip_id, group_id, edge, desired, fps):
             original.pop("p", None)
     if old != new or draft.summarize(expected) != draft.summarize(saved):
         return False
-    clip = next(c for c in framing.video_layer(draft.summarize(saved)) if c["clip_id"] == clip_id)
+    clip = next(c for c in timeline.layer_video(draft.summarize(saved)) if c["clip_id"] == clip_id)
     return any(g["id"] == group_id and (start, stop) == desired
                for start, stop, g in movement.group_ranges(clip, fps))
 
@@ -86,8 +86,7 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, preview=Fals
         raise gui.StudioError("Pause at 100% Windows scaling")
     doc = draft.load(pid)[1]
     before = draft.summarize(doc)
-    clips = framing.video_layer(before)
-    idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
+    idx, clips = movement.picture_target(before, clip_id)
     shot = clips[idx]
     group, limits, desired, keys = plan(shot, group_id, edge, expected_frame, frame, fps)
     groups = shot["keyframe_groups"]
@@ -106,7 +105,7 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, preview=Fals
 
     def guard():
         player.check()
-        boxes, selected = framing.video_selection(st, before, 1)
+        boxes, selected = framing.layer_selection(st, player, before)
         current = draft.load(pid)[1]
         if (selected != [idx] or player.running() or player.frame() != paused or st.overlay()
                 or draft.summarize(current) != before or move_key.nodes(current) != move_key.nodes(doc)):
@@ -117,7 +116,8 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, preview=Fals
     shape, selected = guard()
     left, right, a, b, point, row = shape
     first, last = timeline.ranges([shot], fps)[0]
-    x, end = tracking_range.drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired)
+    x, end = tracking_range.drag_points(left, right, a, b, first, last, edge, expected_frame, frame, desired,
+                                        movement=True)
     if not selected:
         st._send(st.hwnd, point, row, hover=.15)
         time.sleep(.8)
@@ -144,5 +144,13 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, preview=Fals
             return dict(result, status="verified", group=updated, backup=backup, playhead=player.frame(),
                         key_frames=[first+round(k["t"]*fps) for k in updated["keyframes"]],
                         joins=movement.joins(clip, fps, group_id))
+        # The playhead can show the requested end until mouse-up, yet Studio
+        # can serialize its neighbor. Report only fully verified near misses.
+        for adjacent in (frame-1, frame+1):
+            actual = (adjacent, desired[1]) if edge == "start" else (desired[0], adjacent)
+            if verified(doc, saved, clip_id, group_id, edge, actual, fps):
+                raise gui.StudioError(
+                    f"Studio saved the movement {edge} at frame {adjacent}, requested {frame}. "
+                    f"Read the new range before adjusting it or using Undo. Backup: {backup}")
         break
     raise gui.StudioError(f"Unconfirmed movement timing. Inspect all keys before retrying. Backup: {backup}")

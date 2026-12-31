@@ -117,7 +117,7 @@ def test_preview_never_selects_or_drags(monkeypatch):
     st._send.assert_not_called()
 
 
-@pytest.mark.parametrize("case", ["wrong_selection", "unselected", "stale", "paused", "geometry", "valid"])
+@pytest.mark.parametrize("case", ["wrong_selection", "unselected", "stale", "paused", "geometry", "adjacent", "valid"])
 def test_drag_requires_a_stable_selected_movement_and_exact_save(monkeypatch, case):
     doc, cid, _ = fixture()
     saved = resized(doc, cid, "end")
@@ -143,7 +143,11 @@ def test_drag_requires_a_stable_selected_movement_and_exact_save(monkeypatch, ca
     st._send.side_effect = first_click
     monkeypatch.setattr(mr.movement_remove, "geometry", Mock(side_effect=[
         (shape, False), (shape[:-1]+(236,) if case == "geometry" else shape, case != "unselected")]))
-    if case == "valid":
+    if case == "adjacent":
+        with pytest.raises(gui.StudioError, match="saved the movement end at frame 150, requested 151"):
+            mr.change(st, 1, cid, "g", "end", 180, 151)
+        mr.ui._drag.assert_called_once()
+    elif case == "valid":
         result = mr.change(st, 1, cid, "g", "end", 180, 150)
         assert result["key_frames"] == [30, 90, 150] and result["status"] == "verified"
         mr.ui._drag.assert_called_once()

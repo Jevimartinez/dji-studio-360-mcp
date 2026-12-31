@@ -761,8 +761,10 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
                 raise gui.StudioError("Cannot confirm the manual framing layout")
         point = x+round(dx*scale), y+round(dy*scale)
 
+    # The movement snapshot already captured every raw node before reading
+    # the inspector. Use the same revision even for a no-op numeric request.
     original = draft.load(pid)[1]
-    if draft.summarize(original) != old:
+    if draft.summarize(original) != old or snapshot and move_key.nodes(original) != snapshot[0]:
         raise gui.StudioError(ui.STALE)
     layers = native.tracking_layers(original, old)
     if typed:
@@ -778,8 +780,7 @@ def change(st, pid, expected_frame, setting, value, group_id=None, *, via="contr
     player.check()
     current_doc = draft.load(pid)[1]
     if (player.running() or player.frame() != expected_frame or switches(st) != controls
-            or layer_selection(st, player, old)[1] != [idx] or current_doc != original
-            or snapshot and move_key.nodes(current_doc) != snapshot[0]):
+            or layer_selection(st, player, old)[1] != [idx] or current_doc != original):
         raise gui.StudioError(ui.STALE)
     if static or locked:
         channels = manual_channels(current_doc, clip["clip_id"], keys=not static, offset=static)

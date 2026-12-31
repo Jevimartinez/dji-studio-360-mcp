@@ -16,7 +16,7 @@ def fixture():
     shot = {"clip_id": "clip", "type": "PanoramaVideo", "view_mode": "free view", "speed": 1,
             "timeline": [8, 15], "source_in": 16, "keyframe_groups": [group],
             "keyframes": [dict(poses[0], t=0)], "stabilize": True, "horizon_correct": True}
-    summary = {"tracks": [{"clips": [shot]}]}
+    summary = {"tracks": [{"type": 1, "id": "picture", "clips": [shot]}]}
     node = {"id": "g", "__type__": "PanoramaKeyframeGroup", "asset_id": "preset", "type": 1,
             "keyframes": [{"p": p, "v": [0, 0, 0, 60, 1], "e": 3} for p in (17000000, 19000000, 20999999)]}
     channel = {"id": "c", "__type__": "PanoramaViewKeyframes", "group_refs": [{"g": "g", "ss": 17000000}],
@@ -132,10 +132,11 @@ def test_refuse_a_change_in_another_key_before_drag(monkeypatch):
     monkeypatch.setattr(framing, "video_selection", lambda *_: ([], [0]))
     monkeypatch.setattr(framing.draft, "load", Mock(side_effect=[(None, doc), (None, stale)]))
     monkeypatch.setattr(framing.draft, "summarize", lambda _: summary)
-    monkeypatch.setattr(framing.draft, "backup", lambda _: "backup")
+    monkeypatch.setattr(framing.draft, "backup", Mock())
     monkeypatch.setattr(framing.ui, "_drag", Mock())
     with pytest.raises(gui.StudioError):
         framing.change(st, 1, 270, "yaw", 12, "g")
+    framing.draft.backup.assert_not_called()
     framing.ui._drag.assert_not_called()
 
 
@@ -151,7 +152,7 @@ def test_repeated_numeric_input_retains_method_and_movement_identity(monkeypatch
     monkeypatch.setattr(framing.draft, "load", lambda _: (None, doc))
     monkeypatch.setattr(framing.draft, "summarize", lambda _: summary)
     monkeypatch.setattr(framing.draft, "backup", Mock())
-    monkeypatch.setattr(player_zoom, "resolve", lambda *_: (0, player_zoom.Target("movement_key", "g", 0)))
+    monkeypatch.setattr(player_zoom, "resolve", lambda *_, layers: (0, player_zoom.Target("movement_key", "g", 0)))
     result = framing.change(st, 1, 270, "fov", 60, "g", via="input")
     assert result["status"] == "unchanged" and result["via"] == "input" and result["edits"] == 0
     assert result["movement_id"] == "g" and result["frame"] == 270

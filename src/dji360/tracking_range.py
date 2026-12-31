@@ -109,7 +109,12 @@ def shot_geometry(image, header, clip, limits, fps):
     right = ends[0]+2
     first, last = (round(t*fps) for t in clip["timeline"])
     scale = (right-left)/(last-first)
-    if scale < 1.2 or not all(min(pixels[u, top-3][:3]) > 175 for u in range(left+6, right-6, 6)):
+    # With stacked titles the header can round up by one pixel. Require a
+    # continuous bright outline on a single row that ends at this clip.
+    if scale < 1.2 or not any(
+            min(pixels[right+2, row][:3]) < 175
+            and all(min(pixels[u, row][:3]) > 175 for u in range(left+6, right-6, 6))
+            for row in (top-3, top-2)):
         raise gui.StudioError("Zoom in and show the whole selected clip")
     a, b = [left+round((f-first)*scale) for f in limits]
     if b-a < 30:
@@ -136,7 +141,7 @@ def geometry(image, header, clip, limits, fps):
     return left, right, a, b, top+32, selected
 
 
-def drag_points(left, right, a, b, first, last, edge, current, frame, desired):
+def drag_points(left, right, a, b, first, last, edge, current, frame, desired, *, movement=False):
     scale = (right-left)/(last-first)
     shift = round((frame-current)*scale)
     # Start five pixels inside the green highlight when it touches the white shot border.
@@ -145,7 +150,8 @@ def drag_points(left, right, a, b, first, last, edge, current, frame, desired):
     inset = 5 if outer else 2
     x = a+inset if edge == "start" else b-inset
     end = x+shift
-    if (abs(shift) < 8 or (desired[1]-desired[0])*scale < 30
+    minimum = 5 if movement and abs(current-frame) == 1 and not outer else 8
+    if (abs(shift) < minimum or (desired[1]-desired[0])*scale < 30
             or not left+inset <= x <= right-inset or not left+2 <= end <= right-2
             or not outer and min(x-left, right-x) < 10
             or frame not in (first, last) and min(end-left, right-end) < 10):

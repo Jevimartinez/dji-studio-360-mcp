@@ -1289,6 +1289,8 @@ On the MOV, OSV and MP4 sequence the client selected Direction Lock from the tim
 
 The native tracker followed a building from frame 345 through 455. The result was partial. Studio saved 111 of the 727 available frames and reported no path from 456 to the next cut at 1072. Both soundtracks and both flat shots matched the original. The last preview showed trees obscuring part of the building. Check the recorded coverage before deciding whether to pick a new target.
 
+The client navigated to recorded samples 0, 55 and 110 at timeline frames 345, 400 and 455. The saved yaw readings were 0.3°, 14.0° and 28.7°. The connector rejected a handle drag at zoom 31 because the shot occupied less than 1.2 pixels per frame. At zoom 33 the start handle moved from 345 to 375 and, in a separate trial, the end moved from 456 to 426. Each edit kept all 111 recorded samples, left 81 active and preserved both audio layers. Each Undo restored the entire saved path.
+
 ### Two ranges on one OSV shot
 
 On that same shot, the client returned to frame zero, confirmed the existing group ID and tracked the roof a second time. Studio stopped at frame 120, preserving the original group in full. The two ranges held 120 samples each. An attempt to start another pass at frame 122 failed before entering selection mode because that frame was already occupied.

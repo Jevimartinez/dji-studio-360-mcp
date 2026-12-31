@@ -138,3 +138,20 @@ def test_recorded_indices_do_not_restart_at_a_handle_or_a_split(start, stop, sou
 def test_never_suggest_indices_for_ambiguous_tracking_times(positions):
     with pytest.raises(ValueError):
         seek.draft.tracking_indices([{"p": p} for p in positions], 0, 400, [0, 400])
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_sample_seek_over_two_audio_layers_checks_the_lower_row(monkeypatch, linked):
+    player, frame, doc = setup_editor(monkeypatch)
+    summary = seek.draft.summarize(doc)
+    for i in range(2):
+        clip = dict(type="AudioClip", clip_id=f"audio-{i}", audio={"extracted": linked and i == 1})
+        summary["tracks"].append(dict(id=f"track-{i}", type=2, clips=[clip]))
+    if linked:
+        with pytest.raises(gui.StudioError, match="independent"):
+            seek.seek(None, 1, "osv", "b", 60, 90)
+        player.move.assert_not_called()
+    else:
+        result = seek.seek(None, 1, "osv", "b", 60, 90)
+        assert result["sample_index"] == 60 and result["exact_sample"]
+        assert frame == [180]

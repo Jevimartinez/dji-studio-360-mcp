@@ -51,8 +51,9 @@ def seek(st, pid, clip_id, group_id, sample_index, expected_frame):
     fps = player.fps
     doc = draft.load(pid)[1]
     summary = draft.summarize(doc)
-    idx = framing.video_index(summary, clip_id)
-    clip = framing.video_layer(summary)[idx]
+    clips = framing.video_layer(summary, layers=True)
+    idx, = framing.selection_indices(clips, [clip_id])
+    clip = clips[idx]
     if (player.scale != 1 or type(expected_frame) is not int or clip.get("type") != "PanoramaVideo"
             or clip.get("view_mode") not in ("free view", "direction lock")):
         raise gui.StudioError("Select a Free View or Direction Lock OSV at 100% Windows scaling")

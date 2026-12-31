@@ -254,7 +254,7 @@ def change(st, pid, clip_id, group_id, edge, expected_frame, frame, *, expected_
     if expected_doc is not None and doc != expected_doc:
         raise gui.StudioError(ui.STALE)
     before = draft.summarize(doc)
-    clips = framing.video_layer(before)
+    clips = framing.video_layer(before, layers=True)
     idx = clip_menu.index_of({"tracks": [{"clips": clips}]}, clip_id, allow_flat=True)
     clip = clips[idx]
     group, limits, desired = plan(clip, group_id, edge, expected_frame, frame, player.fps)
